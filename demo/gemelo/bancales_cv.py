@@ -166,7 +166,8 @@ def detectar(x0, y0, x1, y1, poly=None, img=None, dem=None, debug=False, params=
         import modelo  # noqa: WPS433 (Fase 3; opcional)
         m = modelo.cargar()
         if m is not None:
-            F["prob"] = modelo.predecir(m["modelo"], modelo.caracteristicas_pixel(F), F["mask"])
+            Fm = dict(F, fino=None) if m.get("sin_relieve") else F     # modelo de solo ortofoto (pseudoetiquetas)
+            F["prob"] = modelo.predecir(m["modelo"], modelo.caracteristicas_pixel(Fm), F["mask"])
             P = {**P, **m.get("post", {})}
     res = decidir(F, P)
     if debug:
