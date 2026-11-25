@@ -55,8 +55,10 @@ def _datos(path: str):
 
 
 def hojas():
-    return sorted(str(p) for p in CARPETA.glob("*.tif*")) + sorted(str(p) for p in CARPETA.glob("*.TIF")) \
-        if CARPETA.exists() else []
+    if not CARPETA.exists():
+        return []
+    # sin duplicados (en Windows *.tif y *.TIF encuentran los mismos ficheros)
+    return sorted({str(p.resolve()) for p in CARPETA.iterdir() if p.suffix.lower() in (".tif", ".tiff")})
 
 
 def disponible(x0, y0, x1, y1) -> bool:

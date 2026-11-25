@@ -139,6 +139,7 @@ DEFAULTS = {
     "ext_conf_min": 0.0,          # solo se prolongan los muros con confianza ≥ esto
     "ext_len_min_m": 0.0,         # … y con longitud ≥ esto
     "k_escalon": 0.0,             # peso de la arista de muro del MDT02 (solo si hay hojas en mdt02/)
+    "peso_orto": 1.0,             # peso de la señal de la ortofoto (0 = usar solo el relieve MDT02)
 }
 _PARAMS_FILE = Path(__file__).parent / "params.json"
 
@@ -156,7 +157,8 @@ def params_actuales(over=None):
 def detectar(x0, y0, x1, y1, poly=None, img=None, dem=None, debug=False, params=None):
     """Devuelve una lista de muros [{'pts': [[x, y], ...] (UTM), 'conf': 0..1}]."""
     P = params_actuales(params)
-    F = caracteristicas(x0, y0, x1, y1, poly=poly, img=img, dem=dem, escalas=P["escalas"])
+    F = caracteristicas(x0, y0, x1, y1, poly=poly, img=img, dem=dem, escalas=P["escalas"],
+                        direccion_fina=P.get("direccion_fina", False))
     if P.get("usar_modelo", True):
         import modelo  # noqa: WPS433 (Fase 3; opcional)
         m = modelo.cargar()
@@ -169,7 +171,8 @@ def detectar(x0, y0, x1, y1, poly=None, img=None, dem=None, debug=False, params=
     return res
 
 
-def caracteristicas(x0, y0, x1, y1, poly=None, img=None, dem=None, escalas=(1.5, 2.5, 3.5), dem_fino="auto"):
+def caracteristicas(x0, y0, x1, y1, poly=None, img=None, dem=None, escalas=(1.5, 2.5, 3.5), dem_fino="auto",
+                    direccion_fina=False):
     """Parte cara y que no depende de los umbrales: dirección de la ladera y respuestas de los filtros."""
     img = ortho(x0, y0, x1, y1) if img is None else img
     H, W = img.shape[:2]
@@ -198,9 +201,10 @@ def caracteristicas(x0, y0, x1, y1, poly=None, img=None, dem=None, escalas=(1.5,
         ftop = fyll + zf.shape[0] * fcs
         FC, FR = np.broadcast_arrays((cols[None, :] - fxll) / fcs - .5, (ftop - rows[:, None]) / fcs - .5)
         Zf = ndi.map_coordinates(zf, [FR, FC], order=1, mode="nearest")
-        Zd = ndi.gaussian_filter(Zf, 6 / PX)                    # dirección: suavizado a 6 m (sigue mejor las curvas)
-        gyf, gxf = np.gradient(Zd); gnf = np.hypot(gxf, gyf) + 1e-9
-        ux, uy = gxf / gnf, gyf / gnf; tx, ty = -uy, ux
+        if direccion_fina:                                       # opcional: dirección con el MDT02 suavizado a 6 m
+            Zd = ndi.gaussian_filter(Zf, 6 / PX)
+            gyf, gxf = np.gradient(Zd); gnf = np.hypot(gxf, gyf) + 1e-9
+            ux, uy = gxf / gnf, gyf / gnf; tx, ty = -uy, ux
         fino = {"Z": Zf}
         for sm in (1.0, 2.0):                                   # 2ª derivada ladera arriba del relieve
             sp = sm / PX
@@ -238,7 +242,7 @@ def decidir(F, P):
     H, W, mask = F["H"], F["W"], F["mask"]
     ux, uy, tx, ty = F["ux"], F["uy"], F["tx"], F["ty"]
     usa_prob = "prob" in F                     # Fase 3: probabilidad del modelo entrenado
-    resp = F["prob"] if usa_prob else F["ridge"] + P["k_asim"] * F["asim"]
+    resp = F["prob"] if usa_prob else P.get("peso_orto", 1.0) * (F["ridge"] + P["k_asim"] * F["asim"])
     if not usa_prob and F.get("fino") and P.get("k_escalon", 0) > 0:
         # señal física del muro (arista superior en el MDT02), a la misma escala que la cresta de la ortofoto
         e = F["fino"]["borde_sup_1m"]
