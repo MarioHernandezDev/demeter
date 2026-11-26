@@ -18,9 +18,10 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 const OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+// Ortofoto PNOA del IGN por WMTS: teselas ya hechas (más rápido y nítido que pedir la imagen por WMS).
 const PNOA =
-  "https://www.ign.es/wms-inspire/pnoa-ma?service=WMS&request=GetMap&version=1.3.0&layers=OI.OrthoimageCoverage" +
-  "&styles=&format=image/jpeg&crs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}";
+  "https://www.ign.es/wmts/pnoa-ma?service=WMTS&request=GetTile&version=1.0.0&layer=OI.OrthoimageCoverage" +
+  "&style=default&tilematrixset=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}&format=image/jpeg";
 // Relieve: teselas de elevación Terrarium de AWS Open Data (Mapzen/Tilezen), gratis y sin clave.
 // OJO: van en codificación «terrarium»; con la de por defecto («mapbox») las alturas salen mal.
 const RELIEVE = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
@@ -158,7 +159,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
           version: 8,
           sources: {
             osm: { type: "raster", tiles: [OSM], tileSize: 256, maxzoom: 19, attribution: "© colaboradores de OpenStreetMap" },
-            pnoa: { type: "raster", tiles: [PNOA], tileSize: 256, maxzoom: 20, attribution: "Ortofoto PNOA cedida por © Instituto Geográfico Nacional" },
+            pnoa: { type: "raster", tiles: [PNOA], tileSize: 256, maxzoom: 19, attribution: "Ortofoto PNOA: CC BY 4.0 scne.es (Instituto Geográfico Nacional)" },
             relieve: {
               type: "raster-dem", tiles: [RELIEVE], tileSize: 256, maxzoom: 15, encoding: "terrarium",
               attribution: "Relieve: Terrain Tiles (Mapzen y AWS Open Data)",
