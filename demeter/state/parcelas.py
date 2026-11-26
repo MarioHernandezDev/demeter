@@ -29,6 +29,7 @@ TIMEOUT_S = 8
 CAPAS = ("estado", "humedad", "depositos", "sin_senal")
 FONDOS = ("mapa", "satelite")
 FILTROS = ("todas", "avisos", "margen")
+VISTAS = ("mapa", "lista")
 
 
 async def _get(client: httpx.AsyncClient, url: str, headers: dict, **params) -> httpx.Response | None:
@@ -89,6 +90,7 @@ class ParcelasState(rx.State):
     capa: str = "estado"
     fondo: str = "mapa"
     seleccionada: int = 0  # id de la finca con la tarjeta grande en el mapa (0 = la más urgente)
+    vista: str = "mapa"  # en el móvil se ve el mapa o la lista, no los dos a la vez
 
     _vigilando: bool = False
 
@@ -188,3 +190,13 @@ class ParcelasState(rx.State):
     @rx.event
     def seleccionar(self, finca_id: int):
         self.seleccionada = int(finca_id or 0)
+
+    @rx.event
+    def ver_en_mapa(self, finca_id: int):
+        """Botón de una tarjeta: la destaca en el mapa y, en el móvil, cambia a la vista de mapa."""
+        self.seleccionada = int(finca_id or 0)
+        self.vista = "mapa"
+
+    @rx.event
+    def poner_vista(self, valor: str):
+        self.vista = valor if valor in VISTAS else "mapa"
