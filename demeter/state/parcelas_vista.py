@@ -184,8 +184,8 @@ def lluvia(weather: dict | None, ahora: datetime) -> str:
 def accion(snaps: list[dict], riego: dict | None, ahora: datetime) -> dict:
     """Qué hacer en la finca: título, frase y tono (``alerta``/``sin_senal``/``ok``/``sin_datos``).
 
-    Si la API de riego tiene consejo para esta finca se usa su frase; si no, se saca de los
-    sensores.
+    Si falta agua y la API de riego aconseja regar, se usa su frase (litros y hora); si no, la
+    frase se saca de los sensores.
     """
     fuera = [s for s in snaps if s.get("status") in ("LOW", "HIGH")]
     sin_senal = [s for s in snaps if s.get("status") == "offline"]
@@ -218,8 +218,8 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime) -> dict:
                 "tono": "sin_senal"}
     if not snaps or all(not s.get("last") for s in snaps):
         return {"titulo": "Esperando datos", "texto": "Los sensores aún no han enviado lecturas.", "tono": "sin_datos"}
-    if riego and riego.get("action") in ("skip", "wait") and riego.get("summary"):
-        return {"titulo": "Todo en margen.", "texto": riego["summary"], "tono": "ok"}
+    # Con todo en margen no se usa la frase del riego: hoy sale de datos de ejemplo y podría
+    # contradecir a los sensores (p. ej. citar otra humedad).
     return {"titulo": "Todo en margen.", "texto": "No hace falta hacer nada ahora.", "tono": "ok"}
 
 
