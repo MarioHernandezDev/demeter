@@ -50,10 +50,15 @@ html.dark body.p-parcelas { background: #0f1410; }
 /* ---------------------------------------------------------------- mapa */
 .parc-cuerpo { display: flex; flex-direction: column; gap: 18px; }
 .parc-mapa { position: relative; height: 560px; border-radius: 22px; overflow: hidden; background: #e9ece4; border: 1px solid var(--p-linea); }
-.parc-mapa__capas { position: absolute; left: 16px; top: 16px; right: 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; pointer-events: none; }
+.parc-mapa__capas { position: absolute; z-index: 5; left: 16px; top: 16px; right: 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; pointer-events: none; }
 .parc-mapa__capas > * { pointer-events: auto; box-shadow: 0 4px 14px rgba(18,31,6,.1); }
-.parc-seg--fondo { margin-left: auto; }
-.parc-mapa__leyenda { position: absolute; left: 16px; top: 68px; }
+.parc-mapa__vista { margin-left: auto; display: flex; gap: 8px; align-items: flex-start; box-shadow: none !important; }
+.parc-mapa__vista > * { box-shadow: 0 4px 14px rgba(18,31,6,.1); }
+.parc-3d { min-height: 44px; min-width: 52px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(252,252,252,.95); font: 600 13px var(--p-mono); letter-spacing: .04em; cursor: pointer; }
+.parc-3d[aria-pressed="true"] { background: var(--p-alerta); color: #fff; }
+html.dark .parc-3d { background: rgba(24,32,25,.95); }
+html.dark .parc-3d[aria-pressed="true"] { background: var(--p-alerta); color: #121f06; }
+.parc-mapa__leyenda { position: absolute; z-index: 5; left: 16px; top: 68px; }
 .parc-leyenda { margin: 0; padding: 10px 12px; list-style: none; border-radius: 14px; background: rgba(252,252,252,.95); display: grid; gap: 6px; font-size: 12px; box-shadow: 0 4px 14px rgba(18,31,6,.08); }
 .parc-leyenda li { display: flex; align-items: center; gap: 8px; }
 .parc-ley { width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid; }
@@ -66,7 +71,7 @@ html.dark body.p-parcelas { background: #0f1410; }
 .parc-ley--humedo { background: #3d86a8; border-color: #3d86a8; }
 .parc-ley--agua { background: #2f6f91; border-color: #2f6f91; }
 .parc-ley--apagado { background: rgba(18,31,6,.08); border-color: rgba(18,31,6,.2); }
-.parc-demetreo { position: absolute; left: 16px; bottom: 34px; max-width: 300px; display: flex; align-items: flex-end; gap: 8px; pointer-events: none; }
+.parc-demetreo { position: absolute; z-index: 4; left: 16px; bottom: 34px; max-width: 300px; display: flex; align-items: flex-end; gap: 8px; pointer-events: none; }
 .parc-demetreo img { flex: none; width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(18,31,6,.25)); animation: parc-asoma .6s cubic-bezier(.23,1,.32,1) both; }
 .parc-demetreo p { margin: 0 0 18px; padding: 10px 12px; border-radius: 14px 14px 14px 4px; background: var(--p-tinta); color: #fcfcfc; font-size: 13px; line-height: 1.35; }
 @keyframes parc-asoma { from { transform: translateY(30px); opacity: 0; } }
@@ -74,6 +79,7 @@ html.dark body.p-parcelas { background: #0f1410; }
 /* el componente de MapLibre (assets/parcelas/mapa.jsx) */
 .pm, .pm__lienzo { position: absolute; inset: 0; }
 .pm__aviso { position: absolute; inset: auto 16px 16px; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--p-sup); font-size: 14px; }
+.pm__aviso--arriba { inset: auto auto 16px 50%; transform: translateX(-50%); font-size: 13px; box-shadow: 0 4px 14px rgba(18,31,6,.12); }
 .pm__centrar { position: absolute; right: 10px; bottom: 112px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: var(--p-sup); color: var(--p-tinta); box-shadow: 0 4px 14px rgba(18,31,6,.12); cursor: pointer; }
 .parc .maplibregl-ctrl-group { border-radius: 12px; overflow: hidden; box-shadow: 0 4px 14px rgba(18,31,6,.12); }
 .parc .maplibregl-ctrl-group button { width: 44px; height: 44px; }
@@ -158,7 +164,7 @@ html.dark body.p-parcelas { background: #0f1410; }
   .parc-mapa__capas { left: 10px; right: 10px; top: 10px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
   .parc-mapa__capas .parc-seg { flex: none; flex-wrap: nowrap; }
   .parc-mapa__capas .parc-seg button { white-space: nowrap; }
-  .parc-seg--fondo { margin-left: 0; }
+  .parc-mapa__vista { margin-left: 0; flex: none; }
   .parc-mapa__leyenda { display: none; }
   .parc-demetreo { display: none; } /* en el móvil no cabe: el aviso ya está en la tarjeta */
   .pm-card { width: 220px; } .pm-card img { height: 80px; }

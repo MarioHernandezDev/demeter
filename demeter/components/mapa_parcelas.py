@@ -14,7 +14,7 @@ MAPLIBRE = "maplibre-gl@5.24.1"
 
 
 class MapaParcelas(rx.Component):
-    """Mapa de las fincas con capas (estado, humedad, depósitos, sin señal) y fondo OSM o PNOA."""
+    """Mapa de las fincas con capas (estado, humedad, depósitos, sin señal), fondo OSM o PNOA y relieve 3D."""
 
     library = rx.asset("parcelas/mapa.jsx").importable_path
     tag = "MapaParcelas"
@@ -24,6 +24,7 @@ class MapaParcelas(rx.Component):
     destacada: Var[int]
     capa: Var[str]
     fondo: Var[str]
+    tresd: Var[bool]  # relieve levantado y cámara inclinada
 
     on_seleccionar: rx.EventHandler[lambda finca_id: [finca_id]]
 

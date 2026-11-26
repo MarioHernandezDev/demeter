@@ -89,6 +89,7 @@ class ParcelasState(rx.State):
     # Mapa.
     capa: str = "estado"
     fondo: str = "mapa"
+    tresd: bool = False  # relieve en 3D con la cámara inclinada
     seleccionada: int = 0  # id de la finca con la tarjeta grande en el mapa (0 = la más urgente)
     vista: str = "mapa"  # en el móvil se ve el mapa o la lista, no los dos a la vez
 
@@ -186,6 +187,10 @@ class ParcelasState(rx.State):
     @rx.event
     def poner_fondo(self, valor: str):
         self.fondo = valor if valor in FONDOS else "mapa"
+
+    @rx.event
+    def cambiar_3d(self):
+        self.tresd = not self.tresd
 
     @rx.event
     def seleccionar(self, finca_id: int):

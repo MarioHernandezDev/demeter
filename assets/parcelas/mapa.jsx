@@ -1,5 +1,5 @@
 // Mapa de la pantalla de parcelas (C4, issue #31): MapLibre GL con teselas de OpenStreetMap o la
-// ortofoto PNOA del IGN, envuelto como componente React y registrado en Reflex desde
+// ortofoto PNOA del IGN y el relieve de AWS Open Data, envuelto como componente React y registrado en Reflex desde
 // demeter/components/mapa_parcelas.py.
 //
 //  · Cada finca se dibuja con su contorno (parcels.boundary) si lo tiene, y si no como un círculo en
@@ -10,6 +10,8 @@
 //    qué hacer y «Abrir panel». La finca fuera de margen late (no con «reducir movimiento»).
 //  · Sin WebGL el componente lo dice y la lista de abajo sigue sirviendo.
 //
+//  · Relieve: sombreado siempre y, con «3D», el terreno levantado y la cámara inclinada.
+//
 // Software libre: maplibre-gl es BSD-3. Las teselas piden citar la fuente (va en el mapa).
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
@@ -19,6 +21,11 @@ const OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const PNOA =
   "https://www.ign.es/wms-inspire/pnoa-ma?service=WMS&request=GetMap&version=1.3.0&layers=OI.OrthoimageCoverage" +
   "&styles=&format=image/jpeg&crs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}";
+// Relieve: teselas de elevación Terrarium de AWS Open Data (Mapzen/Tilezen), gratis y sin clave.
+// OJO: van en codificación «terrarium»; con la de por defecto («mapbox») las alturas salen mal.
+const RELIEVE = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+const EXAGERACION = 1.4; // la Costa Tropical sube rápido del mar a la sierra: un poco más se lee mejor
+const VISTA_3D = { pitch: 62, bearing: -18 };
 const CENTRO_COSTA = [-3.6, 36.74]; // Costa Tropical, por si aún no hay fincas
 const COLOR = { ok: "#2f8a63", alerta: "#b33a12", sin_senal: "#8a9499", sin_datos: "#b7c0c4" };
 
@@ -125,13 +132,14 @@ function tarjeta(f) {
   return el;
 }
 
-export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fondo = "mapa", onSeleccionar }) {
+export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fondo = "mapa", tresd = false, onSeleccionar }) {
   const caja = useRef(null);
   const mapa = useRef(null);
   const marcas = useRef([]);
   const encuadrado = useRef(false);
   const [listo, setListo] = useState(false);
   const [sinWebgl, setSinWebgl] = useState(false);
+  const [sinRelieve, setSinRelieve] = useState(false); // no llegaron las teselas de elevación
   const elegir = useRef(onSeleccionar);
   elegir.current = onSeleccionar;
 
@@ -145,11 +153,16 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
         zoom: 11,
         attributionControl: false,
         cooperativeGestures: false,
+        maxPitch: 75,
         style: {
           version: 8,
           sources: {
             osm: { type: "raster", tiles: [OSM], tileSize: 256, maxzoom: 19, attribution: "© colaboradores de OpenStreetMap" },
             pnoa: { type: "raster", tiles: [PNOA], tileSize: 256, maxzoom: 20, attribution: "Ortofoto PNOA cedida por © Instituto Geográfico Nacional" },
+            relieve: {
+              type: "raster-dem", tiles: [RELIEVE], tileSize: 256, maxzoom: 15, encoding: "terrarium",
+              attribution: "Relieve: Terrain Tiles (Mapzen y AWS Open Data)",
+            },
             contornos: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
             centros: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           },
@@ -157,6 +170,11 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
             { id: "fondo", type: "background", paint: { "background-color": "#e9ece4" } },
             { id: "osm", type: "raster", source: "osm" },
             { id: "pnoa", type: "raster", source: "pnoa", layout: { visibility: "none" } },
+            // Sombreado del relieve: da volumen a las sierras también con el mapa plano.
+            {
+              id: "sombras", type: "hillshade", source: "relieve",
+              paint: { "hillshade-exaggeration": 0.35, "hillshade-shadow-color": "#3b4a35", "hillshade-highlight-color": "#ffffff" },
+            },
             { id: "fincas-relleno", type: "fill", source: "contornos", paint: { "fill-color": colorEstado, "fill-opacity": 0.3 } },
             { id: "fincas-borde", type: "line", source: "contornos", paint: { "line-color": colorEstado, "line-width": 2.5 } },
             {
@@ -178,6 +196,15 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
     map.on("load", () => { aplicarTema(map); setListo(true); });
+    // Si las teselas de elevación no llegan (sin internet, red que las bloquea…), se quita el
+    // relieve: con un terreno sin datos MapLibre puede esconder los marcadores. La inclinación
+    // de la cámara se mantiene, así que «3D» sigue haciendo algo.
+    map.on("error", (e) => {
+      if (e.sourceId !== "relieve") return;
+      setSinRelieve(true);
+      if (map.getTerrain()) map.setTerrain(null);
+      if (map.getLayer("sombras")) map.setLayoutProperty("sombras", "visibility", "none");
+    });
     map.on("click", "fincas-punto", (e) => elegir.current?.(e.features[0].properties.id));
     map.on("click", "fincas-relleno", (e) => elegir.current?.(e.features[0].properties.id));
     for (const id of ["fincas-punto", "fincas-relleno"]) {
@@ -226,6 +253,20 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
   useEffect(() => { if (mapa.current && listo) aplicarCapa(mapa.current, capa); }, [capa, listo]);
   useEffect(() => { if (mapa.current && listo) aplicarFondo(mapa.current, fondo); }, [fondo, listo]);
 
+  // Vista 3D: el relieve se levanta y la cámara se inclina. Con «reducir movimiento», sin animación.
+  useEffect(() => {
+    const map = mapa.current;
+    if (!map || !listo) return;
+    const quieto = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (tresd) {
+      if (!sinRelieve) map.setTerrain({ source: "relieve", exaggeration: EXAGERACION });
+      map.easeTo({ ...VISTA_3D, duration: quieto ? 0 : 1200 });
+    } else {
+      map.setTerrain(null);
+      map.easeTo({ pitch: 0, bearing: 0, duration: quieto ? 0 : 800 });
+    }
+  }, [tresd, listo, sinRelieve]);
+
   const centrar = () => {
     const b = mapa.current && limites(fincas);
     if (b) { mapa.current.resize(); mapa.current.fitBounds(b, { padding: margen(caja.current), maxZoom: 13 }); }
@@ -234,6 +275,9 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
   return (
     <div className="pm">
       <div ref={caja} className="pm__lienzo" role="region" aria-label="Mapa de las fincas" />
+      {tresd && sinRelieve && !sinWebgl ? (
+        <p className="pm__aviso pm__aviso--arriba">No se ha podido cargar el relieve: el mapa solo se inclina.</p>
+      ) : null}
       {sinWebgl ? (
         <p className="pm__aviso">Este navegador no puede dibujar el mapa (le falta WebGL). La lista de abajo tiene todas las fincas.</p>
       ) : (

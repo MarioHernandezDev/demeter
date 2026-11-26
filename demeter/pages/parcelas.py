@@ -6,7 +6,7 @@ se ve sale de la API a través de :class:`ParcelasState`.
 - Arriba: el título, «En vivo» (los datos se refrescan solos) y el buscador.
 - El mapa (:mod:`demeter.components.mapa_parcelas`): capas Estado / Humedad del suelo /
   Depósitos / Sin señal, fondo de mapa o de ortofoto, la tarjeta de la finca destacada y
-  «centrar en mis fincas». Si alguna finca está fuera de margen, Demetreo lo avisa.
+  «centrar en mis fincas», y el botón «3D» que levanta el relieve y inclina la cámara. Si alguna finca está fuera de margen, Demetreo lo avisa.
 - Debajo: las fincas por urgencia, con filtros por estado y cultivo y, para el admin, las dadas
   de baja. Cada tarjeta: foto según el cultivo, un punto por sensor, el sensor crítico con su
   mini gráfica de las últimas lecturas, qué hacer, el depósito y la próxima lluvia.
@@ -135,11 +135,23 @@ def _mapa() -> rx.Component:
             destacada=S.destacada,
             capa=S.capa,
             fondo=S.fondo,
+            tresd=S.tresd,
             on_seleccionar=S.seleccionar,
         ),
         rx.el.div(
             _grupo(CAPAS, S.capa, S.poner_capa, "Capa del mapa"),
-            _grupo(FONDOS, S.fondo, S.poner_fondo, "Fondo del mapa", "parc-seg parc-seg--fondo"),
+            rx.el.div(
+                rx.el.button(
+                    "3D",
+                    type="button",
+                    aria_pressed=rx.cond(S.tresd, "true", "false"),
+                    on_click=S.cambiar_3d,
+                    title="Ver el relieve en 3D",
+                    class_name="parc-3d",
+                ),
+                _grupo(FONDOS, S.fondo, S.poner_fondo, "Fondo del mapa", "parc-seg"),
+                class_name="parc-mapa__vista",
+            ),
             class_name="parc-mapa__capas",
         ),
         rx.el.div(_leyenda(), class_name="parc-mapa__leyenda"),
