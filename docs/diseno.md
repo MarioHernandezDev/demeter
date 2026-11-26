@@ -76,10 +76,33 @@ Se cargan desde Google Fonts (`theme.GOOGLE_FONTS`); si no hay red, caen a las f
 | Cabina de los mundos (portada) | `demeter/components/cabina3d.py` + `assets/cabina3d/cabina3d.jsx` | Componente React con three.js (dependencia npm, va empaquetada). Cabina de nave que gira con una ventana por mundo, paralaje por profundidad y postprocesado (dithering, grano, viñeta). Datos en `assets/proto/cabina/mundos.json`. Sin WebGL, si la escena falla o con «reducir movimiento», usa la versión CSS de `assets/proto/cabina/` (GSAP desde cdnjs). Se mete en `inicio.html` con `prototipo.contenido_con_centro()` en el marcador `@mundos`. |
 | Gemelo con scroll (portada) | `assets/proto/scroll-split.js` + `.ss` en `proto.css` | Bancal en terrazas con three.js (copiado en `assets/proto/vendor/`, sin CDN) que al bajar se parte en tres paneles y se dan la vuelta: medir, avisar y regar. Se pausa fuera de pantalla. |
 | Cambio de página | `proto.css` (`dm-enter`) | Cada pantalla entra desenfocada y se enfoca en 0,55 s. |
+| Parcelas | `demeter/pages/parcelas.py` + `demeter/state/parcelas.py` y `parcelas_vista.py` + `assets/parcelas/` | Ya no es maqueta: datos de la API (ver abajo). |
 
 **Cómo se sustituye una plantilla:** la rama de cada pantalla (por ejemplo `feature/dashboard-graficas` en el panel) rehace su contenido con componentes Reflex y datos de la API, borra su `.html` de `plantillas/` y deja de llamar a `prototipo.contenido()`. La barra y las pestañas no se tocan.
 
 `intro.js` y `twin.js` llevan Three.js dentro cada uno (≈ 540 kB). Se puede sacar a un archivo común más adelante si pesa en la demo.
+
+## Parcelas (C4, #31)
+
+Diseño «Parcelas v2» del lienzo del equipo: el mapa manda y debajo van las fincas por urgencia.
+
+- **Datos.** Por cada parcela se pide a la vez `GET /api/parcels/{id}` (contorno), `GET /api/dashboard?parcel_id=`
+  (sensores, sus 20 últimas lecturas, alertas y clima) y `GET /api/parcels/{id}/irrigation`. Las tarjetas las arma
+  `parcelas_vista.py` (funciones puras, con pruebas). Con la página abierta se refresca cada 10 s («En vivo»).
+- **Estado de una finca:** el peor de sus sensores. Orden: fuera de margen → sin señal → esperando datos → en margen.
+- **Tarjeta:** foto según el cultivo (`FOTOS_CULTIVO`, imágenes del prototipo mientras la BD no guarde una), un
+  punto por sensor, el sensor crítico con su mini gráfica y la línea del umbral, qué hacer, depósito y próxima
+  lluvia (Open-Meteo). La frase de riego de la API solo se usa cuando falta agua: hoy es de datos de ejemplo.
+- **Mapa** (`assets/parcelas/mapa.jsx`, MapLibre GL, BSD-3): fondo OpenStreetMap o ortofoto PNOA del IGN (los dos
+  citan su fuente en el mapa y necesitan internet). Capas Estado, Humedad del suelo, Depósitos y Sin señal. Cada
+  finca es su contorno si lo tiene o un círculo en su centro. La destacada lleva tarjeta con «Abrir panel»
+  (`/dashboard?parcela=<id>`; el panel aún no lee el parámetro) y late si está fuera de margen.
+- **Demetreo** asoma en el mapa cuando hay una finca fuera de margen (no en el móvil).
+- **Móvil:** se elige ver el mapa o la lista; capas en una fila que se desliza; zoom con los dedos.
+- **Tipografía de prueba**, solo en esta pantalla: Schibsted Grotesk (texto) + JetBrains Mono (cifras), cifras
+  tabulares. Si el equipo la aprueba, se pasa a `theme.FUENTES` para toda la app.
+- **Pendiente:** «Añadir parcela» (falta `POST /api/parcels`, C7), escuchar el WebSocket en vez de refrescar,
+  y que el panel abra la finca pedida.
 
 ## Rutas
 
