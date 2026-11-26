@@ -93,8 +93,10 @@ Diseño «Parcelas v2» del lienzo del equipo: el mapa manda y debajo van las fi
 - **Tarjeta:** foto según el cultivo (`FOTOS_CULTIVO`, imágenes del prototipo mientras la BD no guarde una), un
   punto por sensor, el sensor crítico con su mini gráfica y la línea del umbral, qué hacer, depósito y próxima
   lluvia (Open-Meteo). La frase de riego de la API solo se usa cuando falta agua: hoy es de datos de ejemplo.
-- **Mapa** (`assets/parcelas/mapa.jsx`, MapLibre GL, BSD-3): fondo OpenStreetMap o ortofoto PNOA del IGN (los dos
-  citan su fuente en el mapa y necesitan internet). Capas Estado, Humedad del suelo, Depósitos y Sin señal. Cada
+- **Mapa** (`assets/parcelas/mapa.jsx`, MapLibre GL, BSD-3): fondo OpenStreetMap o ortofoto PNOA del IGN por WMTS
+  (CC BY 4.0 scne.es). Relieve con las teselas Terrarium de AWS Open Data: sombreado siempre y, con «3D», terreno
+  levantado y cámara inclinada; si no llegan, se quita el relieve y avisa. Todo cita su fuente y necesita internet.
+  Para la demo se puede cambiar el relieve por el MDT del IGN recortado a la Costa Tropical y guardado en el repo. Capas Estado, Humedad del suelo, Depósitos y Sin señal. Cada
   finca es su contorno si lo tiene o un círculo en su centro. La destacada lleva tarjeta con «Abrir panel»
   (`/dashboard?parcela=<id>`; el panel aún no lee el parámetro) y late si está fuera de margen.
 - **Demetreo** asoma en el mapa cuando hay una finca fuera de margen (no en el móvil).
