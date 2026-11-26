@@ -1,0 +1,165 @@
+"""Pruebas de las tarjetas de la pantalla de parcelas (C4, issue #31).
+
+Las tarjetas se arman con las respuestas reales de la API sobre el seed (3 fincas, 14 sensores),
+así que si alguien cambia un campo de la API estas pruebas lo notan.
+"""
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from demeter.api.app import api
+from demeter.state import parcelas_vista as v
+
+pytestmark = pytest.mark.usefixtures("api_db")
+
+client = TestClient(api)
+KEY = {"X-API-Key": "demo-ingest-key"}
+AHORA = datetime(2026, 11, 26, 10, 0, tzinfo=timezone.utc)
+
+
+def auth(role="admin"):
+    r = client.post("/api/auth/login", json={"username": role, "password": "demo1234"})
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def post(sensor, value, minutos=1):
+    when = datetime.now(timezone.utc) - timedelta(minutes=minutos)
+    body = {"value": value, "timestamp": when.isoformat()}
+    assert client.post(f"/api/sensors/{sensor}/data", json=body, headers=KEY).status_code == 200
+
+
+def fincas(ahora=None):
+    """Lo mismo que hace ``cargar_fincas``, pero con el cliente de pruebas."""
+    h = auth()
+    ahora = ahora or datetime.now(timezone.utc)
+    out = []
+    for p in client.get("/api/parcels", headers=h).json():
+        det = client.get(f"/api/parcels/{p['id']}", headers=h)
+        dash = client.get("/api/dashboard", params={"parcel_id": p["id"]}, headers=h)
+        rie = client.get(f"/api/parcels/{p['id']}/irrigation", headers=h)
+        ok = lambda r: r.json() if r.status_code == 200 else None  # noqa: E731
+        out.append(v.finca(p, ok(det), ok(dash), ok(rie), ahora))
+    return v.ordenar(out)
+
+
+# ---------------------------------------------------------------- con la API
+
+
+def test_sale_una_tarjeta_por_finca_con_sus_datos():
+    fs = fincas()
+    assert {f["nombre"] for f in fs} == {"Finca La Costa", "Huerta del Río", "Vega de Motril"}
+    costa = next(f for f in fs if f["nombre"] == "Finca La Costa")
+    assert costa["cultivo"] == "aguacate" and costa["municipio"] == "Almuñécar"
+    assert costa["n_sensores"] == 5 and len(costa["puntos"]) == 5
+    assert costa["lat"] and costa["lon"]
+    assert costa["foto"].startswith("/proto/img/")
+
+
+def test_sin_lecturas_todo_espera_datos():
+    for f in fincas():
+        assert f["estado"] == "sin_datos"
+        assert f["hace_txt"] == "sin datos"
+        assert f["accion_titulo"] == "Esperando datos"
+
+
+def test_una_humedad_baja_pone_la_finca_primera_y_dice_que_falta_agua():
+    for i, valor in enumerate((34, 30, 26, 22, 19)):
+        post("h001", valor, minutos=10 - i)
+    fs = fincas()
+    assert fs[0]["nombre"] == "Finca La Costa"
+    costa = fs[0]
+    assert costa["estado"] == "alerta" and costa["n_fuera"] == 1
+    assert costa["critico_nombre"] == "Humedad del suelo" and costa["critico_valor"] == "19 %"
+    assert costa["critico_alerta"] is True
+    assert costa["spark"].count(",") == 5  # cinco puntos en la mini gráfica
+    assert costa["accion_tono"] == "alerta"
+    assert "19 %" in costa["accion_texto"] or "Regar" in costa["accion_titulo"]
+    assert costa["hace_txt"].startswith("hace ")
+
+
+def test_el_deposito_sale_de_su_sensor():
+    post("d001", 71)
+    costa = next(f for f in fincas() if f["nombre"] == "Finca La Costa")
+    assert costa["deposito"] == 71 and costa["deposito_txt"] == "Depósito · 71 %"
+
+
+# ---------------------------------------------------------------- piezas sueltas
+
+
+def _snap(sid, tipo, status, valor=None, lo=None, hi=None, ts="2026-11-26T09:58:00Z", desc="Bancal 3"):
+    last = {"sensor_id": sid, "timestamp": ts, "value": valor} if valor is not None else None
+    return {
+        "sensor": {"id": sid, "type": tipo, "unit": "%", "description": desc, "threshold_low": lo, "threshold_high": hi},
+        "last": last, "status": status, "recent": [valor] * 3 if valor is not None else [],
+    }
+
+
+def test_el_peor_estado_manda():
+    assert v.estado_finca(["ok", "sin_senal", "alerta"]) == "alerta"
+    assert v.estado_finca(["ok", "sin_senal"]) == "sin_senal"
+    assert v.estado_finca([]) == "sin_datos"
+
+
+def test_ordenar_por_urgencia_y_las_de_baja_al_final():
+    base = {"n_fuera": 0, "n_sin_senal": 0, "activa": True}
+    fs = [
+        {**base, "nombre": "B", "urgencia": 3},
+        {**base, "nombre": "A", "urgencia": 1, "n_sin_senal": 1},
+        {**base, "nombre": "C", "urgencia": 0, "n_fuera": 1, "activa": False},
+        {**base, "nombre": "D", "urgencia": 0, "n_fuera": 2},
+    ]
+    assert [f["nombre"] for f in v.ordenar(fs)] == ["D", "A", "B", "C"]
+
+
+def test_filtros():
+    fs = [
+        {"nombre": "La Costa", "municipio": "Almuñécar", "cultivo": "aguacate", "estado": "alerta"},
+        {"nombre": "Vega", "municipio": "Motril", "cultivo": "tomate", "estado": "ok"},
+    ]
+    assert [f["nombre"] for f in v.filtrar(fs, "avisos")] == ["La Costa"]
+    assert [f["nombre"] for f in v.filtrar(fs, "margen")] == ["Vega"]
+    assert [f["nombre"] for f in v.filtrar(fs, cultivo="Tomate")] == ["Vega"]
+    assert [f["nombre"] for f in v.filtrar(fs, texto="almu")] == ["La Costa"]
+
+
+def test_accion_sin_senal_y_en_margen():
+    a = v.accion([_snap("a003", "humedad_ambiente", "offline", 50, ts="2026-11-26T09:46:00Z")], None, AHORA)
+    assert a["tono"] == "sin_senal" and "a003" in a["texto"] and "14 min" in a["texto"]
+    a = v.accion([_snap("h002", "humedad_suelo", "ok", 41, 25, 60)], None, AHORA)
+    assert a == {"titulo": "Todo en margen.", "texto": "No hace falta hacer nada ahora.", "tono": "ok"}
+
+
+def test_accion_usa_el_consejo_de_riego_si_lo_hay():
+    snaps = [_snap("h001", "humedad_suelo", "LOW", 19, 25, 60)]
+    riego = {"action": "irrigate", "summary": "Riega 2.400 L en 25 min antes de las 11:00."}
+    a = v.accion(snaps, riego, AHORA)
+    assert a["titulo"] == "Regar Bancal 3" and a["texto"] == riego["summary"]
+
+
+def test_hace():
+    assert v.hace("2026-11-26T09:59:20Z", AHORA) == "hace 40 s"
+    assert v.hace("2026-11-26T09:57:00Z", AHORA) == "hace 3 min"
+    assert v.hace("2026-11-26T07:00:00+00:00", AHORA) == "hace 3 h"
+    assert v.hace(None, AHORA) == "sin datos"
+
+
+def test_lluvia():
+    hora = lambda h, mm=0.0, p=0: {"time": (AHORA + timedelta(hours=h)).isoformat(), "rain_mm": mm, "rain_probability_pct": p}  # noqa: E731
+    assert v.lluvia(None, AHORA) == ""
+    assert v.lluvia({"forecast": [hora(h) for h in range(72)]}, AHORA) == "Sin lluvia en 3 días"
+    assert v.lluvia({"forecast": [hora(3, mm=2)]}, AHORA) == "Lluvia hoy hacia las 14:00"
+    # 26-nov-2026 es jueves: +48 h es sábado
+    assert v.lluvia({"forecast": [hora(1), hora(48, p=80)]}, AHORA) == "Lluvia el sábado"
+
+
+def test_spark():
+    s = v.spark([34, 30, 26, 22, 19], 25, 60)
+    assert len(s["puntos"].split()) == 5 and s["umbral_y"] > 0
+    assert v.spark([19]) == {"puntos": "", "umbral_y": -1}
+
+
+def test_foto_por_cultivo():
+    assert v.foto_cultivo("Aguacate") == v.FOTOS_CULTIVO["aguacate"]
+    assert v.foto_cultivo(None) == v.FOTO_GENERICA
