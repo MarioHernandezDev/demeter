@@ -165,6 +165,7 @@ html.dark body.p-parcelas { background: #0f1410; }
   .parc .maplibregl-ctrl-group, .parc .maplibregl-ctrl-scale { display: none; } /* en el móvil se hace zoom con los dedos */
   .pm__centrar { bottom: 40px; }
   .parc-grid { grid-template-columns: 1fr; }
+  .parc-filtros h2 { flex-basis: 100%; }
 }
 
 /* ---------------------------------------------------------------- reducir movimiento */
