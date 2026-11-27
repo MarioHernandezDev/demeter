@@ -10,7 +10,7 @@ se ve sale de la API a través de :class:`ParcelasState`.
 - Debajo: las fincas por urgencia, con filtros por estado y cultivo y, para el admin, las dadas
   de baja. Cada tarjeta: foto según el cultivo, un punto por sensor, el sensor crítico con su
   mini gráfica de las últimas lecturas, qué hacer, el depósito y la próxima lluvia.
-- Agenda del día, entre el mapa y la lista: la tira de las últimas 24 h de cada finca (una
+- Mapa y fincas lado a lado y, debajo, la agenda del día: la tira de las últimas 24 h de cada finca (una
   casilla por hora con su peor estado) y «Hoy toca», una tarea por alerta activa que se tacha
   marcando la alerta como leída (solo admin y técnico).
 - En el móvil se elige entre ver el mapa o la lista (la agenda va con la lista).
@@ -373,7 +373,7 @@ def parcelas() -> rx.Component:
             _resumen(),
             rx.cond(S.error != "", rx.el.p(S.error, class_name="parc-error", role="alert")),
             _grupo((("mapa", "Mapa"), ("lista", "Lista")), S.vista, S.poner_vista, "Ver como", "parc-seg parc-vista"),
-            rx.el.div(_mapa(), _agenda(), _lista(), class_name=f"parc-cuerpo parc-cuerpo--{S.vista}"),
+            rx.el.div(_mapa(), _lista(), _agenda(), class_name=f"parc-cuerpo parc-cuerpo--{S.vista}"),
             id="top",
             class_name="parc",
         ),

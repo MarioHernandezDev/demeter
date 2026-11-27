@@ -48,7 +48,14 @@ html.dark body.p-parcelas { background: #0f1410; }
 .parc-vista { display: none; }
 
 /* ---------------------------------------------------------------- mapa */
-.parc-cuerpo { display: flex; flex-direction: column; gap: 18px; }
+/* Como la versión 4 del lienzo: mapa y fincas lado a lado y, debajo, la agenda del día. */
+.parc-cuerpo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr); grid-template-areas: "mapa lista" "agenda agenda"; gap: 18px; align-items: start; }
+.parc-cuerpo > .parc-mapa { grid-area: mapa; height: 640px; }
+.parc-cuerpo > .parc-lista { grid-area: lista; height: 640px; overflow: auto; overscroll-behavior: contain; padding: 0 6px 6px 2px; scrollbar-width: thin; }
+.parc-cuerpo > .parc-agenda { grid-area: agenda; }
+.parc-lista .parc-filtros { position: sticky; top: 0; z-index: 2; padding: 2px 0 10px; background: var(--p-fondo); }
+.parc-lista .parc-grid { grid-template-columns: 1fr; gap: 12px; }
+.parc-lista .parc-filtros h2 { flex-basis: 100%; }
 .parc-mapa { position: relative; height: 560px; border-radius: 22px; overflow: hidden; background: #e9ece4; border: 1px solid var(--p-linea); }
 .parc-mapa__capas { position: absolute; z-index: 5; left: 16px; top: 16px; right: 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; pointer-events: none; }
 .parc-mapa__capas > * { pointer-events: auto; box-shadow: 0 4px 14px rgba(18,31,6,.1); }
@@ -199,7 +206,12 @@ html.dark .parc-3d[aria-pressed="true"] { background: var(--p-alerta); color: #1
 @media (max-width: 1024px) { .parc-agenda { grid-template-columns: 1fr; } }
 
 /* ---------------------------------------------------------------- tableta y móvil */
-@media (max-width: 1024px) { .parc { padding: 96px 20px 64px; } .parc-mapa { height: 480px; } }
+@media (max-width: 1024px) {
+  .parc { padding: 96px 20px 64px; }
+  .parc-cuerpo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "mapa" "agenda" "lista"; }
+  .parc-cuerpo > .parc-mapa { height: 480px; }
+  .parc-cuerpo > .parc-lista { height: auto; overflow: visible; }
+}
 @media (max-width: 760px) {
   .parc { padding: 88px 14px 110px; gap: 12px; }
   .parc-cab h1 { font-size: 28px; }
@@ -213,7 +225,7 @@ html.dark .parc-3d[aria-pressed="true"] { background: var(--p-alerta); color: #1
   .parc-hora { height: 20px; }
   .parc-agenda__hoy { margin: 40px 10px 0; padding: 150px 18px 64px; }
   .parc-agenda__hoy::before { inset: -40px -10px -24px; }
-  .parc-mapa { height: calc(100svh - 340px); min-height: 380px; }
+  .parc-cuerpo > .parc-mapa { height: calc(100svh - 340px); min-height: 380px; }
   .parc-mapa__capas { left: 10px; right: 10px; top: 10px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
   .parc-mapa__capas .parc-seg { flex: none; flex-wrap: nowrap; }
   .parc-mapa__capas .parc-seg button { white-space: nowrap; }
