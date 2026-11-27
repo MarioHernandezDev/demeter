@@ -177,7 +177,10 @@ html.dark .parc-3d[aria-pressed="true"] { background: var(--p-alerta); color: #1
 .parc-tira__leyenda { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--p-suave); }
 .parc-tira__leyenda li { display: inline-flex; align-items: center; gap: 6px; }
 .parc-tira__leyenda .parc-hora { width: 14px; height: 14px; border-radius: 3px; }
-.parc-agenda__hoy { position: relative; background: var(--p-tinta); color: #fcfcfc; }
+.parc-agenda__hoy { position: relative; isolation: isolate; overflow: hidden; background: var(--p-tinta); color: #fcfcfc; }
+/* Un aguacate de fondo, casi invisible: se reconoce si lo miras, pero no compite con las tareas. */
+.parc-agenda__hoy::before { content: ""; position: absolute; z-index: -1; right: -46px; top: 50%; width: 300px; height: 390px;
+  transform: translateY(-50%) rotate(-14deg); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 260'%3E%3Cpath d='M100 8C82 8 72 26 66 52C58 86 22 118 22 170c0 48 36 82 78 82s78-34 78-82c0-52-36-84-44-118C128 26 118 8 100 8Z' fill='none' stroke='%23ffffff' stroke-width='7'/%3E%3Cpath d='M100 34C88 34 82 48 78 66C72 94 46 122 46 166c0 36 25 62 54 62s54-26 54-62c0-44-26-72-32-100C118 48 112 34 100 34Z' fill='%23ffffff' fill-opacity='.35'/%3E%3Cellipse cx='100' cy='168' rx='30' ry='34' fill='%23ffffff'/%3E%3Cpath d='M100 8c4-6 12-8 18-6' fill='none' stroke='%23ffffff' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; opacity: .07; pointer-events: none; }
 .parc-agenda__hoy .parc-agenda__cab small { color: #b7c0c4; }
 .parc-tareas { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .parc-tarea label { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 16px; background: rgba(255,255,255,.07); cursor: pointer; }
