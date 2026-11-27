@@ -163,3 +163,60 @@ def test_spark():
 def test_foto_por_cultivo():
     assert v.foto_cultivo("Aguacate") == v.FOTOS_CULTIVO["aguacate"]
     assert v.foto_cultivo(None) == v.FOTO_GENERICA
+
+
+# ---------------------------------------------------------------- agenda del día
+
+
+SUELO = {"id": "h001", "type": "humedad_suelo", "description": "Bancal 3", "threshold_low": 25, "threshold_high": 60}
+TEMP = {"id": "t001", "type": "temperatura", "description": "Estación norte", "threshold_low": 8, "threshold_high": 35}
+
+
+def _lect(horas_atras: float, valor: float) -> dict:
+    return {"timestamp": (AHORA - timedelta(hours=horas_atras)).isoformat(), "value": valor}
+
+
+def test_tira_24h_hora_a_hora():
+    lecturas = {
+        "h001": [_lect(23.5, 40), _lect(2.5, 27), _lect(0.5, 19)],  # bien → cerca → fuera
+        "t001": [_lect(23.5, 20), _lect(2.5, 21), _lect(0.5, 22)],
+    }
+    tira = v.tira_24h([SUELO, TEMP], lecturas, AHORA)
+    assert len(tira) == 24
+    assert tira[0]["estado"] == "ok"
+    assert tira[21]["estado"] == "cerca"  # 27 % está a menos de un 10 % del mínimo (25 + 3,5)
+    assert tira[23]["estado"] == "alerta" and tira[23]["titulo"].startswith("La última hora")
+    assert tira[10]["estado"] == "sin_datos"
+
+
+def test_tira_24h_sensor_callado():
+    lecturas = {"h001": [_lect(0.5, 40)], "t001": []}
+    assert v.tira_24h([SUELO, TEMP], lecturas, AHORA)[23]["estado"] == "sin_senal"
+
+
+def test_tareas_una_por_alerta_activa():
+    panel = {
+        "sensors": [{"sensor": SUELO}, {"sensor": {"id": "a003", "type": "humedad_ambiente", "description": "Invernadero"}}],
+        "alerts": [
+            {"id": 7, "sensor_id": "h001", "type": "LOW", "acknowledged": False, "resolved_at": None},
+            {"id": 8, "sensor_id": "a003", "type": "OFFLINE", "acknowledged": True, "resolved_at": None},
+            {"id": 9, "sensor_id": "h001", "type": "LOW", "acknowledged": False, "resolved_at": "2026-11-26T08:00:00Z"},
+        ],
+    }
+    ts = v.tareas("Finca La Costa", 1, panel, {"action": "irrigate", "summary": "Riega 2.400 L antes de las 11:00."})
+    assert [t["alerta_id"] for t in ts] == [7, 8]  # la resuelta no es tarea
+    assert ts[0]["texto"] == "Regar Bancal 3 · Finca La Costa" and ts[0]["cuando"].startswith("Riega")
+    assert ts[1]["texto"].startswith("Revisar el sensor a003") and ts[1]["hecha"] is True
+    assert [t["alerta_id"] for t in v.ordenar_tareas(list(reversed(ts)))] == [7, 8]
+
+
+def test_la_api_da_tira_y_tareas():
+    post("h001", 19)
+    h = auth()
+    costa = next(p for p in client.get("/api/parcels", headers=h).json() if p["name"] == "Finca La Costa")
+    dash = client.get("/api/dashboard", params={"parcel_id": costa["id"]}, headers=h).json()
+    desde = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    lect = {s["sensor"]["id"]: client.get(f"/api/sensors/{s['sensor']['id']}/data", params={"since": desde, "limit": 1000}, headers=h).json() for s in dash["sensors"]}
+    f = v.finca(costa, None, dash, None, datetime.now(timezone.utc), lect)
+    assert len(f["tira"]) == 24 and f["tira"][-1]["estado"] in ("alerta", "sin_senal")
+    assert any(t["texto"].startswith("Regar") for t in f["tareas"])
