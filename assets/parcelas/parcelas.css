@@ -177,10 +177,12 @@ html.dark .parc-3d[aria-pressed="true"] { background: var(--p-alerta); color: #1
 .parc-tira__leyenda { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--p-suave); }
 .parc-tira__leyenda li { display: inline-flex; align-items: center; gap: 6px; }
 .parc-tira__leyenda .parc-hora { width: 14px; height: 14px; border-radius: 3px; }
-.parc-agenda__hoy { position: relative; isolation: isolate; overflow: hidden; background: var(--p-tinta); color: #fcfcfc; }
-/* Un aguacate de fondo, casi invisible: se reconoce si lo miras, pero no compite con las tareas. */
-.parc-agenda__hoy::before { content: ""; position: absolute; z-index: -1; right: -46px; top: 50%; width: 300px; height: 390px;
-  transform: translateY(-50%) rotate(-14deg); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 260'%3E%3Cpath d='M100 8C82 8 72 26 66 52C58 86 22 118 22 170c0 48 36 82 78 82s78-34 78-82c0-52-36-84-44-118C128 26 118 8 100 8Z' fill='none' stroke='%23ffffff' stroke-width='7'/%3E%3Cpath d='M100 34C88 34 82 48 78 66C72 94 46 122 46 166c0 36 25 62 54 62s54-26 54-62c0-44-26-72-32-100C118 48 112 34 100 34Z' fill='%23ffffff' fill-opacity='.35'/%3E%3Cellipse cx='100' cy='168' rx='30' ry='34' fill='%23ffffff'/%3E%3Cpath d='M100 8c4-6 12-8 18-6' fill='none' stroke='%23ffffff' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; opacity: .07; pointer-events: none; }
+/* «Hoy toca» con forma de aguacate: la silueta (cuello estrecho, barriga redonda, filo verde de piel y el
+   hueso apenas insinuado) se dibuja detrás y es más grande que el contenido, así las curvas no cortan nada. */
+.parc-agenda__hoy { position: relative; isolation: isolate; margin: 40px 24px 0; background: transparent; color: #fcfcfc; padding: 178px 26px 72px; }
+.parc-agenda__hoy::before { content: ""; position: absolute; z-index: -1; inset: -40px -44px -24px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 130' preserveAspectRatio='none'%3E%3Cpath d='M50 3C36 3 31 13 29 25C27 36 3 44 3 78C3 110 26 127 50 127C74 127 97 110 97 78C97 44 73 36 71 25C69 13 64 3 50 3Z' fill='%2312181a' stroke='%233e5a22' stroke-width='5' vector-effect='non-scaling-stroke'/%3E%3Cellipse cx='50' cy='94' rx='19' ry='17' fill='%23ffffff' fill-opacity='.045'/%3E%3Cpath d='M50 3C51 0 54-1 57 0' fill='none' stroke='%233e5a22' stroke-width='4' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat; filter: drop-shadow(0 18px 30px rgba(18,24,26,.18)); }
+.parc-agenda__hoy .parc-agenda__cab { flex-direction: column; align-items: center; text-align: center; gap: 4px; }
 .parc-agenda__hoy .parc-agenda__cab small { color: #b7c0c4; }
 .parc-tareas { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .parc-tarea label { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 16px; background: rgba(255,255,255,.07); cursor: pointer; }
@@ -191,10 +193,9 @@ html.dark .parc-3d[aria-pressed="true"] { background: var(--p-alerta); color: #1
 .parc-tarea__txt.is-hecha { text-decoration: line-through; color: #8a9499; }
 .parc-tarea small { font: 11px var(--p-mono); color: #f07a45; line-height: 1.4; }
 .parc-tarea--sin_senal small { color: #b7c0c4; }
-.parc-agenda__mas { color: #f07a45; font-size: 14px; font-weight: 600; text-decoration: none; }
+.parc-agenda__mas { align-self: center; color: #f07a45; font-size: 14px; font-weight: 600; text-decoration: none; }
 .parc-agenda__mas:hover { text-decoration: underline; }
-.parc-agenda__nota { margin: 0; font-size: 12px; color: #b7c0c4; padding-right: 64px; }
-.parc-agenda__demetreo { position: absolute; right: 14px; bottom: 10px; width: 56px; height: 56px; object-fit: contain; }
+.parc-agenda__nota { margin: 0 auto; max-width: 62%; font-size: 12px; line-height: 1.4; color: #b7c0c4; text-align: center; }
 @media (max-width: 1024px) { .parc-agenda { grid-template-columns: 1fr; } }
 
 /* ---------------------------------------------------------------- tableta y móvil */
@@ -210,6 +211,8 @@ html.dark .parc-3d[aria-pressed="true"] { background: var(--p-alerta); color: #1
   .parc-tira__fila { grid-template-columns: 1fr; gap: 6px; }
   .parc-tira__escala { padding-left: 0; }
   .parc-hora { height: 20px; }
+  .parc-agenda__hoy { margin: 40px 10px 0; padding: 150px 18px 64px; }
+  .parc-agenda__hoy::before { inset: -40px -10px -24px; }
   .parc-mapa { height: calc(100svh - 340px); min-height: 380px; }
   .parc-mapa__capas { left: 10px; right: 10px; top: 10px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
   .parc-mapa__capas .parc-seg { flex: none; flex-wrap: nowrap; }
@@ -242,5 +245,5 @@ html.dark .parc-leyenda { background: rgba(24,32,25,.95); }
 html.dark .parc-card__accion { background: rgba(255,255,255,.04); }
 html.dark .parc-demetreo p { background: #e7ece4; color: #121f06; }
 html.dark .parc-resumen .is-off { color: var(--p-suave); }
-html.dark .parc-agenda__hoy { background: #0b0f0c; box-shadow: inset 0 0 0 1px var(--p-linea); }
+
 html.dark .parc-hora--sin_senal { background: repeating-linear-gradient(45deg, #56626a 0 4px, #222d22 4px 8px); }

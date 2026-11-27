@@ -305,7 +305,6 @@ def _agenda() -> rx.Component:
                 ),
                 class_name="parc-agenda__nota",
             ),
-            rx.el.img(src=DEMETREO, alt="", width=64, height=64, class_name="parc-agenda__demetreo"),
             class_name="parc-agenda__hoy",
         ),
         class_name="parc-agenda",
