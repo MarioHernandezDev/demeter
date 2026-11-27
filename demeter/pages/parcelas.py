@@ -10,7 +10,10 @@ se ve sale de la API a través de :class:`ParcelasState`.
 - Debajo: las fincas por urgencia, con filtros por estado y cultivo y, para el admin, las dadas
   de baja. Cada tarjeta: foto según el cultivo, un punto por sensor, el sensor crítico con su
   mini gráfica de las últimas lecturas, qué hacer, el depósito y la próxima lluvia.
-- En el móvil se elige entre ver el mapa o la lista.
+- Agenda del día, entre el mapa y la lista: la tira de las últimas 24 h de cada finca (una
+  casilla por hora con su peor estado) y «Hoy toca», una tarea por alerta activa que se tacha
+  marcando la alerta como leída (solo admin y técnico).
+- En el móvil se elige entre ver el mapa o la lista (la agenda va con la lista).
 
 Tipografía: esta pantalla prueba Schibsted Grotesk + JetBrains Mono (``assets/parcelas/parcelas.css``)
 sin tocar ``theme.py``; si el equipo la aprueba, se pasa al tema de toda la app.
@@ -220,6 +223,96 @@ def _tarjeta(f) -> rx.Component:
     )
 
 
+def _celda(t) -> rx.Component:
+    return rx.el.li(class_name=f"parc-hora parc-hora--{t['estado']}", title=t["titulo"])
+
+
+def _fila_tira(f) -> rx.Component:
+    return rx.el.li(
+        rx.el.button(
+            rx.el.b(f["nombre"]),
+            rx.el.small(f["accion_titulo"], class_name=f"parc-tira__que parc-tira__que--{f['accion_tono']}"),
+            type="button",
+            on_click=S.ver_en_mapa(f["id"]),
+            class_name="parc-tira__finca",
+        ),
+        rx.el.ul(
+            rx.foreach(f["tira"].to(list[dict]), _celda),
+            class_name="parc-tira__horas",
+            aria_label=f"{f['nombre']}: estado hora a hora en las últimas 24 horas",
+        ),
+        class_name="parc-tira__fila",
+    )
+
+
+def _tarea(t) -> rx.Component:
+    return rx.el.li(
+        rx.el.label(
+            rx.el.input(
+                type="checkbox",
+                name="tarea",
+                checked=t["hecha"].to(bool),
+                disabled=~S.puede_marcar | (S.marcando == t["alerta_id"].to(int)),
+                on_change=lambda v: S.marcar_tarea(t["alerta_id"], v),
+            ),
+            rx.el.span(
+                rx.el.span(t["texto"], class_name=rx.cond(t["hecha"].to(bool), "parc-tarea__txt is-hecha", "parc-tarea__txt")),
+                rx.el.small(t["cuando"]),
+            ),
+        ),
+        class_name=f"parc-tarea parc-tarea--{t['tono']}",
+    )
+
+
+def _agenda() -> rx.Component:
+    """Agenda del día: la tira de 24 h de cada finca y «Hoy toca» (las alertas activas como tareas)."""
+    return rx.el.section(
+        rx.el.div(
+            rx.el.div(
+                rx.el.h2("Las últimas ", rx.el.em("24 horas")),
+                rx.el.small("cada casilla es una hora · pasa por encima"),
+                class_name="parc-agenda__cab",
+            ),
+            rx.cond(
+                S.hay_tiras,
+                rx.el.ul(rx.foreach(S.visibles, _fila_tira), class_name="parc-tira"),
+                rx.el.p("Aún no hay lecturas de las últimas 24 horas.", class_name="parc-agenda__vacio"),
+            ),
+            rx.el.p(rx.el.span("hace 24 h"), rx.el.span("hace 12 h"), rx.el.span("ahora"), class_name="parc-tira__escala", aria_hidden="true"),
+            rx.el.ul(
+                *[rx.el.li(rx.el.i(class_name=f"parc-hora parc-hora--{c}", aria_hidden="true"), t) for c, t in (
+                    ("ok", "En margen"), ("cerca", "Cerca del límite"), ("alerta", "Fuera de margen"),
+                    ("sin_senal", "Algún sensor callado"), ("sin_datos", "Sin lecturas"),
+                )],
+                class_name="parc-tira__leyenda",
+                aria_label="Leyenda de la tira",
+            ),
+            class_name="parc-agenda__tira",
+        ),
+        rx.el.div(
+            rx.el.div(rx.el.h2("Hoy ", rx.el.em("toca")), rx.el.small(S.texto_tareas), class_name="parc-agenda__cab"),
+            rx.cond(
+                S.tareas.length() > 0,
+                rx.el.ul(rx.foreach(S.tareas_vista, _tarea), class_name="parc-tareas"),
+                rx.el.p("Nada pendiente: todas las fincas están en margen.", class_name="parc-agenda__vacio"),
+            ),
+            rx.cond(S.texto_mas_tareas != "", rx.el.a(S.texto_mas_tareas, href="/alertas", class_name="parc-agenda__mas")),
+            rx.el.p(
+                rx.cond(
+                    S.puede_marcar,
+                    "Al tachar una tarea, su alerta queda marcada como leída para todo el equipo.",
+                    "Solo un técnico o un admin puede tachar tareas.",
+                ),
+                class_name="parc-agenda__nota",
+            ),
+            rx.el.img(src=DEMETREO, alt="", width=64, height=64, class_name="parc-agenda__demetreo"),
+            class_name="parc-agenda__hoy",
+        ),
+        class_name="parc-agenda",
+        aria_label="Agenda del día",
+    )
+
+
 def _filtros() -> rx.Component:
     return rx.el.div(
         rx.el.h2("Por urgencia"),
@@ -281,7 +374,7 @@ def parcelas() -> rx.Component:
             _resumen(),
             rx.cond(S.error != "", rx.el.p(S.error, class_name="parc-error", role="alert")),
             _grupo((("mapa", "Mapa"), ("lista", "Lista")), S.vista, S.poner_vista, "Ver como", "parc-seg parc-vista"),
-            rx.el.div(_mapa(), _lista(), class_name=f"parc-cuerpo parc-cuerpo--{S.vista}"),
+            rx.el.div(_mapa(), _agenda(), _lista(), class_name=f"parc-cuerpo parc-cuerpo--{S.vista}"),
             id="top",
             class_name="parc",
         ),

@@ -98,3 +98,13 @@ def test_relieve_3d_y_pnoa_por_wmts(html):
     assert "wmts/pnoa-ma" in jsx and "GoogleMapsCompatible" in jsx
     assert '"3D"' in html and "parc-3d" in html
     assert hasattr(estado.ParcelasState, "cambiar_3d")
+
+
+def test_agenda_del_dia(html):
+    assert "24 horas" in html and "Hoy " in html and "toca" in html
+    assert "parc-hora" in html and "parc-tareas" in html
+    assert "marcar_tarea" in html.lower() or "marcar_tarea" in html
+    assert hasattr(estado.ParcelasState, "marcar_tarea")
+    css = (ASSETS / "parcelas" / "parcelas.css").read_text(encoding="utf-8")
+    for e in ("ok", "cerca", "alerta", "sin_senal", "sin_datos"):
+        assert f".parc-hora--{e}" in css

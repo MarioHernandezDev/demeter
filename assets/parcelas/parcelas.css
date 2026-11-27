@@ -150,6 +150,50 @@ html.dark .parc-3d[aria-pressed="true"] { background: var(--p-alerta); color: #1
 .parc-card__acciones { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .parc-card__acciones .parc-btn { padding: 0 10px; white-space: nowrap; font-size: 13px; }
 
+/* ---------------------------------------------------------------- agenda del día: 24 h y «Hoy toca» */
+.parc-agenda { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+.parc-agenda h2 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -.02em; }
+.parc-agenda h2 em { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; }
+.parc-agenda__cab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.parc-agenda__cab small { font: 12px var(--p-mono); color: var(--p-suave); }
+.parc-agenda__tira, .parc-agenda__hoy { padding: 20px; border-radius: 24px; display: flex; flex-direction: column; gap: 14px; }
+.parc-agenda__tira { background: var(--p-sup); }
+.parc-agenda__vacio { margin: 0; color: var(--p-suave); font-size: 14px; }
+.parc-tira { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.parc-tira__fila { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 14px; align-items: center; }
+.parc-tira__finca { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-width: 0; border-radius: 8px; }
+.parc-tira__finca:focus-visible { outline: 2px solid var(--p-verde); outline-offset: 3px; }
+.parc-tira__finca b { font-size: 15px; font-weight: 600; }
+.parc-tira__que { font: 11px var(--p-mono); color: var(--p-ok-texto); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.parc-tira__que--alerta { color: var(--p-alerta); } .parc-tira__que--sin_senal, .parc-tira__que--sin_datos { color: var(--p-suave); }
+.parc-tira__horas { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; }
+.parc-hora { display: block; height: 26px; border-radius: 4px; background: #d7dcd9; }
+.parc-hora--ok { background: rgba(47,138,99,.55); }
+.parc-hora--cerca { background: rgba(201,149,47,.8); }
+.parc-hora--alerta { background: var(--p-alerta); }
+.parc-hora--sin_senal { background: repeating-linear-gradient(45deg, #b7c0c4 0 4px, #e3e6e5 4px 8px); }
+.parc-hora--sin_datos { background: transparent; box-shadow: inset 0 0 0 1px var(--p-linea); }
+.parc-tira__escala { margin: -6px 0 0; padding-left: 194px; display: flex; justify-content: space-between; font: 11px var(--p-mono); color: var(--p-suave); }
+.parc-tira__leyenda { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--p-suave); }
+.parc-tira__leyenda li { display: inline-flex; align-items: center; gap: 6px; }
+.parc-tira__leyenda .parc-hora { width: 14px; height: 14px; border-radius: 3px; }
+.parc-agenda__hoy { position: relative; background: var(--p-tinta); color: #fcfcfc; }
+.parc-agenda__hoy .parc-agenda__cab small { color: #b7c0c4; }
+.parc-tareas { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.parc-tarea label { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 16px; background: rgba(255,255,255,.07); cursor: pointer; }
+.parc-tarea input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: #f07a45; cursor: pointer; }
+.parc-tarea input:disabled { cursor: not-allowed; }
+.parc-tarea label > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.parc-tarea__txt { font-size: 15px; line-height: 1.3; }
+.parc-tarea__txt.is-hecha { text-decoration: line-through; color: #8a9499; }
+.parc-tarea small { font: 11px var(--p-mono); color: #f07a45; line-height: 1.4; }
+.parc-tarea--sin_senal small { color: #b7c0c4; }
+.parc-agenda__mas { color: #f07a45; font-size: 14px; font-weight: 600; text-decoration: none; }
+.parc-agenda__mas:hover { text-decoration: underline; }
+.parc-agenda__nota { margin: 0; font-size: 12px; color: #b7c0c4; padding-right: 64px; }
+.parc-agenda__demetreo { position: absolute; right: 14px; bottom: 10px; width: 56px; height: 56px; object-fit: contain; }
+@media (max-width: 1024px) { .parc-agenda { grid-template-columns: 1fr; } }
+
 /* ---------------------------------------------------------------- tableta y móvil */
 @media (max-width: 1024px) { .parc { padding: 96px 20px 64px; } .parc-mapa { height: 480px; } }
 @media (max-width: 760px) {
@@ -159,7 +203,10 @@ html.dark .parc-3d[aria-pressed="true"] { background: var(--p-alerta); color: #1
   .parc-cab .parc-btn { order: 4; margin-left: auto; }
   .parc-vista { display: inline-flex; align-self: stretch; }
   .parc-vista button { flex: 1; }
-  .parc-cuerpo--mapa .parc-lista, .parc-cuerpo--lista .parc-mapa { display: none; }
+  .parc-cuerpo--mapa .parc-lista, .parc-cuerpo--mapa .parc-agenda, .parc-cuerpo--lista .parc-mapa { display: none; }
+  .parc-tira__fila { grid-template-columns: 1fr; gap: 6px; }
+  .parc-tira__escala { padding-left: 0; }
+  .parc-hora { height: 20px; }
   .parc-mapa { height: calc(100svh - 340px); min-height: 380px; }
   .parc-mapa__capas { left: 10px; right: 10px; top: 10px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
   .parc-mapa__capas .parc-seg { flex: none; flex-wrap: nowrap; }
@@ -192,3 +239,5 @@ html.dark .parc-leyenda { background: rgba(24,32,25,.95); }
 html.dark .parc-card__accion { background: rgba(255,255,255,.04); }
 html.dark .parc-demetreo p { background: #e7ece4; color: #121f06; }
 html.dark .parc-resumen .is-off { color: var(--p-suave); }
+html.dark .parc-agenda__hoy { background: #0b0f0c; box-shadow: inset 0 0 0 1px var(--p-linea); }
+html.dark .parc-hora--sin_senal { background: repeating-linear-gradient(45deg, #56626a 0 4px, #222d22 4px 8px); }
