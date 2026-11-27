@@ -99,6 +99,14 @@ Diseño «Parcelas v2» del lienzo del equipo: el mapa manda y debajo van las fi
   Para la demo se puede cambiar el relieve por el MDT del IGN recortado a la Costa Tropical y guardado en el repo. Capas Estado, Humedad del suelo, Depósitos y Sin señal. Cada
   finca es su contorno si lo tiene o un círculo en su centro. La destacada lleva tarjeta con «Abrir panel»
   (`/dashboard?parcela=<id>`; el panel aún no lee el parámetro) y late si está fuera de margen.
+- **Agenda del día**, entre el mapa y la lista:
+  - *Las últimas 24 horas*: una fila por finca y una casilla por hora con su peor estado (en margen, cerca del
+    límite —a menos de un 10 % del umbral—, fuera de margen, algún sensor callado o sin lecturas). Sale de
+    `GET /api/sensors/{id}/data?since=` de cada sensor, pedido cada 5 min. La API da como mucho 1000 lecturas
+    por sensor: con una por minuto, la tira cubre unas 16 h.
+  - *Hoy toca*: una tarea por alerta activa (regar, revisar un sensor callado, rellenar el depósito…). Tacharla
+    hace `PATCH /api/alerts/{id}` (alerta leída para todo el equipo); solo admin y técnico. Se ven cinco y el
+    resto enlaza a Alertas.
 - **Demetreo** asoma en el mapa cuando hay una finca fuera de margen (no en el móvil).
 - **Móvil:** se elige ver el mapa o la lista; capas en una fila que se desliza; zoom con los dedos.
 - **Tipografía de prueba**, solo en esta pantalla: Schibsted Grotesk (texto) + JetBrains Mono (cifras), cifras
