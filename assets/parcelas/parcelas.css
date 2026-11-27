@@ -184,11 +184,16 @@ html.dark .parc-3d[aria-pressed="true"] { background: var(--p-alerta); color: #1
 .parc-tira__leyenda { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--p-suave); }
 .parc-tira__leyenda li { display: inline-flex; align-items: center; gap: 6px; }
 .parc-tira__leyenda .parc-hora { width: 14px; height: 14px; border-radius: 3px; }
-/* «Hoy toca» con forma de aguacate: la silueta (cuello estrecho, barriga redonda, filo verde de piel y el
-   hueso apenas insinuado) se dibuja detrás y es más grande que el contenido, así las curvas no cortan nada. */
-.parc-agenda__hoy { position: relative; isolation: isolate; margin: 40px 24px 0; background: transparent; color: #fcfcfc; padding: 178px 26px 72px; }
-.parc-agenda__hoy::before { content: ""; position: absolute; z-index: -1; inset: -40px -44px -24px; pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 130' preserveAspectRatio='none'%3E%3Cpath d='M50 3C36 3 31 13 29 25C27 36 3 44 3 78C3 110 26 127 50 127C74 127 97 110 97 78C97 44 73 36 71 25C69 13 64 3 50 3Z' fill='%2312181a' stroke='%233e5a22' stroke-width='5' vector-effect='non-scaling-stroke'/%3E%3Cellipse cx='50' cy='94' rx='19' ry='17' fill='%23ffffff' fill-opacity='.045'/%3E%3Cpath d='M50 3C51 0 54-1 57 0' fill='none' stroke='%233e5a22' stroke-width='4' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat; filter: drop-shadow(0 18px 30px rgba(18,24,26,.18)); }
+/* «Hoy toca» con forma de aguacate, discreta: un óvalo un poco más estrecho arriba (radios más altos arriba
+   que abajo), el filo verde de la piel, el rabito y el hueso apenas insinuado detrás de la nota final. */
+.parc-agenda__hoy { position: relative; isolation: isolate; overflow: visible; margin-top: 14px; padding: 46px 30px 58px; color: #fcfcfc;
+  background: radial-gradient(120% 70% at 50% 100%, #1d2a17 0%, var(--p-tinta) 62%);
+  border-radius: 44% 44% 50% 50% / 20% 20% 32% 32%;
+  box-shadow: 0 0 0 4px #3e5a22, 0 0 0 5px rgba(18,24,26,.18), 0 22px 40px -18px rgba(18,24,26,.45); }
+.parc-agenda__hoy::before { content: ""; position: absolute; z-index: -1; left: 50%; bottom: 7%; width: 34%; aspect-ratio: 1 / 1.1;
+  transform: translateX(-50%); border-radius: 50%; background: radial-gradient(circle at 36% 32%, rgba(255,255,255,.08), rgba(255,255,255,.025) 70%); pointer-events: none; }
+.parc-agenda__hoy::after { content: ""; position: absolute; left: 50%; top: -15px; width: 9px; height: 18px; margin-left: -2px;
+  border-radius: 6px 6px 3px 3px; background: #3e5a22; transform: rotate(14deg); pointer-events: none; }
 .parc-agenda__hoy .parc-agenda__cab { flex-direction: column; align-items: center; text-align: center; gap: 4px; }
 .parc-agenda__hoy .parc-agenda__cab small { color: #b7c0c4; }
 .parc-tareas { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
@@ -223,8 +228,7 @@ html.dark .parc-3d[aria-pressed="true"] { background: var(--p-alerta); color: #1
   .parc-tira__fila { grid-template-columns: 1fr; gap: 6px; }
   .parc-tira__escala { padding-left: 0; }
   .parc-hora { height: 20px; }
-  .parc-agenda__hoy { margin: 40px 10px 0; padding: 150px 18px 64px; }
-  .parc-agenda__hoy::before { inset: -40px -10px -24px; }
+  .parc-agenda__hoy { margin: 14px 4px 0; padding: 40px 18px 54px; border-radius: 44% 44% 40% 40% / 14% 14% 18% 18%; }
   .parc-cuerpo > .parc-mapa { height: calc(100svh - 340px); min-height: 380px; }
   .parc-mapa__capas { left: 10px; right: 10px; top: 10px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
   .parc-mapa__capas .parc-seg { flex: none; flex-wrap: nowrap; }
