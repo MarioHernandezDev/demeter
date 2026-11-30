@@ -35,7 +35,7 @@ ADMIN = {
     ("POST", "/api/users/{user_id}/password-reset"),
 }
 EDITOR = {
-    ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
+    ("POST", "/api/parcels"), ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
     ("POST", "/api/parcels/{parcel_id}/zones"), ("POST", "/api/parcels/{parcel_id}/elements"),
     ("DELETE", "/api/elements/{element_id}"), ("POST", "/api/parcels/{parcel_id}/transactions"),
     ("PATCH", "/api/alerts/{alert_id}"), ("POST", "/api/alerts/ack-all"),

@@ -43,7 +43,9 @@ USERS = [
 # (nombre, municipio, cultivo, latitud, longitud). Las coordenadas son el CENTRO de la finca.
 # Todas pertenecen al usuario ``admin``.
 PARCELS = [
-    ("Finca La Costa", "Almuñécar", "aguacate", 36.7340, -3.6910),
+    # Carchuna (Motril), zona de invernaderos: el Panel y `sample_data.py` usan este nombre y estas
+    # coordenadas, y el clima real de la API sale de ellas.
+    ("Finca La Costa", "Carchuna, Motril", "aguacate", 36.7174, -3.4301),
     ("Huerta del Río", "Almuñécar", "mango", 36.7405, -3.6830),
     ("Vega de Motril", "Motril", "tomate", 36.7452, -3.5101),
 ]

@@ -51,7 +51,7 @@ def test_sale_una_tarjeta_por_finca_con_sus_datos():
     fs = fincas()
     assert {f["nombre"] for f in fs} == {"Finca La Costa", "Huerta del Río", "Vega de Motril"}
     costa = next(f for f in fs if f["nombre"] == "Finca La Costa")
-    assert costa["cultivo"] == "aguacate" and costa["municipio"] == "Almuñécar"
+    assert costa["cultivo"] == "aguacate" and costa["municipio"] == "Carchuna, Motril"
     assert costa["n_sensores"] == 5 and len(costa["puntos"]) == 5
     assert costa["lat"] and costa["lon"]
     assert costa["foto"].startswith("/proto/img/")
