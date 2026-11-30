@@ -9,7 +9,7 @@ from demeter.api import sample_data as d
 from demeter.api import schemas as s
 from demeter.db import conexion, repositorio as repo, seed
 from demeter.models import Sensor, SensorData
-from demeter.services import weather
+from demeter.services import correo, limite, weather
 
 
 # bcrypt es lento a propósito: en las pruebas se usa el mínimo de rondas (4) y el hash de
@@ -79,3 +79,15 @@ def datos_ejemplo(api_db):
                 last_seen_at=series[-1].timestamp))
         session.commit()
     return api_db
+
+
+@pytest.fixture(autouse=True)
+def cuentas_limpias(monkeypatch):
+    """Sin límites de intentos ni correos de otras pruebas, y sin SMTP ni Google configurados."""
+    limite.clear()
+    correo.OUTBOX.clear()
+    for nombre in ("DEMETER_SMTP_HOST", "DEMETER_GOOGLE_CLIENT_ID", "DEMETER_REGISTRATION",
+                   "DEMETER_REQUIRE_VERIFIED_EMAIL", "DEMETER_PUBLIC_URL"):
+        monkeypatch.delenv(nombre, raising=False)
+    yield
+    limite.clear()

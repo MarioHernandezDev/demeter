@@ -80,7 +80,7 @@ def test_crear_usuario_guarda_el_hash_y_puede_entrar():
     assert r.status_code == 201
     u = r.json()
     assert u["username"] == "marta" and u["email"] == "marta@correo.es" and u["role"] == "lector"
-    assert u["email_verified"] is False and "password" not in u
+    assert u["email_verified"] is True and "password" not in u  # un admin responde del correo
     with Session(conexion.get_engine()) as s:
         row = s.exec(select(User).where(User.username == "marta")).one()
     assert row.password_hash != NUEVO["password"] and verify_password(NUEVO["password"], row.password_hash)
