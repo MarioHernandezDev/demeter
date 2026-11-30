@@ -42,7 +42,7 @@ class DemoUserStore:
     def __init__(self) -> None:
         demo_hash = hash_password("demo1234")
         # Copias propias: cambiar a un usuario en un almacén no toca los datos de ejemplo.
-        self._users = [StoredUser(u.model_copy(), demo_hash) for u in d.USERS.values()]
+        self._users = [StoredUser(u.model_copy(update={"email_verified": True}), demo_hash) for u in d.USERS.values()]
 
     def get_by_username(self, username: str) -> Optional[StoredUser]:
         return next((u for u in self._users if u.user.username == username), None)

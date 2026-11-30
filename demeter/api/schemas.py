@@ -85,6 +85,50 @@ class LoginResponse(BaseModel):
     user: Optional[User] = None
 
 
+class AuthConfig(BaseModel):
+    """Qué formas de entrar ofrece este servidor. ``GET /api/auth/config`` (público): la interfaz lo
+    lee para enseñar u ocultar «Crear cuenta» y «Entrar con Google»."""
+
+    registration_enabled: bool
+    email_verification_required: bool
+    google_enabled: bool
+    google_client_id: Optional[str] = None  # el de la app en Google Cloud (no es secreto)
+
+
+class RegisterRequest(BaseModel):
+    """Cuerpo de ``POST /api/auth/register``. La cuenta nueva es ``lector``: un admin la sube de rol."""
+
+    username: str = Field(pattern=r"^[A-Za-z0-9_.-]{3,30}$")  # se guarda en minúsculas
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)
+    password: str = Field(min_length=8, max_length=72)  # bcrypt solo lee 72 bytes
+
+
+class RegisterResult(BaseModel):
+    """Respuesta de ``POST /api/auth/register`` y ``/resend-verification``. **Siempre la misma**, exista o
+    no ya el correo, para no revelar qué correos tienen cuenta."""
+
+    message: str
+    verification_required: bool
+
+
+class TokenRequest(BaseModel):
+    """Cuerpo de ``POST /api/auth/verify-email``: el token del enlace que llegó por correo."""
+
+    token: str = Field(min_length=10, max_length=2000)
+
+
+class EmailRequest(BaseModel):
+    """Cuerpo de ``POST /api/auth/resend-verification``."""
+
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)
+
+
+class GoogleLoginRequest(BaseModel):
+    """Cuerpo de ``POST /api/auth/google``: el «ID token» que da el botón de Google."""
+
+    id_token: str = Field(min_length=10, max_length=4000)
+
+
 class UserCreate(BaseModel):
     """Cuerpo de ``POST /api/users`` (solo admin)."""
 

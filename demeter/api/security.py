@@ -80,11 +80,43 @@ def create_access_token(user_id: int, minutes: Optional[int] = None) -> str:
 
 
 def decode_access_token(token: str) -> Optional[int]:
-    """Id de usuario del token, o ``None`` si está caducado, manipulado o mal formado."""
+    """Id de usuario del token, o ``None`` si está caducado, manipulado o mal formado.
+
+    Un token **con propósito** (verificar el correo…) no vale como token de sesión: lleva el id del
+    usuario igual que uno de sesión y, si se aceptara, quien recibiera el enlace de verificación
+    tendría una sesión abierta sin conocer la contraseña.
+    """
     try:
         payload = jwt.decode(
             token, JWT_SECRET, algorithms=[ALGORITHM], options={"require": ["exp", "sub"]}
         )
+        if "purpose" in payload:
+            return None
         return int(payload["sub"])
     except (jwt.PyJWTError, ValueError):
         return None
+
+
+def create_purpose_token(purpose: str, user_id: int, minutes: int, **claims: str) -> str:
+    """Token firmado de un solo uso lógico (p. ej. ``verify-email``): solo vale para su propósito."""
+    now = datetime.now(timezone.utc)
+    payload = {"sub": str(user_id), "purpose": purpose, "iat": now,
+               "exp": now + timedelta(minutes=minutes), **claims}
+    return jwt.encode(payload, JWT_SECRET, algorithm=ALGORITHM)
+
+
+def decode_purpose_token(token: str, purpose: str) -> Optional[dict]:
+    """Las claims del token si es de ese propósito y sigue vigente; si no, ``None``."""
+    try:
+        payload = jwt.decode(
+            token, JWT_SECRET, algorithms=[ALGORITHM], options={"require": ["exp", "sub", "purpose"]}
+        )
+    except jwt.PyJWTError:
+        return None
+    if payload.get("purpose") != purpose:
+        return None
+    try:
+        payload["sub"] = int(payload["sub"])
+    except (TypeError, ValueError):
+        return None
+    return payload

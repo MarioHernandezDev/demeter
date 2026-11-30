@@ -48,7 +48,13 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | Método y ruta | Rol mínimo | Para qué |
 |---|---|---|
 | GET `/api/health` | — | Estado |
-| POST `/api/auth/login` · GET `/api/auth/me` | — · cualquiera | Sesión |
+| POST `/api/auth/login` · GET `/api/auth/me` | — · cualquiera | Sesión. El login admite usuario o correo; 10 fallos seguidos (misma IP y usuario) bloquean 5 min (429); sin el correo verificado, 403 |
+| GET `/api/auth/config` | público | Qué formas de entrar hay: `registration_enabled`, `email_verification_required`, `google_enabled` y `google_client_id`. La interfaz lo lee para enseñar u ocultar «Crear cuenta» y «Entrar con Google» |
+| POST `/api/auth/register` | público | **Crear cuenta**: `{username, email, password}` → 202 siempre con el mismo mensaje. Rol `lector`; envía el enlace de verificación. Nombre repetido 409; correo repetido, misma respuesta 202 sin crear nada; 429 tras 5 cuentas por hora y por IP; 403 si el registro está cerrado |
+| POST `/api/auth/verify-email` | público | `{token}` del enlace del correo → verifica y **abre sesión** (devuelve `LoginResponse`). 400 si está caducado (48 h), manipulado, es de otro correo o la cuenta está de baja |
+| POST `/api/auth/resend-verification` | público | `{email}` → 202 siempre igual; solo envía si la cuenta existe y no está verificada. 3 por hora |
+| POST `/api/auth/google` | público | **Entrar con Google**: `{id_token}` del botón de Google → `LoginResponse`. Crea la cuenta (rol `lector`) la primera vez. 503 sin configurar, 401 token inválido, 409 si el correo ya tiene cuenta con contraseña |
+| POST `/api/auth/google/link` | cualquiera | Con sesión: enlaza tu cuenta a una de Google **con el mismo correo**. 422 si no coincide, 409 si esa cuenta de Google es de otro usuario |
 | GET `/api/users` | admin | Todos los usuarios, también los de baja (con `email` y `email_verified`, nunca la contraseña) |
 | POST `/api/users` | admin | Crea un usuario: `username` (sin `@`), `email`, `password` (8–72), `role`. La contraseña se guarda con bcrypt. Nombre o correo repetidos (sin mirar mayúsculas): 409 |
 | PATCH `/api/users/{id}` | admin | Cambia `role` o `is_active` (baja o reactivación; no se borra). Un admin no puede quitarse a sí mismo el rol ni darse de baja (409). `null` da 422 |
@@ -199,3 +205,45 @@ memoria (`InMemoryIrrigationStore`) y sus pruebas (`tests/test_riego_programado.
 Tabla propuesta: `id`, `parcel_id` (FK), `zone_id` (FK, nulo), `start_at`, `minutes`, `status`,
 `created_by` (FK usuarios), `created_at`, `closed_at` (nulo), `closed_by` (FK, nulo). Todas las fechas
 con zona horaria (UTC). `is_due` no se guarda: la API lo calcula.
+
+## Cuentas y roles: crear cuenta, verificar el correo y entrar con Google
+
+**Reglas que valen para las tres formas de entrar** (contraseña, cuenta nueva, Google):
+
+| Cómo se crea la cuenta | Rol al crearla | Correo |
+|---|---|---|
+| Un admin (`POST /users`) | el que elija el admin | verificado (el admin responde) |
+| Registro propio (`POST /auth/register`) | **`lector`** | sin verificar hasta abrir el enlace |
+| Primera vez con Google (`POST /auth/google`) | **`lector`** | verificado por Google |
+| Los 3 usuarios del seed | `admin`, `tecnico`, `lector` | verificados |
+
+- **Nadie se da a sí mismo un rol.** El cuerpo del registro no admite rol. Una cuenta nueva solo puede
+  leer; **un admin la sube** con `PATCH /users/{id}` (`{"role": "tecnico"}`) y vale al instante, porque
+  el rol se lee de la base de datos en cada petición. Entrar con Google no reinicia el rol.
+- **Google se une por su identificador (`sub`), nunca por el correo.** Si alguien se registra en
+  Google con el correo de otra persona no entra en su cuenta: si ese correo ya tiene cuenta con
+  contraseña, 409. La única forma de unir las dos es con la sesión iniciada (`/auth/google/link`),
+  que prueba que controlas ambas. Un usuario que solo entra con Google no tiene contraseña.
+- **No se revela qué correos tienen cuenta:** el registro y el reenvío responden igual exista o no.
+- **Tokens con propósito.** El enlace de verificación es un token firmado que lleva el id y
+  `purpose: verify-email`; **no sirve como token de sesión** (la API lo rechaza), solo para verificar.
+- **El registro puede cerrarse** (`DEMETER_REGISTRATION=0`): entonces solo un admin crea cuentas y Google
+  tampoco crea cuentas nuevas (las existentes siguen entrando).
+
+**Flujo de la interfaz**
+1. Al cargar, `GET /auth/config`: enseñar «Crear cuenta» si `registration_enabled`, y el botón de Google
+   (con `google_client_id`) si `google_enabled`.
+2. **Crear cuenta:** `POST /auth/register` → mensaje «revisa tu correo». Una página `/verificar?token=…`
+   llama a `POST /auth/verify-email`, guarda el `access_token` y entra. «No me ha llegado»:
+   `POST /auth/resend-verification`.
+3. **Google:** el botón de Google da un `credential` (el ID token) → `POST /auth/google`. Si responde 409,
+   decir «ya tienes cuenta con ese correo: entra con tu contraseña y enlaza Google desde tu perfil».
+4. Un login con 403 = «verifica tu correo» (con enlace a reenviar). Con 429, «espera unos minutos».
+
+**Configuración** (`.env.example`): `DEMETER_PUBLIC_URL` (la dirección de los enlaces),
+`DEMETER_REGISTRATION`, `DEMETER_REQUIRE_VERIFIED_EMAIL`, `DEMETER_SMTP_*` (sin `DEMETER_SMTP_HOST` el
+correo no sale: **el enlace aparece en el registro del servidor**, útil en desarrollo) y
+`DEMETER_GOOGLE_CLIENT_ID` (el ID de cliente OAuth de Google Cloud; sin él no hay Google). Para Google
+hay que crear en Google Cloud un «ID de cliente de OAuth» de tipo *Aplicación web* y poner en «Orígenes
+autorizados» la dirección de la web (p. ej. `http://localhost:3000`). Dependencia nueva: `pyjwt[crypto]`
+(RS256, para comprobar la firma de Google).

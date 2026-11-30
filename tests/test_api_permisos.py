@@ -21,7 +21,11 @@ pytestmark = pytest.mark.usefixtures("api_db")
 
 client = TestClient(api)
 
-PUBLIC = {("GET", "/api/health"), ("POST", "/api/auth/login")}
+PUBLIC = {
+    ("GET", "/api/health"), ("POST", "/api/auth/login"), ("GET", "/api/auth/config"),
+    ("POST", "/api/auth/register"), ("POST", "/api/auth/resend-verification"),
+    ("POST", "/api/auth/verify-email"), ("POST", "/api/auth/google"),
+}
 INGEST_KEY = {("POST", "/api/sensors/{sensor_id}/data"), ("POST", "/api/sensors/{sensor_id}/data/batch")}
 ADMIN = {
     ("GET", "/api/users"), ("POST", "/api/users"), ("PATCH", "/api/users/{user_id}"),
@@ -34,8 +38,9 @@ EDITOR = {
     ("PATCH", "/api/alerts/{alert_id}"), ("POST", "/api/alerts/ack-all"),
     ("POST", "/api/parcels/{parcel_id}/irrigations"), ("PATCH", "/api/irrigations/{irrigation_id}"),
 }
-# Rutas POST que solo calculan (no guardan nada): vale cualquier usuario con sesión, también el lector.
-CALCULATE = {("POST", "/api/parcels/{parcel_id}/irrigation/simulate")}
+# Rutas POST que puede usar cualquier usuario con sesión, también el lector: las que solo calculan (no
+# guardan nada) y la de enlazar Google a la propia cuenta.
+CALCULATE = {("POST", "/api/parcels/{parcel_id}/irrigation/simulate"), ("POST", "/api/auth/google/link")}
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 

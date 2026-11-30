@@ -15,20 +15,26 @@ import asyncio
 import hmac
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, WebSocket, WebSocketDisconnect, WebSocketException
+from fastapi import (
+    APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response, WebSocket,
+    WebSocketDisconnect, WebSocketException,
+)
 
 from demeter.api import schemas as s
-from demeter.api.auth import ADMIN, ANY, EDITOR, UserStore, authenticate, get_user_store
+from demeter.api.auth import ADMIN, ANY, EDITOR, DbUserStore, UserStore, authenticate, get_user_store
 from demeter.api.geo import polygon_area_m2
 from demeter.api.ranges import out_of_range
-from demeter.api.security import create_access_token, decode_access_token, hash_password
+from demeter.api.security import (
+    create_access_token, create_purpose_token, decode_access_token, decode_purpose_token, hash_password,
+)
 from demeter.db import conexion
 from demeter.db import repositorio as repo
 from demeter.services.alert_rules import card_status
-from demeter.services import eventos
+from demeter.services import correo, eventos, google_auth, limite
 from demeter.services import history as history_service
 from demeter.services import weather as weather_service
 from demeter.services.forecast import predict_sensor
@@ -58,13 +64,223 @@ def health():
     return s.Health(version=VERSION)
 
 
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "desconocida"
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    return os.environ.get(name, "1" if default else "0").strip().lower() not in ("0", "false", "no", "")
+
+
+def registration_enabled() -> bool:
+    return _env_flag("DEMETER_REGISTRATION", True)
+
+
+def verification_required() -> bool:
+    return _env_flag("DEMETER_REQUIRE_VERIFIED_EMAIL", True)
+
+
+LOGIN_ATTEMPTS = (10, 300.0)  # intentos fallidos por IP y usuario, en 5 min
+REGISTER_ATTEMPTS = (5, 3600.0)  # cuentas nuevas por IP, en 1 h
+RESEND_ATTEMPTS = (3, 3600.0)  # reenvíos del correo por IP y correo, en 1 h
+GOOGLE_ATTEMPTS = (30, 60.0)  # entradas con Google por IP, en 1 min
+VERIFY_TOKEN_MINUTES = 48 * 60
+DEFAULT_ROLE = "lector"  # toda cuenta nueva (registro o Google) empieza sin poder editar nada
+
+
+@router.get("/auth/config", response_model=s.AuthConfig, tags=["auth"])
+def auth_config():
+    """Qué formas de entrar hay (público): crear cuenta, verificar el correo, entrar con Google."""
+    client_id = google_auth.client_id()
+    return s.AuthConfig(
+        registration_enabled=registration_enabled(), email_verification_required=verification_required(),
+        google_enabled=bool(client_id), google_client_id=client_id or None,
+    )
+
+
 @router.post("/auth/login", response_model=s.LoginResponse, tags=["auth"])
-def login(body: s.LoginRequest, store: UserStore = Depends(get_user_store)):
-    """Devuelve un token JWT (caduca en 60 min). Ejemplo: ``admin`` / ``demo1234``."""
+def login(body: s.LoginRequest, request: Request, store: UserStore = Depends(get_user_store)):
+    """Devuelve un token JWT (caduca en 60 min). Ejemplo: ``admin`` / ``demo1234``.
+
+    Se puede entrar con el nombre de usuario o con el correo. Tras 10 fallos seguidos (misma IP y
+    mismo usuario) se bloquea 5 min (429). Si la cuenta aún no tiene el correo verificado y se pide
+    verificarlo, 403 (solo tras acertar la contraseña, para no revelar qué cuentas existen).
+    """
+    key = f"login|{_client_ip(request)}|{body.username.strip().lower()}"
+    if limite.too_many(key, *LOGIN_ATTEMPTS):
+        raise HTTPException(429, "Demasiados intentos. Espera unos minutos y vuelve a probar")
     user = authenticate(store, body.username, body.password)
     if user is None:
+        limite.record(key, LOGIN_ATTEMPTS[1])
         raise HTTPException(401, "Usuario o contraseña incorrectos")
+    limite.reset(key)
+    if verification_required() and not user.email_verified:
+        raise HTTPException(403, "Tienes que verificar tu correo: busca el enlace que te enviamos")
     return s.LoginResponse(access_token=create_access_token(user.id), user=user)
+
+
+# ---------------------------------------------------------------- crear cuenta y verificar el correo
+
+_REGISTERED = "Si el correo es nuevo, te hemos enviado un enlace para verificarlo."
+
+
+def _verification_mail(user_id: int, username: str, email: str) -> None:
+    token = create_purpose_token("verify-email", user_id, VERIFY_TOKEN_MINUTES, email=email)
+    base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
+    correo.send(
+        email, "Verifica tu correo en Demeter",
+        f"Hola {username},\n\nPara activar tu cuenta de Demeter abre este enlace (vale 48 horas):\n\n"
+        f"{base}/verificar?token={token}\n\nSi no has sido tú, ignora este mensaje.\n",
+    )
+
+
+@router.post("/auth/register", response_model=s.RegisterResult, status_code=202, tags=["auth"])
+def register(body: s.RegisterRequest, request: Request, background: BackgroundTasks):
+    """Crea una cuenta nueva con rol ``lector`` (un admin la sube de rol) y envía el enlace de verificación.
+
+    - Nombre de usuario ya cogido: 409. Se guarda en minúsculas.
+    - Correo ya usado: **la misma respuesta 202** de siempre y no se crea nada (no se revela qué correos
+      tienen cuenta).
+    - Máximo 5 cuentas por hora y por IP (429). Con ``DEMETER_REGISTRATION=0`` el registro está cerrado (403).
+    - Sin verificar el correo no se puede entrar (``DEMETER_REQUIRE_VERIFIED_EMAIL=0`` lo desactiva).
+    """
+    if not registration_enabled():
+        raise HTTPException(403, "El registro está cerrado: pide a un administrador que te cree la cuenta")
+    key = f"register|{_client_ip(request)}"
+    if limite.too_many(key, *REGISTER_ATTEMPTS):
+        raise HTTPException(429, "Demasiadas cuentas nuevas desde esta conexión. Prueba más tarde")
+    limite.record(key, REGISTER_ATTEMPTS[1])
+    username = body.username.lower()
+    required = verification_required()
+    result = s.RegisterResult(message=_REGISTERED if required else "Cuenta creada. Ya puedes entrar.",
+                              verification_required=required)
+    if repo.get_user_by_username(username) is not None:
+        raise HTTPException(409, "Ese nombre de usuario ya existe")
+    try:
+        user = repo.create_user(
+            username=username, email=body.email, role=DEFAULT_ROLE,
+            password_hash=hash_password(body.password), email_verified=not required,
+        )
+    except repo.AlreadyExistsError as e:
+        if "username" in str(e):
+            raise HTTPException(409, "Ese nombre de usuario ya existe")
+        return result  # el correo ya tenía cuenta: misma respuesta, sin crear ni enviar nada
+    if required:
+        background.add_task(_verification_mail, user.id, user.username, user.email)
+    return result
+
+
+@router.post("/auth/resend-verification", response_model=s.RegisterResult, status_code=202, tags=["auth"])
+def resend_verification(body: s.EmailRequest, request: Request, background: BackgroundTasks):
+    """Vuelve a enviar el enlace a una cuenta sin verificar. Responde igual exista o no la cuenta (3 por hora)."""
+    key = f"resend|{_client_ip(request)}|{body.email.lower()}"
+    if limite.too_many(key, *RESEND_ATTEMPTS):
+        raise HTTPException(429, "Ya te lo hemos enviado varias veces. Revisa el correo (y el spam)")
+    limite.record(key, RESEND_ATTEMPTS[1])
+    row = repo.get_user_by_email(body.email)
+    if row is not None and row.is_active and not row.email_verified:
+        background.add_task(_verification_mail, row.id, row.username, row.email)
+    return s.RegisterResult(message=_REGISTERED, verification_required=True)
+
+
+@router.post("/auth/verify-email", response_model=s.LoginResponse, tags=["auth"])
+def verify_email(body: s.TokenRequest):
+    """Verifica el correo con el token del enlace y **abre sesión** (el token prueba que controla el buzón).
+
+    Vale 48 h y solo para ese correo: si la cuenta cambió de correo, o el token está caducado o
+    manipulado, 400. Repetirlo con una cuenta ya verificada también vale.
+    """
+    claims = decode_purpose_token(body.token, "verify-email")
+    row = repo.get_user(claims["sub"]) if claims else None
+    if row is None or not row.is_active or claims.get("email") != row.email:
+        raise HTTPException(400, "El enlace no es válido o ha caducado. Pide uno nuevo")
+    if not row.email_verified:
+        repo.update_user(row.id, {"email_verified": True})
+        row = repo.get_user(row.id)
+    user = DbUserStore._stored(row).user
+    return s.LoginResponse(access_token=create_access_token(user.id), user=user)
+
+
+# ---------------------------------------------------------------- entrar con Google
+
+
+def _google_claims(id_token: str) -> dict:
+    """Las claims de un ID token de Google ya comprobado, o el error HTTP que toque."""
+    if not google_auth.client_id():
+        raise HTTPException(503, "Entrar con Google no está configurado en este servidor")
+    try:
+        claims = google_auth.verify_id_token(id_token, google_auth.client_id())
+    except google_auth.GoogleAuthError:
+        raise HTTPException(401, "El token de Google no es válido")
+    return claims
+
+
+def _unique_username(email: str) -> str:
+    """Un nombre de usuario libre sacado de la parte local del correo (``ana.perez@x.com`` → ``ana.perez``)."""
+    base = re.sub(r"[^a-z0-9_.-]", "", email.split("@")[0].lower())[:24].ljust(3, "0")
+    for n in range(1, 1000):
+        name = base if n == 1 else f"{base}{n}"
+        if repo.get_user_by_username(name) is None:
+            return name
+    raise HTTPException(500, "No se pudo elegir un nombre de usuario")
+
+
+@router.post("/auth/google", response_model=s.LoginResponse, tags=["auth"])
+def login_google(body: s.GoogleLoginRequest, request: Request):
+    """Entra (o crea la cuenta) con el «ID token» del botón de Google.
+
+    - La cuenta se identifica **solo por el identificador de Google** (``sub``), nunca por el correo:
+      si no, quien controlara un correo igual en Google podría entrar en otra cuenta.
+    - Primera vez: se crea con rol ``lector`` y correo ya verificado. Un admin la sube de rol.
+    - Con el registro cerrado (``DEMETER_REGISTRATION=0``) no crea cuentas nuevas (403), pero las que ya
+      existen siguen entrando.
+    - Si ya hay una cuenta con ese correo pero sin Google enlazado: 409. Hay que entrar con la
+      contraseña y enlazar Google desde la sesión (``POST /auth/google/link``).
+    - 503 si el servidor no tiene ``DEMETER_GOOGLE_CLIENT_ID``; 401 si el token no vale o la cuenta está de baja.
+    """
+    key = f"google|{_client_ip(request)}"
+    if limite.too_many(key, *GOOGLE_ATTEMPTS):
+        raise HTTPException(429, "Demasiados intentos. Espera un minuto")
+    limite.record(key, GOOGLE_ATTEMPTS[1])
+    claims = _google_claims(body.id_token)
+    row = repo.get_user_by_google_sub(claims["sub"])
+    if row is None:
+        if not registration_enabled():  # con el registro cerrado, Google tampoco crea cuentas nuevas
+            raise HTTPException(403, "El registro está cerrado: pide a un administrador que te cree la cuenta")
+        email = str(claims.get("email", "")).strip().lower()
+        if not email or not google_auth.email_is_verified(claims):
+            raise HTTPException(401, "Google no ha verificado el correo de esa cuenta")
+        if repo.get_user_by_email(email) is not None:
+            raise HTTPException(
+                409, "Ya hay una cuenta con ese correo. Entra con tu contraseña y enlaza Google desde tu perfil"
+            )
+        try:
+            repo.create_user(username=_unique_username(email), email=email, role=DEFAULT_ROLE,
+                             google_sub=claims["sub"], email_verified=True)
+        except repo.AlreadyExistsError:
+            raise HTTPException(409, "No se pudo crear la cuenta: el nombre o el correo ya existen")
+        row = repo.get_user_by_google_sub(claims["sub"])
+    if not row.is_active:
+        raise HTTPException(401, "Esta cuenta está dada de baja")
+    user = DbUserStore._stored(row).user
+    return s.LoginResponse(access_token=create_access_token(user.id), user=user)
+
+
+@router.post("/auth/google/link", response_model=s.User, tags=["auth"])
+def link_google(body: s.GoogleLoginRequest, user: s.User = ANY):
+    """Enlaza tu cuenta (con sesión iniciada) a una cuenta de Google **con el mismo correo**.
+
+    Es la única forma segura de unir una cuenta con contraseña y Google: se prueba que controlas las dos.
+    409 si esa cuenta de Google ya está enlazada a otro usuario; 422 si el correo no coincide.
+    """
+    claims = _google_claims(body.id_token)
+    if not google_auth.email_is_verified(claims) or str(claims.get("email", "")).strip().lower() != (user.email or ""):
+        raise HTTPException(422, "El correo de Google no coincide con el de tu cuenta")
+    other = repo.get_user_by_google_sub(claims["sub"])
+    if other is not None and other.id != user.id:
+        raise HTTPException(409, "Esa cuenta de Google ya está enlazada a otro usuario")
+    updated = repo.update_user(user.id, {"google_sub": claims["sub"]})
+    return updated
 
 
 @router.get("/auth/me", response_model=s.User, tags=["auth"])
@@ -87,7 +303,7 @@ def create_user(body: s.UserCreate, _: s.User = ADMIN):
     try:
         return repo.create_user(
             username=body.username, email=body.email, role=body.role,
-            password_hash=hash_password(body.password),
+            password_hash=hash_password(body.password), email_verified=True,  # un admin responde del correo
         )
     except repo.AlreadyExistsError as e:
         raise HTTPException(409, str(e))

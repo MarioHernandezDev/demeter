@@ -109,6 +109,9 @@ misma ruta de guardado pero **nunca genera alertas**: es historia, no lo que pas
   comparada en tiempo constante. Un token de usuario, aunque sea de admin, no vale para ingerir.
 - **WebSocket:** el navegador no puede poner cabeceras, así que el JWT va en la URL; se cierra
   con código 1008 si el token no vale, caduca o el usuario es dado de baja.
+- **Cuentas nuevas:** el registro propio y Google crean siempre `lector`; solo un admin sube de rol.
+  Google se identifica por su `sub`, nunca por el correo. El enlace de verificación es un token
+  con propósito que no vale como sesión. Login y registro tienen límite de intentos (en memoria).
 - **Secretos:** `DEMETER_JWT_SECRET` (sin él se genera uno al arrancar y los tokens caducan al
   reiniciar). El valor de ejemplo de `.env.example` se rechaza con un aviso.
 - **Privacidad:** a Open-Meteo solo salen las coordenadas de la parcela redondeadas a 2 decimales.
@@ -159,6 +162,11 @@ predicción 404, consejo `wait`). Lo que llena la base de datos es el simulador 
 | `DEMETER_INGEST_KEY` | Clave de los sensores (`X-API-Key`) | `demo-ingest-key` |
 | `DEMETER_JWT_SECRET` | Firma de los tokens | aleatorio al arrancar |
 | `DEMETER_JWT_MINUTES` | Duración del token | `60` |
+| `DEMETER_PUBLIC_URL` | Dirección de la web (enlaces del correo) | `http://localhost:3000` |
+| `DEMETER_REGISTRATION` | `0` cierra el registro propio y la creación de cuentas por Google | `1` |
+| `DEMETER_REQUIRE_VERIFIED_EMAIL` | `0` deja entrar sin verificar el correo | `1` |
+| `DEMETER_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM` | Correo saliente; sin host el enlace sale en el registro | no definidas |
+| `DEMETER_GOOGLE_CLIENT_ID` | ID de cliente OAuth de Google; sin él no hay «Entrar con Google» | no definida |
 | `DEMETER_WEATHER_URL` | Servidor del clima | Open-Meteo |
 | `DEMETER_WEATHER_CACHE` | Fichero donde se guarda el último clima | `data/clima_cache.json` |
 | `DEMETER_SEED` | Rellenar con datos de ejemplo al arrancar en Docker | `1` en `docker-compose.yml` |
@@ -176,6 +184,6 @@ la fixture `datos_ejemplo`. La cobertura de `demeter/api` es superior al 95 %.
   procesos en el WebSocket.
 - **Claves de ingesta:** hoy hay una global. El plan es una clave por dispositivo (placa) y un
   endpoint por lotes por dispositivo; la placa pertenecería a una parcela.
-- **Registro con correo (con verificación) y login con Google:** el repositorio ya lo soporta
-  (`get_user_by_email`, `get_user_by_google_sub`); falta la API.
+- **Cuentas:** el registro con correo (con verificación), el login con Google y la gestión de roles
+  están en la API; falta que la interfaz las use. El correo solo sale por SMTP si se configura.
 - **Compartir parcelas** entre usuarios (visores o miembros): pendiente de decidir con el equipo.
