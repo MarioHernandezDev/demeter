@@ -39,6 +39,7 @@ class SensorType(str, Enum):
     HUMEDAD_SUELO = "humedad_suelo"
     LUMINOSIDAD = "luminosidad"
     HUMEDAD_AMBIENTE = "humedad_ambiente"
+    NIVEL_DEPOSITO = "nivel_deposito"  # nivel de un depósito de agua, en %
 
 
 class AlertType(str, Enum):
@@ -111,6 +112,10 @@ class Parcel:
     id: int
     name: str
     location: str = ""
+    crop: str | None = None  # cultivo principal (aguacate, mango…)
+    latitude: float | None = None
+    longitude: float | None = None
+    is_active: bool = True
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> Parcel:
@@ -258,3 +263,122 @@ class HistoryQuery:
         if self.to:
             out["to"] = self.to
         return out
+
+
+# ---------------------------------------------------------------- histórico agregado
+# Rangos que admite ``GET /api/sensors/{id}/history?range=`` (tramos de 10 min, 1 h y 6 h).
+HISTORY_RANGES: tuple[str, ...] = ("24h", "7d", "30d")
+
+
+@dataclasses.dataclass(frozen=True)
+class HistoryPoint:
+    """Un tramo del histórico: mínimo, media y máximo de las lecturas que cayeron en él."""
+
+    time: str  # ISO 8601 UTC del inicio del tramo
+    min: float
+    avg: float
+    max: float
+    count: int = 0
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> HistoryPoint:
+        return cls(**_pick(cls, data))
+
+
+@dataclasses.dataclass(frozen=True)
+class HistorySummary:
+    """Resumen de todo el rango del histórico."""
+
+    min: float
+    avg: float
+    max: float
+    count: int = 0
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> HistorySummary:
+        return cls(**_pick(cls, data))
+
+
+@dataclasses.dataclass(frozen=True)
+class SensorHistory:
+    """Respuesta de ``GET /api/sensors/{id}/history``: la gráfica de un sensor y sus umbrales."""
+
+    sensor_id: str
+    range: str = "24h"  # uno de HISTORY_RANGES
+    type: str = ""
+    unit: str = ""
+    since: str = ""
+    until: str = ""
+    bucket_minutes: int = 10
+    threshold_low: float | None = None
+    threshold_high: float | None = None
+    points: list[HistoryPoint] = dataclasses.field(default_factory=list)
+    summary: HistorySummary | None = None  # nulo si no hay lecturas en el rango
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> SensorHistory:
+        fields = _pick(cls, data)
+        fields["points"] = [HistoryPoint.from_api(p) for p in data.get("points") or []]
+        summary = data.get("summary")
+        fields["summary"] = HistorySummary.from_api(summary) if summary else None
+        return cls(**fields)
+
+
+# ---------------------------------------------------------------- predicción a 24 h
+class Trend(str, Enum):
+    """Hacia dónde va la lectura según la predicción."""
+
+    RISING = "rising"
+    FALLING = "falling"
+    STABLE = "stable"
+
+
+@dataclasses.dataclass(frozen=True)
+class PredictionPoint:
+    """Valor previsto a una hora, con su banda de incertidumbre (``lower <= value <= upper``)."""
+
+    time: str  # ISO 8601 UTC, hora en punto
+    value: float
+    lower: float
+    upper: float
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> PredictionPoint:
+        return cls(**_pick(cls, data))
+
+
+@dataclasses.dataclass(frozen=True)
+class ThresholdCrossing:
+    """Primera vez que la predicción sale de los umbrales."""
+
+    type: str  # LOW o HIGH, como las alertas
+    at: str  # ISO 8601 UTC
+    value: float
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> ThresholdCrossing:
+        return cls(**_pick(cls, data))
+
+
+@dataclasses.dataclass(frozen=True)
+class SensorPrediction:
+    """Respuesta de ``GET /api/sensors/{id}/prediction`` (404 si no hay datos para predecir)."""
+
+    sensor_id: str
+    trend: str = Trend.STABLE.value
+    type: str = ""
+    unit: str = ""
+    generated_at: str = ""
+    horizon_hours: int = 24
+    step_minutes: int = 60
+    model: str = ""
+    crossing: ThresholdCrossing | None = None  # nulo si no se espera salir de umbral
+    points: list[PredictionPoint] = dataclasses.field(default_factory=list)
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> SensorPrediction:
+        fields = _pick(cls, data)
+        fields["points"] = [PredictionPoint.from_api(p) for p in data.get("points") or []]
+        crossing = data.get("crossing")
+        fields["crossing"] = ThresholdCrossing.from_api(crossing) if crossing else None
+        return cls(**fields)

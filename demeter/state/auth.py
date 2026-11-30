@@ -147,6 +147,18 @@ class AuthState(rx.State):
         self.error = ""
         return rx.redirect(LOGIN_ROUTE)
 
+    @rx.event
+    def sesion_caducada(self):
+        """La API respondió 401 (token caducado): se cierra la sesión y, tras entrar de nuevo,
+        se vuelve a la página en la que estaba."""
+        here = self.router.url.path or HOME_AFTER_LOGIN
+        self.token = ""
+        self.username = ""
+        self.role = ""
+        self.error = "Tu sesión ha caducado. Vuelve a entrar."
+        nxt = "" if here in PUBLIC_ROUTES else f"?next={here}"
+        return rx.redirect(f"{LOGIN_ROUTE}{nxt}")
+
     def _open_session(self, token: str, username: str, role: str) -> None:
         """Guarda la sesión tras un login correcto (lo usará C3)."""
         self.token = token
