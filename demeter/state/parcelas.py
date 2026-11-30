@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import reflex as rx
 
+from demeter.state import alta_parcela as alta
 from demeter.state import parcelas_vista as vista
 from demeter.state.auth import AuthState
 
@@ -29,6 +30,10 @@ REFRESCO_TIRA_S = 300  # la tira de 24 h pide el histórico de cada sensor: bast
 MAX_TAREAS = 5  # tareas que enseña «Hoy toca»; el resto, en /alertas
 LECTURAS_TIRA = 1000  # máximo que da la API por sensor (con una lectura por minuto, ~16 h)
 TIMEOUT_S = 8
+AVISO_S = 5  # cuánto se ve el aviso «Parcela creada»
+
+# Pone el foco en el primer elemento que exista y no esté desactivado, de la lista de ids (tras pintar el panel).
+_ENFOCAR = "setTimeout(() => {{ for (const id of [{ids}]) {{ const e = document.getElementById(id); if (e && !e.disabled) {{ e.focus({{ preventScroll: true }}); break; }} }} }}, 80);"
 
 CAPAS = ("estado", "humedad", "depositos", "sin_senal")
 FONDOS = ("mapa", "satelite")
@@ -127,6 +132,23 @@ class ParcelasState(rx.State):
     puede_marcar: bool = False  # admin y técnico pueden marcar alertas como leídas; el resto, no
     marcando: int = 0  # id de la alerta que se está marcando (0 = ninguna)
 
+    # «Añadir parcela» (C7): panel con el formulario y modo «colocar» del mapa. La lógica está en
+    # demeter/state/alta_parcela.py; el panel, en demeter/components/alta_parcela.py.
+    puede_crear: bool = False  # admin y técnico pueden crear parcelas; un lector no (403 de la API)
+    alta_abierta: bool = False
+    alta_colocando: bool = False  # el mapa espera un clic para situar la chincheta
+    alta_nombre: str = ""
+    alta_municipio: str = ""
+    alta_cultivo: str = ""
+    alta_lat: str = ""  # texto tal cual (acepta coma decimal); lo rellena el clic del mapa
+    alta_lon: str = ""
+    alta_gen: int = 0  # sube con cada clic en el mapa: renueva los campos de coordenadas (que son «no controlados»)
+    alta_errores: dict[str, str] = {}  # error en línea por campo: nombre, municipio, cultivo, coords
+    alta_error: str = ""  # error general (role="alert")
+    alta_enviando: bool = False
+    aviso: str = ""  # aviso breve de éxito, se apaga solo
+    _aviso_n: int = 0
+
     _vigilando: bool = False
     _tira_hace: float = 0.0  # time.monotonic() de la última vez que se pidió el histórico
 
@@ -181,6 +203,16 @@ class ParcelasState(rx.State):
         return any(f.get("tira") for f in self.visibles)
 
     @rx.var
+    def alta_pin(self) -> list[float]:
+        """Dónde pinta el mapa la chincheta del alta: ``[lat, lon]`` o vacío si no hay coordenadas válidas."""
+        if not self.alta_abierta:
+            return []
+        la, lo = alta.leer_numero(self.alta_lat), alta.leer_numero(self.alta_lon)
+        if la is None or lo is None or not (-90 <= la <= 90 and -180 <= lo <= 180):
+            return []
+        return [la, lo]
+
+    @rx.var
     def hay_fincas(self) -> bool:
         return bool(self.fincas)
 
@@ -193,6 +225,7 @@ class ParcelasState(rx.State):
         auth = await self.get_state(AuthState)
         base = rx.config.get_config().api_url
         self.puede_marcar = auth.role in ("admin", "tecnico")
+        self.puede_crear = alta.puede_crear(auth.role)
         con_tira = not self._tira_hace or time.monotonic() - self._tira_hace > REFRESCO_TIRA_S
         fincas, error = await cargar_fincas(base, auth.headers, self.ver_bajas and auth.is_admin, con_tira)
         if con_tira and not error:
@@ -355,3 +388,134 @@ class ParcelasState(rx.State):
     def alternar_hoja(self):
         """El asa de la hoja: asomada → media → completa → asomada (el arrastre llegará después)."""
         self.hoja = HOJAS[(HOJAS.index(self.hoja) + 1) % len(HOJAS)] if self.hoja in HOJAS else "media"
+
+    # ---------------------------------------------------------------- añadir parcela (C7)
+    def _limpiar_alta(self) -> None:
+        self.alta_nombre = self.alta_municipio = self.alta_cultivo = self.alta_lat = self.alta_lon = ""
+        self.alta_errores = {}
+        self.alta_error = ""
+        self.alta_enviando = False
+        self.alta_colocando = False
+        self.alta_gen += 1  # los campos «no controlados» se vacían con una clave nueva
+
+    @rx.event
+    async def abrir_alta(self):
+        """«Añadir parcela»: abre el panel, activa el modo colocar y deja el foco en el primer campo."""
+        auth = await self.get_state(AuthState)
+        self.puede_crear = alta.puede_crear(auth.role)
+        if not self.puede_crear or self.alta_abierta:
+            return
+        self._limpiar_alta()
+        self.alta_abierta = True
+        self.alta_colocando = True
+        self.cajon_hoy = False
+        self.capas_abiertas = False
+        yield rx.call_script(_ENFOCAR.format(ids="'alta-nombre'"))
+
+    @rx.event
+    def cerrar_alta(self):
+        """Cancelar o Escape: se cierra el panel, se quita la chincheta y el foco vuelve al botón."""
+        if not self.alta_abierta:
+            return
+        self.alta_abierta = False
+        self.alta_colocando = False
+        self._limpiar_alta()
+        return rx.call_script(_ENFOCAR.format(ids="'parc-anadir'"))
+
+    @rx.event
+    def alternar_colocar(self):
+        """«Situar en el mapa»: vuelve a esperar un clic (o lo cancela si ya estaba esperándolo)."""
+        if self.alta_abierta:
+            self.alta_colocando = not self.alta_colocando
+
+    @rx.event
+    def poner_alta_campo(self, campo: str, valor: str):
+        """Guarda lo escrito al salir de un campo (el envío lee los campos del formulario, no depende de esto)."""
+        if campo in ("nombre", "municipio", "cultivo"):
+            setattr(self, f"alta_{campo}", valor)
+            if campo in self.alta_errores and valor.strip():
+                self.alta_errores = {k: v for k, v in self.alta_errores.items() if k != campo}
+
+    @rx.event
+    def poner_alta_coord(self, campo: str, valor: str):
+        """Latitud o longitud escritas a mano (al salir del campo): la chincheta del mapa se mueve a ese sitio."""
+        if campo == "lat":
+            self.alta_lat = valor.strip()
+        elif campo == "lon":
+            self.alta_lon = valor.strip()
+        if self.alta_errores.get("coords"):
+            self.alta_errores = {k: v for k, v in self.alta_errores.items() if k != "coords"}
+
+    @rx.event
+    def colocar_en_mapa(self, lat: float, lon: float):
+        """Clic del mapa en modo colocar: rellena las coordenadas (6 decimales) y sale del modo."""
+        if not self.alta_abierta or not self.alta_colocando:
+            return
+        self.alta_lat, self.alta_lon = alta.formatear_coordenada(lat), alta.formatear_coordenada(lon)
+        self.alta_gen += 1
+        self.alta_colocando = False
+        self.alta_errores = {k: v for k, v in self.alta_errores.items() if k != "coords"}
+        # El foco pasa al primer campo que aún falte; si no falta ninguno, al botón de crear.
+        faltan = [i for i, v in (("alta-nombre", self.alta_nombre), ("alta-municipio", self.alta_municipio), ("alta-cultivo", self.alta_cultivo)) if not v.strip()]
+        return rx.call_script(_ENFOCAR.format(ids=", ".join(f"'{i}'" for i in [*faltan, "alta-crear"])))
+
+    @rx.event
+    async def crear_parcela(self, form_data: dict):
+        """Envía el formulario: valida, ``POST /api/parcels`` y, si sale bien, cierra y vuela a la finca nueva."""
+        if self.alta_enviando:
+            return
+        auth = await self.get_state(AuthState)
+        self.puede_crear = alta.puede_crear(auth.role)
+        if not self.puede_crear:
+            self.alta_error = alta.MSG_LECTOR
+            return
+        # Lo que hay en el formulario manda (el estado solo se actualiza al salir de cada campo).
+        self.alta_nombre = str(form_data.get("nombre", self.alta_nombre))
+        self.alta_municipio = str(form_data.get("municipio", self.alta_municipio))
+        self.alta_cultivo = str(form_data.get("cultivo", self.alta_cultivo))
+        self.alta_lat = str(form_data.get("lat", self.alta_lat)).strip()
+        self.alta_lon = str(form_data.get("lon", self.alta_lon)).strip()
+        v = alta.validar(self.alta_nombre, self.alta_municipio, self.alta_cultivo, self.alta_lat, self.alta_lon, self.cultivos)
+        self.alta_errores = v.errores
+        if not v.ok:
+            self.alta_error = alta.MSG_REVISA
+            primero = next(i for c, i in (("nombre", "alta-nombre"), ("municipio", "alta-municipio"), ("cultivo", "alta-cultivo"), ("coords", "alta-lat")) if c in v.errores)
+            yield rx.call_script(_ENFOCAR.format(ids=f"'{primero}'"))
+            return
+        self.alta_error = ""
+        self.alta_enviando = True
+        yield
+        res = await alta.enviar(auth.token, v.datos)
+        self.alta_enviando = False
+        if res.caducada:
+            yield AuthState.sesion_caducada
+            return
+        if not res.ok:
+            self.alta_error = res.error
+            self.alta_errores = res.errores
+            yield rx.call_script(_ENFOCAR.format(ids="'alta-nombre'" if "nombre" in res.errores else "'alta-crear'"))
+            return
+        nueva = res.parcela
+        self.alta_abierta = False
+        self._limpiar_alta()
+        # La finca nueva tiene que verse: sin filtros que la escondan y elegida para que la cámara vuele a ella.
+        self.filtro, self.cultivo = "todas", ""
+        self.seleccionada = int(nueva["id"])
+        self.vista, self.hoja, self.paleta, self.busca_movil = "mapa", "asomada", False, False  # como ver_en_mapa
+        await self._recargar()
+        self.aviso = f"Parcela «{nueva['name']}» creada. Añade sensores para empezar a recibir lecturas."
+        self._aviso_n += 1
+        yield rx.call_script(_ENFOCAR.format(ids="'parc-anadir'"))
+        yield ParcelasState.apagar_aviso(self._aviso_n)
+
+    @rx.event(background=True)
+    async def apagar_aviso(self, n: int):
+        """El aviso de éxito se quita solo a los pocos segundos (si no ha salido otro mientras tanto)."""
+        await asyncio.sleep(AVISO_S)
+        async with self:
+            if self._aviso_n == n:
+                self.aviso = ""
+
+    @rx.event
+    def cerrar_aviso(self):
+        self.aviso = ""
