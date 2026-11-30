@@ -73,3 +73,5 @@ def test_elegir_finca_del_panel():
     assert elegir_finca([otra]) == otra
     assert elegir_finca([{**costa, "is_active": False}]) is None
     assert elegir_finca([]) is None
+    assert elegir_finca([otra, costa], pedida=str(otra["id"])) == otra  # ?parcela= manda
+    assert elegir_finca([otra, costa], pedida="999") == costa  # si no existe, la de siempre
