@@ -111,6 +111,11 @@ class Parcel:
     id: int
     name: str
     location: str = ""
+    crop: str | None = None
+    latitude: float | None = None  # centro de la finca
+    longitude: float | None = None
+    area_m2: float | None = None
+    is_active: bool = True  # False = dada de baja (solo la ve un admin)
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> Parcel:
