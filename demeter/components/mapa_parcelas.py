@@ -3,6 +3,9 @@
 El componente React está en ``assets/parcelas/mapa.jsx`` (librería local, como ``Cabina3D``) y
 usa MapLibre GL (BSD-3), instalado como dependencia npm. Recibe las tarjetas que arma
 :mod:`demeter.state.parcelas_vista` y avisa con ``on_seleccionar(id)`` cuando se pulsa una finca.
+
+Los marcadores y la ficha se actualizan por diferencia (no se recrean cada refresco) y el componente emite
+los eventos DOM ``parc:mapa-listo`` y ``parc:marcadores`` para el JS de animaciones de la página.
 """
 
 from __future__ import annotations

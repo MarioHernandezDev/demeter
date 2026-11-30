@@ -34,6 +34,7 @@ from demeter.state.auth import AuthState
 from demeter.state.parcelas import ParcelasState as S
 
 HOJA = "/parcelas/parcelas.css"
+HOJA_MAPA = "/parcelas/mapa.css"  # marcadores, ficha flotante y controles del mapa
 DEMETREO = "/login/img/demetreo-1.webp"
 
 CAPAS = (("estado", "Estado"), ("humedad", "Humedad del suelo"), ("depositos", "Depósitos"), ("sin_senal", "Sin señal"))
@@ -659,6 +660,7 @@ def parcelas() -> rx.Component:
     return layout(
         *prototipo.hojas(),
         rx.el.link(rel="stylesheet", href=HOJA),
+        rx.el.link(rel="stylesheet", href=HOJA_MAPA),
         rx.el.main(
             _mapa(),
             _barra_mando(),

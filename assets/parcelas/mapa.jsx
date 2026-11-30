@@ -1,16 +1,21 @@
 // Mapa de la pantalla de parcelas (C4, issue #31): MapLibre GL con teselas de OpenStreetMap o la
 // ortofoto PNOA del IGN y el relieve de AWS Open Data, envuelto como componente React y registrado en Reflex desde
-// demeter/components/mapa_parcelas.py.
+// demeter/components/mapa_parcelas.py. Estilos de marcadores, ficha y controles: assets/parcelas/mapa.css.
 //
 //  · Cada finca se dibuja con su contorno (parcels.boundary) si lo tiene, y si no como un círculo en
-//    su centro. El color es su estado: verde en margen, terracota fuera de margen, gris sin señal.
-//  · Capas: «estado», «humedad» (la última humedad del suelo), «depositos» (nivel del depósito) y
-//    «sin_senal» (solo resalta las fincas con algún sensor callado).
-//  · Encima van marcadores HTML: una etiqueta por finca y, en la destacada, la tarjeta con su foto,
-//    qué hacer y «Abrir panel». La finca fuera de margen late (no con «reducir movimiento»).
-//  · Sin WebGL el componente lo dice y la lista de abajo sigue sirviendo.
-//
-//  · Relieve: sombreado siempre y, con «3D», el terreno levantado y la cámara inclinada.
+//    su centro. Relleno suave + borde según el estado; «sin señal» va rayado y con el borde discontinuo.
+//  · Los colores salen de los tokens CSS de .parc (getComputedStyle), los mismos que la leyenda, y se
+//    repintan al cambiar de tema.
+//  · Capas: «estado», «humedad», «depositos» y «sin_senal». Al cambiar de capa los colores cambian en «ola»
+//    (de oeste a este) con feature-state.
+//  · Marcadores HTML por diferencia: un Map id → marcador. Solo se crean los nuevos, se quitan los que
+//    desaparecen y el resto se actualiza en sitio (así el pulso y la ficha no parpadean en cada refresco).
+//  · La ficha flotante es un marcador más, sobre la finca destacada. Al cambiar `seleccionada` la cámara vuela
+//    hasta ella dejándola en el hueco libre entre los paneles (--parc-izq/der/arr/abajo del CSS).
+//    `resaltada` (ratón o foco en la lista) solo resalta: no mueve la cámara.
+//  · Relieve: sombreado suave siempre y, con «3D», el terreno levantado y la cámara inclinada.
+//  · Ganchos para el JS de animaciones: el canvas (.maplibregl-canvas, preserveDrawingBuffer), el evento
+//    window «parc:mapa-listo» (primer idle) y «parc:marcadores» (detail.nodos: los .pm-tag recién creados).
 //
 // Software libre: maplibre-gl es BSD-3. Las teselas piden citar la fuente (va en el mapa).
 import { useEffect, useRef, useState } from "react";
@@ -26,12 +31,93 @@ const PNOA =
 // OJO: van en codificación «terrarium»; con la de por defecto («mapbox») las alturas salen mal.
 const RELIEVE = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 const EXAGERACION = 1.4; // la Costa Tropical sube rápido del mar a la sierra: un poco más se lee mejor
-const VISTA_3D = { pitch: 62, bearing: -18 };
+const VISTA_3D = { pitch: 60, bearing: -18 };
 const CENTRO_COSTA = [-3.6, 36.74]; // Costa Tropical, por si aún no hay fincas
-const COLOR = { ok: "#2f8a63", alerta: "#b33a12", sin_senal: "#8a9499", sin_datos: "#b7c0c4" };
+const MOVIL_PX = 760;
 
+const quieto = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const inOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2); // easeInOutCubic
+const fmt = (n, d = 0) => new Intl.NumberFormat("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
+
+// ------------------------------------------------------------------------------------------ colores
+// Los colores no se escriben aquí: se leen de los tokens de .parc (parcelas.css), los mismos que pinta la leyenda.
+function paleta(caja) {
+  const cs = getComputedStyle(caja?.closest(".parc") || document.documentElement);
+  const t = (n, d) => cs.getPropertyValue(n).trim() || d;
+  return {
+    ok: t("--p-ok", "#2f8a63"), alerta: t("--p-acento", "#b33a12"), sin: t("--p-sin", "#8a9499"), aviso: t("--p-aviso", "#a8730f"),
+    vacio: t("--p-vacio", "#b7c0c4"), seco: t("--p-seco", "#d9822b"), humedo: t("--p-humedo", "#2f86b8"), agua: t("--p-agua", "#2f6f91"),
+    tinta: t("--p-tinta", "#12181a"), papel: t("--p-papel", "#eceeed"), papel2: t("--p-papel-2", "#e3e6e5"),
+  };
+}
+
+// Patrón rayado de «sin señal» (se dibuja en un canvas pequeño; cambia con el tema).
+function imagenRayado(color) {
+  const n = 12;
+  const c = document.createElement("canvas");
+  c.width = c.height = n;
+  const g = c.getContext("2d");
+  g.strokeStyle = color;
+  g.lineWidth = 1.6;
+  g.beginPath();
+  for (const d of [-n, 0, n]) { g.moveTo(d, n); g.lineTo(d + n, 0); }
+  g.stroke();
+  return g.getImageData(0, 0, n, n);
+}
+
+// Capa activa de cada finca: viene de feature-state para poder cambiarla finca a finca («ola»).
+const capaDe = ["coalesce", ["feature-state", "capa"], "estado"];
+
+function colores(P) {
+  const estado = ["match", ["get", "estado"], "ok", P.ok, "alerta", P.alerta, "sin_senal", P.sin, P.vacio];
+  const humedad = ["case", ["<", ["get", "humedad"], 0], P.vacio, ["step", ["get", "humedad"], P.seco, 25, P.aviso, 35, P.ok, 60, P.humedo]];
+  const deposito = ["case", ["<", ["get", "deposito"], 0], P.vacio, ["step", ["get", "deposito"], P.alerta, 20, P.aviso, 50, P.agua]];
+  return ["match", capaDe, "humedad", humedad, "depositos", deposito, estado];
+}
+// En la capa «sin señal» solo se ven las fincas con algún sensor callado.
+const apagada = ["case", ["all", ["==", capaDe, "sin_senal"], ["==", ["get", "sin_senal"], 0]], 0.25, 1];
+const ancho = ["case", ["boolean", ["feature-state", "dest"], false], 4.5, ["boolean", ["feature-state", "hl"], false], 4, 2.5];
+
+function aplicarPaleta(map, caja, fondo) {
+  const P = paleta(caja);
+  const oscuro = document.documentElement.classList.contains("dark");
+  const color = colores(P);
+  map.setPaintProperty("fondo", "background-color", P.papel2);
+  // Rasters apagados: los paneles y los datos tienen que destacar sobre el mapa.
+  const sat = fondo === "satelite";
+  for (const id of ["osm", "pnoa"]) {
+    map.setPaintProperty(id, "raster-saturation", sat ? (oscuro ? -0.35 : -0.2) : oscuro ? -0.6 : -0.45);
+    map.setPaintProperty(id, "raster-contrast", oscuro ? -0.05 : -0.15);
+    map.setPaintProperty(id, "raster-brightness-min", oscuro ? 0.02 : 0.06);
+    map.setPaintProperty(id, "raster-brightness-max", oscuro ? 0.5 : 0.96);
+  }
+  map.setPaintProperty("sombras", "hillshade-exaggeration", oscuro ? 0.3 : 0.22);
+  map.setPaintProperty("sombras", "hillshade-shadow-color", oscuro ? "#000000" : "#3b4a35");
+  map.setPaintProperty("sombras", "hillshade-highlight-color", oscuro ? "#56635b" : "#ffffff");
+  map.setPaintProperty("fincas-relleno", "fill-color", color);
+  map.setPaintProperty("fincas-relleno", "fill-opacity", ["*", 0.22, apagada]);
+  map.setPaintProperty("fincas-rayado", "fill-opacity", ["case", ["any", ["==", capaDe, "humedad"], ["==", capaDe, "depositos"]], 0, ["*", 0.6, apagada]]);
+  for (const id of ["fincas-borde", "fincas-borde-discontinuo"]) {
+    map.setPaintProperty(id, "line-color", color);
+    map.setPaintProperty(id, "line-opacity", apagada);
+    map.setPaintProperty(id, "line-width", ancho);
+  }
+  map.setPaintProperty("fincas-punto", "circle-color", color);
+  map.setPaintProperty("fincas-punto", "circle-opacity", ["*", 0.4, apagada]);
+  map.setPaintProperty("fincas-punto", "circle-stroke-color", P.papel);
+  if (map.hasImage("rayado")) map.removeImage("rayado");
+  map.addImage("rayado", imagenRayado(P.sin));
+}
+
+function aplicarFondo(map, fondo) {
+  map.setLayoutProperty("osm", "visibility", fondo === "satelite" ? "none" : "visible");
+  map.setLayoutProperty("pnoa", "visibility", fondo === "satelite" ? "visible" : "none");
+}
+
+// ------------------------------------------------------------------------------------------ datos
 // Polígono GeoJSON de la finca o, si no tiene contorno, null (se pinta como punto).
 const contorno = (f) => (f.boundary && f.boundary.type === "Polygon" ? f.boundary : null);
+const conCoords = (f) => f.lon != null && f.lat != null;
 
 function datos(fincas) {
   const poligonos = [];
@@ -40,7 +126,7 @@ function datos(fincas) {
     const props = { id: f.id, estado: f.estado, humedad: f.humedad ?? -1, deposito: f.deposito ?? -1, sin_senal: f.n_sin_senal };
     const poly = contorno(f);
     if (poly) poligonos.push({ type: "Feature", geometry: poly, properties: props });
-    if (f.lon != null && f.lat != null) {
+    if (conCoords(f)) {
       puntos.push({ type: "Feature", geometry: { type: "Point", coordinates: [f.lon, f.lat] }, properties: { ...props, con_contorno: !!poly } });
     }
   }
@@ -50,99 +136,148 @@ function datos(fincas) {
   };
 }
 
-// Margen al encuadrar: la tarjeta de la finca destacada sale por encima de su punto (≈ 250 px) y
-// mide 260 de ancho, así que hace falta sitio arriba y a los lados. En un mapa pequeño (móvil) se
-// recorta para que siga cabiendo.
-function margen(caja) {
-  const h = caja?.clientHeight || 560;
-  const w = caja?.clientWidth || 900;
-  return { top: Math.min(300, h * 0.55), bottom: Math.min(70, h * 0.12), left: Math.min(170, w * 0.3), right: Math.min(170, w * 0.3) };
-}
-
 function limites(fincas) {
   const b = new maplibregl.LngLatBounds();
   let alguna = false;
   for (const f of fincas) {
     const poly = contorno(f);
     if (poly) for (const [lon, lat] of poly.coordinates[0]) { b.extend([lon, lat]); alguna = true; }
-    else if (f.lon != null && f.lat != null) { b.extend([f.lon, f.lat]); alguna = true; }
+    else if (conCoords(f)) { b.extend([f.lon, f.lat]); alguna = true; }
   }
   return alguna ? b : null;
 }
 
-// Colores de cada capa (expresiones de MapLibre sobre las propiedades de la finca).
-const colorEstado = ["match", ["get", "estado"], "ok", COLOR.ok, "alerta", COLOR.alerta, "sin_senal", COLOR.sin_senal, COLOR.sin_datos];
-const colorHumedad = ["case", ["<", ["get", "humedad"], 0], COLOR.sin_datos,
-  ["interpolate", ["linear"], ["get", "humedad"], 15, "#b33a12", 25, "#d2a033", 35, "#7fae5a", 60, "#3d86a8"]];
-const colorDeposito = ["case", ["<", ["get", "deposito"], 0], COLOR.sin_datos,
-  ["interpolate", ["linear"], ["get", "deposito"], 0, "#b33a12", 20, "#d2a033", 50, "#7fb6c9", 100, "#2f6f91"]];
-
-function pintura(capa) {
-  const color = capa === "humedad" ? colorHumedad : capa === "depositos" ? colorDeposito : colorEstado;
-  const apagada = capa === "sin_senal" ? ["case", [">", ["get", "sin_senal"], 0], 1, 0.25] : 1;
-  return { color, apagada };
+// ------------------------------------------------------------------------------------------ cámara
+// Los paneles flotan sobre el mapa (que ocupa toda la pantalla): lo que se ve de verdad es el hueco libre,
+// y lo define el CSS (--parc-izq, --parc-der, --parc-arr y --parc-abajo en .parc). Con la ficha abierta hace
+// falta además sitio por encima del punto (la ficha y la etiqueta). Si el mapa es pequeño se recorta.
+function relleno(caja, conFicha, extra = 0, alto = 0) {
+  const h = caja?.clientHeight || 560;
+  const w = caja?.clientWidth || 900;
+  const css = caja ? getComputedStyle(caja) : null;
+  const px = (n, d) => parseFloat(css?.getPropertyValue(n)) || d;
+  const movil = w <= MOVIL_PX;
+  // Alto de la ficha + la etiqueta y el tallo (≈ 66 px). Se mide la ficha abierta; si aún no hay, se estima.
+  const fichaH = (alto || (h < 700 ? 230 : movil ? 260 : 300)) + 66;
+  const bottom = Math.min(px("--parc-abajo", 70), h * 0.4);
+  let top = px("--parc-arr", 24) + (conFicha ? fichaH : extra);
+  top = Math.max(0, Math.min(top, h - bottom - 120));
+  return {
+    top, bottom,
+    left: Math.min(px("--parc-izq", 16) + extra, w * 0.45),
+    right: Math.min(px("--parc-der", 16) + extra, w * 0.3),
+  };
 }
 
-function aplicarCapa(map, capa) {
-  const { color, apagada } = pintura(capa);
-  map.setPaintProperty("fincas-relleno", "fill-color", color);
-  map.setPaintProperty("fincas-relleno", "fill-opacity", ["*", 0.3, apagada]);
-  map.setPaintProperty("fincas-borde", "line-color", color);
-  map.setPaintProperty("fincas-borde", "line-opacity", apagada);
-  map.setPaintProperty("fincas-punto", "circle-color", color);
-  map.setPaintProperty("fincas-punto", "circle-stroke-opacity", apagada);
-  map.setPaintProperty("fincas-punto", "circle-opacity", ["*", 0.35, apagada]);
+// ------------------------------------------------------------------------------------------ marcadores
+const TXT_ESTADO = { alerta: "ALERTA", sin_senal: "SIN SEÑAL", ok: "EN MARGEN", sin_datos: "SIN DATOS" };
+
+// Dato corto de la etiqueta: depende de la capa activa.
+function dato(f, capa) {
+  if (capa === "humedad") return f.humedad == null ? "—" : `${fmt(f.humedad, f.humedad % 1 ? 1 : 0)} %`;
+  if (capa === "depositos") return f.deposito == null ? "—" : `${fmt(f.deposito, f.deposito % 1 ? 1 : 0)} %`;
+  if (capa === "sin_senal") return f.n_sin_senal ? `${f.n_sin_senal} sin señal` : "con señal";
+  if (f.estado === "alerta") return f.n_fuera > 1 ? `${f.n_fuera} fuera` : "fuera de margen";
+  if (f.estado === "sin_senal") return f.n_sin_senal === 1 ? "1 sin señal" : `${f.n_sin_senal} sin señal`;
+  return f.estado === "ok" ? "OK" : "sin datos";
 }
 
-function aplicarFondo(map, fondo) {
-  map.setLayoutProperty("osm", "visibility", fondo === "satelite" ? "none" : "visible");
-  map.setLayoutProperty("pnoa", "visibility", fondo === "satelite" ? "visible" : "none");
-}
-
-function aplicarTema(map) {
-  const oscuro = document.documentElement.classList.contains("dark");
-  map.setPaintProperty("fondo", "background-color", oscuro ? "#1c231d" : "#e9ece4");
-  for (const id of ["osm", "pnoa"]) {
-    map.setPaintProperty(id, "raster-brightness-max", oscuro ? 0.62 : 1);
-    map.setPaintProperty(id, "raster-saturation", oscuro ? -0.45 : 0);
-  }
-}
-
-const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-
-function etiqueta(f) {
+function crearEtiqueta(f) {
   const el = document.createElement("button");
   el.type = "button";
-  el.className = `pm-tag pm-tag--${f.estado}`;
-  el.innerHTML = `<i aria-hidden="true"></i>${esc(f.nombre)}`;
+  el.className = "pm-tag";
+  el.dataset.id = f.id;
+  el.innerHTML = '<span class="pm-tag__pill"><i class="pm-tag__punto" aria-hidden="true"></i><span class="pm-tag__nombre"></span><span class="pm-tag__dato"></span></span><i class="pm-tag__tallo" aria-hidden="true"></i>';
+  el._r = { nombre: el.querySelector(".pm-tag__nombre"), dato: el.querySelector(".pm-tag__dato") };
+  return el;
+}
+
+function actualizarEtiqueta(el, f, capa, k) {
+  if (el.dataset.estado !== f.estado) {
+    el.classList.remove(`pm-tag--${el.dataset.estado}`);
+    el.classList.add(`pm-tag--${f.estado}`);
+    el.dataset.estado = f.estado;
+  }
+  if (el._r.nombre.textContent !== f.nombre) el._r.nombre.textContent = f.nombre;
+  const d = dato(f, capa);
+  if (el._r.dato.textContent !== d) el._r.dato.textContent = d;
+  el.style.setProperty("--k", k);
   el.setAttribute("aria-label", `${f.nombre}: ${f.estado_txt}. Ver en el mapa`);
-  return el;
+  el.classList.toggle("is-apagada", capa === "sin_senal" && !f.n_sin_senal);
 }
 
-function tarjeta(f) {
+// La ficha va dentro de un contenedor (.pm-ficha): el contenedor es el elemento del marcador y MapLibre
+// le pone su propio transform; la ficha se anima (y se anima desde fuera) sin pisarlo.
+function crearFicha(onCerrar) {
   const el = document.createElement("div");
-  el.className = `pm-card pm-card--${f.estado}`;
-  const sub = [f.municipio, f.cultivo, `${f.n_sensores} sensor${f.n_sensores === 1 ? "" : "es"}`].filter(Boolean).join(" · ");
+  el.className = "pm-card";
+  el.setAttribute("role", "group");
   el.innerHTML = `
-    ${f.estado === "alerta" ? '<span class="pm-pulso" aria-hidden="true"></span>' : ""}
-    <img src="${esc(f.foto)}" alt="" loading="lazy">
-    <span class="pm-card__head"><b>${esc(f.nombre)}</b><small>${esc(f.hace_txt)}</small></span>
-    <small class="pm-card__sub">${esc(sub)}</small>
-    <small class="pm-card__accion">${esc(f.accion_titulo)}</small>
-    <a class="pm-card__go" href="/dashboard?parcela=${f.id}">Abrir panel →</a>`;
-  return el;
+    <div class="pm-card__foto"><img alt="" width="300" height="104">
+      <span class="parc-chip pm-card__chip"></span>
+      <button type="button" class="pm-card__x" aria-label="Cerrar la ficha"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <h3 class="pm-card__nombre"></h3></div>
+    <div class="pm-card__cuerpo">
+      <p class="pm-card__sub"></p>
+      <div class="pm-card__fila"><div><span class="pm-card__lbl"></span><b class="pm-cifra"><span class="pm-ent"></span><span class="pm-dc" hidden>,</span><span class="pm-dec"></span><small class="pm-uni"></small></b></div>
+        <p class="pm-card__meta"></p></div>
+      <p class="pm-act"><b class="pm-act__t"></b><span class="pm-act__x"></span></p>
+      <a class="pm-card__go">Abrir panel <span aria-hidden="true">→</span></a>
+    </div>`;
+  const q = (s) => el.querySelector(s);
+  el._r = {
+    img: q("img"), chip: q(".pm-card__chip"), nombre: q(".pm-card__nombre"), sub: q(".pm-card__sub"), lbl: q(".pm-card__lbl"),
+    ent: q(".pm-ent"), dc: q(".pm-dc"), dec: q(".pm-dec"), uni: q(".pm-uni"), meta: q(".pm-card__meta"), act: q(".pm-act"),
+    at: q(".pm-act__t"), ax: q(".pm-act__x"), go: q(".pm-card__go"),
+  };
+  q(".pm-card__x").addEventListener("click", (e) => { e.stopPropagation(); onCerrar(); });
+  const envoltorio = document.createElement("div");
+  envoltorio.className = "pm-ficha";
+  envoltorio.appendChild(el);
+  return { envoltorio, el };
 }
 
+function actualizarFicha(el, f) {
+  const r = el._r;
+  el.className = `pm-card pm-card--${f.estado}`;
+  el.setAttribute("aria-label", `Ficha de ${f.nombre}`);
+  if (r.img.getAttribute("src") !== f.foto) r.img.setAttribute("src", f.foto);
+  r.chip.className = `parc-chip parc-chip--${f.estado} pm-card__chip`;
+  r.chip.textContent = TXT_ESTADO[f.estado] || "SIN DATOS";
+  r.nombre.textContent = f.nombre;
+  r.sub.textContent = [f.municipio, f.cultivo, `${f.n_sensores} sensor${f.n_sensores === 1 ? "" : "es"}`].filter(Boolean).join(" · ");
+  r.lbl.textContent = f.critico_nombre || "";
+  r.ent.textContent = f.critico_ent ?? "—";
+  r.dc.hidden = !f.critico_dec;
+  r.dec.textContent = f.critico_dec || "";
+  r.uni.textContent = f.critico_uni || "";
+  r.meta.textContent = [f.hace_txt, f.deposito != null ? `depósito ${fmt(f.deposito, f.deposito % 1 ? 1 : 0)} %` : ""].filter(Boolean).join("\n");
+  r.act.className = `pm-act pm-act--${f.accion_tono}`;
+  r.at.textContent = f.accion_titulo;
+  r.ax.textContent = f.accion_texto;
+  r.go.setAttribute("href", `/dashboard?parcela=${f.id}`);
+}
+
+// ------------------------------------------------------------------------------------------ componente
 export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fondo = "mapa", tresd = false, onSeleccionar }) {
   const caja = useRef(null);
   const mapa = useRef(null);
-  const marcas = useRef([]);
+  const marcas = useRef(new Map()); // id → { marker, el }
+  const ficha = useRef(null); // { id, marker, el }
   const encuadrado = useRef(false);
+  const estadosPuestos = useRef(new Set()); // ids con feature-state de capa
+  const estadosMarcados = useRef({ dest: 0, hl: 0 });
+  const olas = useRef([]);
+  const avisadoListo = useRef(false);
   const [listo, setListo] = useState(false);
   const [sinWebgl, setSinWebgl] = useState(false);
   const [sinRelieve, setSinRelieve] = useState(false); // no llegaron las teselas de elevación
-  const elegir = useRef(onSeleccionar);
-  elegir.current = onSeleccionar;
+  const [cerrada, setCerrada] = useState(false); // ficha cerrada con su botón (hasta elegir otra finca)
+  // Últimos valores para los manejadores que se crean una sola vez.
+  const vivo = useRef({});
+  vivo.current = { fincas, destacada, capa, fondo, tresd, elegir: onSeleccionar, cerrada };
+
+  const ordenOeste = (lista) => [...lista].filter(conCoords).sort((a, b) => a.lon - b.lon);
 
   // Crear el mapa una vez.
   useEffect(() => {
@@ -155,6 +290,8 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
         attributionControl: false,
         cooperativeGestures: false,
         maxPitch: 75,
+        // El revelado de la entrada lee el canvas con drawImage: hace falta conservar el búfer.
+        canvasContextAttributes: { antialias: true, preserveDrawingBuffer: true },
         style: {
           version: 8,
           sources: {
@@ -164,27 +301,22 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
               type: "raster-dem", tiles: [RELIEVE], tileSize: 256, maxzoom: 15, encoding: "terrarium",
               attribution: "Relieve: Terrain Tiles (Mapzen y AWS Open Data)",
             },
-            contornos: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
-            centros: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+            contornos: { type: "geojson", promoteId: "id", data: { type: "FeatureCollection", features: [] } },
+            centros: { type: "geojson", promoteId: "id", data: { type: "FeatureCollection", features: [] } },
           },
           layers: [
             { id: "fondo", type: "background", paint: { "background-color": "#e9ece4" } },
             { id: "osm", type: "raster", source: "osm" },
             { id: "pnoa", type: "raster", source: "pnoa", layout: { visibility: "none" } },
             // Sombreado del relieve: da volumen a las sierras también con el mapa plano.
-            {
-              id: "sombras", type: "hillshade", source: "relieve",
-              paint: { "hillshade-exaggeration": 0.35, "hillshade-shadow-color": "#3b4a35", "hillshade-highlight-color": "#ffffff" },
-            },
-            { id: "fincas-relleno", type: "fill", source: "contornos", paint: { "fill-color": colorEstado, "fill-opacity": 0.3 } },
-            { id: "fincas-borde", type: "line", source: "contornos", paint: { "line-color": colorEstado, "line-width": 2.5 } },
+            { id: "sombras", type: "hillshade", source: "relieve", paint: {} },
+            { id: "fincas-relleno", type: "fill", source: "contornos", paint: { "fill-opacity": 0.22, "fill-opacity-transition": { duration: 300 } } },
+            { id: "fincas-rayado", type: "fill", source: "contornos", filter: ["==", ["get", "estado"], "sin_senal"], paint: { "fill-pattern": "rayado" } },
+            { id: "fincas-borde", type: "line", source: "contornos", filter: ["!=", ["get", "estado"], "sin_senal"], layout: { "line-join": "round" }, paint: { "line-width": 2.5, "line-width-transition": { duration: 220 } } },
+            { id: "fincas-borde-discontinuo", type: "line", source: "contornos", filter: ["==", ["get", "estado"], "sin_senal"], layout: { "line-join": "round" }, paint: { "line-width": 2.5, "line-dasharray": [2.5, 2], "line-width-transition": { duration: 220 } } },
             {
               id: "fincas-punto", type: "circle", source: "centros", filter: ["!", ["get", "con_contorno"]],
-              paint: {
-                "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 8, 14, 26],
-                "circle-color": colorEstado, "circle-opacity": 0.35,
-                "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.5,
-              },
+              paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 8, 14, 26], "circle-stroke-width": 2.5 },
             },
           ],
         },
@@ -194,9 +326,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
       return undefined;
     }
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
-    map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
-    map.on("load", () => { aplicarTema(map); setListo(true); });
+    map.on("load", () => { aplicarPaleta(map, caja.current, vivo.current.fondo); setListo(true); });
     // Si las teselas de elevación no llegan (sin internet, red que las bloquea…), se quita el
     // relieve: con un terreno sin datos MapLibre puede esconder los marcadores. La inclinación
     // de la cámara se mantiene, así que «3D» sigue haciendo algo.
@@ -206,71 +336,203 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
       if (map.getTerrain()) map.setTerrain(null);
       if (map.getLayer("sombras")) map.setLayoutProperty("sombras", "visibility", "none");
     });
-    map.on("click", "fincas-punto", (e) => elegir.current?.(e.features[0].properties.id));
-    map.on("click", "fincas-relleno", (e) => elegir.current?.(e.features[0].properties.id));
+    const elegir = (id) => { setCerrada(false); vivo.current.elegir?.(id); };
+    map.on("click", "fincas-punto", (e) => elegir(e.features[0].properties.id));
+    map.on("click", "fincas-relleno", (e) => elegir(e.features[0].properties.id));
     for (const id of ["fincas-punto", "fincas-relleno"]) {
       map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
       map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
     }
-    const tema = new MutationObserver(() => map.isStyleLoaded() && aplicarTema(map));
+    // Tema claro/oscuro: se vuelven a leer los tokens y se repinta todo.
+    const tema = new MutationObserver(() => map.isStyleLoaded() && aplicarPaleta(map, caja.current, vivo.current.fondo));
     tema.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    // MapLibre no se redimensiona solo: si el contenedor cambia (tableta, móvil, giro), se avisa.
+    const medida = new ResizeObserver(() => map.resize());
+    medida.observe(caja.current);
     mapa.current = map;
-    return () => { tema.disconnect(); map.remove(); mapa.current = null; };
+    const marcasMapa = marcas.current;
+    return () => {
+      tema.disconnect(); medida.disconnect();
+      olas.current.forEach(clearTimeout);
+      marcasMapa.clear(); ficha.current = null;
+      map.remove(); mapa.current = null;
+    };
   }, []);
 
-  // Datos y marcadores: cada vez que cambian las fincas o la destacada.
+  // Datos y marcadores, por diferencia: cada vez que cambian las fincas.
   useEffect(() => {
     const map = mapa.current;
     if (!map || !listo) return;
     const d = datos(fincas);
     map.getSource("contornos").setData(d.poligonos);
     map.getSource("centros").setData(d.puntos);
-    for (const m of marcas.current) m.remove();
-    marcas.current = [];
+    // La capa activa de cada finca (feature-state): las nuevas nacen ya con la capa actual, sin «ola».
     for (const f of fincas) {
-      if (f.lon == null || f.lat == null) continue;
-      const el = f.id === destacada ? tarjeta(f) : etiqueta(f);
-      el.addEventListener("click", (ev) => {
-        if (ev.target.closest("a")) return; // «Abrir panel» navega
-        elegir.current?.(f.id);
-      });
-      const m = new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, f.id === destacada ? -18 : -14] })
-        .setLngLat([f.lon, f.lat]).addTo(map);
-      m.getElement().style.zIndex = f.id === destacada ? "3" : "1"; // la tarjeta, por encima de las etiquetas
-      marcas.current.push(m);
+      if (estadosPuestos.current.has(f.id)) continue;
+      estadosPuestos.current.add(f.id);
+      map.setFeatureState({ source: "contornos", id: f.id }, { capa: vivo.current.capa });
+      map.setFeatureState({ source: "centros", id: f.id }, { capa: vivo.current.capa });
     }
+    const orden = ordenOeste(fincas);
+    const hay = new Set(orden.map((f) => f.id));
+    for (const [id, m] of marcas.current) {
+      if (hay.has(id)) continue;
+      m.marker.remove();
+      marcas.current.delete(id);
+    }
+    const nuevos = [];
+    orden.forEach((f, k) => {
+      let m = marcas.current.get(f.id);
+      if (!m) {
+        const el = crearEtiqueta(f);
+        el.addEventListener("click", () => { setCerrada(false); vivo.current.elegir?.(f.id); });
+        m = { el, marker: new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([f.lon, f.lat]).addTo(map) };
+        marcas.current.set(f.id, m);
+        nuevos.push(el);
+      } else {
+        const p = m.marker.getLngLat();
+        if (p.lng !== f.lon || p.lat !== f.lat) m.marker.setLngLat([f.lon, f.lat]);
+      }
+      actualizarEtiqueta(m.el, f, vivo.current.capa, k);
+    });
+    marcarClases();
+    if (nuevos.length) window.dispatchEvent(new CustomEvent("parc:marcadores", { detail: { nodos: nuevos } }));
     if (!encuadrado.current) {
       const b = limites(fincas);
+      const dest = fincas.find((x) => x.id === vivo.current.destacada && conCoords(x));
       if (b) {
-        // El contenedor puede haber cambiado de tamaño desde que se creó el mapa (la página aún
-        // estaba montándose): se mide de nuevo antes de encuadrar.
         map.resize();
-        map.fitBounds(b, { padding: margen(caja.current), maxZoom: 13, duration: 0 });
+        if (dest && caja.current.clientWidth <= MOVIL_PX) {
+          // En el móvil no hay hueco para ver todas las fincas con la ficha abierta: se empieza en la más urgente.
+          map.jumpTo({ center: [dest.lon, dest.lat], zoom: 12, padding: relleno(caja.current, true) });
+        } else {
+          map.fitBounds(b, { padding: relleno(caja.current, !!dest, dest ? 170 : 40, ficha.current?.el.offsetHeight || 0), maxZoom: 13, duration: 0 });
+        }
         encuadrado.current = true;
       }
     }
-  }, [fincas, destacada, listo]);
+    if (!avisadoListo.current && encuadrado.current) {
+      avisadoListo.current = true;
+      let hecho = false;
+      const avisar = () => {
+        if (hecho) return;
+        hecho = true;
+        window.dispatchEvent(new CustomEvent("parc:mapa-listo"));
+      };
+      map.once("idle", avisar);
+      setTimeout(avisar, 4000); // respaldo: con teselas lentas o bloqueadas el idle puede tardar
+    }
+  }, [fincas, listo]);
 
-  useEffect(() => { if (mapa.current && listo) aplicarCapa(mapa.current, capa); }, [capa, listo]);
-  useEffect(() => { if (mapa.current && listo) aplicarFondo(mapa.current, fondo); }, [fondo, listo]);
+  // Clases que dependen de la selección (marcador elevado de la destacada).
+  function marcarClases() {
+    const { destacada: d } = vivo.current;
+    for (const [id, m] of marcas.current) {
+      m.el.classList.toggle("is-open", id === d && !vivo.current.cerrada);
+      m.el.style.zIndex = id === d ? "3" : "1";
+    }
+  }
 
-  // Vista 3D: el relieve se levanta y la cámara se inclina. Con «reducir movimiento», sin animación.
+  // Ficha flotante de la destacada: se sustituye al cambiar de finca y se actualiza en sitio si es la misma.
   useEffect(() => {
     const map = mapa.current;
     if (!map || !listo) return;
-    const quieto = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const f = fincas.find((x) => x.id === destacada && conCoords(x));
+    if (!f || cerrada) {
+      if (ficha.current) { ficha.current.marker.remove(); ficha.current = null; }
+    } else if (ficha.current?.id !== f.id) {
+      if (ficha.current) ficha.current.marker.remove();
+      const { envoltorio, el } = crearFicha(() => setCerrada(true));
+      actualizarFicha(el, f);
+      const marker = new maplibregl.Marker({ element: envoltorio, anchor: "bottom", offset: [0, -62] }).setLngLat([f.lon, f.lat]).addTo(map);
+      marker.getElement().style.zIndex = "4";
+      ficha.current = { id: f.id, marker, el };
+    } else {
+      actualizarFicha(ficha.current.el, f);
+      ficha.current.marker.setLngLat([f.lon, f.lat]);
+    }
+    marcarClases();
+  }, [fincas, destacada, cerrada, listo]);
+
+  useEffect(() => { setCerrada(false); }, [destacada]);
+
+  // Feature-state «dest» de la finca destacada (contorno más grueso).
+  useEffect(() => {
+    const map = mapa.current;
+    if (!map || !listo) return;
+    const antes = estadosMarcados.current;
+    const poner = (id, estado) => {
+      if (!id) return;
+      for (const source of ["contornos", "centros"]) map.setFeatureState({ source, id }, estado);
+    };
+    poner(antes.dest, { dest: false });
+    poner(destacada, { dest: true });
+    estadosMarcados.current = { dest: destacada, hl: 0 };
+    marcarClases();
+  }, [destacada, listo, fincas]);
+
+  // Capa activa: se aplica a todas las fincas y a sus etiquetas.
+  useEffect(() => {
+    const map = mapa.current;
+    if (!map || !listo) return;
+    ordenOeste(vivo.current.fincas).forEach((f, k) => {
+      for (const source of ["contornos", "centros"]) map.setFeatureState({ source, id: f.id }, { capa });
+      const m = marcas.current.get(f.id);
+      if (m) actualizarEtiqueta(m.el, f, capa, k);
+    });
+  }, [capa, listo]);
+
+  useEffect(() => {
+    const map = mapa.current;
+    if (!map || !listo) return;
+    olas.current.forEach(clearTimeout);
+    olas.current = [];
+    const orden = ordenOeste(vivo.current.fincas);
+    orden.forEach((f, k) => {
+      const aplicar = () => {
+        for (const source of ["contornos", "centros"]) map.setFeatureState({ source, id: f.id }, { capa });
+        const m = marcas.current.get(f.id);
+        if (m) {
+          actualizarEtiqueta(m.el, f, capa, k);
+          m.el.classList.remove("is-cambia");
+          void m.el.offsetWidth; // reinicia la animación del dato
+          m.el.classList.add("is-cambia");
+        }
+      };
+      if (quieto()) aplicar();
+      else olas.current.push(setTimeout(aplicar, k * PASO_OLA_MS));
+    });
+  }, [capa, listo]);
+
+  useEffect(() => {
+    const map = mapa.current;
+    if (!map || !listo) return;
+    aplicarFondo(map, fondo);
+    aplicarPaleta(map, caja.current, fondo); // el tono de los rasters depende del fondo
+  }, [fondo, listo]);
+
+  // Vista 3D: el relieve se levanta y la cámara se inclina (y al revés, suave). Con «reducir movimiento», sin animación.
+  useEffect(() => {
+    const map = mapa.current;
+    if (!map || !listo) return;
+    const q = quieto();
     if (tresd) {
       if (!sinRelieve) map.setTerrain({ source: "relieve", exaggeration: EXAGERACION });
-      map.easeTo({ ...VISTA_3D, duration: quieto ? 0 : 1200 });
+      map.easeTo({ ...VISTA_3D, duration: q ? 0 : 1400, easing: inOut });
     } else {
-      map.setTerrain(null);
-      map.easeTo({ pitch: 0, bearing: 0, duration: quieto ? 0 : 800 });
+      map.easeTo({ pitch: 0, bearing: 0, duration: q ? 0 : 1000, easing: inOut });
+      // El terreno se quita al terminar de bajar, para que no «salte» a mitad del movimiento.
+      map.once("moveend", () => { if (!vivo.current.tresd && map.getTerrain()) map.setTerrain(null); });
     }
   }, [tresd, listo, sinRelieve]);
 
   const centrar = () => {
-    const b = mapa.current && limites(fincas);
-    if (b) { mapa.current.resize(); mapa.current.fitBounds(b, { padding: margen(caja.current), maxZoom: 13 }); }
+    const b = mapa.current && limites(vivo.current.fincas);
+    if (!b) return;
+    const opc = { padding: relleno(caja.current, false, 40), maxZoom: 13 };
+    mapa.current.resize();
+    if (quieto()) mapa.current.fitBounds(b, { ...opc, duration: 0 });
+    else mapa.current.fitBounds(b, opc);
   };
 
   return (
@@ -280,13 +542,15 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
         <p className="pm__aviso pm__aviso--arriba">No se ha podido cargar el relieve: el mapa solo se inclina.</p>
       ) : null}
       {sinWebgl ? (
-        <p className="pm__aviso">Este navegador no puede dibujar el mapa (le falta WebGL). La lista de abajo tiene todas las fincas.</p>
+        <p className="pm__aviso">Este navegador no puede dibujar el mapa (le falta WebGL). La lista tiene todas las fincas.</p>
       ) : (
-        <button type="button" className="pm__centrar" onClick={centrar} aria-label="Centrar en mis fincas" title="Centrar en mis fincas">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <circle cx="12" cy="12" r="3" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
-          </svg>
-        </button>
+        <div className="pm__mandos">
+          <button type="button" className="pm__boton" onClick={centrar} aria-label="Centrar en mis fincas" title="Centrar en mis fincas">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" />
+            </svg>
+          </button>
+        </div>
       )}
     </div>
   );
