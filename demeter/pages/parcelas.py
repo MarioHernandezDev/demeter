@@ -1,22 +1,26 @@
-"""``/parcelas``: las fincas del usuario en un mapa y en tarjetas ordenadas por urgencia (C4, #31).
+"""``/parcelas``: el «Atlas de campo», las fincas del usuario sobre un mapa a pantalla completa (C4, #31).
 
-Requiere sesión. Sustituye a la maqueta del prototipo (``plantillas/parcelas.html``): todo lo que
-se ve sale de la API a través de :class:`ParcelasState`.
+Requiere sesión. Todo lo que se ve sale de la API a través de :class:`ParcelasState`.
 
-- Arriba: el título, «En vivo» (los datos se refrescan solos) y el buscador.
-- El mapa (:mod:`demeter.components.mapa_parcelas`): capas Estado / Humedad del suelo /
-  Depósitos / Sin señal, fondo de mapa o de ortofoto, la tarjeta de la finca destacada y
-  «centrar en mis fincas», y el botón «3D» que levanta el relieve y inclina la cámara. Si alguna finca está fuera de margen, Demetreo lo avisa.
-- Debajo: las fincas por urgencia, con filtros por estado y cultivo y, para el admin, las dadas
-  de baja. Cada tarjeta: foto según el cultivo, un punto por sensor, el sensor crítico con su
-  mini gráfica de las últimas lecturas, qué hacer, el depósito y la próxima lluvia.
-- Mapa y fincas lado a lado y, debajo, la agenda del día: la tira de las últimas 24 h de cada finca (una
-  casilla por hora con su peor estado) y «Hoy toca», una tarea por alerta activa que se tacha
-  marcando la alerta como leída (solo admin y técnico).
-- En el móvil se elige entre ver el mapa o la lista (la agenda va con la lista).
+El mapa (:mod:`demeter.components.mapa_parcelas`) ocupa el viewport entero bajo la barra de la
+app y encima flotan los paneles (``assets/parcelas/parcelas.css``):
 
-Tipografía: esta pantalla prueba Schibsted Grotesk + JetBrains Mono (``assets/parcelas/parcelas.css``)
-sin tocar ``theme.py``; si el equipo la aprueba, se pasa al tema de toda la app.
+- Barra de mando, arriba: «Tus *parcelas*», «En vivo», el resumen en cifras, el buscador (con un
+  desplegable de resultados que lleva a la finca en el mapa) y «Añadir parcela».
+- Izquierda: «Por *urgencia*», las fincas ordenadas con sus filtros (estado, cultivo y, para el
+  admin, las dadas de baja). Cada ficha: foto del cultivo, un punto por sensor, el sensor crítico con
+  su mini gráfica, qué hacer, el depósito y la próxima lluvia.
+- Derecha: las capas (Estado, Humedad del suelo, Depósitos, Sin señal), el relieve 3D, el fondo
+  de mapa o de satélite y la leyenda de la capa activa.
+- Abajo: «Las últimas *24 horas*», una casilla por hora y finca con su peor estado (se pliega).
+- «Hoy *toca*»: una pastilla arriba a la derecha que abre un cajón con una tarea por alerta activa;
+  se tacha marcando la alerta como leída (solo admin y técnico). Si hay fincas fuera de margen,
+  Demetreo lo avisa sobre la franja de 24 h.
+- Móvil (≤ 760 px): la lista y la agenda van en una hoja inferior con tres alturas (asomada,
+  media y completa) y las capas, tras un botón flotante. Sustituye al antiguo selector Mapa/Lista.
+
+Tipografía: la de la app (``demeter/theme.py``): Mona Sans, Instrument Serif en cursiva para los
+acentos y Geist Mono para cifras y etiquetas; ya vienen en la hoja global, no se cargan aquí.
 """
 
 from __future__ import annotations
@@ -29,10 +33,6 @@ from demeter.components.mapa_parcelas import mapa_parcelas
 from demeter.state.auth import AuthState
 from demeter.state.parcelas import ParcelasState as S
 
-FUENTES = (
-    "https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..700"
-    "&family=JetBrains+Mono:wght@400..600&family=Instrument+Serif:ital@1&display=swap"
-)
 HOJA = "/parcelas/parcelas.css"
 DEMETREO = "/login/img/demetreo-1.webp"
 
@@ -49,22 +49,95 @@ LEYENDAS = {
 }
 
 
+# Iconos de trazo (24×24, 1,5 px, ``currentColor``): cada uno es una lista de ("path", d) o ("circle", cx, cy, r).
+ICONOS: dict[str, tuple[tuple, ...]] = {
+    "buscar": (("circle", 11, 11, 6.5), ("path", "M16 16l4.5 4.5")),
+    "mas": (("path", "M12 5v14M5 12h14"),),
+    "capas": (("path", "M12 3.5l9 5-9 5-9-5z"), ("path", "M3 13l9 5 9-5")),
+    "gota": (("path", "M12 3.5c3.2 3.8 5.5 6.6 5.5 9.5a5.5 5.5 0 01-11 0c0-2.9 2.3-5.7 5.5-9.5z"),),
+    "deposito": (
+        ("path", "M5.5 7.5c0-1.1 2.9-2 6.5-2s6.5.9 6.5 2v9c0 1.1-2.9 2-6.5 2s-6.5-.9-6.5-2z"),
+        ("path", "M5.5 7.5c0 1.1 2.9 2 6.5 2s6.5-.9 6.5-2"),
+        ("path", "M9 14.5c1 .8 2 .8 3 0s2-.8 3 0"),
+    ),
+    "sinwifi": (
+        ("path", "M3.5 3.5l17 17"),
+        ("path", "M5 11.5a10 10 0 013.2-2.1M10 7.5a10 10 0 0111 4M8.5 15.5a5 5 0 016.3-.4"),
+        ("path", "M12 19.5h.01"),
+    ),
+    "cubo": (("path", "M12 3l8 4.5v9L12 21l-8-4.5v-9z"), ("path", "M12 12l8-4.5M12 12v9M12 12L4 7.5")),
+    "check": (("path", "M5 12.5l4.5 4.5L19 7.5"),),
+    "x": (("path", "M6 6l12 12M18 6L6 18"),),
+    "chev": (("path", "M6 9l6 6 6-6"),),
+    "lluvia": (
+        ("path", "M7 14.5a3.8 3.8 0 01.2-7.6 5 5 0 019.4 1.4A3.1 3.1 0 0117 14.5"),
+        ("path", "M9 17.5l-1 2.5M13 17.5l-1 2.5M17 17.5l-1 2.5"),
+    ),
+    "flecha": (("path", "M5 12h14M13 6l6 6-6 6"),),
+    "mira": (("circle", 12, 12, 6.5), ("path", "M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5")),
+    "campana": (("path", "M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15zM10 21h4"),),
+}
+
+# Atajos del teclado y cierre del cajón con Escape (se registran una sola vez por pestaña).
+TECLAS = """(() => {
+  if (window.__parcTeclas) return; window.__parcTeclas = true;
+  document.addEventListener('keydown', (e) => {
+    if (!document.querySelector('.parc')) return;
+    const t = e.target, escribiendo = /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable;
+    if (e.key === '/' && !escribiendo) { e.preventDefault(); document.getElementById('parc-q')?.focus(); }
+    else if (e.key === 'Escape') {
+      if (t.id === 'parc-q') { t.blur(); return; }
+      document.querySelector('.parc-cajon.is-abierto .parc-cajon__x')?.click();
+    }
+  });
+})();"""
+
+
 # ---------------------------------------------------------------------------------------- piezas
-def _grupo(opciones, actual, al_pulsar, etiqueta: str, clase: str = "parc-seg") -> rx.Component:
-    """Botones de opción única (``aria-pressed``)."""
-    return rx.el.div(
-        *[
+def _ic(nombre: str) -> rx.Component:
+    """Icono de trazo decorativo (``aria-hidden``)."""
+    trazos = [
+        rx.el.svg.circle(cx=str(t[1]), cy=str(t[2]), r=str(t[3])) if t[0] == "circle" else rx.el.svg.path(d=t[1])
+        for t in ICONOS[nombre]
+    ]
+    return rx.el.svg(*trazos, view_box="0 0 24 24", class_name="parc-ic", aria_hidden="true")
+
+
+def _cb() -> rx.Component:
+    """La casilla dibujada (la de verdad, ``input``, va delante y es invisible)."""
+    return rx.el.span(_ic("check"), class_name="parc-cb", aria_hidden="true")
+
+
+def _grupo(opciones, actual, al_pulsar, etiqueta: str, clase: str = "parc-seg", iconos: dict | None = None, contadores: dict | None = None) -> rx.Component:
+    """Control segmentado de opción única (``role="group"`` + ``aria-pressed``).
+
+    El ``span`` ``parc-seg__pulgar`` es decorativo: lo coloca el CSS con ``--i`` (índice de la opción
+    activa) y ``--n`` (cuántas hay). El botón activo se marca además con ``aria-pressed``.
+    """
+    indice = rx.match(actual, *[(valor, i) for i, (valor, _) in enumerate(opciones)], 0)
+    botones = []
+    for valor, texto in opciones:
+        hijos = []
+        if iconos and valor in iconos:
+            hijos.append(_ic(iconos[valor]))
+        hijos.append(texto)
+        if contadores and valor in contadores:
+            hijos.append(rx.el.span(contadores[valor].to_string(), class_name="n"))
+        botones.append(
             rx.el.button(
-                texto,
+                *hijos,
                 type="button",
                 aria_pressed=rx.cond(actual == valor, "true", "false"),
                 on_click=al_pulsar(valor),
             )
-            for valor, texto in opciones
-        ],
+        )
+    return rx.el.div(
+        rx.el.span(class_name="parc-seg__pulgar", aria_hidden="true"),
+        *botones,
         role="group",
         aria_label=etiqueta,
         class_name=clase,
+        style={"--i": indice, "--n": len(opciones)},
     )
 
 
@@ -79,58 +152,107 @@ def _leyenda() -> rx.Component:
     return rx.match(S.capa, *[(c, una(c)) for c in LEYENDAS], una("estado"))
 
 
-def _cabecera() -> rx.Component:
-    return rx.el.div(
-        rx.el.h1("Tus ", rx.el.em("parcelas")),
-        rx.el.span(rx.el.i(aria_hidden="true"), S.texto_en_vivo, class_name="parc-vivo", role="status"),
-        rx.el.span(class_name="parc-hueco"),
-        rx.el.label(
-            rx.html('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>'),
-            rx.el.input(
-                type="search",
-                placeholder="Buscar finca o cultivo",
-                aria_label="Buscar finca o cultivo",
-                value=S.busqueda,
-                on_change=S.poner_busqueda.debounce(250),
-            ),
-            class_name="parc-buscar",
-        ),
-        # Dar de alta una parcela necesita POST /api/parcels y dibujar el contorno (C7).
-        rx.el.button(
-            "+ Añadir parcela",
-            type="button",
-            disabled=True,
-            title="Llegará con el mapa de la C7: falta el endpoint POST /api/parcels",
-            class_name="parc-btn parc-btn--verde",
-        ),
-        class_name="parc-cab",
-    )
-
-
 def _resumen() -> rx.Component:
+    """«3 fincas · 14 sensores · 1 fuera de margen · 1 sin señal», con las cifras en mono."""
     c = S.cifras
+    sep = rx.el.span("·", class_name="sep", aria_hidden="true")
     return rx.el.p(
-        rx.el.span(c["fincas"].to_string(), " fincas · ", c["sensores"].to_string(), " sensores"),
-        rx.cond(c["fuera"] > 0, rx.el.span(c["fuera"].to_string(), " fuera de margen", class_name="is-alerta")),
-        rx.cond(c["sin_senal"] > 0, rx.el.span(c["sin_senal"].to_string(), " sin señal", class_name="is-off")),
+        rx.el.b(c["fincas"].to_string()), "fincas", sep, rx.el.b(c["sensores"].to_string()), "sensores",
+        rx.cond(c["fuera"] > 0, rx.fragment(sep, rx.el.span(rx.el.b(c["fuera"].to_string()), "fuera de margen", class_name="is-alerta"))),
+        rx.cond(c["sin_senal"] > 0, rx.fragment(sep, rx.el.span(rx.el.b(c["sin_senal"].to_string()), "sin señal"))),
         class_name="parc-resumen",
     )
 
 
-def _demetreo() -> rx.Component:
-    """Si hay fincas fuera de margen, Demetreo asoma en la esquina del mapa y lo dice."""
-    urgente = S.visibles[0]
-    return rx.cond(
-        S.cifras["fuera"] > 0,
-        rx.el.div(
-            rx.el.img(src=DEMETREO, alt="", width=72, height=72),
-            rx.el.p(rx.el.b(urgente["nombre"]), " necesita que la mires: ", urgente["accion_titulo"]),
-            class_name="parc-demetreo",
-            role="note",
-        ),
+def _vivo() -> rx.Component:
+    return rx.el.span(rx.el.i(aria_hidden="true"), S.texto_en_vivo, class_name="parc-vivo", role="status")
+
+
+# ---------------------------------------------------------------------------------------- barra de mando
+def _resultado(f) -> rx.Component:
+    return rx.el.button(
+        rx.el.i(class_name=f"parc-punto parc-punto--{f['estado']}", aria_hidden="true"),
+        rx.el.span(rx.el.b(f["nombre"]), rx.el.small(f["municipio"], " · ", f["cultivo_txt"]), class_name="tx"),
+        _ic("flecha"),
+        type="button",
+        role="option",
+        aria_selected="false",
+        on_click=S.ver_en_mapa(f["id"]),
+        class_name="parc-pal__item",
     )
 
 
+def _buscador() -> rx.Component:
+    """Campo de búsqueda con desplegable de resultados (las fincas visibles filtradas por lo escrito)."""
+    return rx.el.div(
+        rx.el.button(
+            _ic("buscar"),
+            type="button",
+            aria_label="Buscar finca o cultivo",
+            on_click=[S.abrir_busqueda_movil, rx.call_script("setTimeout(() => document.getElementById('parc-q')?.focus(), 30)")],
+            class_name="parc-icono parc-buscar-btn",
+        ),
+        rx.el.label(
+            _ic("buscar"),
+            rx.el.input(
+                id="parc-q",
+                type="search",
+                placeholder="Buscar finca o cultivo",
+                aria_label="Buscar finca o cultivo",
+                autocomplete="off",
+                spell_check=False,
+                role="combobox",
+                aria_expanded=rx.cond(S.paleta, "true", "false"),
+                aria_controls="parc-pal",
+                # Sin ``value``: un campo controlado con debounce se come las letras al teclear deprisa.
+                default_value=S.busqueda,
+                on_change=S.poner_busqueda.debounce(250),
+                on_focus=S.abrir_paleta,
+                on_blur=S.cerrar_paleta,
+            ),
+            rx.el.kbd("/", aria_hidden="true"),
+            class_name="parc-buscar__campo",
+        ),
+        rx.el.div(
+            rx.el.p(rx.cond(S.busqueda == "", "Tus fincas", "Resultados"), class_name="parc-pal__cab"),
+            rx.cond(
+                S.visibles.length() > 0,
+                rx.foreach(S.visibles[:6], _resultado),
+                rx.el.p("Ninguna finca coincide con la búsqueda.", class_name="parc-pal__vacio"),
+            ),
+            id="parc-pal",
+            role="listbox",
+            aria_label="Resultados de la búsqueda",
+            # Sin esto, pulsar un resultado quita el foco al campo y el desplegable se cierra antes del clic.
+            on_mouse_down=rx.prevent_default,
+            class_name=rx.cond(S.paleta, "parc-pal parc-surf is-abierta", "parc-pal parc-surf"),
+        ),
+        class_name="parc-buscar",
+    )
+
+
+def _barra_mando() -> rx.Component:
+    return rx.el.header(
+        rx.el.h1("Tus ", rx.el.em("parcelas"), class_name="parc-cmd__titulo"),
+        _vivo(),
+        _resumen(),
+        rx.el.span(class_name="parc-hueco"),
+        _buscador(),
+        # Dar de alta una parcela necesita POST /api/parcels y dibujar el contorno (C7).
+        rx.el.button(
+            _ic("mas"),
+            rx.el.span("Añadir parcela", class_name="parc-btn__t"),
+            type="button",
+            disabled=True,
+            aria_label="Añadir parcela",
+            title="Llegará con el mapa de la C7: falta el endpoint POST /api/parcels",
+            class_name="parc-btn parc-btn--acento parc-btn--anadir",
+        ),
+        class_name=rx.cond(S.busca_movil, "parc-cmd parc-surf is-buscando", "parc-cmd parc-surf"),
+    )
+
+
+# ---------------------------------------------------------------------------------------- mapa y capas
 def _mapa() -> rx.Component:
     return rx.el.section(
         mapa_parcelas(
@@ -141,29 +263,49 @@ def _mapa() -> rx.Component:
             tresd=S.tresd,
             on_seleccionar=S.seleccionar,
         ),
-        rx.el.div(
-            _grupo(CAPAS, S.capa, S.poner_capa, "Capa del mapa"),
-            rx.el.div(
-                rx.el.button(
-                    "3D",
-                    type="button",
-                    aria_pressed=rx.cond(S.tresd, "true", "false"),
-                    on_click=S.cambiar_3d,
-                    title="Ver el relieve en 3D",
-                    class_name="parc-3d",
-                ),
-                _grupo(FONDOS, S.fondo, S.poner_fondo, "Fondo del mapa", "parc-seg"),
-                class_name="parc-mapa__vista",
-            ),
-            class_name="parc-mapa__capas",
-        ),
-        rx.el.div(_leyenda(), class_name="parc-mapa__leyenda"),
-        _demetreo(),
+        rx.el.div(class_name="parc-velo", aria_hidden="true"),
         class_name="parc-mapa",
         aria_label="Mapa de las fincas",
     )
 
 
+ICONOS_CAPA = {"estado": "capas", "humedad": "gota", "depositos": "deposito", "sin_senal": "sinwifi"}
+
+
+def _capas() -> rx.Component:
+    return rx.fragment(
+        rx.el.button(
+            _ic("capas"),
+            type="button",
+            aria_label="Capas del mapa",
+            aria_expanded=rx.cond(S.capas_abiertas, "true", "false"),
+            aria_controls="parc-capas",
+            on_click=S.alternar_capas,
+            class_name="parc-capas-fab parc-surf",
+        ),
+        rx.el.aside(
+            rx.el.p("Capas", class_name="parc-capas__cab"),
+            _grupo(CAPAS, S.capa, S.poner_capa, "Capa del mapa", "parc-seg parc-seg--v", iconos=ICONOS_CAPA),
+            rx.el.div(class_name="parc-capas__sep", aria_hidden="true"),
+            rx.el.button(
+                rx.el.span(_ic("cubo"), "3D", class_name="l"),
+                rx.el.span(class_name="parc-3d__sw", aria_hidden="true"),
+                type="button",
+                aria_pressed=rx.cond(S.tresd, "true", "false"),
+                on_click=S.cambiar_3d,
+                title="Ver el relieve en 3D",
+                class_name="parc-3d",
+            ),
+            _grupo(FONDOS, S.fondo, S.poner_fondo, "Fondo del mapa", "parc-seg parc-seg--compacto"),
+            rx.el.div(_leyenda(), class_name="parc-mapa__leyenda"),
+            id="parc-capas",
+            aria_label="Capas del mapa",
+            class_name=rx.cond(S.capas_abiertas, "parc-capas parc-surf is-abierta", "parc-capas parc-surf"),
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------------------- fichas de finca
 def _spark(f) -> rx.Component:
     return rx.el.svg(
         rx.cond(
@@ -178,51 +320,134 @@ def _spark(f) -> rx.Component:
     )
 
 
+def _etiqueta_estado(f) -> rx.Component:
+    texto = rx.match(f["estado"], ("alerta", "ALERTA"), ("sin_senal", "SIN SEÑAL"), ("ok", "EN MARGEN"), "SIN DATOS")
+    return rx.cond(
+        f["activa"].to(bool),
+        rx.el.span(texto, class_name=f"parc-chip parc-chip--{f['estado']}"),
+        rx.el.span("DE BAJA", class_name="parc-chip parc-chip--baja"),
+    )
+
+
 def _tarjeta(f) -> rx.Component:
+    icono_accion = rx.match(
+        f["accion_tono"], ("alerta", _ic("gota")), ("sin_senal", _ic("sinwifi")), ("sin_datos", _ic("sinwifi")), _ic("check")
+    )
     return rx.el.article(
         rx.el.div(
-            rx.el.img(src=f["foto"], alt="", loading="lazy", width=84, height=84),
+            rx.el.img(src=f["foto"], alt="", loading="lazy", width=44, height=44),
             rx.el.div(
                 rx.el.h3(f["nombre"]),
                 rx.el.small(f["municipio"], " · ", f["cultivo_txt"]),
-                rx.el.ul(
-                    rx.foreach(f["puntos"].to(list[dict]), lambda p: rx.el.li(class_name=f"parc-punto parc-punto--{p['estado']}", title=p["titulo"])),
+                rx.el.div(
+                    rx.foreach(
+                        f["puntos"].to(list[dict]),
+                        lambda p: rx.el.span(class_name=f"parc-punto parc-punto--{p['estado']}", title=p["titulo"]),
+                    ),
+                    rx.el.small(f["hace_txt"], class_name="parc-card__hace"),
                     class_name="parc-puntos",
+                    role="img",
                     aria_label=f"{f['n_sensores']} sensores: {f['estado_txt']}",
                 ),
                 class_name="parc-card__id",
             ),
-            rx.el.small(f["hace_txt"], class_name="parc-card__hace"),
+            _etiqueta_estado(f),
             class_name="parc-card__top",
         ),
         rx.cond(
             f["critico_nombre"].to(str) != "",
             rx.el.div(
-                rx.el.span(rx.el.small(f["critico_nombre"]), rx.el.b(f["critico_valor"]), class_name="parc-card__cifra"),
+                rx.el.span(
+                    rx.el.small(f["critico_nombre"]),
+                    rx.el.b(
+                        f["critico_ent"],
+                        rx.cond(
+                            f["critico_dec"].to(str) != "",
+                            rx.fragment(rx.el.span(",", class_name="parc-dc"), f["critico_dec"]),
+                        ),
+                        rx.el.small(f["critico_uni"]),
+                        class_name="parc-cifra",
+                    ),
+                    class_name="parc-card__cifra",
+                ),
                 rx.cond(f["spark"].to(str) != "", _spark(f)),
                 class_name="parc-card__crit",
             ),
         ),
-        rx.el.p(rx.el.b(f["accion_titulo"]), " ", f["accion_texto"], class_name=f"parc-card__accion parc-card__accion--{f['accion_tono']}"),
         rx.el.p(
-            rx.el.span(f["deposito_txt"]),
-            rx.el.span(f["lluvia_txt"]),
+            icono_accion,
+            rx.el.span(rx.el.b(f["accion_titulo"]), rx.el.span(f["accion_texto"], class_name="parc-act__txt")),
+            class_name=f"parc-act parc-act--{f['accion_tono']}",
+        ),
+        rx.el.p(
+            rx.cond(
+                f["deposito_txt"].to(str) != "",
+                rx.el.span(
+                    _ic("deposito"),
+                    f["deposito_txt"],
+                    rx.el.i(
+                        rx.el.i(),
+                        class_name=rx.cond(f["deposito"].to(float) < 40, "parc-tank is-bajo", "parc-tank"),
+                        style={"--v": f["deposito"].to(float) / 100},
+                        aria_hidden="true",
+                    ),
+                ),
+            ),
+            rx.cond(f["lluvia_txt"].to(str) != "", rx.el.span(_ic("lluvia"), f["lluvia_txt"])),
             class_name="parc-card__extra",
         ),
-        rx.cond(~f["activa"].to(bool), rx.el.p("Dada de baja", class_name="parc-card__baja")),
         rx.el.div(
-            rx.el.button("Ver en el mapa", type="button", on_click=S.ver_en_mapa(f["id"]), class_name="parc-btn parc-btn--linea"),
-            rx.el.a("Abrir panel", href=f"/dashboard?parcela={f['id']}", class_name="parc-btn parc-btn--tinta"),
+            rx.el.button(_ic("mira"), "Ver en el mapa", type="button", on_click=S.ver_en_mapa(f["id"]), class_name="parc-btn parc-btn--linea"),
+            rx.el.a("Abrir panel", rx.el.span("→", aria_hidden="true"), href=f"/dashboard?parcela={f['id']}", class_name="parc-btn parc-btn--tinta"),
             class_name="parc-card__acciones",
         ),
-        class_name=rx.cond(
-            f["id"] == S.destacada,
-            f"parc-card parc-card--{f['estado']} is-destacada",
-            f"parc-card parc-card--{f['estado']}",
-        ),
+        data_id=f["id"],
+        tab_index=0,
+        aria_label=f["nombre"],
+        class_name=f"parc-card parc-card--{f['estado']} {rx.cond(f['id'] == S.destacada, 'is-destacada', '')} {rx.cond(f['activa'].to(bool), '', 'is-baja')}",
     )
 
 
+def _esqueleto() -> rx.Component:
+    return rx.el.div(class_name="parc-card parc-card--esqueleto", aria_hidden="true")
+
+
+def _filtros() -> rx.Component:
+    c = S.cifras
+    return rx.el.div(
+        _grupo(
+            FILTROS, S.filtro, S.poner_filtro, "Filtrar por estado",
+            contadores={"todas": c["fincas"], "avisos": c["con_avisos"], "margen": c["en_margen"]},
+        ),
+        rx.el.div(
+            rx.el.label(
+                "Cultivo:",
+                rx.el.select(
+                    rx.el.option("Todos", value="todos"),
+                    rx.foreach(S.cultivos, lambda cu: rx.el.option(cu.capitalize(), value=cu)),
+                    value=rx.cond(S.cultivo == "", "todos", S.cultivo),
+                    on_change=S.poner_cultivo,
+                    aria_label="Cultivo",
+                ),
+                _ic("chev"),
+                class_name="parc-campo",
+            ),
+            rx.cond(
+                AuthState.is_admin,
+                rx.el.label(
+                    rx.el.input(type="checkbox", checked=S.ver_bajas, on_change=S.cambiar_bajas),
+                    _cb(),
+                    "Ver dadas de baja",
+                    class_name="parc-chk",
+                ),
+            ),
+            class_name="parc-filtros__fila",
+        ),
+        class_name="parc-filtros",
+    )
+
+
+# ---------------------------------------------------------------------------------------- 24 horas y «Hoy toca»
 def _celda(t) -> rx.Component:
     return rx.el.li(class_name=f"parc-hora parc-hora--{t['estado']}", title=t["titulo"])
 
@@ -230,9 +455,10 @@ def _celda(t) -> rx.Component:
 def _fila_tira(f) -> rx.Component:
     return rx.el.li(
         rx.el.button(
+            rx.el.i(class_name=f"parc-punto parc-punto--{f['estado']}", aria_hidden="true"),
             rx.el.b(f["nombre"]),
-            rx.el.small(f["accion_titulo"], class_name=f"parc-tira__que parc-tira__que--{f['accion_tono']}"),
             type="button",
+            title=f["accion_titulo"],
             on_click=S.ver_en_mapa(f["id"]),
             class_name="parc-tira__finca",
         ),
@@ -242,6 +468,52 @@ def _fila_tira(f) -> rx.Component:
             aria_label=f"{f['nombre']}: estado hora a hora en las últimas 24 horas",
         ),
         class_name="parc-tira__fila",
+    )
+
+
+def _tira_panel(hoja: bool = False) -> rx.Component:
+    """«Las últimas 24 horas». ``hoja=True`` es la copia de la hoja del móvil (no se pliega)."""
+    cabecera = [
+        rx.el.h2("Las últimas ", rx.el.em("24 horas")),
+        rx.el.ul(
+            *[rx.el.li(rx.el.i(class_name=f"parc-hora parc-hora--{c}", aria_hidden="true"), t) for c, t in (
+                ("ok", "En margen"), ("cerca", "Cerca del límite"), ("alerta", "Fuera de margen"),
+                ("sin_senal", "Algún sensor callado"), ("sin_datos", "Sin lecturas"),
+            )],
+            class_name="parc-tira__leyenda",
+            aria_label="Leyenda de la tira",
+        ),
+    ]
+    if not hoja:
+        cabecera.append(
+            rx.el.button(
+                _ic("chev"),
+                type="button",
+                aria_label="Plegar o desplegar las últimas 24 horas",
+                aria_expanded=rx.cond(S.tira_plegada, "false", "true"),
+                aria_controls="parc-tira",
+                on_click=S.alternar_tira,
+                class_name="parc-plegar",
+            )
+        )
+    cuerpo = rx.el.div(
+        rx.el.div(
+            rx.cond(
+                S.hay_tiras,
+                rx.el.ul(rx.foreach(S.visibles, _fila_tira), class_name="parc-tira"),
+                rx.el.p("Aún no hay lecturas de las últimas 24 horas.", class_name="parc-agenda__vacio"),
+            ),
+            rx.el.p(rx.el.span("hace 24 h"), rx.el.span("hace 12 h"), rx.el.span("ahora"), class_name="parc-tira__escala", aria_hidden="true"),
+        ),
+        id=None if hoja else "parc-tira",
+        class_name="parc-tira-panel__cuerpo",
+    )
+    clase = "parc-tira-panel parc-tira-panel--hoja"
+    return rx.el.section(
+        rx.el.div(*cabecera, class_name="parc-tira-panel__cab"),
+        cuerpo,
+        class_name=clase if hoja else rx.cond(S.tira_plegada, "parc-tira-panel parc-surf is-plegada", "parc-tira-panel parc-surf"),
+        aria_label="Últimas 24 horas",
     )
 
 
@@ -255,106 +527,126 @@ def _tarea(t) -> rx.Component:
                 disabled=~S.puede_marcar | (S.marcando == t["alerta_id"].to(int)),
                 on_change=lambda v: S.marcar_tarea(t["alerta_id"], v),
             ),
+            _cb(),
             rx.el.span(
                 rx.el.span(t["texto"], class_name=rx.cond(t["hecha"].to(bool), "parc-tarea__txt is-hecha", "parc-tarea__txt")),
                 rx.el.small(t["cuando"]),
+                class_name="parc-tarea__tt",
             ),
         ),
         class_name=f"parc-tarea parc-tarea--{t['tono']}",
     )
 
 
-def _agenda() -> rx.Component:
-    """Agenda del día: la tira de 24 h de cada finca y «Hoy toca» (las alertas activas como tareas)."""
-    return rx.el.section(
-        rx.el.div(
-            rx.el.div(
-                rx.el.h2("Las últimas ", rx.el.em("24 horas")),
-                rx.el.small("cada casilla es una hora · pasa por encima"),
-                class_name="parc-agenda__cab",
-            ),
-            rx.cond(
-                S.hay_tiras,
-                rx.el.ul(rx.foreach(S.visibles, _fila_tira), class_name="parc-tira"),
-                rx.el.p("Aún no hay lecturas de las últimas 24 horas.", class_name="parc-agenda__vacio"),
-            ),
-            rx.el.p(rx.el.span("hace 24 h"), rx.el.span("hace 12 h"), rx.el.span("ahora"), class_name="parc-tira__escala", aria_hidden="true"),
-            rx.el.ul(
-                *[rx.el.li(rx.el.i(class_name=f"parc-hora parc-hora--{c}", aria_hidden="true"), t) for c, t in (
-                    ("ok", "En margen"), ("cerca", "Cerca del límite"), ("alerta", "Fuera de margen"),
-                    ("sin_senal", "Algún sensor callado"), ("sin_datos", "Sin lecturas"),
-                )],
-                class_name="parc-tira__leyenda",
-                aria_label="Leyenda de la tira",
-            ),
-            class_name="parc-agenda__tira",
+def _tareas() -> rx.Component:
+    """Las tareas de «Hoy toca», su enlace a Alertas y la nota según el rol (cajón y hoja del móvil)."""
+    return rx.fragment(
+        rx.cond(
+            S.tareas.length() > 0,
+            rx.el.ul(rx.foreach(S.tareas_vista, _tarea), class_name="parc-tareas"),
+            rx.el.p("Nada pendiente: todas las fincas están en margen.", class_name="parc-agenda__vacio"),
         ),
-        rx.el.div(
-            rx.el.div(rx.el.h2("Hoy ", rx.el.em("toca")), rx.el.small(S.texto_tareas), class_name="parc-agenda__cab"),
-            rx.cond(
-                S.tareas.length() > 0,
-                rx.el.ul(rx.foreach(S.tareas_vista, _tarea), class_name="parc-tareas"),
-                rx.el.p("Nada pendiente: todas las fincas están en margen.", class_name="parc-agenda__vacio"),
-            ),
-            rx.cond(S.texto_mas_tareas != "", rx.el.a(S.texto_mas_tareas, href="/alertas", class_name="parc-agenda__mas")),
-            rx.el.p(
+        rx.el.p(
+            _ic("campana"),
+            rx.el.span(
                 rx.cond(
                     S.puede_marcar,
                     "Al tachar una tarea, su alerta queda marcada como leída para todo el equipo.",
                     "Solo un técnico o un admin puede tachar tareas.",
                 ),
-                class_name="parc-agenda__nota",
             ),
-            class_name="parc-agenda__hoy",
-        ),
-        class_name="parc-agenda",
-        aria_label="Agenda del día",
-    )
-
-
-def _filtros() -> rx.Component:
-    return rx.el.div(
-        rx.el.h2("Por urgencia"),
-        _grupo(FILTROS, S.filtro, S.poner_filtro, "Filtrar por estado"),
-        rx.el.label(
-            "Cultivo",
-            rx.el.select(
-                rx.el.option("Todos", value="todos"),
-                rx.foreach(S.cultivos, lambda c: rx.el.option(c.capitalize(), value=c)),
-                value=rx.cond(S.cultivo == "", "todos", S.cultivo),
-                on_change=S.poner_cultivo,
-            ),
-            class_name="parc-campo",
+            class_name="parc-agenda__nota",
         ),
         rx.cond(
-            AuthState.is_admin,
-            rx.el.label(
-                rx.el.input(type="checkbox", checked=S.ver_bajas, on_change=S.cambiar_bajas),
-                "Ver dadas de baja",
-                class_name="parc-campo",
-            ),
+            S.texto_mas_tareas != "",
+            rx.el.div(rx.el.a(S.texto_mas_tareas, href="/alertas", class_name="parc-agenda__mas"), class_name="parc-cajon__pie"),
         ),
-        class_name="parc-filtros",
     )
 
 
-def _lista() -> rx.Component:
-    return rx.el.section(
+def _boton_hoy() -> rx.Component:
+    return rx.el.button(
+        rx.el.img(src=DEMETREO, alt="", width=22, height=22),
+        rx.el.span("Hoy ", rx.el.em("toca")),
+        rx.el.span(S.texto_tareas, class_name=rx.cond(S.tareas.length() > 0, "parc-hoy__cnt", "parc-hoy__cnt is-cero")),
+        type="button",
+        aria_haspopup="dialog",
+        aria_expanded=rx.cond(S.cajon_hoy, "true", "false"),
+        aria_controls="parc-cajon",
+        on_click=S.abrir_cajon,
+        class_name="parc-hoy parc-surf",
+    )
+
+
+def _cajon_hoy() -> rx.Component:
+    return rx.el.aside(
+        rx.el.div(
+            rx.el.span(rx.el.img(src=DEMETREO, alt="", width=26, height=26), class_name="parc-cajon__av"),
+            rx.el.div(rx.el.h2("Hoy ", rx.el.em("toca")), rx.el.small(S.texto_tareas)),
+            rx.el.button(_ic("x"), type="button", aria_label="Cerrar", on_click=S.cerrar_cajon, class_name="parc-icono parc-cajon__x"),
+            class_name="parc-cajon__cab",
+        ),
+        rx.el.div(_tareas(), class_name="parc-cajon__cuerpo"),
+        id="parc-cajon",
+        role="dialog",
+        aria_label="Hoy toca",
+        aria_hidden=rx.cond(S.cajon_hoy, "false", "true"),
+        class_name=rx.cond(S.cajon_hoy, "parc-cajon parc-surf is-abierto", "parc-cajon parc-surf"),
+    )
+
+
+def _demetreo() -> rx.Component:
+    """Si hay fincas fuera de margen, Demetreo lo dice en una burbuja sobre la franja de 24 h."""
+    urgente = S.visibles[0]
+    return rx.cond(
+        S.cifras["fuera"] > 0,
+        rx.el.div(
+            rx.el.img(src=DEMETREO, alt="", width=36, height=36),
+            rx.el.p(rx.el.b(urgente["nombre"]), " necesita que la mires: ", urgente["accion_titulo"]),
+            class_name="parc-demetreo",
+            role="note",
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------------------- panel izquierdo / hoja
+def _panel_urgencia() -> rx.Component:
+    return rx.el.aside(
+        rx.el.button(
+            type="button",
+            aria_label="Cambiar la altura de la lista de fincas",
+            aria_expanded=rx.cond(S.hoja == "asomada", "false", "true"),
+            on_click=S.alternar_hoja,
+            class_name="parc-asa",
+        ),
+        rx.el.div(
+            rx.el.h2("Por ", rx.el.em("urgencia")),
+            rx.el.span(S.visibles.length().to_string(), rx.cond(S.visibles.length() == 1, " finca", " fincas"), class_name="parc-cuenta"),
+            class_name="parc-side__cab",
+        ),
+        rx.el.div(_vivo(), _resumen(), class_name="parc-side__resumen"),
         _filtros(),
-        rx.cond(
-            S.cargando,
-            rx.el.div(*[rx.el.div(class_name="parc-card parc-card--esqueleto", aria_hidden="true") for _ in range(3)], class_name="parc-grid"),
+        rx.el.div(
             rx.cond(
-                S.visibles.length() > 0,
-                rx.el.div(rx.foreach(S.visibles, _tarjeta), class_name="parc-grid"),
-                rx.el.p(
-                    rx.cond(S.hay_fincas, "No hay fincas con estos filtros.", "Aún no tienes parcelas."),
-                    class_name="parc-vacio",
+                S.cargando,
+                rx.fragment(*[_esqueleto() for _ in range(3)]),
+                rx.cond(
+                    S.visibles.length() > 0,
+                    rx.foreach(S.visibles, _tarjeta),
+                    rx.el.p(rx.cond(S.hay_fincas, "No hay fincas con estos filtros.", "Aún no tienes parcelas."), class_name="parc-vacio"),
                 ),
             ),
+            # Solo en el móvil: la agenda del día va al final de la hoja.
+            rx.el.div(
+                _tira_panel(hoja=True),
+                rx.el.div(rx.el.h2("Hoy ", rx.el.em("toca"), class_name="parc-agenda__h"), _tareas()),
+                class_name="parc-side__agenda",
+            ),
+            class_name="parc-side__lista",
+            aria_label="Fincas ordenadas por urgencia",
         ),
-        class_name="parc-lista",
-        aria_label="Fincas ordenadas por urgencia",
+        aria_label="Por urgencia",
+        class_name=f"parc-side parc-surf parc-side--{S.hoja}",
     )
 
 
@@ -366,17 +658,20 @@ def _lista() -> rx.Component:
 def parcelas() -> rx.Component:
     return layout(
         *prototipo.hojas(),
-        rx.el.link(rel="stylesheet", href=FUENTES),
         rx.el.link(rel="stylesheet", href=HOJA),
         rx.el.main(
-            _cabecera(),
-            _resumen(),
+            _mapa(),
+            _barra_mando(),
             rx.cond(S.error != "", rx.el.p(S.error, class_name="parc-error", role="alert")),
-            _grupo((("mapa", "Mapa"), ("lista", "Lista")), S.vista, S.poner_vista, "Ver como", "parc-seg parc-vista"),
-            rx.el.div(_mapa(), _lista(), _agenda(), class_name=f"parc-cuerpo parc-cuerpo--{S.vista}"),
+            _panel_urgencia(),
+            _capas(),
+            _boton_hoy(),
+            _cajon_hoy(),
+            rx.el.div(_demetreo(), _tira_panel(), class_name="parc-pie"),
+            rx.el.div(hidden=True, on_mount=rx.call_script(TECLAS)),
             id="top",
-            class_name="parc",
+            class_name=rx.cond(S.cajon_hoy, "parc parc-cajon-abierto", "parc"),
         ),
-        prototipo.preparar("app has-tabs p-parcelas", niebla=True, scripts=("mascota.js",)),
+        prototipo.preparar("app has-tabs p-parcelas", niebla=True),
         activa="/parcelas",
     )
