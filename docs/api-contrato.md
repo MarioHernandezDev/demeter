@@ -74,6 +74,7 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | GET/POST `/api/parcels/{id}/transactions` · GET `.../balance` | lector · tecnico | Costes e ingresos. El importe va siempre en positivo y el signo lo da `kind`. Lista: los más recientes primero. `balance`: ingresos, gastos, saldo y saldo por categoría. En una parcela de baja, 409 al apuntar |
 | GET `/api/sensors/{id}/prediction` | lector | Predicción a 24 h con las últimas 72 h de lecturas. Sin datos suficientes, 404 |
 | GET `/api/parcels/{id}/irrigation` | lector | Consejo de riego con zonas, humedad del suelo, depósitos y clima reales. Sin previsión del tiempo (sin internet), el consejo es `wait`: no se riega a ciegas. El sensor de humedad debe estar colocado dentro de la zona para contar para ella |
+| POST `/api/parcels/{id}/irrigation/simulate` | lector | **Simulador de riego**: `{"minutes": 10, "zone_id": 3, "flow_l_min": 300}` (`zone_id` y `flow_l_min` opcionales; sin zona, todas las de cultivo) → litros, mm, humedad del suelo antes y **estimada** después, humedad «cómoda» y `suggested_minutes` para llegar a ella, agua que queda en los depósitos, `enough_water` y `warnings`. **Es una estimación** (`estimate: true`; `assumptions` dice con qué caudal, capa de suelo y eficiencia). No guarda ni riega nada, por eso vale cualquier usuario con sesión. 404 si la zona no es de cultivo de esa parcela; 422 si la parcela no tiene zonas de cultivo |
 
 ## Qué es nuevo respecto a `demeter/state/types.py`
 
@@ -141,3 +142,23 @@ Es el canal de **eventos sueltos** (el de `/ws/dashboard` manda el resumen compl
   la parcela se desactiva.
 - Si la conexión se cae no se recupera lo perdido: al reconectar, pedir `GET /dashboard` o `GET /data?since=`.
 - Todo va en memoria y en un solo proceso; con varios servidores haría falta un bus de mensajes.
+
+## Simulador de riego
+
+`POST /api/parcels/{id}/irrigation/simulate` responde a «si riego X minutos, ¿qué pasa?»; el
+recomendador (`GET /irrigation`) responde a «¿cuánto hace falta?». Cuentas (todas explicables):
+
+1. **Litros** = minutos × caudal (300 L/min por defecto, el mismo del recomendador).
+2. **mm** = litros / m² de la zona (1 L/m² = 1 mm).
+3. **Humedad que sube** (puntos) = mm × 0,9 / 300 × 100: el sensor mide la capa de arriba (~30 cm) y el
+   0,9 es el agua que no se pierde. 1 mm sube la humedad unos 0,3 puntos.
+4. **Humedad después** = antes + lo que sube, sin pasar de 100. Avisa si pasa del máximo del sensor.
+5. **Agua que queda** = disponible − litros, y `enough_water` si alcanza.
+
+- La humedad «de antes» es la media de los sensores de suelo dentro de la zona; si no hay ninguno, la de
+  la parcela; sin lecturas, es `null` y solo se calcula el agua (con un aviso).
+- `suggested_minutes` lleva el suelo a la humedad cómoda (umbral bajo + 60 % del rango) **de una vez**.
+  Es bastante más que la dosis diaria del recomendador, que repone lo que gasta el cultivo en un día:
+  son dos preguntas distintas.
+- No modela el tipo de suelo, la pendiente ni la lluvia. Revisión pendiente de Mario H. (fórmulas en
+  `demeter/services/riego_simulacion.py`).

@@ -579,6 +579,40 @@ class IrrigationFactors(BaseModel):
     tank_level_pct: Optional[float] = None
 
 
+class IrrigationSimulationIn(BaseModel):
+    """Cuerpo de ``POST /api/parcels/{id}/irrigation/simulate``: «¿qué pasa si riego X minutos?»."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    minutes: float = Field(gt=0, le=720)
+    zone_id: Optional[int] = None  # sin zona, se usan todas las de cultivo de la parcela
+    flow_l_min: Optional[float] = Field(default=None, gt=0, le=5000)  # por defecto, el de la bomba
+
+
+class IrrigationSimulation(BaseModel):
+    """Resultado de la simulación. **Es una estimación**: ``assumptions`` dice con qué cuentas."""
+
+    parcel_id: int
+    zone_id: Optional[int] = None
+    zone_name: str
+    area_m2: float
+    minutes: float
+    liters: float  # minutos × caudal
+    mm: float  # litros por m² (1 L/m² = 1 mm)
+    moisture_before_pct: Optional[float] = None  # humedad del suelo ahora; nulo si no hay lectura
+    moisture_after_pct: Optional[float] = None  # estimada tras regar
+    moisture_gain_pct: float  # puntos de humedad que subiría
+    target_pct: Optional[float] = None  # la humedad «cómoda» (umbral bajo + 60 % del rango)
+    suggested_minutes: Optional[int] = None  # minutos para llegar a esa humedad cómoda
+    available_l: float  # agua en los depósitos ahora
+    tank_after_l: float  # agua que quedaría
+    tank_after_pct: Optional[float] = None
+    enough_water: bool
+    warnings: list[str] = Field(default_factory=list)
+    estimate: bool = True
+    assumptions: dict[str, float] = Field(default_factory=dict)
+
+
 class IrrigationAdvice(BaseModel):
     """Consejo de riego de una parcela. ``GET /api/parcels/{id}/irrigation``.
 

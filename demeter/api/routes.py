@@ -32,7 +32,8 @@ from demeter.services import eventos
 from demeter.services import history as history_service
 from demeter.services import weather as weather_service
 from demeter.services.forecast import predict_sensor
-from demeter.services.irrigation import recommend
+from demeter.services import riego_simulacion
+from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, point_in_polygon, recommend
 from demeter.services.alerts import evaluar_lectura
 
 VERSION = "0.1.0-contrato"
@@ -704,6 +705,71 @@ def irrigation_advice(parcel_id: int, user: s.User = ANY):
     return recommend(
         parcel_id, terrain.zones if terrain else [], soil, weather.forecast if weather else [],
         repo.tanks(parcel_id), datetime.now(timezone.utc), latitude=parcel.latitude,
+    )
+
+
+@router.post("/parcels/{parcel_id}/irrigation/simulate", response_model=s.IrrigationSimulation, tags=["insights"])
+def simulate_irrigation(parcel_id: int, body: s.IrrigationSimulationIn, user: s.User = ANY):
+    """«Si riego X minutos, ¿cuántos litros gasto y qué humedad tendré?». Es una **estimación**.
+
+    No guarda nada ni riega: solo calcula (por eso lo puede usar cualquier usuario). Con ``zone_id`` se
+    simula esa zona de cultivo; sin él, todas las zonas de cultivo de la parcela a la vez. La humedad de
+    antes es la media de los sensores de suelo dentro de la zona (o, si no hay ninguno dentro, de la
+    parcela). Detalle del modelo en ``demeter/services/riego_simulacion.py``.
+    """
+    _visible_parcel(parcel_id, user)
+    terrain = repo.get_terrain(parcel_id)
+    crop_zones = [z for z in terrain.zones if z.type == "crop"]
+    if body.zone_id is not None:
+        zones = [z for z in crop_zones if z.id == body.zone_id]
+        if not zones:
+            raise HTTPException(404, "Esa zona de cultivo no existe en la parcela")
+    else:
+        zones = crop_zones
+    if not zones:
+        raise HTTPException(422, "La parcela no tiene zonas de cultivo dibujadas: no hay nada que regar")
+    area = sum(z.area_m2 or 0 for z in zones)
+
+    last = repo.last_readings(parcel_id)
+    soil_sensors = [x for x in terrain.sensors if x.type == "humedad_suelo" and x.is_active]
+    soil = [(x, last[x.id].value) for x in soil_sensors if x.id in last]
+    parcel_mean = round(sum(v for _, v in soil) / len(soil), 1) if soil else None
+
+    def zone_moisture(zone: s.Zone) -> Optional[float]:
+        inside = [v for x, v in soil if x.latitude is not None and x.longitude is not None
+                  and point_in_polygon(x.longitude, x.latitude, zone.boundary)]
+        return round(sum(inside) / len(inside), 1) if inside else parcel_mean
+
+    values = [m for m in (zone_moisture(z) for z in zones) if m is not None]
+    moisture = round(sum(values) / len(values), 1) if values else None
+    lows = [x.threshold_low for x in soil_sensors if x.threshold_low is not None]
+    highs = [x.threshold_high for x in soil_sensors if x.threshold_high is not None]
+    low = max(lows) if lows else None
+    high = min(highs) if highs and low is not None and min(highs) > low else None
+
+    tanks = repo.tanks(parcel_id)
+    available = round(sum(x.available_l or 0 for x in tanks), 1)
+    capacity = sum(x.capacity_l for x in tanks)
+    flow = body.flow_l_min or DEFAULT_FLOW_L_MIN
+    try:
+        sim = riego_simulacion.simulate(
+            minutes=body.minutes, area_m2=area, moisture_before=moisture,
+            threshold_low=low, threshold_high=high, available_l=available, capacity_l=capacity,
+            flow_l_min=flow,
+        )
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return s.IrrigationSimulation(
+        parcel_id=parcel_id, zone_id=zones[0].id if len(zones) == 1 else None,
+        zone_name=zones[0].name if len(zones) == 1 else "Todas las zonas de cultivo",
+        area_m2=round(area, 1), minutes=sim.minutes, liters=sim.liters, mm=sim.mm,
+        moisture_before_pct=sim.moisture_before_pct, moisture_after_pct=sim.moisture_after_pct,
+        moisture_gain_pct=sim.moisture_gain_pct, target_pct=sim.target_pct,
+        suggested_minutes=sim.suggested_minutes, available_l=sim.available_l,
+        tank_after_l=sim.tank_after_l, tank_after_pct=sim.tank_after_pct,
+        enough_water=sim.enough_water, warnings=sim.warnings,
+        assumptions={"flow_l_min": sim.flow_l_min, "layer_mm": sim.layer_mm,
+                     "efficiency": sim.efficiency},
     )
 
 
