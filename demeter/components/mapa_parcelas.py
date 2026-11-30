@@ -24,7 +24,8 @@ class MapaParcelas(rx.Component):
     lib_dependencies: list[str] = [MAPLIBRE]
 
     fincas: Var[list[dict]]
-    destacada: Var[int]
+    destacada: Var[int]  # finca con la ficha abierta (puede cambiar sola al reordenar); no mueve la cámara
+    resaltada: Var[int]  # finca resaltada desde la lista (contorno más grueso y marcador elevado); no mueve la cámara
     capa: Var[str]
     fondo: Var[str]
     tresd: Var[bool]  # relieve levantado y cámara inclinada

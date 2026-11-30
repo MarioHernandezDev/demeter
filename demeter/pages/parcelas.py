@@ -259,6 +259,7 @@ def _mapa() -> rx.Component:
         mapa_parcelas(
             fincas=S.visibles,
             destacada=S.destacada,
+            resaltada=S.resaltada,
             capa=S.capa,
             fondo=S.fondo,
             tresd=S.tresd,
@@ -404,8 +405,12 @@ def _tarjeta(f) -> rx.Component:
         ),
         data_id=f["id"],
         tab_index=0,
+        on_mouse_enter=S.resaltar(f["id"]),
+        on_mouse_leave=S.resaltar(0),
+        on_focus=S.resaltar(f["id"]),
+        on_blur=S.resaltar(0),
         aria_label=f["nombre"],
-        class_name=f"parc-card parc-card--{f['estado']} {rx.cond(f['id'] == S.destacada, 'is-destacada', '')} {rx.cond(f['activa'].to(bool), '', 'is-baja')}",
+        class_name=f"parc-card parc-card--{f['estado']} {rx.cond(f['id'] == S.destacada, 'is-destacada', '')} {rx.cond(f['id'] == S.resaltada, 'is-hl', '')} {rx.cond(f['activa'].to(bool), '', 'is-baja')}",
     )
 
 

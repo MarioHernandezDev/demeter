@@ -259,7 +259,7 @@ function actualizarFicha(el, f) {
 }
 
 // ------------------------------------------------------------------------------------------ componente
-export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fondo = "mapa", tresd = false, onSeleccionar }) {
+export function MapaParcelas({ fincas = [], destacada = 0, resaltada = 0, capa = "estado", fondo = "mapa", tresd = false, onSeleccionar }) {
   const caja = useRef(null);
   const mapa = useRef(null);
   const marcas = useRef(new Map()); // id → { marker, el }
@@ -275,7 +275,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
   const [cerrada, setCerrada] = useState(false); // ficha cerrada con su botón (hasta elegir otra finca)
   // Últimos valores para los manejadores que se crean una sola vez.
   const vivo = useRef({});
-  vivo.current = { fincas, destacada, capa, fondo, tresd, elegir: onSeleccionar, cerrada };
+  vivo.current = { fincas, destacada, resaltada, capa, fondo, tresd, elegir: onSeleccionar, cerrada };
 
   const ordenOeste = (lista) => [...lista].filter(conCoords).sort((a, b) => a.lon - b.lon);
 
@@ -424,12 +424,13 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
     }
   }, [fincas, listo]);
 
-  // Clases que dependen de la selección (marcador elevado de la destacada).
+  // Clases que dependen de la selección (marcador elevado de la destacada y de la resaltada).
   function marcarClases() {
-    const { destacada: d } = vivo.current;
+    const { destacada: d, resaltada: r } = vivo.current;
     for (const [id, m] of marcas.current) {
       m.el.classList.toggle("is-open", id === d && !vivo.current.cerrada);
-      m.el.style.zIndex = id === d ? "3" : "1";
+      m.el.classList.toggle("is-hl", id === r);
+      m.el.style.zIndex = id === d || id === r ? "3" : "1";
     }
   }
 
@@ -456,7 +457,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
 
   useEffect(() => { setCerrada(false); }, [destacada]);
 
-  // Feature-state «dest» de la finca destacada (contorno más grueso).
+  // Resaltado cruzado lista ↔ mapa (feature-state «hl» y «dest»); no mueve la cámara.
   useEffect(() => {
     const map = mapa.current;
     if (!map || !listo) return;
@@ -466,10 +467,12 @@ export function MapaParcelas({ fincas = [], destacada = 0, capa = "estado", fond
       for (const source of ["contornos", "centros"]) map.setFeatureState({ source, id }, estado);
     };
     poner(antes.dest, { dest: false });
+    poner(antes.hl, { hl: false });
     poner(destacada, { dest: true });
-    estadosMarcados.current = { dest: destacada, hl: 0 };
+    poner(resaltada, { hl: true });
+    estadosMarcados.current = { dest: destacada, hl: resaltada };
     marcarClases();
-  }, [destacada, listo, fincas]);
+  }, [destacada, resaltada, listo, fincas]);
 
   // Capa activa: se aplica a todas las fincas y a sus etiquetas.
   useEffect(() => {

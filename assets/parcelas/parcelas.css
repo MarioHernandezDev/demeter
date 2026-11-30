@@ -257,10 +257,10 @@ input:disabled + .parc-cb { opacity: .55; }
 .parc-card { position: relative; display: grid; gap: var(--p-s3); padding: 14px 14px var(--p-s3); border-radius: var(--p-r2); background: var(--p-card);
   box-shadow: 0 0 0 1px var(--p-linea-2), 0 1px 2px rgba(18, 24, 26, .05);
   transition: box-shadow var(--d3) var(--ease-out), background-color var(--d3) var(--ease-out), opacity var(--d3) var(--ease-out); }
-.parc-card:focus-visible { box-shadow: 0 0 0 1.5px var(--p-tinta), 0 8px 20px -10px rgba(18, 24, 26, .3); }
+.parc-card.is-hl, .parc-card:focus-visible { box-shadow: 0 0 0 1.5px var(--p-tinta), 0 8px 20px -10px rgba(18, 24, 26, .3); }
 .parc-card.is-destacada { box-shadow: 0 0 0 1.5px var(--p-tinta), 0 8px 20px -10px rgba(18, 24, 26, .3); }
 .parc-card--alerta { box-shadow: 0 0 0 1px color-mix(in srgb, var(--p-acento) 38%, transparent), 0 1px 2px rgba(18, 24, 26, .05); }
-.parc-card--alerta.is-destacada { box-shadow: 0 0 0 1.5px var(--p-acento), 0 8px 20px -10px color-mix(in srgb, var(--p-acento) 60%, transparent); }
+.parc-card--alerta.is-destacada, .parc-card--alerta.is-hl { box-shadow: 0 0 0 1.5px var(--p-acento), 0 8px 20px -10px color-mix(in srgb, var(--p-acento) 60%, transparent); }
 .parc-card.is-baja { opacity: .62; }
 .parc-card.is-baja h3 { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--p-tinta) 40%, transparent); }
 .parc-card.is-baja img { filter: grayscale(1); }
