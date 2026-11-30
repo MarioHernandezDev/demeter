@@ -25,6 +25,7 @@ class MapaParcelas(rx.Component):
 
     fincas: Var[list[dict]]
     destacada: Var[int]  # finca con la ficha abierta (puede cambiar sola al reordenar); no mueve la cámara
+    seleccionada: Var[int]  # elección del usuario (0 = ninguna); solo al cambiar, la cámara vuela hasta ella
     resaltada: Var[int]  # finca resaltada desde la lista (contorno más grueso y marcador elevado); no mueve la cámara
     capa: Var[str]
     fondo: Var[str]

@@ -259,6 +259,7 @@ def _mapa() -> rx.Component:
         mapa_parcelas(
             fincas=S.visibles,
             destacada=S.destacada,
+            seleccionada=S.seleccionada,
             resaltada=S.resaltada,
             capa=S.capa,
             fondo=S.fondo,

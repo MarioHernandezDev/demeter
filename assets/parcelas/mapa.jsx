@@ -33,6 +33,7 @@ const RELIEVE = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}
 const EXAGERACION = 1.4; // la Costa Tropical sube rápido del mar a la sierra: un poco más se lee mejor
 const VISTA_3D = { pitch: 60, bearing: -18 };
 const CENTRO_COSTA = [-3.6, 36.74]; // Costa Tropical, por si aún no hay fincas
+const PASO_OLA_MS = 75; // entre una finca y la siguiente al cambiar de capa
 const MOVIL_PX = 760;
 
 const quieto = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -259,12 +260,13 @@ function actualizarFicha(el, f) {
 }
 
 // ------------------------------------------------------------------------------------------ componente
-export function MapaParcelas({ fincas = [], destacada = 0, resaltada = 0, capa = "estado", fondo = "mapa", tresd = false, onSeleccionar }) {
+export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, resaltada = 0, capa = "estado", fondo = "mapa", tresd = false, onSeleccionar }) {
   const caja = useRef(null);
   const mapa = useRef(null);
   const marcas = useRef(new Map()); // id → { marker, el }
   const ficha = useRef(null); // { id, marker, el }
   const encuadrado = useRef(false);
+  const selAnterior = useRef(0); // última selección del usuario ya atendida por la cámara
   const estadosPuestos = useRef(new Set()); // ids con feature-state de capa
   const estadosMarcados = useRef({ dest: 0, hl: 0 });
   const olas = useRef([]);
@@ -275,7 +277,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, resaltada = 0, capa =
   const [cerrada, setCerrada] = useState(false); // ficha cerrada con su botón (hasta elegir otra finca)
   // Últimos valores para los manejadores que se crean una sola vez.
   const vivo = useRef({});
-  vivo.current = { fincas, destacada, resaltada, capa, fondo, tresd, elegir: onSeleccionar, cerrada };
+  vivo.current = { fincas, destacada, seleccionada, resaltada, capa, fondo, tresd, elegir: onSeleccionar, cerrada };
 
   const ordenOeste = (lista) => [...lista].filter(conCoords).sort((a, b) => a.lon - b.lon);
 
@@ -409,6 +411,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, resaltada = 0, capa =
           map.fitBounds(b, { padding: relleno(caja.current, !!dest, dest ? 170 : 40, ficha.current?.el.offsetHeight || 0), maxZoom: 13, duration: 0 });
         }
         encuadrado.current = true;
+        selAnterior.current = vivo.current.seleccionada;
       }
     }
     if (!avisadoListo.current && encuadrado.current) {
@@ -457,6 +460,20 @@ export function MapaParcelas({ fincas = [], destacada = 0, resaltada = 0, capa =
 
   useEffect(() => { setCerrada(false); }, [destacada]);
 
+  // Cámara: vuela SOLO cuando el usuario elige («Ver en el mapa», clic en un marcador o en la paleta), es decir,
+  // cuando cambia `seleccionada`. Si `destacada` cambia sola (p. ej. un refresco reordena por urgencia), la ficha
+  // se actualiza pero la cámara no se mueve.
+  useEffect(() => {
+    const map = mapa.current;
+    if (!map || !listo || !encuadrado.current || selAnterior.current === seleccionada) return;
+    selAnterior.current = seleccionada;
+    const f = fincas.find((x) => x.id === seleccionada && conCoords(x));
+    if (!f) return;
+    const opc = { center: [f.lon, f.lat], zoom: Math.min(15, Math.max(map.getZoom(), 13)), padding: relleno(caja.current, true, 0, ficha.current?.el.offsetHeight || 0) };
+    if (quieto()) map.jumpTo(opc);
+    else map.flyTo({ ...opc, curve: 1.4, duration: 1200, essential: true });
+  }, [seleccionada, listo]);
+
   // Resaltado cruzado lista ↔ mapa (feature-state «hl» y «dest»); no mueve la cámara.
   useEffect(() => {
     const map = mapa.current;
@@ -474,17 +491,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, resaltada = 0, capa =
     marcarClases();
   }, [destacada, resaltada, listo, fincas]);
 
-  // Capa activa: se aplica a todas las fincas y a sus etiquetas.
-  useEffect(() => {
-    const map = mapa.current;
-    if (!map || !listo) return;
-    ordenOeste(vivo.current.fincas).forEach((f, k) => {
-      for (const source of ["contornos", "centros"]) map.setFeatureState({ source, id: f.id }, { capa });
-      const m = marcas.current.get(f.id);
-      if (m) actualizarEtiqueta(m.el, f, capa, k);
-    });
-  }, [capa, listo]);
-
+  // Cambio de capa «en ola»: de oeste a este, una finca tras otra (con reducir movimiento, de golpe).
   useEffect(() => {
     const map = mapa.current;
     if (!map || !listo) return;
@@ -537,6 +544,10 @@ export function MapaParcelas({ fincas = [], destacada = 0, resaltada = 0, capa =
     if (quieto()) mapa.current.fitBounds(b, { ...opc, duration: 0 });
     else mapa.current.fitBounds(b, opc);
   };
+  const zoom = (paso) => { const m = mapa.current; if (m) (paso > 0 ? m.zoomIn : m.zoomOut).call(m, { duration: quieto() ? 0 : 260 }); };
+  const ico = (d) => (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d={d} /></svg>
+  );
 
   return (
     <div className="pm">
@@ -553,6 +564,10 @@ export function MapaParcelas({ fincas = [], destacada = 0, resaltada = 0, capa =
               <circle cx="12" cy="12" r="3" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" />
             </svg>
           </button>
+          <div className="pm__zoom" role="group" aria-label="Zoom del mapa">
+            <button type="button" onClick={() => zoom(-1)} aria-label="Alejar" title="Alejar">{ico("M5 12h14")}</button>
+            <button type="button" onClick={() => zoom(1)} aria-label="Acercar" title="Acercar">{ico("M12 5v14M5 12h14")}</button>
+          </div>
         </div>
       )}
     </div>
