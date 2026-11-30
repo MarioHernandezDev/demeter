@@ -1,11 +1,11 @@
 # Modelo de datos — Demeter
 
-> **Versión:** 1.1
-> **Estado:** definitivo. Diseño cerrado con Alex (API), Nieto (interfaz), Mario L. (alertas) y Mario H. (datos). Cualquier cambio posterior se hace con una versión nueva y aviso al equipo. La 1.1 cambia solo `users` (acceso con Google y registro con verificación de correo, acordado con Alex)
+> **Versión:** 1.2
+> **Estado:** definitivo. Diseño cerrado con Alex (API), Nieto (interfaz), Mario L. (alertas) y Mario H. (datos). Cualquier cambio posterior se hace con una versión nueva y aviso al equipo. La 1.1 cambia solo `users` (acceso con Google y registro con verificación de correo, acordado con Alex). La 1.2 añade solo la tabla `irrigations` (riego programado, acordada con Alex)
 > **Tarjetas:** #11 [B1] y la idea "Modelo de datos del terreno 3D"
 > **Rama:** `feature/db-users-v1-1` · **Autor:** David · **Fecha:** 23/11/2026
 
-Este documento describe las nueve tablas de la aplicación, cómo se relacionan y
+Este documento describe las diez tablas de la aplicación, cómo se relacionan y
 por qué se han diseñado así. Las tablas son el contrato que comparte todo el
 equipo: cualquier cambio de nombre o de columna debe avisarse antes de hacerse.
 
@@ -13,6 +13,13 @@ Está alineado con el contrato de la API (`docs/api-contrato.md` y
 `demeter/api/schemas.py`) y con el contrato de alertas
 (`docs/alertas-contrato.md`). Donde la base de datos y la API usan nombres
 distintos, se indica en la sección 6.
+
+**Cambios respecto a la versión 1.1**
+
+- Nueva tabla `irrigations` (sección 4.5): riegos programados de una parcela o de
+  una zona, con su estado (`programado`, `hecho` o `cancelado`) y quién y cuándo
+  los programó y los cerró. Nada riega de verdad: es un recordatorio con estado.
+- Las otras nueve tablas no cambian.
 
 **Cambios respecto a la versión 1.0**
 
@@ -83,6 +90,7 @@ distintos, se indica en la sección 6.
 | `terrain_elements` | Árboles, bancales y caminos | Terreno 3D | Alta (mínimo de la demo) |
 | `tanks` | Depósitos de agua | Terreno 3D | Media (extra) |
 | `transactions` | Costes e ingresos | Terreno 3D | Baja (extra) |
+| `irrigations` | Riegos programados | Terreno 3D | Baja (extra) |
 
 ## 2. Diagrama entidad-relación
 
@@ -96,6 +104,9 @@ erDiagram
     parcels ||--o{ terrain_elements : "contiene"
     parcels ||--o{ tanks : "dispone de"
     parcels ||--o{ transactions : "registra"
+    parcels ||--o{ irrigations : "programa"
+    zones |o--o{ irrigations : "se riega en"
+    users ||--o{ irrigations : "programa y cierra"
     sensors |o--o| tanks : "mide el nivel de"
 
     users {
@@ -195,10 +206,24 @@ erDiagram
         date occurred_on
         string description "opcional"
     }
+
+    irrigations {
+        int id PK
+        int parcel_id FK
+        int zone_id FK "opcional"
+        datetime start_at
+        float minutes
+        string status
+        int created_by FK
+        datetime created_at
+        datetime closed_at "opcional"
+        int closed_by FK "opcional"
+    }
 ```
 
 Lectura del diagrama: un usuario tiene muchas parcelas. De cada parcela cuelgan
-sus sensores, zonas, elementos de terreno, depósitos y movimientos económicos.
+sus sensores, zonas, elementos de terreno, depósitos, movimientos económicos y
+riegos programados.
 Cada sensor genera muchas lecturas y muchas alertas. Un depósito puede tener
 asociado un sensor que mide su nivel.
 
@@ -378,6 +403,40 @@ Costes e ingresos de una parcela.
 | `occurred_on` | fecha | Sí | Día del movimiento |
 | `description` | texto | No | Nota libre |
 
+### 4.5 `irrigations`
+
+Riegos programados de una parcela o de una zona. **Nada riega de verdad**: un riego
+es un recordatorio con estado. Una persona lo programa (`programado`), llega la
+hora, alguien riega y lo marca `hecho` («ya he regado») o lo `cancelado`. Si algún
+día hay una válvula automática, sería ella quien lo marcara `hecho`.
+
+| Columna | Tipo | Oblig. | Qué guarda |
+|---|---|---|---|
+| `id` | entero | Sí | Identificador único (clave primaria) |
+| `parcel_id` | entero | Sí | `id` de la parcela (clave foránea a `parcels`) |
+| `zone_id` | entero | No | `id` de la zona (clave foránea a `zones`). Vacío: se riega toda la parcela |
+| `start_at` | fecha y hora | Sí | Cuándo toca regar, en UTC |
+| `minutes` | decimal | Sí | Duración en minutos, mayor que 0 |
+| `status` | texto | Sí | `programado`, `hecho` o `cancelado` |
+| `created_by` | entero | Sí | `id` del usuario que lo programó (clave foránea a `users`) |
+| `created_at` | fecha y hora | Sí | Cuándo se programó, en UTC |
+| `closed_at` | fecha y hora | No | Cuándo se marcó `hecho` o `cancelado`. Vacío mientras esté `programado` |
+| `closed_by` | entero | No | `id` del usuario que lo cerró (clave foránea a `users`). Vacío mientras esté `programado` |
+
+La base de datos vigila tres reglas con restricciones `CHECK`, por si el código fallara:
+
+- `status` solo puede valer `programado`, `hecho` o `cancelado` (`ck_irrigations_status`).
+- `minutes > 0` (`ck_irrigations_minutes`). El tope de 720 minutos lo fija la API, para
+  que cambiarlo no obligue a otra migración.
+- Un riego `programado` no tiene `closed_at` ni `closed_by`, y uno `hecho` o `cancelado`
+  tiene los dos (`ck_irrigations_cierre`).
+
+Que la zona sea **de la misma parcela** no lo garantiza la clave foránea: lo comprueba
+el repositorio (`create_irrigation`). Que dos riegos `programado` no se pisen, que la hora
+no haya pasado y que un riego cerrado no se reabra son reglas de la API. `is_due` («ya es
+la hora») no se guarda: depende de la hora actual y lo calcula la API. Hay un índice
+sobre (`parcel_id`, `start_at`) para listar los riegos de una parcela por hora.
+
 ## 5. Valores de las listas cerradas
 
 | Campo | Valores |
@@ -388,6 +447,7 @@ Costes e ingresos de una parcela.
 | `zones.type` | `crop`, `no_crop` |
 | `terrain_elements.type` | `tree`, `terrace`, `path` |
 | `transactions.kind` | `income`, `expense` |
+| `irrigations.status` | `programado`, `hecho`, `cancelado` |
 
 Son los mismos valores que `demeter/api/schemas.py` (a falta de que Alex y Nieto
 añadan `OFFLINE`, según el contrato de alertas). Si se añade uno, hay que
@@ -497,3 +557,10 @@ y en la API.
     `tecnico` ni `admin`; el rol lo sube un administrador. Que cada usuario
     tenga sus propias parcelas queda fuera de esta versión (de momento ven las
     de ejemplo, en solo lectura).
+
+**Riego programado**
+
+31. **Tabla `irrigations`, sin actuador.** Como nada riega de verdad, un riego es
+    un recordatorio con estado y «hecho» lo marca una persona. Se guarda quién lo
+    programó y quién y cuándo lo cerró (`created_by`, `closed_at`, `closed_by`).
+    Acordado con Alex, que hace la API.

@@ -109,6 +109,23 @@ repositorio ofrece lo que necesitan la pantalla de alertas y el estado de conexi
 | `create_transaction(parcel_id, body)` | `s.Transaction` | Crea un movimiento. Parcela inexistente: `NotFoundError` |
 | `balance(parcel_id)` | `s.Balance` | Ingresos, gastos y saldo, redondeados a 2 decimales al final. `by_category` con ingresos en positivo y gastos en negativo, compensados dentro de cada categoría. Sin movimientos (o parcela inexistente): todo a 0 |
 
+### 4.4 Riegos programados
+
+Nada riega de verdad: un riego es un recordatorio con estado (`programado` → `hecho` | `cancelado`). El repositorio **solo guarda y consulta**; las reglas (que no se pisen dos riegos, que la hora no haya pasado ni esté a más de 30 días, que un riego cerrado no se reabra, `is_due`) las aplica la API.
+
+| Función | Devuelve | Qué hace |
+|---|---|---|
+| `create_irrigation(parcel_id, zone_id, start_at, minutes, created_by)` | `s.IrrigationPlan` | Guarda un riego `programado` con `created_at` = ahora (UTC). `zone_id=None`: toda la parcela. Parcela, usuario o zona inexistentes: `NotFoundError`; **una zona de otra parcela cuenta como inexistente**. `minutes` no finito o ≤ 0: `ValueError`. Un `start_at` sin zona se toma como UTC. **No comprueba solapes**: eso es de la API |
+| `get_irrigation(plan_id)` | `s.IrrigationPlan \| None` | Un riego por su id |
+| `list_irrigations(parcel_id, status=None, limit=50, offset=0)` | `(list[s.IrrigationPlan], int)` | Los riegos de la parcela por hora de inicio (el más próximo primero; el id desempata) y el total sin paginar, para `X-Total-Count`. `status` desconocido u `offset` negativo: `ValueError`. Con `limit <= 0`, página vacía y total real. Parcela inexistente: `([], 0)` |
+| `close_irrigation(plan_id, status, closed_at, closed_by)` | `s.IrrigationPlan \| None` | Pasa a `hecho` o `cancelado` y guarda quién y cuándo. `None` si no existe. Otro `status`: `ValueError`. `closed_by` inexistente: `NotFoundError`. **No comprueba el estado anterior**: cerrar uno ya cerrado lo sobrescribe; eso lo vigila la API |
+
+**Borrar usuarios:** `delete_user` lanza `InUseError` si el usuario ha programado o cerrado algún riego (`created_by` / `closed_by`), además de si es propietario de una parcela. La base de datos no deja borrarlo y lo que corresponde es darlo de baja (`is_active`).
+
+`is_due` sale siempre `False` del repositorio: depende de la hora actual y lo calcula la API (`_plan_view`).
+
+**`DbIrrigationStore`** tiene los 4 métodos de `IrrigationStore` (`demeter/services/riegos.py`: `create`, `get`, `list`, `close`) y delega en las funciones de arriba. Para usar la base de datos en lugar de la versión en memoria, `get_irrigation_store` (en `routes.py`) solo tiene que devolver `DbIrrigationStore()`. Los tests de `test_repository.py` pasan el mismo guion contra `InMemoryIrrigationStore` y contra `DbIrrigationStore`, para que el cambio no se note.
+
 ## 5. Errores
 
 Hay dos, y se importan de `demeter.db.repositorio`:

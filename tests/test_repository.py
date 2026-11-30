@@ -1524,3 +1524,288 @@ def test_balance_solo_cuenta_esa_parcela(db):
 def test_balance_sin_movimientos_todo_a_cero(db, parcel_id):
     result = repositorio.balance(parcel_id)
     assert (result.income, result.expense, result.balance, result.by_category) == (0, 0, 0, {})
+
+
+# ---------------------------------------------------------------------------------------
+# Riegos programados: create_irrigation / get_irrigation / list_irrigations / close_irrigation
+# ---------------------------------------------------------------------------------------
+
+from sqlalchemy.exc import IntegrityError  # noqa: E402
+
+from demeter.models import Irrigation  # noqa: E402
+from demeter.services import riegos  # noqa: E402
+
+
+def _irr(**changes):
+    """Argumentos válidos de ``create_irrigation`` (parcela 1, usuario 1, en 60 min, 30 min de riego)."""
+    args = dict(parcel_id=1, zone_id=None, start_at=at(60), minutes=30, created_by=1)
+    args.update(changes)
+    return repositorio.create_irrigation(**args)
+
+
+def _irrigation_ids(parcel_id=1, **filters):
+    return [p.id for p in repositorio.list_irrigations(parcel_id, **filters)[0]]
+
+
+def test_create_irrigation_guarda_un_riego_programado_sin_cerrar(db):
+    before = datetime.now(timezone.utc)
+    plan = _irr()
+    after = datetime.now(timezone.utc)
+    assert isinstance(plan, s.IrrigationPlan) and plan.id == 1
+    assert (plan.parcel_id, plan.zone_id, plan.start_at, plan.minutes) == (1, None, at(60), 30)
+    assert plan.status == "programado" and plan.created_by == 1
+    assert before <= plan.created_at <= after  # «ahora», en UTC y con zona
+    assert plan.closed_at is None and plan.closed_by is None
+    assert plan.is_due is False  # no se guarda: lo calcula la API
+
+
+def test_create_irrigation_se_puede_leer_despues_con_los_mismos_datos(db):
+    plan = _irr(minutes=12.5)
+    assert repositorio.get_irrigation(plan.id) == plan
+
+
+def test_create_irrigation_las_fechas_salen_en_utc_con_zona(db):
+    plan = repositorio.get_irrigation(_irr().id)
+    assert plan.start_at.tzinfo is not None and plan.created_at.tzinfo is not None
+    assert plan.start_at.utcoffset() == timedelta(0)
+
+
+def test_create_irrigation_una_hora_sin_zona_se_toma_como_utc(db):
+    plan = _irr(start_at=at(60).replace(tzinfo=None))
+    assert plan.start_at == at(60)
+
+
+def test_create_irrigation_con_zona_de_la_misma_parcela(db):
+    zone = repositorio.create_zone(1, ZONE_BODY, 100.0)
+    assert _irr(zone_id=zone.id).zone_id == zone.id
+
+
+def test_create_irrigation_los_ids_crecen_y_no_se_mezclan_parcelas(db):
+    a, b = _irr(), _irr(parcel_id=2)
+    assert (a.id, b.id) == (1, 2) and (a.parcel_id, b.parcel_id) == (1, 2)
+
+
+def test_create_irrigation_no_comprueba_solapes_eso_es_de_la_api(db):
+    # Dos riegos idénticos: el repositorio guarda, la API es quien rechaza el solape.
+    assert _irr().id != _irr().id
+
+
+@pytest.mark.parametrize("changes", [{"parcel_id": 99}, {"created_by": 99}, {"zone_id": 99}])
+def test_create_irrigation_con_algo_inexistente_lanza_not_found_y_no_guarda(db, changes):
+    with pytest.raises(repositorio.NotFoundError):
+        _irr(**changes)
+    assert repositorio.list_irrigations(1)[1] == 0
+
+
+def test_create_irrigation_una_zona_de_otra_parcela_cuenta_como_inexistente(db):
+    other = repositorio.create_zone(2, ZONE_BODY, 100.0)  # zona de la parcela 2
+    with pytest.raises(repositorio.NotFoundError):
+        _irr(parcel_id=1, zone_id=other.id)
+    assert repositorio.list_irrigations(1)[1] == 0
+
+
+@pytest.mark.parametrize("minutes", [0, -5, float("nan"), float("inf")])
+def test_create_irrigation_minutos_no_validos_lanzan_value_error_y_no_guardan(db, minutes):
+    with pytest.raises(ValueError):
+        _irr(minutes=minutes)
+    assert repositorio.list_irrigations(1)[1] == 0
+
+
+def test_get_irrigation_inexistente_devuelve_none(db):
+    assert repositorio.get_irrigation(99) is None
+
+
+# --- list_irrigations
+
+
+def test_list_irrigations_por_hora_de_inicio_y_el_id_desempata(db):
+    late, early, tie_a, tie_b = _irr(start_at=at(90)), _irr(start_at=at(10)), _irr(start_at=at(50)), _irr(start_at=at(50))
+    plans, total = repositorio.list_irrigations(1)
+    assert [p.id for p in plans] == [early.id, tie_a.id, tie_b.id, late.id] and total == 4
+
+
+def test_list_irrigations_filtra_por_estado_y_el_total_respeta_el_filtro(db):
+    a, b, c = _irr(start_at=at(10)), _irr(start_at=at(20)), _irr(start_at=at(30))
+    repositorio.close_irrigation(b.id, "cancelado", at(15), 1)
+    repositorio.close_irrigation(c.id, "hecho", at(35), 1)
+    assert repositorio.list_irrigations(1, status="programado") == ([repositorio.get_irrigation(a.id)], 1)
+    assert _irrigation_ids(status="cancelado") == [b.id]
+    assert _irrigation_ids(status="hecho") == [c.id]
+    assert repositorio.list_irrigations(1)[1] == 3  # sin filtro, todos
+
+
+def test_list_irrigations_pagina_y_el_total_no_cuenta_la_paginacion(db):
+    ids = [_irr(start_at=at(10 * n)).id for n in range(1, 6)]
+    page, total = repositorio.list_irrigations(1, limit=2, offset=2)
+    assert [p.id for p in page] == ids[2:4] and total == 5
+    assert repositorio.list_irrigations(1, limit=2, offset=99) == ([], 5)  # más allá del final
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_list_irrigations_limit_cero_o_negativo_devuelve_pagina_vacia_con_el_total_real(db, limit):
+    _irr(), _irr()
+    assert repositorio.list_irrigations(1, limit=limit) == ([], 2)
+
+
+def test_list_irrigations_offset_negativo_o_estado_desconocido_lanzan_value_error(db):
+    with pytest.raises(ValueError):
+        repositorio.list_irrigations(1, offset=-1)
+    with pytest.raises(ValueError):
+        repositorio.list_irrigations(1, status="otro")
+
+
+def test_list_irrigations_no_mezcla_parcelas_y_una_inexistente_va_vacia(db):
+    a, b = _irr(parcel_id=1), _irr(parcel_id=2)
+    assert _irrigation_ids(1) == [a.id] and _irrigation_ids(2) == [b.id]
+    assert repositorio.list_irrigations(99) == ([], 0)
+
+
+# --- close_irrigation
+
+
+def test_close_irrigation_hecho_guarda_quien_y_cuando(db):
+    plan = _irr()
+    closed = repositorio.close_irrigation(plan.id, "hecho", at(65), 1)
+    assert (closed.status, closed.closed_at, closed.closed_by) == ("hecho", at(65), 1)
+    assert closed.start_at == plan.start_at and closed.created_at == plan.created_at  # lo demás igual
+    assert repositorio.get_irrigation(plan.id) == closed  # y quedó guardado
+
+
+def test_close_irrigation_cancelado_y_hora_sin_zona_se_toma_como_utc(db):
+    plan = _irr()
+    closed = repositorio.close_irrigation(plan.id, "cancelado", at(5).replace(tzinfo=None), 1)
+    assert closed.status == "cancelado" and closed.closed_at == at(5)
+
+
+def test_close_irrigation_inexistente_devuelve_none(db):
+    assert repositorio.close_irrigation(99, "hecho", at(5), 1) is None
+
+
+@pytest.mark.parametrize("status", ["programado", "otro", ""])
+def test_close_irrigation_estado_que_no_es_un_cierre_lanza_value_error_y_no_cambia_nada(db, status):
+    plan = _irr()
+    with pytest.raises(ValueError):
+        repositorio.close_irrigation(plan.id, status, at(5), 1)
+    assert repositorio.get_irrigation(plan.id) == plan
+
+
+def test_close_irrigation_usuario_inexistente_lanza_not_found_y_no_cambia_nada(db):
+    plan = _irr()
+    with pytest.raises(repositorio.NotFoundError):
+        repositorio.close_irrigation(plan.id, "hecho", at(5), 99)
+    assert repositorio.get_irrigation(plan.id) == plan
+
+
+def test_close_irrigation_no_comprueba_el_estado_anterior(db):
+    # Contrato: eso lo vigila la API. Aquí cerrar otra vez simplemente sobrescribe.
+    plan = _irr()
+    repositorio.close_irrigation(plan.id, "hecho", at(5), 1)
+    assert repositorio.close_irrigation(plan.id, "cancelado", at(9), 1).status == "cancelado"
+
+
+def test_close_irrigation_no_toca_otros_riegos(db):
+    a, b = _irr(), _irr(start_at=at(120))
+    repositorio.close_irrigation(a.id, "hecho", at(5), 1)
+    assert repositorio.get_irrigation(b.id) == b
+
+
+# --- lo que vigila la propia base de datos (si el código fallara, la fila no entra)
+
+
+def _insert_irrigation(**changes):
+    values = dict(
+        parcel_id=1, start_at=at(60), minutes=30.0, status="programado", created_by=1,
+        created_at=at(0), closed_at=None, closed_by=None,
+    )
+    values.update(changes)
+    with conexion.open_session() as session:
+        session.add(Irrigation(**values))
+        session.commit()
+
+
+def test_la_base_de_datos_acepta_un_riego_programado_y_uno_cerrado_bien(db):
+    _insert_irrigation()
+    _insert_irrigation(status="hecho", closed_at=at(70), closed_by=1)
+    assert repositorio.list_irrigations(1)[1] == 2
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"status": "otro", "closed_at": at(70), "closed_by": 1},  # estado inventado
+        {"minutes": 0.0},                                          # sin minutos
+        {"minutes": -1.0},
+        {"status": "hecho"},                                       # cerrado sin quién ni cuándo
+        {"status": "cancelado", "closed_at": at(70)},              # cerrado sin quién
+        {"closed_at": at(70), "closed_by": 1},                     # programado pero ya «cerrado»
+        {"parcel_id": 99},                                         # parcela que no existe
+        {"zone_id": 99},                                           # zona que no existe
+        {"created_by": 99},                                        # usuario que no existe
+    ],
+)
+def test_la_base_de_datos_rechaza_filas_contradictorias(db, changes):
+    with pytest.raises(IntegrityError):
+        _insert_irrigation(**changes)
+
+
+# --- DbIrrigationStore tiene que poder sustituir al almacén en memoria de Alex
+
+
+@pytest.fixture(params=["memoria", "bd"])
+def store(request, db):
+    return riegos.InMemoryIrrigationStore() if request.param == "memoria" else repositorio.DbIrrigationStore()
+
+
+def test_el_almacen_en_bd_y_el_de_memoria_se_comportan_igual(store):
+    # Mismo guion contra los dos: si alguno se desvía, la API de Alex notaría el cambio.
+    late = store.create(1, None, at(90), 20, 1)
+    early = store.create(1, None, at(10), 45, 1)
+    store.create(2, None, at(5), 10, 1)  # otra parcela
+    assert (late.status, late.closed_at, late.closed_by, late.is_due) == ("programado", None, None, False)
+    assert store.get(early.id) == early and store.get(999) is None
+    assert [p.id for p in store.list(1)[0]] == [early.id, late.id] and store.list(1)[1] == 2
+    assert store.list(1, limit=1, offset=1) == ([late], 2)
+
+    closed = store.close(early.id, "hecho", at(15), 1)
+    assert (closed.status, closed.closed_at, closed.closed_by) == ("hecho", at(15), 1)
+    assert store.list(1, status="programado") == ([late], 1)
+    assert store.close(999, "hecho", at(15), 1) is None
+
+
+# --- delete_user y los riegos: un usuario con riegos no se puede borrar, se da de baja
+
+
+def _second_user():
+    with conexion.open_session() as session:
+        session.add(User(username="tec", email="t@x.es", password_hash="x", role="tecnico"))
+        session.commit()
+        return session.exec(select(User.id).where(User.username == "tec")).one()
+
+
+def test_delete_user_sin_riegos_ni_parcelas_lo_borra(db):
+    user_id = _second_user()
+    assert repositorio.delete_user(user_id) is True
+    assert repositorio.get_user(user_id) is None
+
+
+def test_delete_user_que_programo_un_riego_lanza_in_use_y_no_lo_borra(db):
+    user_id = _second_user()
+    _irr(created_by=user_id)
+    with pytest.raises(repositorio.InUseError):
+        repositorio.delete_user(user_id)
+    assert repositorio.get_user(user_id) is not None
+
+
+def test_delete_user_que_cerro_un_riego_lanza_in_use_y_no_lo_borra(db):
+    user_id = _second_user()
+    plan = _irr(created_by=1)
+    repositorio.close_irrigation(plan.id, "hecho", at(65), user_id)
+    with pytest.raises(repositorio.InUseError):
+        repositorio.delete_user(user_id)
+    assert repositorio.get_user(user_id) is not None
+
+
+def test_delete_user_los_riegos_de_otro_usuario_no_lo_impiden(db):
+    user_id = _second_user()
+    _irr(created_by=1)  # lo programó el admin, no este usuario
+    assert repositorio.delete_user(user_id) is True
