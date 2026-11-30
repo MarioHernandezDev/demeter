@@ -85,8 +85,9 @@ def test_la_paleta_oscura_cubre_las_variables_del_prototipo():
 
 
 def test_cada_pagina_del_prototipo_tiene_su_plantilla():
-    # /parcelas ya no es maqueta: está hecha con componentes Reflex (C4, tests/test_parcelas.py).
-    for nombre in ("inicio", "panel", "alertas", "ajustes", "no_encontrada"):
+    # /parcelas y /dashboard ya no son maqueta: están hechas con componentes Reflex
+    # (tests/test_parcelas.py y tests/test_panel_parcela.py).
+    for nombre in ("inicio", "alertas", "ajustes", "no_encontrada"):
         html = prototipo.plantilla(nombre)
         assert "<main" in html
         # Los enlaces ya apuntan a las rutas de Reflex, no a los .html del prototipo.

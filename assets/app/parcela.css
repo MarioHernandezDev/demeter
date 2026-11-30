@@ -1,4 +1,4 @@
-/* Panel de una parcela (/parcelas/[id]) · fase 1: funcional, estética mínima.
+/* Panel de una parcela (/dashboard?parcela=ID) · fase 1: funcional, estética mínima.
    Usa las variables --dm-* de demeter/theme.py (y su versión oscura en assets/proto/tema.css). */
 
 .pd { color: var(--dm-tinta); display: grid; gap: 40px; }
@@ -71,3 +71,6 @@
   .pd-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pd-sens { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 }
+
+/* ---- clima: la tarjeta «7 días» (.fc de app.css) va absoluta en la maqueta; aquí, en su sitio */
+.pd-clima .fc { position: static; width: auto; max-width: 560px; }

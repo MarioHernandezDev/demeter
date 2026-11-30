@@ -22,6 +22,8 @@ Cómo se usa en una página protegida::
 
 from __future__ import annotations
 
+from urllib.parse import quote, urlencode
+
 import httpx
 import reflex as rx
 
@@ -156,8 +158,11 @@ class AuthState(rx.State):
         self.username = ""
         self.role = ""
         self.error = "Tu sesión ha caducado. Vuelve a entrar."
-        nxt = "" if here in PUBLIC_ROUTES else f"?next={here}"
-        return rx.redirect(f"{LOGIN_ROUTE}{nxt}")
+        if here in PUBLIC_ROUTES:
+            return rx.redirect(LOGIN_ROUTE)
+        # Con la consulta (?parcela=2&sensor=h001), codificada para que quepa en ?next=.
+        consulta = urlencode(self.router.url.query_parameters)
+        return rx.redirect(f"{LOGIN_ROUTE}?next={quote(here + ('?' + consulta if consulta else ''), safe='/')}")
 
     def _open_session(self, token: str, username: str, role: str) -> None:
         """Guarda la sesión tras un login correcto (lo usará C3)."""

@@ -1,4 +1,7 @@
-"""Estado del panel de una parcela: ``/parcelas/[parcela_id]`` (fase 1 del dashboard).
+"""Estado del panel de una parcela: ``/dashboard?parcela=ID`` (fase 1 del dashboard).
+
+Sin ``?parcela=`` (o con una que no existe) se abre la misma finca que la tarjeta «7 días»
+(:func:`demeter.state.clima_panel.elegir_finca`): Finca La Costa o la primera activa.
 
 Qué carga, todo de la API con el token del usuario (``demeter/state/api.py``):
 
@@ -23,6 +26,7 @@ import reflex as rx
 from demeter.state import api
 from demeter.state import parcela_vista as vista
 from demeter.state.auth import AuthState
+from demeter.state.clima_panel import elegir_finca
 from demeter.state.types import (
     HISTORY_RANGES,
     DashboardSummary,
@@ -43,7 +47,7 @@ class ParcelaState(rx.State):
     no_encontrada: bool = False
 
     # ---- cabecera (módulo 1)
-    pid: int = 0  # la de la URL (el parámetro de ruta se llama parcela_id)
+    pid: int = 0  # la parcela que se ve (``?parcela=`` o la de por defecto)
     nombre: str = ""
     lugar: str = ""  # «Almuñécar · aguacate»
     estado: str = "sin_datos"  # clave de vista.ESTADOS_PARCELA
@@ -93,27 +97,34 @@ class ParcelaState(rx.State):
         token = (await self.get_state(AuthState)).token
         if not token:
             return  # require_login ya manda al login
-        try:
-            pid = int(self.router.page.params.get("parcela_id", ""))
-        except (TypeError, ValueError):
-            pid = 0
-        self._reiniciar(pid)
+        self._reiniciar(0)
         yield
 
-        if pid <= 0:
-            self._fallo(api.ApiError(404))
+        # Primero la lista: decide qué finca se abre y llena el selector.
+        try:
+            parcelas = await api.get("/api/parcels", token)
+        except api.ApiError as exc:
+            yield self._fallo(exc)
             return
-        dash, parcelas = await api.get_many(
-            token, ("/api/dashboard", {"parcel_id": pid}), ("/api/parcels", None)
-        )
+        finca = elegir_finca(parcelas, self.router.url.query_parameters.get("parcela", ""))
+        if finca is None:
+            self.cargando = False
+            self.error = "Todavía no tienes ninguna parcela."
+            return
+        pid = self.pid = int(finca["id"])
+        try:
+            dash = await api.get("/api/dashboard", token, {"parcel_id": pid})
+        except api.ApiError as exc:
+            dash = exc
         if isinstance(dash, Exception):
             yield self._fallo(dash)
             return
         self._dashboard = DashboardSummary.from_api(dash)
-        self._pintar_cabecera(parcelas if isinstance(parcelas, list) else [])
+        self._pintar_cabecera(parcelas)
         pedido = self.router.url.query_parameters.get("sensor", "")
         self.sensor_sel = vista.sensor_por_defecto(self._dashboard.sensors, pedido)
         self._pintar_tarjetas()
+        self._pintar_grafica_cabecera()  # el título de la gráfica ya, sin esperar al histórico
         self.cargando = False
         self.cargando_grafica = True
         yield
@@ -145,7 +156,7 @@ class ParcelaState(rx.State):
         if sensor_id == self.sensor_sel and self._historia is not None:
             return
         self.sensor_sel = sensor_id
-        yield rx.call_script(f"history.replaceState(null, '', '?sensor={sensor_id}')")
+        yield rx.call_script(f"history.replaceState(null, '', '?parcela={self.pid}&sensor={sensor_id}')")
         async for paso in self._cargar_historia():
             yield paso
 
@@ -158,8 +169,16 @@ class ParcelaState(rx.State):
             yield paso
 
     @rx.event
+    def ir_al_panel(self):
+        """``/parcelas/[parcela_id]`` → ``/dashboard?parcela=…`` (conserva ``?sensor=``)."""
+        pid = self.router.page.params.get("parcela_id", "")
+        sensor = self.router.url.query_parameters.get("sensor", "")
+        destino = f"/dashboard?parcela={pid}" + (f"&sensor={sensor}" if sensor else "")
+        return rx.redirect(destino)
+
+    @rx.event
     def cambiar_parcela(self, parcela_id: str):
-        return rx.redirect(f"/parcelas/{parcela_id}")
+        return rx.redirect(f"/dashboard?parcela={parcela_id}")
 
     @rx.event
     def exportar_csv(self):
@@ -196,6 +215,8 @@ class ParcelaState(rx.State):
         self.error = ""
         self.no_encontrada = False
         self.tarjetas = []
+        self.titulo_grafica = ""
+        self.margen_sel = ""
         self.grafica = []
         self.stats = []
         self.filas = []
