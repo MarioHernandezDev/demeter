@@ -84,6 +84,8 @@ html.dark .parc {
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; -webkit-tap-highlight-color: transparent;
 }
 body.p-parcelas { background: var(--dm-papel); overflow: hidden; }
+/* mascota.js cuelga su pie de la página; aquí no cabe (solo se usa su aviso emergente, .mpeek) */
+body.p-parcelas footer.mf { display: none; }
 .parc *, .parc *::before, .parc *::after { box-sizing: border-box; }
 .parc :where(h1, h2, h3, p, ul, ol) { margin: 0; padding: 0; }
 .parc :where(ul, ol) { list-style: none; }

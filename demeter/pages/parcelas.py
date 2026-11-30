@@ -672,6 +672,8 @@ def parcelas() -> rx.Component:
             id="top",
             class_name=rx.cond(S.cajon_hoy, "parc parc-cajon-abierto", "parc"),
         ),
-        prototipo.preparar("app has-tabs p-parcelas", niebla=True),
+        # mascota.js pinta el aviso emergente de Demetreo cuando entra una alerta (.mpeek, fijo y por encima
+        # de los paneles). Su pie de página se oculta con CSS (body.p-parcelas footer.mf): aquí no cabe.
+        prototipo.preparar("app has-tabs p-parcelas", niebla=True, scripts=("mascota.js",)),
         activa="/parcelas",
     )
