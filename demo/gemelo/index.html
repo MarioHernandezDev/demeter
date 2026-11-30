@@ -287,6 +287,7 @@ $('eGuardar').onclick = async () => {
 //   altura manual: lo que el usuario fija (arrastrando o escribiendo) manda sobre la automática
 // =====================================================================================
 let G = null;
+window.__gemelo = { get G() { return G; }, get parcela() { return parcelaLayer; }, rebuild: () => rebuild() };   // depuración (demo local)
 
 function addMuro(ll) {
   if (!G) return status('Primero genera el plano.');
@@ -313,20 +314,42 @@ function drawMurosOnMap() {
 function rebuild() {
   const { nx, ny, res, x0, y1, mask, raw } = G, N = nx * ny;
   // 1) rasterizar muros (curva suavizada, prolongada 1,5 m en cada extremo para que "enganche" con bordes y otros muros)
-  const barrier = new Uint8Array(N);
+  const barrier = new Uint8Array(N), owner = new Int32Array(N).fill(-1);
   const before = G.regions ? G.regions.length : 1;
-  for (const m of G.muros) {
-    const P = catmull(m.ll.map(toUTM), 16);
+  const cellOf = (x, y) => { const c = Math.round((x - x0) / res), r = Math.round((y1 - y) / res); return (c >= 0 && r >= 0 && c < nx && r < ny) ? r * nx + c : -1; };
+  const curvas = G.muros.map(m => catmull(m.ll.map(toUTM), 16));
+  curvas.forEach((P, w) => {
     const ext = (a, b) => { const dx = a[0] - b[0], dy = a[1] - b[1], L0 = Math.hypot(dx, dy) || 1; return [a[0] + dx / L0 * 1.5, a[1] + dy / L0 * 1.5]; };
     if (P.length >= 2) { P.unshift(ext(P[0], P[1])); P.push(ext(P[P.length - 1], P[P.length - 2])); }
     for (let k = 0; k < P.length - 1; k++) {
       const [ax, ay] = P[k], [bx, by] = P[k + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) / (res * .3)) + 1;
       for (let s = 0; s <= n; s++) {
-        const c = Math.round((ax + (bx - ax) * s / n - x0) / res), r = Math.round((y1 - (ay + (by - ay) * s / n)) / res);
-        if (c >= 0 && r >= 0 && c < nx && r < ny) barrier[r * nx + c] = 1;
+        const i = cellOf(ax + (bx - ax) * s / n, ay + (by - ay) * s / n);
+        if (i >= 0) { barrier[i] = 1; owner[i] = w; }
       }
     }
-  }
+  });
+  // 1b) extremos sueltos (p. ej. el muro se corta en un camino interior): se prolonga en línea recta
+  //     hasta el borde del terreno o hasta otro muro, para que el bancal quede cerrado. Máx. 100 m.
+  const MAX_EXT = 100;
+  curvas.forEach((P, w) => {
+    if (P.length < 3) return;
+    for (const fin of [0, 1]) {
+      const Q = fin ? P : [...P].reverse(), e = Q[Q.length - 1];
+      let k = Q.length - 2; while (k > 0 && Math.hypot(e[0] - Q[k][0], e[1] - Q[k][1]) < 4) k--;      // dirección de los últimos ~4 m
+      const dx = e[0] - Q[k][0], dy = e[1] - Q[k][1], L0 = Math.hypot(dx, dy) || 1, ux = dx / L0, uy = dy / L0;
+      const camino = [];
+      let ok = false;
+      for (let t = res * .5; t <= MAX_EXT; t += res * .5) {
+        const i = cellOf(e[0] + ux * t, e[1] + uy * t);
+        if (i < 0 || !mask[i]) { ok = true; break; }                       // llegó al borde del terreno
+        const c = i % nx, otro = j => j >= 0 && j < N && barrier[j] && owner[j] !== w;
+        if (otro(i) || (c > 0 && otro(i - 1)) || (c < nx - 1 && otro(i + 1)) || otro(i - nx) || otro(i + nx)) { camino.push(i); ok = true; break; }  // llegó a otro muro (esta celda cierra el hueco)
+        camino.push(i);
+      }
+      if (ok) for (const i of camino) { barrier[i] = 1; owner[i] = w; }
+    }
+  });
   // 2) regiones = trozos del terreno separados por muros
   const label = new Int32Array(N).fill(-1), regions = [];
   for (let s0 = 0; s0 < N; s0++) {
