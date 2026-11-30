@@ -132,7 +132,18 @@ fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo)
   selector Mapa/Lista; capas tras un botón flotante; zoom con los dedos.
 - **Tipografía:** la de la app (`theme.FUENTES`), con cifras tabulares; la coma decimal de las cifras grandes se
   pinta aparte (`partes_valor`) para que no deje un hueco.
-- **Pendiente:** «Añadir parcela» (la API ya está: `POST /api/parcels`; falta la pantalla, C7), escuchar el WebSocket en vez de refrescar,
+- **Añadir parcela (C7).** El botón de la barra de mando abre el panel «Nueva *parcela*» (a la derecha; hoja inferior en
+  el móvil) y pone el mapa en *modo colocar*: cursor de mira, aviso flotante, las fincas no se eligen y un clic fija una
+  chincheta (cae con un rebote corto y una onda; con «reducir movimiento», sin animación) y rellena latitud y longitud
+  (6 decimales). Los campos aceptan coma decimal y, si se editan a mano, la chincheta se mueve. Nombre, municipio y
+  cultivo (con sugerencias de los cultivos que ya hay) son obligatorios; se validan en la pantalla con los límites de
+  `ParcelCreate` y los errores salen junto a cada campo. Hace `POST /api/parcels` (solo técnico y admin: a un lector el
+  botón le sale desactivado con la explicación; 409 = nombre repetido, 422 = datos rechazados, 403/401/red con su
+  mensaje). Al crearla se cierra el panel, se recargan las fincas, la cámara vuela a la nueva y aparece un aviso breve.
+  Por ahora solo se sitúa el centro: dibujar el contorno queda para después. Código: `components/alta_parcela.py`
+  (panel), `state/alta_parcela.py` (validación y llamada a la API, sin Reflex), `ParcelasState.alta_*` y
+  `assets/parcelas/alta.css`.
+- **Pendiente:** dibujar el contorno al añadir una parcela, escuchar el WebSocket en vez de refrescar,
   y que el panel abra la finca pedida.
 
 ## Rutas
