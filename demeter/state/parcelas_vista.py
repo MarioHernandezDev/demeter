@@ -17,6 +17,7 @@ Nada se inventa: si un dato no llega, la tarjeta no lo enseña (ver ``docs/arqui
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -98,6 +99,19 @@ def _num(valor: float | None, unidad: str = "") -> str:
 
 
 # ---------------------------------------------------------------------------------------- piezas
+def partes_valor(texto: str) -> dict[str, str]:
+    """«41,3 %» → ``{"ent": "41", "dec": "3", "uni": "%"}``.
+
+    Las cifras grandes de las tarjetas pintan la coma en un hueco más estrecho (si no, en
+    una fuente de cifras tabulares queda un hueco raro). Un texto que no es número («—»)
+    se devuelve entero en ``ent``.
+    """
+    m = re.fullmatch(r"(-?\d+)(?:,(\d+))?\s*(.*)", (texto or "").strip())
+    if not m:
+        return {"ent": texto or "—", "dec": "", "uni": ""}
+    return {"ent": m.group(1), "dec": m.group(2) or "", "uni": m.group(3)}
+
+
 def foto_cultivo(cultivo: str | None) -> str:
     return FOTOS_CULTIVO.get((cultivo or "").strip().lower(), FOTO_GENERICA)
 
@@ -297,6 +311,9 @@ def finca(
         "puntos": puntos,
         "critico_nombre": crit["nombre"],
         "critico_valor": crit["valor"],
+        "critico_ent": partes_valor(crit["valor"])["ent"],
+        "critico_dec": partes_valor(crit["valor"])["dec"],
+        "critico_uni": partes_valor(crit["valor"])["uni"],
         "critico_alerta": crit["alerta"],
         "spark": crit["puntos"],
         "spark_umbral_y": crit["umbral_y"],
