@@ -12,10 +12,15 @@ import reflex as rx
 class UIState(rx.State):
     """Estado del layout."""
 
-    # Mientras tanto vale 2, las alertas sin leer de los datos de ejemplo del prototipo.
-    # TODO(D3 · feature/alertas-pagina): rellenarlo con GET /api/dashboard
-    # (``unread_alerts``) al cargar cada página privada y por WebSocket después.
+    # Vale 2 (las de la maqueta) hasta que una página lo ponga con :meth:`poner_alertas`: hoy lo
+    # hace el panel (/dashboard) con ``GET /api/alerts?unread_only=true`` (cabecera X-Total-Count).
+    # TODO(D3 · feature/alertas-pagina): ponerlo también al cargar el resto de páginas privadas.
     alertas_sin_leer: int = 2
+
+    @rx.event
+    def poner_alertas(self, n: int):
+        """Lo llaman otras páginas: ``yield UIState.poner_alertas(n)``."""
+        self.alertas_sin_leer = max(0, int(n))
 
     @rx.var
     def texto_alertas(self) -> str:

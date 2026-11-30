@@ -5,6 +5,12 @@ import os
 import reflex as rx
 from reflex.plugins.sitemap import SitemapPlugin
 
+# En `reflex run`, Reflex reinicia el backend cuando cambia un archivo del proyecto. Ignora los
+# *.db, pero no el demeter.db-journal que SQLite crea en data/ en cada escritura: cada lectura
+# del simulador reiniciaba el backend y, con él, el secreto JWT aleatorio (se cerraban todas las
+# sesiones). data/ solo guarda la base de datos, así que se saca de la vigilancia.
+os.environ.setdefault("REFLEX_HOT_RELOAD_EXCLUDE_PATHS", "data")
+
 config = rx.Config(
     app_name="demeter",
     # Base de datos: SQLite en local por defecto. Para otro motor basta con

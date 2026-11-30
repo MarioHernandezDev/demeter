@@ -1,0 +1,121 @@
+/* Panel de una parcela (/dashboard?parcela=ID) · fase 1: funcional, estética mínima.
+   Usa las variables --dm-* de demeter/theme.py (y su versión oscura en assets/proto/tema.css). */
+
+.pd { color: var(--dm-tinta); display: grid; gap: 40px; }
+.pd__migas { font: 12px var(--dm-fuente-mono); letter-spacing: .04em; color: var(--dm-tinta-suave); }
+.pd__migas a { color: inherit; }
+
+/* ---- cabecera */
+.pd-cab { display: grid; grid-template-columns: 1fr auto; gap: 16px 24px; align-items: end; }
+.pd-cab h1 { margin: 0; font: 500 clamp(34px, 4vw, 56px)/1 var(--dm-fuente-sans); letter-spacing: -.04em; }
+.pd-cab__lugar { margin: 6px 0 0; color: var(--dm-tinta-suave); }
+.pd-cab__meta { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; grid-column: 1 / -1; font-size: 14px; }
+.pd-cab__meta .mono { color: var(--dm-tinta-suave); }
+.pd-cab select { height: 36px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--dm-linea); background: transparent; color: inherit; font: inherit; }
+
+.pd-estado { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: 99px; background: var(--dm-papel-2); font-size: 13px; font-weight: 600; }
+.pd-estado i, .pd-sen__st i { width: 8px; height: 8px; border-radius: 50%; background: var(--dm-ok); }
+.pd-estado.warn { color: var(--dm-acento); background: var(--dm-acento-suave); }
+.pd-estado.warn i, .pd-sen.warn .pd-sen__st i { background: var(--dm-acento); }
+.pd-estado.off i, .pd-sen.off .pd-sen__st i { background: var(--dm-sin-senal); }
+.pd-estado.wait i, .pd-sen.wait .pd-sen__st i { background: var(--dm-linea); }
+
+/* ---- tarjetas de sensor */
+.pd-sens { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.pd-sen { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 10px; padding: 16px; border-radius: var(--dm-radio); background: var(--dm-papel-2); border: 1.5px solid transparent; }
+.pd-sen:focus-visible { outline: 2px solid var(--dm-tinta); outline-offset: 2px; }
+.pd-sen[aria-pressed="true"] { border-color: var(--dm-tinta); }
+.pd-sen.warn .pd-sen__v { color: var(--dm-acento); }
+.pd-sen.off { background: var(--dm-sin-senal-fondo); }
+.pd-sen.off .pd-sen__v { color: var(--dm-tinta-suave); }
+.pd-sen__h { display: flex; justify-content: space-between; gap: 8px; }
+.pd-sen__h b { display: block; font-size: 14px; }
+.pd-sen__h small { color: var(--dm-tinta-suave); font-size: 12px; }
+.pd-sen__st { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.pd-sen__v { margin: 0; font: 500 34px/1 var(--dm-fuente-sans); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.pd-sen__v small { font-size: 15px; margin-left: 3px; color: var(--dm-tinta-suave); }
+.pd-sen__bar { position: relative; height: 6px; border-radius: 3px; background: var(--dm-linea); }
+.pd-sen__bar span { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: color-mix(in srgb, var(--dm-ok) 45%, transparent); }
+.pd-sen__bar i { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--dm-tinta); }
+.pd-sen__pie { display: flex; justify-content: space-between; gap: 8px; font: 11px var(--dm-fuente-mono); color: var(--dm-tinta-suave); }
+.pd-sen svg { width: 100%; height: 30px; }
+.pd-sen svg polyline { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; opacity: .7; }
+.pd-sen.off svg polyline { stroke: var(--dm-sin-senal); stroke-dasharray: 3 3; }
+.pd-sen__prev { margin: 0; font-size: 13px; }
+.pd-sen__prev em { font-style: normal; color: var(--dm-acento); }
+
+/* ---- gráfica */
+.pd-graf { display: grid; gap: 16px; }
+.pd-graf__h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--dm-tinta); }
+.pd-graf__h h2 { margin: 0 auto 0 0; font-size: 18px; }
+.pd-graf__h h2 small { font-weight: 400; color: var(--dm-tinta-suave); font-size: 14px; margin-left: 8px; }
+.pd-graf__tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.pd-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.pd-stats div { padding: 12px 14px; border-radius: 12px; background: var(--dm-papel-2); }
+.pd-stats small { display: block; font: 11px var(--dm-fuente-mono); text-transform: uppercase; letter-spacing: .05em; color: var(--dm-tinta-suave); }
+.pd-stats b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.pd-stats i { font-style: normal; font-size: 13px; margin-left: 3px; color: var(--dm-tinta-suave); }
+.pd-stats .warn b { color: var(--dm-acento); }
+.pd-graf__lienzo { min-height: 300px; }
+.pd-leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--dm-tinta-suave); }
+.pd-leyenda span::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; background: var(--dm-tinta); }
+.pd-leyenda .rango::before { height: 8px; background: color-mix(in srgb, var(--dm-tinta) 18%, transparent); }
+.pd-leyenda .margen::before { height: 8px; background: color-mix(in srgb, var(--dm-ok) 20%, transparent); }
+.pd-leyenda .prev::before { background: repeating-linear-gradient(90deg, var(--dm-acento) 0 5px, transparent 5px 8px); }
+
+.pd-aviso { padding: 18px; border-radius: var(--dm-radio); background: var(--dm-papel-2); color: var(--dm-tinta-suave); }
+.pd-aviso.error { color: var(--dm-acento); background: var(--dm-acento-suave); }
+
+@media (max-width: 760px) {
+  .pd-cab { grid-template-columns: 1fr; }
+  .pd-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pd-sens { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+}
+
+/* ---- clima: la tarjeta «7 días» (.fc de app.css) va absoluta en la maqueta; aquí, en su sitio */
+.pd-clima .fc { position: static; width: auto; }
+
+/* ---- en directo */
+.pd-vivo { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--dm-fuente-mono); color: var(--dm-ok-texto); }
+.pd-vivo i { width: 8px; height: 8px; border-radius: 50%; background: var(--dm-ok); animation: pd-latido 1.6s ease-in-out infinite; }
+@keyframes pd-latido { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .pd-vivo i { animation: none; } }
+
+.pd-sub { margin: 0 0 10px; font: 500 12px var(--dm-fuente-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--dm-tinta-suave); }
+
+/* ---- lo que pide atención */
+.pd-at { display: grid; gap: 14px; }
+.pd-at__principal { padding: 16px 18px; border-radius: var(--dm-radio); background: var(--dm-papel-2); border-left: 4px solid var(--dm-ok); }
+.pd-at__principal p { margin: 0; }
+.pd-at__t { font-weight: 600; font-size: 18px; margin-bottom: 4px !important; }
+.pd-at__principal.alerta { border-left-color: var(--dm-acento); background: var(--dm-acento-suave); }
+.pd-at__principal.sin_senal { border-left-color: var(--dm-sin-senal); }
+.pd-at__principal.sin_datos { border-left-color: var(--dm-linea); }
+.pd-at__avisos { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.pd-at__avisos li { padding-left: 16px; position: relative; }
+.pd-at__avisos li::before { content: ""; position: absolute; left: 0; top: .5em; width: 7px; height: 7px; border-radius: 50%; background: var(--dm-tinta-suave); }
+.pd-at__avisos li.alerta::before { background: var(--dm-acento); }
+.pd-at__avisos li.prevision::before { background: transparent; border: 1.5px solid var(--dm-acento); }
+.pd-tareas { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.pd-tarea label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.pd-tarea input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--dm-tinta); }
+.pd-tarea span { display: grid; }
+.pd-tarea small { color: var(--dm-tinta-suave); }
+.pd-tarea.hecha b { text-decoration: line-through; color: var(--dm-tinta-suave); font-weight: 400; }
+
+/* ---- agua y clima */
+.pd-clima { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; align-items: start; }
+.pd-agua { display: grid; gap: 10px; padding: 18px; border-radius: 24px; background: var(--dm-papel-2); }
+.pd-agua p { margin: 0; }
+.pd-agua__total b { font-size: 22px; }
+.pd-agua__aut { font-size: 13px; color: var(--dm-tinta-suave); }
+.pd-agua__dep { display: grid; gap: 4px; font-size: 13px; }
+.pd-agua__dep > div:first-child { display: flex; justify-content: space-between; }
+.pd-agua__bar { height: 6px; border-radius: 99px; background: var(--dm-linea); overflow: hidden; }
+.pd-agua__bar i { display: block; height: 100%; background: #2b6f8f; border-radius: 99px; }
+.pd-agua__dep.warn b { color: var(--dm-acento); }
+.pd-agua__dep.warn .pd-agua__bar i { background: var(--dm-acento); }
+.pd-agua__dep small, .pd-agua__k { color: var(--dm-tinta-suave); }
+.pd-agua__reparto { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--dm-linea); font-size: 13px; }
+.pd-agua__reparto p { display: grid; grid-template-columns: 1fr auto 52px; gap: 8px; }
+.pd-agua__reparto p small { text-align: right; color: var(--dm-tinta-suave); }

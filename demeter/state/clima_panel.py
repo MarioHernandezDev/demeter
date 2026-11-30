@@ -91,9 +91,13 @@ def aviso_clima(weather: dict, ahora: datetime) -> str:
     return f"Sin conexión · actualizado {hace(weather.get('updated_at'), ahora)}"
 
 
-def elegir_finca(parcelas: list[dict]) -> dict | None:
-    """La finca del panel: :data:`FINCA_PANEL` si está, si no la primera activa."""
+def elegir_finca(parcelas: list[dict], pedida: str = "") -> dict | None:
+    """La finca del panel: la de ``?parcela=`` (``pedida``) si existe; si no, :data:`FINCA_PANEL`
+    si está, y si no la primera activa."""
     activas = [p for p in parcelas if p.get("is_active", True)]
+    por_id = next((p for p in activas if str(p.get("id")) == pedida), None) if pedida else None
+    if por_id is not None:
+        return por_id
     return next((p for p in activas if p.get("name") == FINCA_PANEL), activas[0] if activas else None)
 
 
@@ -129,7 +133,8 @@ class ClimaPanelState(rx.State):
                     self.estado = "sin_clima"
                     yield rx.redirect("/salir")
                     return
-                finca = elegir_finca(r.json()) if r.status_code == 200 else None
+                pedida = self.router.url.query_parameters.get("parcela", "")
+                finca = elegir_finca(r.json(), pedida) if r.status_code == 200 else None
                 if finca is None:
                     self.estado = "sin_clima"
                     self.aviso = MOTIVOS.get(r.status_code, "No se ha encontrado ninguna parcela.")
