@@ -26,7 +26,7 @@ from fastapi import (
 
 from demeter.api import schemas as s
 from demeter.api.auth import ADMIN, ANY, EDITOR, DbUserStore, UserStore, authenticate, get_user_store
-from demeter.api.geo import polygon_area_m2
+from demeter.api.geo import polygon_area_m2, polygon_centroid
 from demeter.api.ranges import out_of_range
 from demeter.api.security import (
     create_access_token, create_purpose_token, decode_access_token, decode_purpose_token, hash_password,
@@ -365,6 +365,40 @@ def list_parcels(include_inactive: bool = False, user: s.User = ANY):
         p.model_copy(update={"is_active": p.id in active})
         for p in repo.list_parcels(include_inactive=include_inactive)
     ]
+
+
+@router.post("/parcels", response_model=s.ParcelDetail, status_code=201, tags=["parcelas"])
+def create_parcel(body: s.ParcelCreate, user: s.User = EDITOR):
+    """«Añadir parcela»: se dibuja el contorno sobre el mapa y se da nombre, municipio y cultivo.
+
+    - **El centro y los m² los calcula el servidor** a partir del contorno (el centro es el centro de masas
+      de la superficie). Sin contorno hay que dar el centro (``latitude`` y ``longitude``); con contorno,
+      si también se envía un centro se **ignora**.
+    - La parcela nace **activa** y su propietario es quien la crea. No crea sensores ni depósitos.
+    - El nombre no puede repetirse entre las parcelas **activas** del mismo propietario, sin mirar
+      mayúsculas ni espacios de más (409); una dada de baja libera su nombre.
+    - Solo técnico o admin (un lector no crea parcelas).
+    """
+    area = None
+    if body.boundary is not None:
+        try:
+            area = polygon_area_m2(body.boundary)
+            latitude, longitude = polygon_centroid(body.boundary)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        if area < 1:
+            raise HTTPException(422, "El contorno no encierra una superficie: dibuja al menos tres puntos que no estén en línea")
+    else:
+        latitude, longitude = body.latitude, body.longitude
+    try:
+        return repo.create_parcel(
+            owner_id=user.id, name=body.name, location=body.location, crop=body.crop,
+            latitude=latitude, longitude=longitude, boundary=body.boundary, area_m2=area,
+        )
+    except repo.AlreadyExistsError as e:
+        raise HTTPException(409, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
 
 
 @router.get("/parcels/{parcel_id}", response_model=s.ParcelDetail, tags=["parcelas"])
