@@ -84,7 +84,8 @@ Se cargan desde Google Fonts (`theme.GOOGLE_FONTS`); si no hay red, caen a las f
 
 ## Parcelas (C4, #31)
 
-Diseño «Parcelas v2» del lienzo del equipo: el mapa manda y debajo van las fincas por urgencia.
+Diseño «Atlas de campo»: el mapa ocupa toda la pantalla y los paneles flotan encima (barra de mando arriba,
+fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo).
 
 - **Datos.** Por cada parcela se pide a la vez `GET /api/parcels/{id}` (contorno), `GET /api/dashboard?parcel_id=`
   (sensores, sus 20 últimas lecturas, alertas y clima) y `GET /api/parcels/{id}/irrigation`. Las tarjetas las arma
@@ -99,7 +100,16 @@ Diseño «Parcelas v2» del lienzo del equipo: el mapa manda y debajo van las fi
   Para la demo se puede cambiar el relieve por el MDT del IGN recortado a la Costa Tropical y guardado en el repo. Capas Estado, Humedad del suelo, Depósitos y Sin señal. Cada
   finca es su contorno si lo tiene o un círculo en su centro. La destacada lleva tarjeta con «Abrir panel»
   (`/dashboard?parcela=<id>`; el panel aún no lee el parámetro) y late si está fuera de margen.
-- **Agenda del día**, entre el mapa y la lista:
+- **Mapa, detalle.** Los marcadores (nombre, estado y dato corto) y la ficha se actualizan por diferencia: un refresco
+  no los recrea. Cada finca se pinta con relleno y borde según su estado; las «sin señal» van rayadas y con borde
+  discontinuo. Los colores salen de los tokens `--p-*` de `parcelas.css` (igual que la leyenda) y se repintan al
+  cambiar el tema. Pasar el ratón por una ficha de la lista la resalta en el mapa sin mover la cámara. La cámara
+  vuela solo cuando el usuario elige una finca («Ver en el mapa», marcador o buscador), dejándola fuera del panel
+  izquierdo. El 3D inclina la cámara con suavidad, el cambio de capa se hace «en ola» de oeste a este y con
+  «reducir movimiento» todo es directo. Ganchos para animaciones: `.maplibregl-canvas` y los eventos de `window`
+  `parc:mapa-listo` y `parc:marcadores`.
+- **Paneles.** Buscador tipo paleta (tecla `/`) en la barra de mando, «Por urgencia» con filtros y fichas, control
+  de capas vertical con leyenda y 3D, franja plegable de *Las últimas 24 horas* y «Hoy toca» como cajón lateral.
   - *Las últimas 24 horas*: una fila por finca y una casilla por hora con su peor estado (en margen, cerca del
     límite —a menos de un 10 % del umbral—, fuera de margen, algún sensor callado o sin lecturas). Sale de
     `GET /api/sensors/{id}/data?since=` de cada sensor, pedido cada 5 min. La API da como mucho 1000 lecturas
@@ -107,10 +117,11 @@ Diseño «Parcelas v2» del lienzo del equipo: el mapa manda y debajo van las fi
   - *Hoy toca*: una tarea por alerta activa (regar, revisar un sensor callado, rellenar el depósito…). Tacharla
     hace `PATCH /api/alerts/{id}` (alerta leída para todo el equipo); solo admin y técnico. Se ven cinco y el
     resto enlaza a Alertas.
-- **Demetreo** asoma en el mapa cuando hay una finca fuera de margen (no en el móvil).
-- **Móvil:** se elige ver el mapa o la lista; capas en una fila que se desliza; zoom con los dedos.
-- **Tipografía de prueba**, solo en esta pantalla: Schibsted Grotesk (texto) + JetBrains Mono (cifras), cifras
-  tabulares. Si el equipo la aprueba, se pasa a `theme.FUENTES` para toda la app.
+- **Demetreo** (`mascota.js`) avisa en el mapa cuando hay una finca fuera de margen; en esta pantalla solo se oculta su pie.
+- **Móvil:** el mapa llena la pantalla y la lista va en una hoja inferior (asomada, media, completa) en lugar del
+  selector Mapa/Lista; capas tras un botón flotante; zoom con los dedos.
+- **Tipografía:** la de la app (`theme.FUENTES`), con cifras tabulares; la coma decimal de las cifras grandes se
+  pinta aparte (`partes_valor`) para que no deje un hueco.
 - **Pendiente:** «Añadir parcela» (la API ya está: `POST /api/parcels`; falta la pantalla, C7), escuchar el WebSocket en vez de refrescar,
   y que el panel abra la finca pedida.
 
