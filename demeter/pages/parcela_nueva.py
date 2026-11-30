@@ -1,0 +1,267 @@
+"""``/parcelas/nueva``: asistente «Añadir parcela» (fase 1 del gemelo digital).
+
+Mapa a pantalla completa con la ortofoto y, a la derecha (abajo en el móvil), un panel con los
+pasos: **Ubicar** (buscar el sitio y acercarse), **Contorno** (dibujar el borde), **Datos**
+(nombre, municipio y cultivo → ``POST /api/parcels``) y **Listo**. Los pasos de bancales y gemelo
+3D llegan en las fases siguientes (``docs/plan-gemelo-digital.md``).
+
+Solo admin y técnico pueden entrar (el lector vuelve a ``/parcelas``).
+"""
+
+from __future__ import annotations
+
+import reflex as rx
+
+from demeter.components import prototipo
+from demeter.components.editor_contorno import editor_contorno
+from demeter.components.layout import layout
+from demeter.pages.parcelas import FUENTES
+from demeter.state.auth import AuthState
+from demeter.state.parcela_nueva import CULTIVOS, PASOS, TITULOS
+from demeter.state.parcela_nueva import ParcelaNuevaState as S
+
+HOJA = "/gemelo/nueva.css"
+
+
+def _icono(d: str, tam: int = 18) -> rx.Component:
+    return rx.html(
+        f'<svg width="{tam}" height="{tam}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+        f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{d}</svg>'
+    )
+
+
+CHECK = '<path d="m5 12 5 5 9-10"/>'
+FLECHA = '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'
+ATRAS = '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>'
+CERRAR = '<path d="M6 6l12 12M18 6 6 18"/>'
+
+
+# ---------------------------------------------------------------------------------------- piezas
+def _pasos() -> rx.Component:
+    def paso(i: int, clave: str) -> rx.Component:
+        hecho = S.indice > i
+        actual = S.indice == i
+        return rx.el.li(
+            rx.el.span(rx.cond(hecho, _icono(CHECK, 14), str(i + 1)), class_name="pn-pasos__num"),
+            rx.el.span(TITULOS[clave], class_name="pn-pasos__txt"),
+            class_name=rx.cond(actual, "is-actual", rx.cond(hecho, "is-hecho", "")),
+            aria_current=rx.cond(actual, "step", None),
+        )
+
+    return rx.el.ol(*[paso(i, k) for i, k in enumerate(PASOS)], class_name="pn-pasos", aria_label="Pasos")
+
+
+def _acciones(*botones: rx.Component) -> rx.Component:
+    return rx.el.div(*botones, class_name="pn-acciones")
+
+
+def _atras(paso: str) -> rx.Component:
+    return rx.el.button(_icono(ATRAS), "Atrás", type="button", on_click=S.ir(paso), class_name="pn-btn pn-btn--linea")
+
+
+def _kbd(tecla: str, texto: str) -> rx.Component:
+    return rx.el.li(rx.el.kbd(tecla), texto)
+
+
+def _ubicar() -> rx.Component:
+    return rx.fragment(
+        rx.el.p("Paso 1 de 3", class_name="pn-eyebrow"),
+        rx.el.h2("¿Dónde está tu parcela?"),
+        rx.el.p(
+            "Busca el municipio o el paraje y acerca el mapa hasta que veas bien tus árboles. "
+            "Si estás en la finca, usa «Mi ubicación».",
+            class_name="pn-texto",
+        ),
+        rx.el.ul(
+            rx.el.li(rx.el.b("Ortofoto del IGN: "), "la foto aérea más reciente del PNOA."),
+            rx.el.li(rx.el.b("Catastro: "), "actívalo para ver las lindes oficiales y seguirlas al dibujar."),
+            class_name="pn-lista",
+        ),
+        _acciones(
+            rx.el.button(
+                rx.cond(S.cerca, "Empezar a dibujar", "Acerca un poco más el mapa"),
+                _icono(FLECHA),
+                type="button",
+                on_click=S.ir("contorno"),
+                disabled=~S.cerca,
+                class_name="pn-btn pn-btn--verde",
+            ),
+        ),
+    )
+
+
+def _contorno() -> rx.Component:
+    return rx.fragment(
+        rx.el.p("Paso 2 de 3", class_name="pn-eyebrow"),
+        rx.el.h2("Dibuja el borde"),
+        rx.el.p(
+            "Toca el mapa en cada esquina de la parcela, siguiendo la linde. "
+            "Cierra tocando el primer punto. Después puedes arrastrar los puntos para afinar.",
+            class_name="pn-texto",
+        ),
+        rx.el.div(
+            rx.el.div(rx.el.small("Superficie"), rx.el.b(S.area_txt), class_name="pn-dato"),
+            rx.el.div(
+                rx.el.small("Estado"),
+                rx.el.b(rx.cond(S.contorno_valido, "Listo", rx.cond(S.motivo != "", S.motivo, "Sin dibujar"))),
+                class_name=rx.cond(S.contorno_valido, "pn-dato is-ok", "pn-dato"),
+            ),
+            class_name="pn-datos",
+        ),
+        rx.el.details(
+            rx.el.summary("Atajos de teclado"),
+            rx.el.ul(
+                _kbd("Intro", "cerrar el contorno"),
+                _kbd("Ctrl Z", "deshacer · Ctrl Y rehacer"),
+                _kbd("Supr", "quitar el punto elegido (o clic derecho)"),
+                _kbd("Esc", "soltar la selección"),
+                class_name="pn-atajos",
+            ),
+            class_name="pn-plegable",
+        ),
+        _acciones(
+            _atras("ubicar"),
+            rx.el.button(
+                "Siguiente", _icono(FLECHA),
+                type="button",
+                on_click=S.ir("datos"),
+                disabled=~S.contorno_valido,
+                class_name="pn-btn pn-btn--verde",
+            ),
+        ),
+    )
+
+
+def _chip(valor: str, texto: str) -> rx.Component:
+    return rx.el.button(
+        texto,
+        type="button",
+        on_click=S.elegir_cultivo(valor),
+        aria_pressed=rx.cond(S.cultivo == valor, "true", "false"),
+        class_name="pn-chip",
+    )
+
+
+def _datos() -> rx.Component:
+    return rx.el.form(
+        rx.el.p("Paso 3 de 3", class_name="pn-eyebrow"),
+        rx.el.h2("Ponle nombre"),
+        rx.el.p(rx.fragment("Superficie dibujada: ", rx.el.b(S.area_txt), "."), class_name="pn-texto"),
+        rx.el.label(
+            rx.el.span("Nombre de la parcela"),
+            rx.el.input(
+                value=S.nombre, on_change=S.poner_nombre, placeholder="Ej.: Bancal del Pino",
+                max_length=100, auto_complete="off", required=True,
+                aria_invalid=rx.cond(S.error_nombre != "", "true", "false"),
+            ),
+            rx.cond(S.error_nombre != "", rx.el.small(S.error_nombre, class_name="pn-campo__error", role="alert")),
+            class_name="pn-campo",
+        ),
+        rx.el.label(
+            rx.el.span("Municipio o paraje"),
+            rx.el.input(value=S.lugar, on_change=S.escribir_lugar, placeholder="Ej.: Motril", max_length=100, required=True),
+            rx.cond(
+                (S.lugar != "") & ~S.lugar_tocado,
+                rx.el.small("Lo he sacado del mapa; cámbialo si no es así.", class_name="pn-campo__ayuda"),
+            ),
+            class_name="pn-campo",
+        ),
+        rx.el.fieldset(
+            rx.el.legend("Cultivo principal"),
+            rx.el.div(*[_chip(c, c.capitalize()) for c in CULTIVOS], _chip("otro", "Otro…"), class_name="pn-chips"),
+            rx.cond(
+                S.cultivo == "otro",
+                rx.el.input(
+                    value=S.cultivo_otro, on_change=S.poner_cultivo_otro, placeholder="¿Qué cultivas?",
+                    max_length=60, aria_label="Otro cultivo", auto_focus=True, class_name="pn-otro",
+                ),
+            ),
+            class_name="pn-campo pn-campo--grupo",
+        ),
+        rx.cond(S.error != "", rx.el.p(S.error, class_name="pn-error", role="alert")),
+        _acciones(
+            _atras("contorno"),
+            rx.el.button(
+                rx.cond(S.enviando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(CHECK)),
+                rx.cond(S.enviando, "Creando…", "Crear parcela"),
+                type="submit",
+                disabled=~S.puede_crear,
+                title=S.falta,
+                class_name="pn-btn pn-btn--verde",
+            ),
+        ),
+        rx.cond((S.falta != "") & ~S.enviando, rx.el.p(S.falta, class_name="pn-falta")),
+        on_submit=S.crear,
+        prevent_default=True,
+        class_name="pn-form",
+    )
+
+
+def _listo() -> rx.Component:
+    return rx.fragment(
+        rx.el.div(_icono(CHECK, 30), class_name="pn-hecho", aria_hidden="true"),
+        rx.el.h2(rx.fragment("«", S.creada_nombre, "» ya está en tus parcelas")),
+        rx.el.p(rx.fragment("Superficie: ", rx.el.b(S.creada_area_txt), "."), class_name="pn-texto"),
+        rx.el.div(
+            rx.el.span("Muy pronto", class_name="pn-pronto__tag"),
+            rx.el.b("Gemelo digital"),
+            rx.el.p(
+                "Detectaremos los bancales en la ortofoto y el relieve y podrás ver y ajustar tu finca en 3D.",
+            ),
+            class_name="pn-pronto",
+        ),
+        _acciones(
+            rx.el.button("Añadir otra", type="button", on_click=S.otra, class_name="pn-btn pn-btn--linea"),
+            rx.el.a(
+                "Abrir el panel", _icono(FLECHA),
+                href="/dashboard?parcela=" + S.creada_id.to_string(),
+                class_name="pn-btn pn-btn--verde",
+            ),
+        ),
+    )
+
+
+def _panel() -> rx.Component:
+    return rx.el.aside(
+        rx.el.div(
+            rx.el.h1("Nueva parcela"),
+            rx.el.a(_icono(CERRAR), href="/parcelas", class_name="pn-cerrar", aria_label="Cancelar y volver a parcelas", title="Volver a parcelas"),
+            class_name="pn-panel__cab",
+        ),
+        _pasos(),
+        rx.el.div(
+            rx.match(S.paso, ("contorno", _contorno()), ("datos", _datos()), ("listo", _listo()), _ubicar()),
+            class_name="pn-panel__cuerpo",
+            key=S.paso,
+        ),
+        class_name="pn-panel",
+        aria_label="Asistente para añadir una parcela",
+    )
+
+
+@rx.page(
+    route="/parcelas/nueva",
+    title="Nueva parcela · Demeter",
+    on_load=[AuthState.require_login, S.al_entrar],
+)
+def parcela_nueva() -> rx.Component:
+    return layout(
+        *prototipo.hojas(),
+        rx.el.link(rel="stylesheet", href=FUENTES),
+        rx.el.link(rel="stylesheet", href=HOJA),
+        rx.el.main(
+            rx.el.div(
+                editor_contorno(
+                    paso=S.paso,
+                    on_contorno=S.poner_contorno,
+                    on_vista=S.poner_vista,
+                    on_lugar=S.poner_lugar,
+                ),
+                class_name="pn-mapa",
+            ),
+            _panel(),
+            class_name=f"pn pn--{S.paso}",
+        ),
+        prototipo.preparar("app p-nueva", niebla=False, scripts=()),
+        activa="/parcelas",
+    )

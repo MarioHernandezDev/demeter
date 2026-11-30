@@ -53,6 +53,7 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | POST `/api/users` | admin | Crea un usuario: `username` (sin `@`), `email`, `password` (8–72), `role`. La contraseña se guarda con bcrypt. Nombre o correo repetidos (sin mirar mayúsculas): 409 |
 | PATCH `/api/users/{id}` | admin | Cambia `role` o `is_active` (baja o reactivación; no se borra). Un admin no puede quitarse a sí mismo el rol ni darse de baja (409). `null` da 422 |
 | GET `/api/parcels` · `/api/parcels/{id}` | lector | Parcelas (`?include_inactive=true` solo admin) |
+| POST `/api/parcels` | tecnico | **Añadir parcela**: `name`, `location`, `crop` y `boundary` (el servidor calcula centro y m²) o, sin contorno, `latitude` + `longitude`. El propietario es quien la crea. 201 con la parcela y su contorno. **409** si ya tiene una parcela activa con ese nombre (sin mirar mayúsculas); 422 si el contorno no tiene superficie o le faltan vértices |
 | PATCH `/api/parcels/{id}` | admin | Dar de baja o reactivar (`{"is_active": false}`), con todos sus sensores. **409** al reactivarla si otra parcela activa del mismo propietario ya usa su nombre |
 | PUT `/api/parcels/{id}/boundary` | tecnico | Contorno dibujado (calcula m²). 409 si está de baja; 422 si el contorno no es válido o el repositorio lo rechaza (contorno y superficie van juntos, rangos) |
 | GET `/api/parcels/{id}/sensors` | lector | Sensores (los de baja solo los ve admin o tecnico) |

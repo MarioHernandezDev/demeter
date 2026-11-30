@@ -378,6 +378,50 @@ def set_boundary(parcel_id: int, boundary: s.Polygon, area_m2: float) -> s.Parce
         return _parcel_detail(row)
 
 
+def _check_parcel_name(session: Session, owner_id: int, name: str, parcel_id: int | None) -> None:
+    """``AlreadyExistsError`` si otra parcela ACTIVA del mismo propietario ya se llama así.
+
+    Sin mirar mayúsculas ni espacios de los extremos: «Huerta» y « huerta » son la misma. Una
+    dada de baja no cuenta (libera el nombre)."""
+    wanted = name.strip().casefold()
+    query = select(Parcel).where(Parcel.owner_id == owner_id, Parcel.is_active)
+    for row in session.exec(query).all():
+        if row.id != parcel_id and row.name.strip().casefold() == wanted:
+            raise AlreadyExistsError(f"Ya tienes una parcela activa llamada «{row.name}»")
+
+
+def create_parcel(
+    owner_id: int,
+    body: s.ParcelCreate,
+    latitude: float,
+    longitude: float,
+    area_m2: float | None,
+) -> s.ParcelDetail:
+    """Da de alta una parcela de ``owner_id`` («Añadir parcela»).
+
+    El centro y la superficie los calcula la API a partir del contorno (``geo``), como en
+    ``set_boundary``; el repositorio solo los guarda. Nombre repetido entre las parcelas activas
+    del propietario: ``AlreadyExistsError``. Propietario inexistente: ``NotFoundError``.
+    """
+    with conexion.open_session() as session:
+        if session.get(User, owner_id) is None:
+            raise NotFoundError(f"El usuario {owner_id} no existe")
+        _check_parcel_name(session, owner_id, body.name, None)
+        row = Parcel(
+            owner_id=owner_id,
+            name=body.name,
+            location=body.location,
+            crop=body.crop,
+            latitude=latitude,
+            longitude=longitude,
+            boundary=body.boundary.model_dump_json() if body.boundary else None,
+            area_m2=area_m2,
+        )
+        session.add(row)
+        session.commit()
+        return _parcel_detail(row)
+
+
 def set_parcel_active(parcel_id: int, active: bool) -> s.Parcel | None:
     """Da de baja (``False``) o reactiva (``True``) una parcela Y TODOS sus sensores.
 
@@ -393,6 +437,8 @@ def set_parcel_active(parcel_id: int, active: bool) -> s.Parcel | None:
         row = session.get(Parcel, parcel_id)
         if row is None:
             return None
+        if active and not row.is_active:  # al volver, su nombre tiene que seguir siendo único
+            _check_parcel_name(session, row.owner_id, row.name, row.id)
         row.is_active = active
         # Un único UPDATE para todos los sensores de la parcela (no uno por sensor).
         session.exec(update(Sensor).where(Sensor.parcel_id == parcel_id).values(is_active=active))

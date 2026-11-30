@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, 
 
 from demeter.api import schemas as s
 from demeter.api.auth import ADMIN, ANY, EDITOR, UserStore, authenticate, get_user_store
-from demeter.api.geo import polygon_area_m2
+from demeter.api.geo import polygon_area_m2, polygon_centroid
 from demeter.api.ranges import out_of_range
 from demeter.api.security import create_access_token, decode_access_token, hash_password
 from demeter.db import conexion
@@ -149,6 +149,28 @@ def list_parcels(include_inactive: bool = False, user: s.User = ANY):
         p.model_copy(update={"is_active": p.id in active})
         for p in repo.list_parcels(include_inactive=include_inactive)
     ]
+
+
+@router.post("/parcels", response_model=s.ParcelDetail, status_code=201, tags=["parcelas"])
+def create_parcel(body: s.ParcelCreate, user: s.User = EDITOR):
+    """«Añadir parcela». Con contorno, el centro y los m² los calcula el servidor; sin él, hace
+    falta el centro. El propietario es quien la crea. 409 si ya tiene una activa con ese nombre."""
+    if body.boundary is not None:
+        try:
+            area = polygon_area_m2(body.boundary)
+            lat, lon = polygon_centroid(body.boundary)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        if area <= 0:
+            raise HTTPException(422, "El contorno no tiene superficie")
+    else:
+        area, lat, lon = None, body.latitude, body.longitude
+    try:
+        return repo.create_parcel(user.id, body, lat, lon, area)
+    except repo.AlreadyExistsError as e:
+        raise HTTPException(409, str(e))
+    except ValueError as e:  # el repositorio también valida rangos
+        raise HTTPException(422, str(e))
 
 
 @router.get("/parcels/{parcel_id}", response_model=s.ParcelDetail, tags=["parcelas"])

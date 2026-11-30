@@ -28,6 +28,7 @@ ADMIN = {
     ("PATCH", "/api/parcels/{parcel_id}"),
 }
 EDITOR = {
+    ("POST", "/api/parcels"),
     ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
     ("POST", "/api/parcels/{parcel_id}/zones"), ("POST", "/api/parcels/{parcel_id}/elements"),
     ("DELETE", "/api/elements/{element_id}"), ("POST", "/api/parcels/{parcel_id}/transactions"),
