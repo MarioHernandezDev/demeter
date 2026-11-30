@@ -1,0 +1,32 @@
+"""``MapaParcelas``: el mapa de ``/parcelas`` (C4, issue #31).
+
+El componente React está en ``assets/parcelas/mapa.jsx`` (librería local, como ``Cabina3D``) y
+usa MapLibre GL (BSD-3), instalado como dependencia npm. Recibe las tarjetas que arma
+:mod:`demeter.state.parcelas_vista` y avisa con ``on_seleccionar(id)`` cuando se pulsa una finca.
+"""
+
+from __future__ import annotations
+
+import reflex as rx
+from reflex.vars import Var
+
+MAPLIBRE = "maplibre-gl@5.24.1"
+
+
+class MapaParcelas(rx.Component):
+    """Mapa de las fincas con capas (estado, humedad, depósitos, sin señal), fondo OSM o PNOA y relieve 3D."""
+
+    library = rx.asset("parcelas/mapa.jsx").importable_path
+    tag = "MapaParcelas"
+    lib_dependencies: list[str] = [MAPLIBRE]
+
+    fincas: Var[list[dict]]
+    destacada: Var[int]
+    capa: Var[str]
+    fondo: Var[str]
+    tresd: Var[bool]  # relieve levantado y cámara inclinada
+
+    on_seleccionar: rx.EventHandler[lambda finca_id: [finca_id]]
+
+
+mapa_parcelas = MapaParcelas.create

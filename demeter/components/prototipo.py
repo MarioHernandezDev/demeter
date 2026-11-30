@@ -114,3 +114,53 @@ def contenido_con_centro(
         rx.el.div(rx.el.main(rx.html(antes), centro, rx.html(despues), id="top"), class_name="proto"),
         preparar(clase_body, niebla, scripts),
     )
+
+
+def contenido_con_pieza_en_seccion(
+    nombre: str,
+    seccion: str,
+    marcador: str,
+    pieza: rx.Component,
+    clase_body: str,
+    niebla: bool = True,
+    scripts: tuple[str, ...] = ("app.js", "mascota.js"),
+    app: bool = True,
+) -> rx.Component:
+    """Como :func:`contenido_con_centro`, pero la pieza va al final de la primera sección del ``<main>``.
+
+    La plantilla empieza por ``<main id="top"><section class="{seccion}">`` y el ``marcador`` es lo
+    último de esa sección (p. ej. la tarjeta «7 días» dentro de ``section.cmd`` del panel). Reflex
+    pone el ``<main>`` y la ``<section>``; el HTML de la maqueta va en bloques con
+    ``display: contents`` para que no cuenten en la rejilla ni en las posiciones del CSS.
+    """
+    html = plantilla(nombre).strip()
+    apertura, cierre = '<main id="top">', "</main>"
+    abre_seccion, cierra_seccion = f'<section class="{seccion}">', "</section>"
+    if not (html.startswith(apertura) and cierre in html):
+        msg = f"La plantilla {nombre!r} debe empezar por {apertura} y tener {cierre}"
+        raise ValueError(msg)
+    # Lo que va tras </main> (p. ej. el aviso ``.toast`` del panel) se queda tras el <main>.
+    cuerpo, fuera = html[len(apertura) :].rsplit(cierre, 1)
+    cuerpo = cuerpo.strip()
+    if not cuerpo.startswith(abre_seccion) or marcador not in cuerpo:
+        msg = f"La plantilla {nombre!r} debe empezar por {abre_seccion} y tener el marcador {marcador!r}"
+        raise ValueError(msg)
+    dentro, despues = cuerpo[len(abre_seccion) :].split(marcador, 1)
+    despues = despues.strip()
+    if not despues.startswith(cierra_seccion):
+        msg = f"En {nombre!r} el marcador {marcador!r} debe ser lo último de {abre_seccion}"
+        raise ValueError(msg)
+    sin_caja = {"display": "contents"}
+    return rx.fragment(
+        *hojas(app),
+        rx.el.div(
+            rx.el.main(
+                rx.el.section(rx.html(dentro, style=sin_caja), pieza, class_name=seccion),
+                rx.html(despues[len(cierra_seccion) :], style=sin_caja),
+                id="top",
+            ),
+            rx.html(fuera, style=sin_caja),
+            class_name="proto",
+        ),
+        preparar(clase_body, niebla, scripts),
+    )

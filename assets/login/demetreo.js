@@ -38,12 +38,15 @@ if (wrap && svg) {
     p.style.transform = `translate(${(Math.cos(a) * d).toFixed(2)}px, ${(Math.sin(a) * d).toFixed(2)}px)`;
   });
 
+  // ms = 0: el bocadillo se queda hasta que otro say() o hush() lo cambie.
   const say = (emoji, text, ms = 2600) => {
     bEmoji.textContent = emoji; bText.textContent = text;
     bubble.classList.add("is-on");
     clearTimeout(bubbleT);
-    bubbleT = setTimeout(() => bubble.classList.remove("is-on"), ms);
+    if (ms) bubbleT = setTimeout(() => bubble.classList.remove("is-on"), ms);
   };
+  const hush = () => { clearTimeout(bubbleT); bubble.classList.remove("is-on"); };
+  const PEEK = ["🫣", "¡Solo un vistazo rápido con un ojo!"];
 
   const setMouth = (kind, ms = 1200) => {
     mouth.setAttribute("d", MOUTH[kind]);
@@ -105,6 +108,23 @@ if (wrap && svg) {
   on(pass, "blur", (e) => {
     if (e.relatedTarget === ojo) return; // pulsar «Mostrar» no debe bajar las manos
     passFocus = false; hands();
+    if (passVisible) hush(); // el «vistazo» solo tiene sentido con el campo enfocado
+  });
+
+  // El campo debe quedarse como lo dejó «Mostrar» aunque se escriba o se borre: si el
+  // navegador o un re-render de React le devuelven type="password", se corrige al momento.
+  const syncType = () => {
+    const want = passVisible ? "text" : "password";
+    if (pass.type !== want) pass.type = want;
+  };
+  const typeWatch = new MutationObserver(syncType);
+  typeWatch.observe(pass, { attributes: true, attributeFilter: ["type"] });
+  off.push(() => typeWatch.disconnect());
+  on(pass, "input", () => {
+    syncType();
+    if (!passFocus) return;
+    hands(); // mantiene la pose (tapado o espiando)
+    if (passVisible) say(...PEEK, 0); // y el bocadillo del vistazo no se va al borrar
   });
 
   // 4) Mostrar / ocultar
@@ -115,7 +135,7 @@ if (wrap && svg) {
     ojo.textContent = passVisible ? "Ocultar" : "Mostrar";
     ojo.setAttribute("aria-pressed", String(passVisible));
     pass.focus(); passFocus = true; hands();
-    if (passVisible) say("🫣", "¡Solo un vistazo rápido con un ojo!", 2200);
+    if (passVisible) say(...PEEK, 0); // se queda mientras la contraseña se vea
     else say("🙈", "¡Ojos tapados de nuevo!", 1800);
   });
 
