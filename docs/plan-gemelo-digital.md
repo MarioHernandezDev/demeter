@@ -161,15 +161,28 @@ Reutilizar `terrain_elements` (decisión 17: una tabla, GeoJSON en texto):
 Cada fase es un PR pequeño contra `main` desde ramas que salen de `feature/gemelo-digital` (o directamente esta rama,
 según prefiera el equipo).
 
-| # | Entrega | Contenido | Hecho cuando… |
-|---|---|---|---|
-| 0 | Plan | Este documento | El equipo lo revisa |
-| 1 | Alta de parcela | `POST /api/parcels` + tests; botón activo; asistente con pasos ①②③ (sin terreno) | Se crea una parcela dibujando su contorno y aparece en el mapa |
-| 2 | Motor en la app | Paquete `demeter/gemelo/`, router `/api/gemelo`, caché IGN, tests con ortofoto/MDT de fixture (sin red) | `pytest` pasa offline; la demo sigue funcionando |
-| 3 | Editor de bancales | Paso ④ completo: detectar, revisar, dibujar, borrar, imán, deshacer | Corregir una parcela real en < 5 min sin leer instrucciones |
-| 4 | Gemelo 3D y guardado | Paso ⑤⑥, `regiones.py`, `PUT /terreno`, «Editar gemelo» desde el panel | Se guarda, se recarga y se ve igual |
-| 5 | Base para entrenar | Consentimiento, `POST /ejemplos`, registro de versiones del modelo (§5) | Cada corrección aceptada queda guardada como ejemplo |
-| 6 | Pulido | Móvil, modo oscuro, accesibilidad, rendimiento (< 3 s detección si se puede), textos | Revisión en móvil real y Lighthouse sin errores de accesibilidad |
+| # | Entrega | Contenido | Hecho cuando… | Estado |
+|---|---|---|---|---|
+| 0 | Plan | Este documento | El equipo lo revisa | ✅ |
+| 1 | Alta de parcela | `POST /api/parcels` + tests; botón activo; asistente con pasos ①②③ (sin terreno) | Se crea una parcela dibujando su contorno y aparece en el mapa | ✅ |
+| 2 | Motor en la app | Paquete `demeter/gemelo/`, router `/api/gemelo`, caché IGN, tests con ortofoto/MDT de fixture (sin red) | `pytest` pasa offline; la demo sigue funcionando | ✅ |
+| 3 | Editor de bancales | Paso ④ completo: detectar, revisar, dibujar, borrar, imán, deshacer | Corregir una parcela real en < 5 min sin leer instrucciones |  |
+| 4 | Gemelo 3D y guardado | Paso ⑤⑥, `regiones.py`, `PUT /terreno`, «Editar gemelo» desde el panel | Se guarda, se recarga y se ve igual |  |
+| 5 | Base para entrenar | Consentimiento, `POST /ejemplos`, registro de versiones del modelo (§5) | Cada corrección aceptada queda guardada como ejemplo |  |
+| 6 | Pulido | Móvil, modo oscuro, accesibilidad, rendimiento (< 3 s detección si se puede), textos | Revisión en móvil real y Lighthouse sin errores de accesibilidad |  |
+
+### Notas de la fase 2 (hecha)
+
+- El motor está en `demeter/gemelo/` (`deteccion`, `modelo`, `mdt_fino`, `relieve`, `dataset`) con una capa
+  `servicio.py` que habla `[lon, lat]`. Los módulos de `demo/gemelo/` con los nombres antiguos son enlaces al
+  paquete (`_paquete.py`): la demo y los scripts de laboratorio funcionan igual y con sus mismas carpetas.
+- Carpetas configurables por variables de entorno (`demeter/gemelo/rutas.py`); por defecto todo en `data/gemelo/`
+  (fuera de git). Para que la app use el MDT02 de la demo: `DEMETER_MDT02_DIR=demo/gemelo/mdt02`.
+- Caché en disco de ortofoto y MDT (`data/gemelo/cache`, se poda sola por encima de 1,5 GB): una parcela ya vista
+  se detecta en menos de 1 s en vez de 5–10 s.
+- Pruebas sin red con un terreno sintético (`tests/gemelo_sintetico.py`), también con un GeoTIFF MDT02 sintético.
+- Pendiente para fases siguientes: la primera ortofoto puede tardar ~20 s si el WMS del IGN no responde (espera
+  20 s antes de pasar a las teselas WMTS); detección en segundo plano si molesta la espera.
 
 ---
 

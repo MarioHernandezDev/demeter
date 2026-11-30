@@ -52,6 +52,26 @@ def sin_internet(monkeypatch, tmp_path):
     weather.clear_cache()
 
 
+@pytest.fixture(autouse=True)
+def gemelo_sin_red(monkeypatch, tmp_path):
+    """Ninguna prueba descarga del IGN: la ortofoto y el MDT fallan como sin internet (502 en la
+    API) salvo que la prueba ponga su terreno (``tests/gemelo_sintetico.py``). Las carpetas del
+    motor del gemelo (caché, MDT02, modelo) son temporales."""
+    from urllib.error import URLError
+
+    from demeter.gemelo import deteccion, mdt_fino, modelo
+
+    def sin_red(*_args, **_kwargs):
+        raise URLError("sin internet (prueba)")
+
+    monkeypatch.setenv("DEMETER_GEMELO_DIR", str(tmp_path / "gemelo"))
+    monkeypatch.setattr(deteccion, "_ortho_red", sin_red)
+    monkeypatch.setattr(deteccion, "_mdt_red", sin_red)
+    monkeypatch.setattr(deteccion, "_PARAMS_FILE", tmp_path / "gemelo" / "params.json")
+    monkeypatch.setattr(modelo, "MODELO_PATH", tmp_path / "gemelo" / "modelo_rf.joblib")
+    monkeypatch.setattr(mdt_fino, "CARPETA", tmp_path / "gemelo" / "mdt02")
+
+
 @pytest.fixture
 def datos_ejemplo(api_db):
     """``api_db`` más los datos de ejemplo de ``sample_data`` metidos en la base de datos: contorno,

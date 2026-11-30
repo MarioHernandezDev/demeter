@@ -21,6 +21,8 @@ reflex.lock/
 
 # Último clima guardado para trabajar sin internet (se regenera solo)
 data/clima_cache.json
+# Gemelo digital: caché del IGN, MDT02, modelos y ejemplos (pesan; ver demeter/gemelo/rutas.py)
+data/gemelo/
 
 # Secretos: se copia .env.example a .env y no se sube nunca
 .env

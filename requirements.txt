@@ -5,3 +5,7 @@ bcrypt>=4.2
 pyjwt>=2.9
 # Zonas horarias para zoneinfo (Europe/Madrid en el riego): Windows no las trae de serie.
 tzdata>=2024.1
+# Gemelo digital (detección de bancales y relieve, demeter/gemelo).
+numpy>=1.26
+scipy>=1.11
+pillow>=10

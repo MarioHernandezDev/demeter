@@ -19,6 +19,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
+from demeter.api.gemelo import router as gemelo_router
 from demeter.api.routes import VERSION, router
 from demeter.services.alerts import vigilar_offline
 
@@ -48,6 +49,7 @@ api = FastAPI(
     ),
 )
 api.include_router(router)
+api.include_router(gemelo_router)
 
 
 @api.exception_handler(OperationalError)

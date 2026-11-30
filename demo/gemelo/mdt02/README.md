@@ -3,6 +3,10 @@
 Deja aquí los ficheros **GeoTIFF del MDT02 – 2ª cobertura** del CNIG (`MDT02-ETRS89-HU30-....-COB2.tif`).
 El detector los usa solo si cubren la parcela: si no hay, sigue con el MDT de 5 m del servicio web.
 
+> **En la app** (`/api/gemelo`, motor en `demeter/gemelo/`) la carpeta por defecto es `data/gemelo/mdt02/`.
+> Para que la app use estos mismos ficheros sin copiarlos, arranca Reflex con
+> `DEMETER_MDT02_DIR=demo/gemelo/mdt02` (ver `demeter/gemelo/rutas.py`).
+
 ## Cómo descargarlos
 
 1. Entra en el **Centro de Descargas del CNIG**: https://centrodedescargas.cnig.es
