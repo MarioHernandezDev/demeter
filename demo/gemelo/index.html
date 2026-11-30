@@ -32,6 +32,7 @@
   #dlgEjemplo label.chk { justify-content: flex-start; align-items: flex-start; line-height: 1.4; }
   #dlgEjemplo select, #dlgEjemplo input[type=text] { background: #263238; color: #fff; border: 1px solid #546e7a; border-radius: 4px; padding: 3px 5px; width: 210px; }
   #dlgEjemplo .row { display: flex; gap: 8px; margin-top: 12px; }
+  select#fuente { background: #263238; color: #fff; border: 1px solid #546e7a; border-radius: 5px; padding: 5px; font-size: 13px; }
   #help { position: absolute; left: 10px; bottom: 10px; background: #000a; padding: 6px 9px; border-radius: 6px; font-size: 11px; line-height: 1.55; color: #cfd8dc; max-width: 330px; pointer-events: none; }
 </style>
 <script type="importmap">
@@ -48,8 +49,10 @@
   <button id="bGenerar">2 · Generar plano</button>
   <span class="sep"></span>
   <button id="bMuro" class="sec" disabled>3 · Dibujar muro</button>
+  <select id="fuente" title="De dónde sacar los muros"><option value="orto">Ortofoto</option><option value="relieve">Relieve MDT02</option></select>
   <button id="bDetectar" disabled title="Busca los muros en la ortofoto (visión por computador)">✨ Detectar bancales</button>
   <button id="bBorrar" class="sec" disabled>Borrar muro</button>
+  <button id="bAjustar" class="sec" disabled title="Pega cada muro a la arista superior del escalón real (relieve MDT02 de 2 m)">🧲 Ajustar al relieve</button>
   <button id="bEjemplo" class="sec" disabled title="Guarda la parcela con sus muros corregidos para entrenar y evaluar el detector">💾 Guardar como ejemplo</button>
   <label title="Desnivel que se pone automáticamente entre dos bancales vecinos">Altura de muro <input id="muro" type="range" min="0.5" max="3" step="0.25" value="1.5"><span id="muroV">1,5 m</span></label>
   <button id="bDeshacer" class="sec" disabled title="Ctrl+Z">Deshacer</button>
@@ -114,7 +117,8 @@ const pnoa = L.tileLayer('https://www.ign.es/wmts/pnoa-ma?service=WMTS&request=G
 const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 21, maxNativeZoom: 19, attribution: '© OpenStreetMap' });
 const catastro = L.tileLayer.wms('https://ovc.catastro.meh.es/Cartografia/WMS/ServidorWMS.aspx', {
   layers: 'Catastro', format: 'image/png', transparent: true, maxZoom: 21, attribution: '© Dirección General del Catastro' });
-L.control.layers({ 'Ortofoto PNOA': pnoa, 'OpenStreetMap': osm }, { 'Lindes del Catastro': catastro }).addTo(map);
+const capas = L.control.layers({ 'Ortofoto PNOA': pnoa, 'OpenStreetMap': osm }, { 'Lindes del Catastro': catastro }).addTo(map);
+let capaRelieve = null;
 L.control.scale({ imperial: false }).addTo(map);
 const parcelaLayer = new L.FeatureGroup().addTo(map);
 const murosLayer = new L.FeatureGroup().addTo(map);
@@ -194,7 +198,7 @@ $('bDetectar').onclick = async () => {
   const btn = $('bDetectar'); btn.disabled = true;
   status('Detectando bancales en la ortofoto… (10–30 s según el tamaño)');
   try {
-    const r = await fetch('/api/detectar', { method: 'POST', body: JSON.stringify({ bbox, poly: G.P }) });
+    const r = await fetch('/api/detectar', { method: 'POST', body: JSON.stringify({ bbox, poly: G.P, params: { fuente: $('fuente').value } }) });
     const js = await r.json();
     if (!r.ok) throw new Error(js.error || `HTTP ${r.status}`);
     G.lastAuto = js.muros;                            // se guarda tal cual para medir cuánto hubo que corregir
@@ -209,6 +213,40 @@ $('bDetectar').onclick = async () => {
     status(`${js.muros.length} muros detectados en ${String(js.segundos).replace('.', ',')} s → ${G.regions.length} bancales.` +
       (dud ? ` ${dud} dudosos (amarillo, discontinuo).` : '') + ' Revisa: «Borrar muro» para quitar, «Dibujar muro» para añadir, Ctrl+Z para deshacer todo.');
   } catch (e) { status('Error en la detección: ' + e.message); }
+  btn.disabled = false;
+};
+
+// ---------- Relieve MDT02: capa de escalones + imán ----------
+function cargarCapaRelieve(b) {
+  if (capaRelieve) { map.removeLayer(capaRelieve); capas.removeLayer(capaRelieve); capaRelieve = null; }
+  const url = `/api/relieve?s=${b.getSouth()}&w=${b.getWest()}&n=${b.getNorth()}&e=${b.getEast()}`;
+  const capa = L.imageOverlay(url, b, { opacity: .85, interactive: false });
+  capa.once('load', () => {
+    capaRelieve = capa; $('fuente').value = 'relieve'; capas.addOverlay(capa, 'Relieve MDT02 (escalones en cian)');
+    status($('status').textContent + ' · Capa de relieve MDT02 cargada: los escalones reales salen en cian.');
+  });
+  capa.once('error', () => { map.removeLayer(capa); $('bAjustar').disabled = true; $('bAjustar').title = 'No hay MDT02 para esta zona'; });
+  capa.addTo(map);
+}
+$('bAjustar').onclick = async () => {
+  if (!G || !G.muros.length) return status('No hay muros que ajustar.');
+  cancelDraw(); setBorrar(false);
+  const xs = G.P.map(p => p[0]), ys = G.P.map(p => p[1]);
+  const bbox = [Math.min(...xs) - 5, Math.min(...ys) - 5, Math.max(...xs) + 5, Math.max(...ys) + 5];
+  const btn = $('bAjustar'); btn.disabled = true; status('Ajustando muros al relieve MDT02…');
+  try {
+    const r = await fetch('/api/ajustar', { method: 'POST', body: JSON.stringify({ bbox, muros: G.muros.map(m => ({ pts: catmull(m.ll.map(toUTM), 16) })) }) });
+    const js = await r.json();
+    if (!r.ok) throw new Error(js.error || `HTTP ${r.status}`);
+    pushUndo();
+    js.muros.forEach((a, k) => {
+      G.muros[k].ll = a.pts.map(([x, y]) => { const [lng, lat] = proj4('EPSG:25830', 'EPSG:4326', [x, y]); return L.latLng(lat, lng); });
+      G.muros[k].ajustado = true;
+    });
+    rebuild();
+    status(`${js.muros.length - js.sin_escalon} muros pegados al escalón real (desplazamiento medio ${js.movido_medio_m.toFixed(1).replace('.', ',')} m)` +
+      (js.sin_escalon ? ` · ${js.sin_escalon} sin escalón cerca (no se han movido: revísalos)` : '') + '. Ctrl+Z para deshacer.');
+  } catch (e) { status('Error ajustando: ' + e.message); }
   btn.disabled = false;
 };
 
@@ -596,7 +634,8 @@ $('bGenerar').onclick = async () => {
     G = { nx, ny, res, x0, y1, raw, rawRel, mask, hmin, hmax, area: areaUTM(P), mdtRes: mdt.cellsize, P,
           muros: [], manualH: new Map(), undo: [], sel: null, regions: null };
     murosLayer.clearLayers();
-    ['bModo', 'bTex', 'bMuro', 'bBorrar', 'bDetectar', 'bEjemplo'].forEach(id => $(id).disabled = false);
+    ['bModo', 'bTex', 'bMuro', 'bBorrar', 'bDetectar', 'bEjemplo', 'bAjustar'].forEach(id => $(id).disabled = false);
+    cargarCapaRelieve(poly.getBounds().pad(0.15));
     $('help').hidden = false;
     showGemelo = true; $('bModo').textContent = 'Ver: gemelo';
     G.regions = null; buildMeshAfter();

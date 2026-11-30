@@ -86,7 +86,11 @@ Si la BD no está preparada, las rutas que la usan responden **503** con lo que 
    baja no generan alertas. La lectura y sus alertas se guardan juntas o no se guarda nada.
 4. Cada 60 s la vigilancia abre una alerta `OFFLINE` en los sensores activos que llevan 10 min o
    más sin datos. Un sensor que nunca ha enviado nada se muestra como «sin datos», no `OFFLINE`.
-5. El panel pide `GET /api/dashboard` o, mejor, abre el WebSocket y recibe el resumen cada vez
+5. Antes de guardar, la ingesta comprueba que el valor está dentro del **rango físico** del tipo de
+   sensor (`demeter/api/ranges.py`): una lectura imposible da 422 y no entra en la BD.
+6. Tras el `commit`, la ingesta avisa a los clientes conectados a `/ws/parcels/{id}` con un evento
+   `reading` y un `alert` por cada alerta abierta (`demeter/services/eventos.py`, en memoria).
+7. El panel pide `GET /api/dashboard` o, mejor, abre `/ws/dashboard` y recibe el resumen cada vez
    que cambia algo.
 
 El **histórico** (`POST /api/sensors/{id}/data/batch`, hasta 1000 lecturas, todo o nada) usa la
@@ -120,9 +124,12 @@ misma ruta de guardado pero **nunca genera alertas**: es historia, no lo que pas
 - **El repositorio devuelve esquemas de la API** y abre una sesión por llamada, salvo si quien llama
   le pasa la suya para hacer varias cosas en una transacción (lectura + alertas).
 - **Telegram solo al abrir una alerta**, no al cerrarla. El histórico no avisa.
-- **Un solo sondeo del WebSocket:** el servidor mira la BD cada 2 s y solo envía si cambió algo.
-  Es suficiente con un proceso y SQLite; si algún día hace falta que sea instantáneo, habría que
-  avisar desde la ingesta.
+- **Dos WebSockets, dos usos.** `/ws/parcels/{id}` manda **eventos sueltos** (`reading`, `alert`) y
+  la ingesta avisa por dentro en cuanto guarda, sin sondeo (milisegundos). `/ws/dashboard` manda el
+  **resumen completo** y mira la BD cada 2 s, enviando solo si cambió algo. Los avisos van en memoria
+  y en un solo proceso; con varios servidores haría falta un bus de mensajes.
+- **Una lectura imposible se rechaza, no se guarda.** Cada tipo de sensor tiene un rango físico; fuera
+  de él es un error de la placa y abriría alertas falsas y estropearía las medias.
 
 ## 7. Qué está hecho de verdad y qué es de ejemplo
 
@@ -131,15 +138,18 @@ misma ruta de guardado pero **nunca genera alertas**: es historia, no lo que pas
 | Parcelas, sensores, umbrales, baja en cascada | **BD** |
 | Lecturas: ingesta, histórico, consulta | **BD** |
 | Alertas (motor, listado, leer, «leer todas») y dashboard | **BD** |
-| WebSocket del dashboard | **BD** |
+| WebSocket del dashboard y eventos por parcela | **BD** |
 | Clima y previsión | **Real** (Open-Meteo, con caché y reserva) |
-| Login | JWT real, pero los **3 usuarios de ejemplo** en memoria (falta `DbUserStore`) |
-| Predicción a 24 h y consejo de riego | Cálculo real sobre **datos de ejemplo** |
-| Terreno, zonas, elementos, depósitos y agua, costes | **Ejemplo** (solo fincas 1 y 2) |
+| Login y usuarios (alta, roles, baja) | **BD** (`DbUserStore`); entrada por usuario o por correo |
+| Predicción a 24 h y consejo de riego | **BD** + clima real (cálculo de Mario H. sobre lecturas, zonas, depósitos y previsión guardados) |
+| Terreno, zonas, elementos, depósitos y agua, costes | **BD** |
 
-Consecuencia visible: `/api/parcels/3/terrain`, `/water`, `/irrigation` y `/transactions` dan 404
-para la finca 3 aunque el dashboard y el clima ya la sirven. Se resuelve con los modelos y datos
-del terreno 3D (David) y los endpoints de terreno y agua (Alex).
+**Ya no queda ninguna ruta con datos de ejemplo.** `demeter/api/sample_data.py` solo lo usan los
+usuarios de ejemplo de las pruebas (`DemoUserStore`) y las pruebas de predicción y riego, que lo usan
+para generar series de lecturas (fixture `datos_ejemplo` de `tests/conftest.py`).
+
+Consecuencia: sin lecturas la finca está «en blanco» y la API lo dice (`sin_datos`, nivel `null`,
+predicción 404, consejo `wait`). Lo que llena la base de datos es el simulador (David) o las placas.
 
 ## 8. Variables de entorno
 
@@ -156,7 +166,8 @@ del terreno 3D (David) y los endpoints de terreno y agua (Alex).
 ## 9. Pruebas
 
 `pytest` ejecuta todo con una BD en memoria y el seed (`tests/conftest.py`) y sin tocar internet
-(el clima falla salvo que la prueba lo simule). La cobertura de `demeter/api` es del 96 %.
+(el clima falla salvo que la prueba lo simule). Las pruebas que necesitan una finca «con vida» usan
+la fixture `datos_ejemplo`. La cobertura de `demeter/api` es superior al 95 %.
 
 ## 10. Límites conocidos y siguientes pasos
 
@@ -164,5 +175,6 @@ del terreno 3D (David) y los endpoints de terreno y agua (Alex).
   procesos en el WebSocket.
 - **Claves de ingesta:** hoy hay una global. El plan es una clave por dispositivo (placa) y un
   endpoint por lotes por dispositivo; la placa pertenecería a una parcela.
-- **Usuarios en BD** y registro con correo o Google, cuando David publique las consultas de usuarios.
+- **Registro con correo (con verificación) y login con Google:** el repositorio ya lo soporta
+  (`get_user_by_email`, `get_user_by_google_sub`); falta la API.
 - **Compartir parcelas** entre usuarios (visores o miembros): pendiente de decidir con el equipo.

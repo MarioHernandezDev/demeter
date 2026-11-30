@@ -16,7 +16,7 @@ Reglas generales:
 from datetime import date, datetime
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # --------------------------------------------------------------------------------------
 # Listas cerradas
@@ -73,6 +73,8 @@ class User(BaseModel):
     username: str
     role: Role = "tecnico"
     is_active: bool = True
+    email: Optional[str] = None
+    email_verified: bool = False
 
 
 class LoginResponse(BaseModel):
@@ -86,7 +88,8 @@ class LoginResponse(BaseModel):
 class UserCreate(BaseModel):
     """Cuerpo de ``POST /api/users`` (solo admin)."""
 
-    username: str = Field(min_length=1)
+    username: str = Field(min_length=1, pattern=r"^[^@\s]+$")  # sin «@»: un texto con «@» es un correo
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)
     password: str = Field(min_length=8, max_length=72)  # bcrypt solo lee 72 bytes
     role: Role = "tecnico"
 
@@ -114,6 +117,31 @@ class Parcel(BaseModel):
     longitude: Optional[float] = None
     area_m2: Optional[float] = None
     is_active: bool = True  # False = dada de baja (solo la ve un admin)
+
+
+class ParcelCreate(BaseModel):
+    """Cuerpo de ``POST /api/parcels`` (pantalla «Añadir parcela»: se dibuja el borde y listo).
+
+    Con ``boundary`` el centro (latitud y longitud) y los m² los calcula el servidor. Sin
+    contorno hay que dar el centro. El propietario es quien la crea. El nombre no puede repetirse
+    entre las parcelas activas del mismo propietario (409).
+    """
+
+    name: str = Field(min_length=1, max_length=100)
+    location: str = Field(min_length=1, max_length=100)  # municipio o paraje
+    crop: str = Field(min_length=1, max_length=60)
+    boundary: Optional[Polygon] = None
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+
+    @model_validator(mode="after")
+    def _centre_or_boundary(self):
+        self.name, self.location, self.crop = (x.strip() for x in (self.name, self.location, self.crop))
+        if not (self.name and self.location and self.crop):
+            raise ValueError("name, location y crop no pueden estar vacíos")
+        if self.boundary is None and (self.latitude is None or self.longitude is None):
+            raise ValueError("hace falta el contorno (boundary) o el centro (latitude y longitude)")
+        return self
 
 
 class ParcelUpdate(BaseModel):
@@ -173,6 +201,49 @@ class Reading(BaseModel):
     value: float
     type: str = ""
     unit: str = ""
+
+
+HistoryRange = Literal["24h", "7d", "30d"]
+
+
+class HistoryPoint(BaseModel):
+    """Un tramo del histórico: de ``time`` a ``time + bucket_minutes``."""
+
+    time: datetime
+    min: float
+    avg: float
+    max: float
+    count: int  # lecturas que cayeron en el tramo
+
+
+class HistorySummary(BaseModel):
+    """Mínimo, media y máximo de todo el rango, con cuántas lecturas hay."""
+
+    min: float
+    avg: float
+    max: float
+    count: int
+
+
+class SensorHistory(BaseModel):
+    """Histórico agregado de un sensor. ``GET /api/sensors/{id}/history?range=24h|7d|30d``.
+
+    ``points`` va de antiguo a reciente y **sin los tramos vacíos**: un hueco entre dos puntos es
+    un hueco en los datos y la gráfica debe dibujarlo como tal. ``summary`` es ``null`` si no hay
+    lecturas. Los umbrales van incluidos para dibujar las líneas de límite.
+    """
+
+    sensor_id: str
+    type: str = ""
+    unit: str = ""
+    range: HistoryRange
+    since: datetime
+    until: datetime
+    bucket_minutes: int
+    threshold_low: Optional[float] = None
+    threshold_high: Optional[float] = None
+    points: list[HistoryPoint] = Field(default_factory=list)
+    summary: Optional[HistorySummary] = None
 
 
 class ReadingIn(BaseModel):

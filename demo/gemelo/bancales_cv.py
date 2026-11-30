@@ -139,6 +139,7 @@ DEFAULTS = {
     "ext_conf_min": 0.0,          # solo se prolongan los muros con confianza ≥ esto
     "ext_len_min_m": 0.0,         # … y con longitud ≥ esto
     "k_escalon": 0.0,             # peso de la arista de muro del MDT02 (solo si hay hojas en mdt02/)
+    "peso_orto": 1.0,             # peso de la señal de la ortofoto (0 = usar solo el relieve MDT02)
 }
 _PARAMS_FILE = Path(__file__).parent / "params.json"
 
@@ -156,12 +157,17 @@ def params_actuales(over=None):
 def detectar(x0, y0, x1, y1, poly=None, img=None, dem=None, debug=False, params=None):
     """Devuelve una lista de muros [{'pts': [[x, y], ...] (UTM), 'conf': 0..1}]."""
     P = params_actuales(params)
-    F = caracteristicas(x0, y0, x1, y1, poly=poly, img=img, dem=dem, escalas=P["escalas"])
-    if P.get("usar_modelo", True):
+    relieve = P.get("fuente") == "relieve"
+    F = caracteristicas(x0, y0, x1, y1, poly=poly, img=img, dem=dem, escalas=P["escalas"],
+                        direccion_fina=relieve or P.get("direccion_fina", False))
+    if relieve and not F.get("fino"):
+        raise ValueError("No hay MDT02 para esta zona: pon los .tif en demo/gemelo/mdt02/ o usa la ortofoto.")
+    if P.get("usar_modelo", True) and not relieve:
         import modelo  # noqa: WPS433 (Fase 3; opcional)
         m = modelo.cargar()
         if m is not None:
-            F["prob"] = modelo.predecir(m["modelo"], modelo.caracteristicas_pixel(F), F["mask"])
+            Fm = dict(F, fino=None) if m.get("sin_relieve") else F     # modelo de solo ortofoto (pseudoetiquetas)
+            F["prob"] = modelo.predecir(m["modelo"], modelo.caracteristicas_pixel(Fm), F["mask"])
             P = {**P, **m.get("post", {})}
     res = decidir(F, P)
     if debug:
@@ -169,7 +175,8 @@ def detectar(x0, y0, x1, y1, poly=None, img=None, dem=None, debug=False, params=
     return res
 
 
-def caracteristicas(x0, y0, x1, y1, poly=None, img=None, dem=None, escalas=(1.5, 2.5, 3.5), dem_fino="auto"):
+def caracteristicas(x0, y0, x1, y1, poly=None, img=None, dem=None, escalas=(1.5, 2.5, 3.5), dem_fino="auto",
+                    direccion_fina=False):
     """Parte cara y que no depende de los umbrales: dirección de la ladera y respuestas de los filtros."""
     img = ortho(x0, y0, x1, y1) if img is None else img
     H, W = img.shape[:2]
@@ -198,9 +205,10 @@ def caracteristicas(x0, y0, x1, y1, poly=None, img=None, dem=None, escalas=(1.5,
         ftop = fyll + zf.shape[0] * fcs
         FC, FR = np.broadcast_arrays((cols[None, :] - fxll) / fcs - .5, (ftop - rows[:, None]) / fcs - .5)
         Zf = ndi.map_coordinates(zf, [FR, FC], order=1, mode="nearest")
-        Zd = ndi.gaussian_filter(Zf, 6 / PX)                    # dirección: suavizado a 6 m (sigue mejor las curvas)
-        gyf, gxf = np.gradient(Zd); gnf = np.hypot(gxf, gyf) + 1e-9
-        ux, uy = gxf / gnf, gyf / gnf; tx, ty = -uy, ux
+        if direccion_fina:                                       # opcional: dirección con el MDT02 suavizado a 6 m
+            Zd = ndi.gaussian_filter(Zf, 6 / PX)
+            gyf, gxf = np.gradient(Zd); gnf = np.hypot(gxf, gyf) + 1e-9
+            ux, uy = gxf / gnf, gyf / gnf; tx, ty = -uy, ux
         fino = {"Z": Zf}
         for sm in (1.0, 2.0):                                   # 2ª derivada ladera arriba del relieve
             sp = sm / PX
@@ -212,6 +220,12 @@ def caracteristicas(x0, y0, x1, y1, poly=None, img=None, dem=None, escalas=(1.5,
         gyy, gxx = np.gradient(ndi.gaussian_filter(Zf, 1 / PX))
         fino["pendiente_fina"] = np.hypot(gxx, gyy) / PX
         fino["residuo"] = Zf - ndi.gaussian_filter(Zf, 8 / PX)  # escalón respecto a la ladera media
+        # escalón: desnivel a ±1,5 m a través de la ladera menos la inclinación general (en metros)
+        yyf, xxf = np.mgrid[0:H, 0:W].astype(np.float32)
+        zs1 = ndi.gaussian_filter(Zf, 1 / PX); dd = 1.5 / PX
+        salto = np.abs(ndi.map_coordinates(zs1, [yyf + uy * dd, xxf + ux * dd], order=1, mode="nearest")
+                       - ndi.map_coordinates(zs1, [yyf - uy * dd, xxf - ux * dd], order=1, mode="nearest"))
+        fino["esc"] = np.maximum(0, salto - ndi.gaussian_filter(salto, 5 / PX))
 
     # luminancia normalizada localmente
     L = img @ np.array([.3, .59, .11], np.float32)
@@ -237,8 +251,14 @@ def decidir(F, P):
     x0, y0, x1, y1 = F["bbox"]
     H, W, mask = F["H"], F["W"], F["mask"]
     ux, uy, tx, ty = F["ux"], F["uy"], F["tx"], F["ty"]
-    usa_prob = "prob" in F                     # Fase 3: probabilidad del modelo entrenado
-    resp = F["prob"] if usa_prob else F["ridge"] + P["k_asim"] * F["asim"]
+    if P.get("fuente") == "relieve" and F.get("fino"):
+        # detección SOLO con el relieve MDT02: el muro es un escalón físico de ≥ umbral_esc metros
+        P = {**P, "blur_m": P.get("blur_rel_m", 2.0), "nms_m": P.get("nms_rel_m", 2.0),
+             "min_len_m": P.get("min_len_rel_m", 6.0), "sep_min_m": P.get("sep_rel_m", 2.0)}
+        F = {**F, "prob": F["fino"]["esc"]}
+        P["umbral_prob"] = P.get("umbral_esc", 0.4)
+    usa_prob = "prob" in F                     # Fase 3: probabilidad del modelo entrenado (o escalón del relieve)
+    resp = F["prob"] if usa_prob else P.get("peso_orto", 1.0) * (F["ridge"] + P["k_asim"] * F["asim"])
     if not usa_prob and F.get("fino") and P.get("k_escalon", 0) > 0:
         # señal física del muro (arista superior en el MDT02), a la misma escala que la cresta de la ortofoto
         e = F["fino"]["borde_sup_1m"]
@@ -284,7 +304,7 @@ def decidir(F, P):
         if align < P["align_min"]:
             continue
         media = float(np.mean(S[a[:, 0].astype(int), a[:, 1].astype(int)]))
-        fuerza = media if usa_prob else media / (thr * 3)
+        fuerza = (min(1.0, media / 1.5) if P.get("fuente") == "relieve" else media) if usa_prob else media / (thr * 3)
         out.append({"rc": a, "conf": float(min(1, .5 * min(1, fuerza) + .5 * align)), "len": length,
                     "score": fuerza * length})
 
@@ -307,7 +327,11 @@ def decidir(F, P):
     occ = ndi.maximum_filter(occ, size=5)
     for k, o in enumerate(out, 1):
         if o["conf"] >= P["ext_conf_min"] and o["len"] >= P["ext_len_min_m"]:
-            o["rc"] = _extend(o["rc"], mask, occ, tx, ty, max_px=200 / PX, own_id=k)
+            if P.get("fuente") == "relieve":               # en el relieve, seguir la cresta del escalón
+                o["rc"] = _extend(o["rc"], mask, occ, tx, ty, max_px=200 / PX, own_id=k,
+                                  S=S, thr=thr, hueco_max_px=int(P.get("hueco_rel_m", 4.0) / PX))
+            else:
+                o["rc"] = _extend(o["rc"], mask, occ, tx, ty, max_px=200 / PX, own_id=k)
 
     res = []
     for o in out:
@@ -461,15 +485,17 @@ def _raster(occ, rc):
         occ[rr[ok], cc[ok]] = True
 
 
-def _extend(rc, mask, occ, tx, ty, max_px, own_id=None):
+def _extend(rc, mask, occ, tx, ty, max_px, own_id=None, S=None, thr=None, hueco_max_px=None):
     """Prolonga ambos extremos siguiendo la curva de nivel hasta el borde del terreno o hasta otro muro.
-    `occ` es una imagen de ids (0 = vacío) de todos los muros, ya engordada."""
+    `occ` es una imagen de ids (0 = vacío) de todos los muros, ya engordada.
+    Si se da `S` (respuesta) y `thr`, sigue la CRESTA de S (se recoloca ±3 px a cada paso) y se detiene
+    si la cresta desaparece durante más de `hueco_max_px` (no se inventa muro sobre la plataforma)."""
     rc = [tuple(p) for p in np.asarray(rc, np.float32)]
     H, W = mask.shape
     for end in (True, False):
         d = _dir(rc, end)
         p = np.array(rc[-1] if end else rc[0], np.float32)
-        added = []
+        added, bajos = [], 0
         for _ in range(int(max_px)):
             r, c = int(round(p[0])), int(round(p[1]))
             if not (0 <= r < H and 0 <= c < W):
@@ -480,6 +506,18 @@ def _extend(rc, mask, occ, tx, ty, max_px, own_id=None):
                 t = -t
             d = .8 * d + .2 * t; d /= np.hypot(*d) + 1e-9
             p = p + d
+            if S is not None:                              # recolocarse sobre la cresta
+                nrm = np.array([-d[1], d[0]], np.float32)
+                mejor, vmax = p, -1.0
+                for k in range(-3, 4):
+                    q = p + nrm * k; rq, cq = int(round(q[0])), int(round(q[1]))
+                    if 0 <= rq < H and 0 <= cq < W and S[rq, cq] > vmax:
+                        vmax, mejor = float(S[rq, cq]), q
+                p = .5 * p + .5 * mejor
+                bajos = bajos + 1 if vmax < .5 * thr else 0
+                if hueco_max_px and bajos > hueco_max_px:
+                    added = added[:len(added) - bajos + 1] if bajos <= len(added) else []
+                    break
             r, c = int(round(p[0])), int(round(p[1]))
             if not (0 <= r < H and 0 <= c < W) or not mask[r, c]:
                 added.append(tuple(p)); break
