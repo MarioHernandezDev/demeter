@@ -392,3 +392,82 @@ def csv_historico(hist: SensorHistory) -> str:
         fecha = local(p.time)
         w.writerow([fecha.isoformat() if fecha else p.time, p.min, p.avg, p.max, p.count, hist.unit])
     return salida.getvalue()
+
+
+# ---------------------------------------------------------------- agua (módulo 6a)
+def vista_agua(agua: dict | None, riego: dict | None, snaps: list[SensorSnapshot]) -> dict[str, Any]:
+    """Depósitos, total, autonomía y reparto propuesto, todo en texto para pintar.
+
+    ``agua`` es ``GET /api/parcels/{id}/water``; ``riego``, ``GET …/irrigation`` (para la
+    autonomía: días que dura el agua regando lo que pide el cultivo hoy).
+    """
+    if not agua or not agua.get("tanks"):
+        return {"hay": False, "total": "", "pct": "", "autonomia": "", "depositos": [], "reparto": []}
+    estados = {s.sensor.id: s.status for s in snaps}
+    depositos = []
+    for t in agua["tanks"]:
+        pct = t.get("level_pct")
+        bajo = estados.get(t.get("level_sensor_id") or "") == SensorStatus.LOW.value
+        depositos.append({
+            "nombre": t.get("name", ""),
+            "pct": "sin dato" if pct is None else f"{num(pct)} %",
+            "ancho": f"{max(0.0, min(100.0, pct or 0)):.0f}%",
+            "litros": "" if t.get("available_l") is None else f"{num(t['available_l'])} de {num(t.get('capacity_l'))} L",
+            "clase": "warn" if bajo else "",
+        })
+    disponible = float(agua.get("available_l") or 0)
+    diaria = float((riego or {}).get("total_liters") or 0)
+    autonomia = ""
+    if diaria > 0:
+        dias = disponible / diaria
+        autonomia = "menos de 1 día de riego" if dias < 1 else f"≈ {num(dias)} días regando lo que pide hoy el cultivo"
+    reparto = [
+        {"zona": r.get("zone_name", ""), "litros": f"{num(r.get('liters'))} L", "pct": f"{num(r.get('share_pct'))} %", "motivo": r.get("reason", "")}
+        for r in agua.get("distribution") or []
+    ]
+    return {
+        "hay": True,
+        "total": f"{num(disponible)} L",
+        "pct": f"{num(agua.get('level_pct'))} %",
+        "autonomia": autonomia,
+        "depositos": depositos,
+        "reparto": reparto,
+    }
+
+
+# ---------------------------------------------------------------- atención (módulo 2)
+def _zona(zone_id: int | None, riego: dict | None) -> str:
+    if zone_id is None:
+        return "toda la parcela"
+    nombres = {z.get("zone_id"): z.get("zone_name") for z in (riego or {}).get("zones") or []}
+    return nombres.get(zone_id) or f"zona {zone_id}"
+
+
+def avisos(
+    snaps: list[SensorSnapshot],
+    preds: dict[str, SensorPrediction],
+    programados: list[dict],
+    riego: dict | None,
+    lluvia_texto: str = "",
+    ahora: datetime | None = None,
+) -> list[dict[str, str]]:
+    """Lo que acompaña a la frase principal: riegos programados que tocan o vienen, salidas de
+    umbral previstas de sensores que hoy están bien y la próxima lluvia. Claves ``texto`` y ``tono``
+    (``alerta`` | ``prevision`` | ``info``), de lo más urgente a lo menos."""
+    out: list[dict[str, str]] = []
+    pendientes = sorted((p for p in programados if p.get("status") == "programado"), key=lambda p: p.get("start_at", ""))
+    for p in pendientes:
+        minutos = f"{num(p.get('minutes'))} min"
+        if p.get("is_due"):
+            out.append({"texto": f"Toca regar {_zona(p.get('zone_id'), riego)} ({minutos}, programado {cuando(p['start_at'], ahora)}). Márcalo como hecho al terminar.", "tono": "alerta"})
+    proximo = next((p for p in pendientes if not p.get("is_due")), None)
+    if proximo:
+        out.append({"texto": f"Próximo riego programado {cuando(proximo['start_at'], ahora)}: {_zona(proximo.get('zone_id'), riego)}, {num(proximo.get('minutes'))} min.", "tono": "info"})
+    for s in snaps:
+        pred = preds.get(s.sensor.id)
+        if s.status == SensorStatus.OK.value and pred and pred.crossing:
+            sitio = s.sensor.description or s.sensor.id
+            out.append({"texto": f"{nombre_tipo(s.sensor.type)} ({sitio}): {texto_prevision(pred, s.sensor.unit, s.sensor.type, ahora).lower()}.", "tono": "prevision"})
+    if lluvia_texto:
+        out.append({"texto": lluvia_texto + ".", "tono": "info"})
+    return out

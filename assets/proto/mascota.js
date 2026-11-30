@@ -290,6 +290,7 @@ $(".mpeek__no", peek).addEventListener("click", hide);
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !peek.hidden) hide(); });
 $("[data-mascot-demo]")?.addEventListener("click", () => newAlert(true));
 
-// en el prototipo, el simulador de sensores "dispara" una alerta a los 8 s de entrar
-setTimeout(() => newAlert(false), 8000);
+// en el prototipo, el simulador de sensores "dispara" una alerta a los 8 s de entrar. Las páginas
+// con datos de la API (<body class="datos-reales">) no: sumaría una alerta inventada al contador.
+if (!document.body.classList.contains("datos-reales")) setTimeout(() => newAlert(false), 8000);
 })();

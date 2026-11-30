@@ -2,11 +2,15 @@
 
 Todo sale de la API (``demeter/state/parcela.py``); no usa plantillas ni ``assets/proto/app.js``:
 
-1. Cabecera: nombre, municipio y cultivo, estado general, resumen y selector de parcela.
+1. Cabecera: nombre, municipio y cultivo, estado general, resumen, selector y «En directo».
+2. Lo que pide atención: la frase de «Hoy toca» (``parcelas_vista.accion``), los riegos programados
+   que tocan, las salidas de umbral previstas y la lluvia; y las tareas de hoy (una por alerta
+   activa: tacharla = marcar la alerta como leída).
 3. Tarjetas de sensor: valor, estado, margen, mini histórico, tendencia y salida de umbral prevista.
 4. Gráfica del sensor elegido: 24 h / 7 días / 30 días con la franja mín–máx, el margen y la
    predicción a 24 h; cifras del rango, últimos tramos y exportar CSV.
-6. Clima: la tarjeta «7 días» (``demeter/components/clima_panel.py``) de la misma finca.
+6. Agua (depósitos, total, autonomía y reparto) y clima: la tarjeta «7 días»
+   (``demeter/components/clima_panel.py``) de la misma finca.
 
 ``&sensor=h001`` abre ese sensor en la gráfica. Aspecto mínimo: la estética va en otra fase.
 """
@@ -47,9 +51,91 @@ def _cabecera() -> rx.Component:
             rx.el.span(rx.el.i(), S.estado_texto, class_name="pd-estado " + S.estado_clase),
             rx.el.span(S.resumen),
             rx.cond(S.actualizado != "", rx.el.span("Actualizado ", S.actualizado, class_name="mono")),
+            rx.cond(S.en_vivo, rx.el.span(rx.el.i(), "En directo", class_name="pd-vivo")),
             class_name="pd-cab__meta",
         ),
         class_name="pd-cab",
+    )
+
+
+# ---------------------------------------------------------------- 2 · lo que pide atención
+def _tarea(t: rx.Var) -> rx.Component:
+    return rx.el.li(
+        rx.el.label(
+            rx.el.input(
+                type="checkbox",
+                checked=t["hecha"].to(bool),
+                disabled=~S.puede_marcar | (S.marcando != 0),
+                on_change=lambda v: S.marcar_tarea(t["alerta_id"].to(int), v),
+            ),
+            rx.el.span(rx.el.b(t["texto"]), rx.el.small(t["cuando"])),
+        ),
+        class_name=rx.cond(t["hecha"].to(bool), "pd-tarea hecha", "pd-tarea " + t["tono"].to(str)),
+    )
+
+
+def _atencion() -> rx.Component:
+    return rx.el.section(
+        rx.el.div(
+            rx.el.p(S.atencion_titulo, class_name="pd-at__t"),
+            rx.el.p(S.atencion_texto),
+            class_name="pd-at__principal " + S.atencion_tono,
+        ),
+        rx.cond(
+            S.avisos.length() > 0,
+            rx.el.ul(
+                rx.foreach(S.avisos, lambda a: rx.el.li(a["texto"], class_name=a["tono"])),
+                class_name="pd-at__avisos",
+            ),
+        ),
+        rx.cond(
+            S.tareas.length() > 0,
+            rx.el.div(
+                rx.el.h2("Tareas de hoy", class_name="pd-sub"),
+                rx.el.ul(rx.foreach(S.tareas, _tarea), class_name="pd-tareas"),
+                rx.cond(~S.puede_marcar, rx.el.small("Solo un técnico o un administrador puede tacharlas.")),
+            ),
+        ),
+        class_name="pd-at",
+        aria_label="Lo que pide atención",
+        aria_live="polite",
+    )
+
+
+# ---------------------------------------------------------------- 6 · agua
+def _deposito(d: rx.Var) -> rx.Component:
+    return rx.el.div(
+        rx.el.div(rx.el.span(d["nombre"]), rx.el.b(d["pct"])),
+        rx.el.div(rx.el.i(style={"width": d["ancho"]}), class_name="pd-agua__bar"),
+        rx.el.small(d["litros"]),
+        class_name="pd-agua__dep " + d["clase"].to(str),
+    )
+
+
+def _agua() -> rx.Component:
+    return rx.el.section(
+        rx.el.h2("Agua", class_name="pd-sub"),
+        rx.cond(
+            S.agua_hay,
+            rx.fragment(
+                rx.el.p(rx.el.b(S.agua_total), " disponibles · ", S.agua_pct, class_name="pd-agua__total"),
+                rx.cond(S.agua_autonomia != "", rx.el.p(S.agua_autonomia, class_name="pd-agua__aut")),
+                rx.foreach(S.depositos, _deposito),
+                rx.cond(
+                    S.reparto.length() > 0,
+                    rx.el.div(
+                        rx.el.small("Reparto propuesto hoy", class_name="pd-agua__k"),
+                        rx.foreach(
+                            S.reparto,
+                            lambda r: rx.el.p(rx.el.span(r["zona"]), rx.el.b(r["litros"]), rx.el.small(r["pct"]), title=r["motivo"]),
+                        ),
+                        class_name="pd-agua__reparto",
+                    ),
+                ),
+            ),
+            rx.el.p("Esta parcela no tiene depósitos con datos.", class_name="pd-aviso"),
+        ),
+        class_name="pd-agua",
     )
 
 
@@ -226,7 +312,13 @@ def _contenido() -> rx.Component:
                 rx.el.a("← Volver a tus parcelas", href="/parcelas", class_name="pill pill--s"),
                 style={"display": "grid", "gap": "16px", "justify_items": "start"},
             ),
-            rx.fragment(_cabecera(), _tarjetas(), _grafica(), rx.el.div(tarjeta_7_dias(), class_name="pd-clima")),
+            rx.fragment(
+                _cabecera(),
+                _atencion(),
+                _tarjetas(),
+                _grafica(),
+                rx.el.div(_agua(), tarjeta_7_dias(con_deposito=False), class_name="pd-clima"),
+            ),
         ),
     )
 
@@ -250,5 +342,5 @@ def panel() -> rx.Component:
             ),
             id="top",
         ),
-        prototipo.preparar("app has-tabs p-panel", scripts=("mascota.js",)),
+        prototipo.preparar("app has-tabs p-panel datos-reales", scripts=("mascota.js",)),
     )

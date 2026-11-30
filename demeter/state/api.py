@@ -11,6 +11,12 @@ Uso desde un estado::
 Los errores se convierten en :class:`ApiError` con el código HTTP; ``status == 0`` significa
 que no se pudo conectar. Un 401 quiere decir que el token ha caducado: el estado debe cerrar
 la sesión (``ApiError.caducada``).
+
+**Un solo cliente HTTP por bucle de eventos.** Crear un ``httpx.AsyncClient`` carga los
+certificados SSL de forma síncrona (0,3 s o más en Windows) y bloquea a todo el servidor: con
+el panel en directo pidiendo varias cosas a la vez, el login llegaba a quedarse sin respuesta.
+Se crea una vez (:func:`_cliente`) y se reutiliza, con sus conexiones abiertas. La API es la
+propia app (``http://localhost``): no hace falta verificar certificados.
 """
 
 from __future__ import annotations
@@ -22,6 +28,8 @@ import httpx
 import reflex as rx
 
 TIMEOUT_S = 8
+
+_clientes: dict[int, httpx.AsyncClient] = {}  # id del bucle de eventos → su cliente
 
 
 class ApiError(Exception):
@@ -47,6 +55,20 @@ def base_url() -> str:
     return rx.config.get_config().api_url
 
 
+def _cliente() -> httpx.AsyncClient:
+    """El cliente compartido del bucle de eventos actual (se crea la primera vez)."""
+    clave = id(asyncio.get_running_loop())
+    cliente = _clientes.get(clave)
+    if cliente is None or cliente.is_closed:
+        cliente = httpx.AsyncClient(base_url=base_url(), timeout=TIMEOUT_S, verify=False)
+        _clientes[clave] = cliente
+    return cliente
+
+
+def _cabeceras(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 def _detalle(resp: httpx.Response) -> str:
     try:
         detail = resp.json().get("detail", "")
@@ -55,22 +77,16 @@ def _detalle(resp: httpx.Response) -> str:
     return detail if isinstance(detail, str) else str(detail)
 
 
-async def get(
-    path: str,
-    token: str,
-    params: dict[str, Any] | None = None,
-    client: httpx.AsyncClient | None = None,
-) -> Any:
-    """``GET`` a la API con el token del usuario. Devuelve el JSON o lanza :class:`ApiError`."""
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
+async def _pedir(method: str, path: str, token: str, **kwargs: Any) -> httpx.Response:
     try:
-        if client is not None:
-            resp = await client.get(path, params=params, headers=headers)
-        else:
-            async with httpx.AsyncClient(base_url=base_url(), timeout=TIMEOUT_S) as own:
-                resp = await own.get(path, params=params, headers=headers)
+        return await _cliente().request(method, path, headers=_cabeceras(token), **kwargs)
     except httpx.HTTPError as exc:
         raise ApiError(0, "No se puede conectar con el servidor") from exc
+
+
+async def get(path: str, token: str, params: dict[str, Any] | None = None) -> Any:
+    """``GET`` a la API con el token del usuario. Devuelve el JSON o lanza :class:`ApiError`."""
+    resp = await _pedir("GET", path, token, params=params)
     if resp.status_code != 200:
         raise ApiError(resp.status_code, _detalle(resp))
     return resp.json()
@@ -82,6 +98,24 @@ async def get_many(token: str, *peticiones: tuple[str, dict[str, Any] | None]) -
     No lanza: así un 404 de la predicción de un sensor no impide pintar los demás. Quien llama
     decide qué hacer con cada error.
     """
-    async with httpx.AsyncClient(base_url=base_url(), timeout=TIMEOUT_S) as client:
-        tareas = [get(path, token, params, client=client) for path, params in peticiones]
-        return list(await asyncio.gather(*tareas, return_exceptions=True))
+    tareas = [get(path, token, params) for path, params in peticiones]
+    return list(await asyncio.gather(*tareas, return_exceptions=True))
+
+
+async def send(method: str, path: str, token: str, json: dict[str, Any] | None = None) -> Any:
+    """``POST``/``PATCH``/``DELETE`` con el token. Devuelve el JSON (o ``None`` sin cuerpo)."""
+    resp = await _pedir(method, path, token, json=json)
+    if resp.status_code >= 300:
+        raise ApiError(resp.status_code, _detalle(resp))
+    return resp.json() if resp.content else None
+
+
+async def contar(path: str, token: str, params: dict[str, Any] | None = None) -> int:
+    """El total de un listado paginado (cabecera ``X-Total-Count``) pidiendo un solo elemento."""
+    resp = await _pedir("GET", path, token, params={**(params or {}), "limit": 1})
+    if resp.status_code != 200:
+        raise ApiError(resp.status_code, _detalle(resp))
+    try:
+        return int(resp.headers.get("X-Total-Count", "0"))
+    except ValueError:
+        return 0
