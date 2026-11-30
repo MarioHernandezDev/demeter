@@ -16,10 +16,12 @@ import os
 import smtplib
 from dataclasses import dataclass
 from email.message import EmailMessage
+from pathlib import Path
 
 log = logging.getLogger(__name__)
 OUTBOX: list["Mail"] = []  # lo último enviado (o que se habría enviado); para pruebas y desarrollo
 OUTBOX_MAX = 50
+LOGO = Path(__file__).resolve().parents[2] / "assets" / "correo" / "logo.png"
 
 
 @dataclass(frozen=True)
@@ -27,19 +29,23 @@ class Mail:
     to: str
     subject: str
     body: str
+    html: str | None = None
 
 
 def configured() -> bool:
     return bool(os.environ.get("DEMETER_SMTP_HOST", "").strip())
 
 
-def send(to: str, subject: str, body: str, raise_errors: bool = False) -> bool:
+def send(to: str, subject: str, body: str, raise_errors: bool = False, html: str | None = None) -> bool:
     """Envía un correo. ``True`` si salió por SMTP; ``False`` si solo quedó en el registro (o falló).
 
     Por defecto nunca lanza: un correo que no sale no debe romper el registro (la persona puede pedir
     otro). Con ``raise_errors=True`` (el comando de prueba) el error de SMTP se propaga para poder verlo.
+
+    Con ``html`` el mensaje lleva las dos versiones (texto y HTML) y el logo incrustado como ``cid:logo``;
+    quien no vea HTML lee ``body``.
     """
-    OUTBOX.append(Mail(to, subject, body))
+    OUTBOX.append(Mail(to, subject, body, html))
     del OUTBOX[:-OUTBOX_MAX]
     if not configured():
         log.warning("Correo NO enviado (no hay DEMETER_SMTP_HOST). Para %s — %s\n%s", to, subject, body)
@@ -51,6 +57,11 @@ def send(to: str, subject: str, body: str, raise_errors: bool = False) -> bool:
         message["To"] = to
         message["Subject"] = subject
         message.set_content(body)
+        if html:
+            message.add_alternative(html, subtype="html")
+            if LOGO.is_file():  # el logo viaja dentro del correo: no depende de que el cliente cargue imágenes
+                message.get_payload()[1].add_related(LOGO.read_bytes(), "image", "png", cid="<logo>",
+                                                     disposition="inline", filename="demeter.png")
         with smtplib.SMTP(os.environ["DEMETER_SMTP_HOST"], int(os.environ.get("DEMETER_SMTP_PORT", "587")),
                           timeout=10) as smtp:
             smtp.starttls()
@@ -111,9 +122,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Enviando a {args[0]} …")
     base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
     try:
-        send(args[0], "Prueba de correo de Demeter",
-             f"Si lees esto, el correo de Demeter funciona.\n\nAsí se verá un enlace: {base}/verificar?token=ejemplo\n",
-             raise_errors=True)
+        from demeter.services import correo_html
+
+        p = correo_html.prueba(base)
+        send(args[0], p.asunto, p.texto, raise_errors=True, html=p.html)
     except Exception as error:
         print(f"\n❌ No se pudo enviar.\n{_explicar(error)}\n\nDetalle técnico: {type(error).__name__}: {error}")
         return 1
