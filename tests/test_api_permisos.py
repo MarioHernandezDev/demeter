@@ -21,21 +21,33 @@ pytestmark = pytest.mark.usefixtures("api_db")
 
 client = TestClient(api)
 
-PUBLIC = {("GET", "/api/health"), ("POST", "/api/auth/login")}
+PUBLIC = {
+    ("GET", "/api/health"), ("POST", "/api/auth/login"), ("GET", "/api/auth/config"),
+    ("POST", "/api/auth/register"), ("POST", "/api/auth/resend-verification"),
+    ("POST", "/api/auth/verify-email"), ("POST", "/api/auth/google"),
+    ("POST", "/api/auth/forgot-password"), ("POST", "/api/auth/reset-password"),
+    ("POST", "/api/auth/confirm-email-change"),
+}
 INGEST_KEY = {("POST", "/api/sensors/{sensor_id}/data"), ("POST", "/api/sensors/{sensor_id}/data/batch")}
 ADMIN = {
     ("GET", "/api/users"), ("POST", "/api/users"), ("PATCH", "/api/users/{user_id}"),
-    ("PATCH", "/api/parcels/{parcel_id}"),
+    ("PATCH", "/api/parcels/{parcel_id}"), ("DELETE", "/api/users/{user_id}"),
+    ("POST", "/api/users/{user_id}/password-reset"),
 }
 EDITOR = {
-    ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
+    ("POST", "/api/parcels"), ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
     ("POST", "/api/parcels/{parcel_id}/zones"), ("POST", "/api/parcels/{parcel_id}/elements"),
     ("DELETE", "/api/elements/{element_id}"), ("POST", "/api/parcels/{parcel_id}/transactions"),
     ("PATCH", "/api/alerts/{alert_id}"), ("POST", "/api/alerts/ack-all"),
     ("POST", "/api/parcels/{parcel_id}/irrigations"), ("PATCH", "/api/irrigations/{irrigation_id}"),
 }
-# Rutas POST que solo calculan (no guardan nada): vale cualquier usuario con sesión, también el lector.
-CALCULATE = {("POST", "/api/parcels/{parcel_id}/irrigation/simulate")}
+# Rutas POST que puede usar cualquier usuario con sesión, también el lector: las que solo calculan (no
+# guardan nada) y las de «mi cuenta» (cada uno gestiona solo la suya).
+CALCULATE = {
+    ("POST", "/api/parcels/{parcel_id}/irrigation/simulate"), ("POST", "/api/auth/google/link"),
+    ("DELETE", "/api/auth/google/link"), ("PATCH", "/api/users/me"), ("POST", "/api/users/me/password"),
+    ("DELETE", "/api/users/me"),
+}
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -95,8 +107,10 @@ def test_un_lector_no_puede_escribir(method, path):
 
 
 @pytest.mark.parametrize("method,path", sorted(CALCULATE))
-def test_un_lector_si_puede_usar_lo_que_solo_calcula(method, path):
-    assert call(method, path, auth("lector")).status_code != 403
+def test_un_lector_si_puede_usar_lo_que_solo_calcula_o_es_de_su_cuenta(method, path):
+    r = call(method, path, auth("lector"))
+    # puede dar 403 por otra cosa (p. ej. no haber confirmado con la contraseña), pero no por su rol
+    assert r.status_code != 403 or r.json()["detail"] != "No tienes permiso para hacer esto"
 
 
 @pytest.mark.parametrize("method,path", sorted(ADMIN))

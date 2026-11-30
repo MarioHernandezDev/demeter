@@ -16,8 +16,10 @@ from demeter.api import schemas as s
 from demeter.db import repositorio as repo
 from demeter.api.security import (
     DUMMY_HASH,
-    decode_access_token,
+    create_access_token,
+    decode_access_claims,
     hash_password,
+    password_version,
     verify_password,
 )
 
@@ -28,6 +30,9 @@ class StoredUser:
 
     user: s.User
     password_hash: str
+    # Huella de la contraseña guardada (``security.password_version``): va en el token de sesión. Vacía
+    # = no se comprueba (usuarios de ejemplo de las pruebas).
+    password_version: str = ""
 
 
 class UserStore(Protocol):
@@ -42,7 +47,7 @@ class DemoUserStore:
     def __init__(self) -> None:
         demo_hash = hash_password("demo1234")
         # Copias propias: cambiar a un usuario en un almacén no toca los datos de ejemplo.
-        self._users = [StoredUser(u.model_copy(), demo_hash) for u in d.USERS.values()]
+        self._users = [StoredUser(u.model_copy(update={"email_verified": True}), demo_hash) for u in d.USERS.values()]
 
     def get_by_username(self, username: str) -> Optional[StoredUser]:
         return next((u for u in self._users if u.user.username == username), None)
@@ -65,7 +70,8 @@ class DbUserStore:
         # Un usuario que solo entra con Google no tiene contraseña. ``DUMMY_HASH`` es de una
         # contraseña inventada y aleatoria, así que nunca coincide: para el login es una
         # contraseña incorrecta y tarda lo mismo que cualquier otra.
-        return StoredUser(user=user, password_hash=row.password_hash or DUMMY_HASH)
+        return StoredUser(user=user, password_hash=row.password_hash or DUMMY_HASH,
+                          password_version=password_version(row.password_hash))
 
     def get_by_username(self, username: str) -> Optional[StoredUser]:
         # Un nombre de usuario nunca lleva «@», así que un texto con «@» es un correo.
@@ -102,20 +108,40 @@ def authenticate(store: UserStore, username: str, password: str) -> Optional[s.U
 # ---------------------------------------------------------------- dependencias de FastAPI
 
 
+def user_from_token(token: str, store: UserStore) -> Optional[s.User]:
+    """El usuario al que pertenece un token de sesión, o ``None`` si no vale.
+
+    Se vuelve a leer el usuario cada vez: si lo dieron de baja, lo borraron o le cambiaron el rol, vale
+    desde ya aunque el token no haya caducado. Y si el token lleva la huella de la contraseña (``pv``) y
+    ya no coincide, es que **cambió la contraseña** y ese token se descarta.
+    """
+    claims = decode_access_claims(token)
+    stored = store.get_by_id(claims["sub"]) if claims else None
+    if stored is None or not stored.user.is_active:
+        return None
+    if "pv" in claims and stored.password_version and claims["pv"] != stored.password_version:
+        return None
+    return stored.user
+
+
+def session_for(store: UserStore, user: s.User) -> s.LoginResponse:
+    """La respuesta de un inicio de sesión: token (con la huella de la contraseña) y usuario."""
+    stored = store.get_by_id(user.id)
+    pv = stored.password_version if stored and stored.password_version else None
+    return s.LoginResponse(access_token=create_access_token(user.id, pv=pv), user=user)
+
+
 def current_user(
     authorization: Optional[str] = Header(default=None),
     store: UserStore = Depends(get_user_store),
 ) -> s.User:
     scheme, _, token = (authorization or "").partition(" ")
-    user_id = decode_access_token(token.strip()) if scheme.lower() == "bearer" else None
-    stored = store.get_by_id(user_id) if user_id is not None else None
-    # Se vuelve a leer el usuario en cada petición: si lo dieron de baja o le cambiaron el
-    # rol, vale desde ya, aunque el token siga sin caducar.
-    if stored is None or not stored.user.is_active:
+    user = user_from_token(token.strip(), store) if scheme.lower() == "bearer" else None
+    if user is None:
         raise HTTPException(
             401, "Falta el token o no es válido", headers={"WWW-Authenticate": "Bearer"}
         )
-    return stored.user
+    return user
 
 
 def require(*roles: str):
