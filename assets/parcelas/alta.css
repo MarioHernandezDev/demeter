@@ -1,0 +1,128 @@
+/* Demeter · /parcelas · «Añadir parcela» (C7, issue #31).
+   Panel del formulario (derecha en escritorio, hoja inferior en el móvil), modo colocar del mapa
+   (cursor de mira, aviso flotante y chincheta) y aviso de éxito. Usa los tokens --p-* de parcelas.css
+   (hay que cargarla antes). Las clases pm-* son del componente del mapa (assets/parcelas/mapa.jsx). */
+
+/* ---------------------------------------------------------------- panel */
+.parc-alta { position: absolute; z-index: 21; right: var(--p-s4); top: calc(var(--p-s4) + 56px + var(--p-s3)); width: 352px; max-height: calc(100% - 56px - var(--p-s4) * 2 - var(--p-s3));
+  padding: var(--p-s2); border-radius: var(--p-r3); overflow-y: auto; overscroll-behavior: contain; background: var(--p-panel-s);
+  opacity: 0; visibility: hidden; translate: 28px 0;
+  transition: translate var(--d4) var(--ease-cajon), opacity var(--d3) var(--ease-out), visibility 0s linear var(--d4); }
+.parc-alta.is-abierto { opacity: 1; visibility: visible; translate: 0 0; transition-delay: 0s; }
+.parc-alta__cab { display: flex; align-items: center; justify-content: space-between; padding: var(--p-s3) var(--p-s2) var(--p-s2) 14px; }
+.parc-alta__cab h2 { font-size: 19px; }
+.parc-alta__cab h2 em { font-size: 24px; }
+.parc-alta__x { width: 36px; height: 36px; border-radius: 12px; box-shadow: none; }
+.parc-alta__form { display: grid; gap: var(--p-s3); padding: 6px 14px 14px; }
+.parc-alta__fila { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-s3); align-items: start; }
+.parc-alta__celda { min-width: 0; }
+
+/* Los botones de esta pantalla: «.parc button» (0,1,1) pisa el padding de .parc-btn (0,1,0); aquí se recupera. */
+.parc .parc-btn--anadir, .parc .parc-alta .parc-btn { padding-inline: var(--p-s4); }
+.parc .parc-alta .parc-btn--sm { padding-inline: 12px; }
+/* Y lo mismo con el fondo y el color: «.parc button { background: none; color: inherit }» también los pisa. */
+.parc .parc-btn--acento { background: var(--p-acento); color: var(--p-on-acento); }
+.parc .parc-alta .parc-btn--tinta { background: var(--p-tinta); color: var(--p-papel); }
+.parc .parc-btn--acento:disabled { background: color-mix(in srgb, var(--p-acento) 55%, var(--p-papel-2)); }
+
+/* campos */
+.parc-fld { display: grid; gap: 6px; min-width: 0; align-content: start; }
+.parc-fld__l { font-size: 12px; font-weight: 520; color: var(--p-suave); }
+.parc-fld__in { width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--p-papel-2); color: var(--p-tinta); font-size: 14px; outline: none;
+  box-shadow: inset 0 0 0 1px var(--p-linea); transition: box-shadow var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out); }
+.parc-fld__in--mono { font-family: var(--f-mono); font-size: 13.5px; }
+.parc-fld__in::placeholder { color: var(--p-suave); opacity: .75; }
+.parc-fld__in:focus { box-shadow: inset 0 0 0 1.5px var(--p-tinta); background: var(--p-panel-s); }
+.parc-fld__in:focus-visible { outline: none; }
+.parc-fld__in[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--p-acento); }
+.parc-fld__err { font-size: 12px; font-weight: 540; line-height: 1.3; color: var(--p-acento); animation: alta-entra var(--d3) var(--ease-out) both; }
+@keyframes alta-entra { from { opacity: 0; transform: translateY(-3px); } }
+
+/* coordenadas */
+.parc-alta__coords { display: grid; gap: var(--p-s3); margin: 0; min-width: 0; padding: var(--p-s3); border: 0; border-radius: var(--p-r2); background: var(--p-hover); }
+.parc-alta__coords legend { float: left; width: 100%; display: flex; align-items: center; gap: 8px; padding: 0; margin-bottom: var(--p-s3); font-size: 12px; font-weight: 540; color: var(--p-suave); }
+.parc-alta__coords legend + * { clear: both; }
+.parc-alta__coords legend .parc-ic { width: 16px; height: 16px; color: var(--p-acento); }
+.parc-alta__situar { justify-self: start; }
+.parc-alta__situar[aria-pressed="true"] { background: var(--p-hover); box-shadow: 0 0 0 1.5px var(--p-acento); }
+
+/* error general y pie */
+.parc-alta__error { margin: 0; padding: 10px 12px; border-radius: var(--p-r1); background: color-mix(in srgb, var(--p-acento) 10%, transparent); color: var(--p-acento); font-size: 13px; font-weight: 560; animation: alta-entra var(--d3) var(--ease-out) both; }
+.parc-alta__pie { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-s2); }
+.parc-alta__pie .parc-btn { height: 44px; }
+.parc-alta__pie .parc-btn:disabled { cursor: progress; }
+.parc-alta__rueda { width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: alta-gira .8s linear infinite; }
+@keyframes alta-gira { to { transform: rotate(360deg); } }
+
+/* con el panel abierto se apartan las capas y «Hoy toca» (ocupan su sitio); los controles del mapa se mueven a su izquierda */
+.parc:has(.parc-alta.is-abierto) :is(.parc-capas, .parc-hoy, .parc-capas-fab) { opacity: 0; visibility: hidden; pointer-events: none; }
+.parc:has(.parc-alta.is-abierto) .pm__mandos { right: calc(352px + var(--p-s4) * 2); }
+.parc:has(.parc-alta.is-abierto) .parc-btn--anadir { box-shadow: 0 0 0 2px color-mix(in srgb, var(--p-acento) 35%, transparent); }
+
+/* ---------------------------------------------------------------- modo colocar del mapa */
+.pm--colocando .maplibregl-canvas-container, .pm--colocando .maplibregl-canvas {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none' stroke='%23b33a12' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='16' cy='16' r='7'/%3E%3Cpath d='M16 3v7M16 22v7M3 16h7M22 16h7'/%3E%3C/svg%3E") 16 16, crosshair !important; }
+.pm--colocando .pm-tag { pointer-events: none; }
+.pm__colocar { position: absolute; z-index: 12; left: calc(var(--parc-izq, 16px) + (100% - var(--parc-izq, 16px) - 352px - var(--p-s4) * 2) / 2); top: calc(var(--p-s4) + 56px + var(--p-s3)); translate: -50% -8px;
+  display: flex; align-items: center; gap: 10px; height: 42px; margin: 0; padding: 0 18px 0 14px; border-radius: var(--p-pildora); background: var(--p-panel-s); box-shadow: var(--p-sh-2);
+  font: 560 13.5px/1 var(--f-ui); white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden;
+  transition: opacity var(--d3) var(--ease-out), translate var(--d3) var(--ease-out), visibility 0s linear var(--d3); }
+.pm__colocar.is-abierto { opacity: 1; visibility: visible; translate: -50% 0; transition-delay: 0s; }
+.pm__colocar svg { color: var(--p-acento); flex: none; }
+
+/* chincheta: el contenedor lo coloca MapLibre (no se le toca el position: absolute de .maplibregl-marker); el cuerpo cae con un rebote corto y la onda sale al tocar el suelo */
+.pm-pin { width: 30px; height: 40px; pointer-events: none; }
+.pm-pin__cuerpo { display: block; transform-origin: 50% 100%; filter: drop-shadow(0 6px 6px rgba(0, 0, 0, .25)); }
+.pm-pin svg { display: block; width: 30px; height: 40px; }
+.pm-pin svg path { fill: var(--p-acento); }
+.pm-pin svg circle { fill: #fff; }
+.pm-pin__onda { position: absolute; left: 50%; bottom: -4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; border: 2px solid var(--p-acento); opacity: 0; transform: scale(.4); }
+.pm-pin.is-cae .pm-pin__cuerpo { animation: pin-cae 520ms var(--ease-out) both; }
+.pm-pin.is-cae .pm-pin__onda { animation: pin-onda 1.1s var(--ease-out) 260ms both; }
+/* cae desde arriba, rebota un poco al llegar y se asienta */
+@keyframes pin-cae {
+  0% { opacity: 0; transform: translateY(-34px) scale(.9); }
+  55% { opacity: 1; transform: translateY(0) scale(1.04, .94); }
+  78% { transform: translateY(-5px) scale(.99, 1.02); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes pin-onda { 0% { opacity: .8; transform: scale(.4); } 100% { opacity: 0; transform: scale(4.2); } }
+
+/* ---------------------------------------------------------------- aviso de éxito */
+.parc-aviso { position: absolute; z-index: 40; left: 50%; bottom: calc(var(--p-s6) + 8px); translate: -50% 0; display: flex; align-items: center; gap: 10px; max-width: min(520px, 92vw); padding: 12px 8px 12px 14px;
+  border-radius: var(--p-r2); background: var(--p-tinta); color: var(--p-papel); font-size: 13.5px; font-weight: 540; box-shadow: var(--p-sh-2); animation: alta-aviso var(--d3) var(--ease-out) both; }
+.parc-aviso .parc-ic { color: #6fd7a5; }
+.parc-aviso__x { position: relative; display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; color: inherit; opacity: .7; transition: opacity var(--d2) var(--ease-out), transform var(--d2) var(--ease-out); }
+.parc-aviso__x::after { content: ""; position: absolute; inset: -8px; }
+.parc-aviso__x:active { transform: scale(.96); }
+@media (hover: hover) and (pointer: fine) { .parc-aviso__x:hover { opacity: 1; } }
+@keyframes alta-aviso { from { opacity: 0; transform: translateY(12px); } }
+
+/* ---------------------------------------------------------------- tableta y móvil */
+@media (max-width: 1180px) and (min-width: 761px) {
+  .parc-alta { width: 320px; }
+  .parc:has(.parc-alta.is-abierto) .pm__mandos { right: calc(320px + var(--p-s4) * 2); }
+  .pm__colocar { left: calc(var(--parc-izq, 16px) + (100% - var(--parc-izq, 16px) - 320px - var(--p-s4) * 2) / 2); }
+}
+@media (max-width: 760px) {
+  /* hoja inferior; la de fincas se aparta mientras tanto */
+  .parc-alta { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 82svh; z-index: 30; border-radius: var(--p-r3) var(--p-r3) 0 0; padding-bottom: env(safe-area-inset-bottom, 0px);
+    translate: 0 40px; }
+  .parc:has(.parc-alta.is-abierto) .parc-side { translate: 0 110%; }
+  .parc:has(.parc-alta.is-abierto) .pm__mandos { display: none; }
+  .parc .parc-btn--anadir { padding-inline: 0; }
+  /* las pestañas de la app (≈ 82 px) van por encima de la hoja: el formulario deja ese hueco abajo */
+  .parc-alta__form { padding-bottom: 96px; }
+  .pm__colocar { left: 50%; top: calc(var(--p-s2) + 52px + var(--p-s2)); font-size: 13px; height: 40px; max-width: calc(100vw - 24px); }
+  .parc-aviso { bottom: calc(var(--p-s4) + 76px); }
+}
+
+/* movimiento reducido: sin chincheta que cae ni onda; los paneles solo se funden */
+@media (prefers-reduced-motion: reduce) {
+  .pm-pin.is-cae .pm-pin__cuerpo, .pm-pin.is-cae .pm-pin__onda { animation: none; }
+  .parc-alta, .parc:has(.parc-alta.is-abierto) .parc-side { translate: none; transition: opacity var(--d1) linear, visibility 0s; }
+  .pm__colocar { translate: -50% 0; transition: opacity var(--d1) linear, visibility 0s; }
+  .parc-fld__err, .parc-alta__error, .parc-aviso { animation: none; }
+  .parc-alta__rueda { animation-duration: 2s; }
+  .parc-alta__pie .parc-btn:active, .parc-aviso__x:active { transform: none; }
+}
