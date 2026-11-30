@@ -171,11 +171,32 @@ class ParcelaNuevaState(rx.State):
         if self.paso == "listo":
             self.reset()
         self.error = ""
+        if self.creada_id and not (self.boundary.get("coordinates") if self.boundary else None):
+            return ParcelaNuevaState.recuperar_contorno
         return None
+
+    @rx.event
+    async def recuperar_contorno(self):
+        """Vuelve a pedir el contorno de la parcela creada (p. ej. si se perdió al recargar)."""
+        token = (await self.get_state(AuthState)).token
+        try:
+            p = await api.get(f"/api/parcels/{int(self.creada_id)}", token)
+        except api.ApiError as exc:
+            if exc.caducada:
+                return AuthState.sesion_caducada
+            return None
+        if p.get("boundary"):
+            self.boundary = p["boundary"]
+            self.contorno_valido = True
+        return ParcelaNuevaState.ver_capacidades
 
     # ---------------------------------------------------------------- editor
     @rx.event
     def poner_contorno(self, datos: dict):
+        if self.creada_id:
+            # La parcela ya existe y su contorno no cambia desde aquí. Al recargar la página el
+            # editor arranca sin dibujo y avisaría con un contorno vacío: no se debe perder.
+            return
         self.boundary = datos.get("boundary") or {}
         self.area_m2 = float(datos.get("area_m2") or 0)
         self.perimetro_m = int(datos.get("perimetro_m") or 0)

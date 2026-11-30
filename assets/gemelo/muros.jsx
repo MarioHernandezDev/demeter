@@ -78,12 +78,19 @@ function prepararCapas(map) {
   map.addSource("muros", { type: "geojson", data: fc([]) });
   map.addSource("nuevo", { type: "geojson", data: fc([]) });
   const color = ["match", ["get", "estado"], "duda", COLOR.duda, "ajustado", COLOR.ajustado, "manual", COLOR.manual, COLOR.ok];
-  const ancho = ["interpolate", ["linear"], ["zoom"], 15, 2, 18, 3.5, 20, 5];
+  // Grosor según el zoom. MapLibre solo admite ["zoom"] en una interpolación de primer nivel, así
+  // que lo que depende del muro (elegido o no) va dentro de cada parada, no envolviéndola.
+  const segunZoom = (extra, extraSel = extra) => ["interpolate", ["linear"], ["zoom"],
+    15, ["case", ["==", ["get", "sel"], true], 3 + extraSel, 2 + extra],
+    18, ["case", ["==", ["get", "sel"], true], 5 + extraSel, 3.5 + extra],
+    20, ["case", ["==", ["get", "sel"], true], 7 + extraSel, 5 + extra]];
+  const ancho = segunZoom(0);
   const pintarEncima = (capa) => map.addLayer(capa);
+  // muro elegido: un borde blanco ancho por debajo que lo destaca sobre la ortofoto
   pintarEncima({ id: "muros-sel", type: "line", source: "muros", filter: ["==", ["get", "sel"], true],
-    layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": ["+", ancho, 6], "line-opacity": 0.95, "line-blur": 1 } });
+    layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": segunZoom(8), "line-opacity": 0.95 } });
   pintarEncima({ id: "muros-halo", type: "line", source: "muros", layout: { "line-join": "round", "line-cap": "round" },
-    paint: { "line-color": "#0b120c", "line-width": ["+", ancho, 3], "line-opacity": 0.5 } });
+    paint: { "line-color": "#0b120c", "line-width": segunZoom(3), "line-opacity": 0.5 } });
   pintarEncima({ id: "muros-linea", type: "line", source: "muros", filter: ["!=", ["get", "estado"], "duda"],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: { "line-color": ["case", ["==", ["get", "peligro"], true], COLOR.borrar, color], "line-width": ancho } });
@@ -161,7 +168,7 @@ export function CapaMuros({ mapa, activo, visible, parcela = 0, entrada = [], ve
 
   useEffect(() => {
     if (!mapa || !mapa.getSource("muros")) return;
-    for (const id of CAPAS) mapa.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
+    for (const id of CAPAS) if (mapa.getLayer(id)) mapa.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
   }, [mapa, visible]);
 
   useEffect(() => {
@@ -350,7 +357,7 @@ export function CapaMuros({ mapa, activo, visible, parcela = 0, entrada = [], ve
             <>
               <span className="em-dock__sep" aria-hidden="true" />
               <button type="button" className="em-dock__btn em-dock__btn--duda" onClick={siguienteDudoso} disabled={ocupado} title="Ir al siguiente muro por revisar (N)">
-                <Icono d={I.siguiente} /><span>{dudosos} por revisar</span>
+                <Icono d={I.siguiente} /><span>{dudosos}<em className="em-largo"> por revisar</em></span>
               </button>
             </>
           ) : null}

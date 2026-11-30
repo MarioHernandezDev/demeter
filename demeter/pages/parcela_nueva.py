@@ -345,6 +345,7 @@ def parcela_nueva() -> rx.Component:
                     on_contorno=S.poner_contorno,
                     on_vista=S.poner_vista,
                     on_lugar=S.poner_lugar,
+                    contorno=S.boundary,
                     parcela=S.creada_id,
                     muros=S.muros_entrada,
                     version=S.version,

@@ -252,6 +252,7 @@ html.dark .em-dock__btn[aria-pressed="true"] span { color: rgba(18,31,6,.8); }
 .em-dock__btn:disabled { opacity: .35; cursor: default; }
 .em-dock__btn--duda { color: #9a6500; background: rgba(242,177,52,.18); }
 .em-dock__btn--duda span { color: #9a6500; font-weight: 600; }
+.em-largo { font-style: normal; }
 html.dark .em-dock__btn--duda, html.dark .em-dock__btn--duda span { color: #f2b134; }
 .em-dock__btn--duda:hover:not(:disabled) { background: rgba(242,177,52,.3); }
 .em-dock__sep { align-self: stretch; width: 1px; margin: 8px 4px; background: var(--p-linea); }
@@ -301,9 +302,15 @@ html.dark .em-pop__btn--ok { color: #121f06; }
 
 @media (max-width: 900px) {
   .pn--bancales .pn-panel { max-height: 46svh; }
-  .em-dock-zona { bottom: 32px; }
-  .em-dock__btn { min-width: 50px; height: 48px; padding: 0 6px; }
-  .em-dock__btn span { font-size: 9.5px; }
+  .em-dock-zona { bottom: 34px; }
+  .em-dock { padding: 4px; border-radius: 16px; }
+  /* en el móvil, solo iconos (el título de cada botón sigue en su title/aria) salvo el contador */
+  .em-dock__btn { min-width: 40px; height: 44px; padding: 0 6px; }
+  .em-dock__btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .em-dock__btn--duda { flex-direction: row; gap: 4px; }
+  .em-dock__btn--duda span { position: static; width: auto; height: auto; clip: auto; font-size: 12px; }
+  .em-dock__btn--duda .em-largo { display: none; }
+  .em-dock__sep { margin: 8px 2px; }
   .em-leyenda, .em-ayuda { display: none; }
   .em-pop { top: 70px; max-width: calc(100% - 24px); flex-wrap: wrap; }
   .pn-datos--3 { gap: 6px; }

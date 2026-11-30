@@ -31,6 +31,7 @@ class EditorContorno(rx.Component):
     lib_dependencies: list[str] = [MAPLIBRE]
 
     paso: Var[str]
+    contorno: Var[dict]  # contorno de la parcela ya creada: el editor lo usa si se recarga la página
 
     # Paso «bancales» (fase 3, assets/gemelo/muros.jsx)
     parcela: Var[int]  # id de la parcela creada: clave del borrador de muros en el navegador

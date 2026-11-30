@@ -166,10 +166,19 @@ según prefiera el equipo).
 | 0 | Plan | Este documento | El equipo lo revisa | ✅ |
 | 1 | Alta de parcela | `POST /api/parcels` + tests; botón activo; asistente con pasos ①②③ (sin terreno) | Se crea una parcela dibujando su contorno y aparece en el mapa | ✅ |
 | 2 | Motor en la app | Paquete `demeter/gemelo/`, router `/api/gemelo`, caché IGN, tests con ortofoto/MDT de fixture (sin red) | `pytest` pasa offline; la demo sigue funcionando | ✅ |
-| 3 | Editor de bancales | Paso ④ completo: detectar, revisar, dibujar, borrar, imán, deshacer | Corregir una parcela real en < 5 min sin leer instrucciones |  |
+| 3 | Editor de bancales | Paso ④ completo: detectar, revisar, dibujar, borrar, imán, deshacer | Corregir una parcela real en < 5 min sin leer instrucciones | ✅ |
 | 4 | Gemelo 3D y guardado | Paso ⑤⑥, `regiones.py`, `PUT /terreno`, «Editar gemelo» desde el panel | Se guarda, se recarga y se ve igual |  |
 | 5 | Base para entrenar | Consentimiento, `POST /ejemplos`, registro de versiones del modelo (§5) | Cada corrección aceptada queda guardada como ejemplo |  |
 | 6 | Pulido | Móvil, modo oscuro, accesibilidad, rendimiento (< 3 s detección si se puede), textos | Revisión en móvil real y Lighthouse sin errores de accesibilidad |  |
+
+### Notas de la fase 3 (hecha)
+
+- Paso «Bancales» entre «Datos» y «Listo»: detectar (con aviso de progreso), revisar, dibujar, borrar,
+  deshacer/rehacer, «N por revisar», «Es correcto» e imán (si hay MDT02). Editor en `assets/gemelo/muros.jsx`.
+- Los muros se guardan como **borrador en el navegador** (clave `demeter_bancales_<id>`): pasarlos a la parcela
+  es la fase 4 (`PUT /terreno`), y desde ahí «Editar gemelo» podrá reabrirlos.
+- Si se recarga la página en «Bancales», el contorno se recupera de la API (`GET /api/parcels/{id}`).
+- Probado con el IGN real en una finca de Motril: 56 muros detectados, 3 dudosos; corrección con teclado y ratón.
 
 ### Notas de la fase 2 (hecha)
 

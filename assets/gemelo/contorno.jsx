@@ -164,6 +164,7 @@ const I = {
 // ------------------------------------------------------------------------------- componente
 export function EditorContorno({
   paso = "ubicar", onContorno, onVista, onLugar,
+  contorno = null, // contorno de la parcela ya creada (Polygon GeoJSON): el borrador se borró al crearla
   // paso «bancales» (fase 3): ver muros.jsx
   parcela = 0, muros = [], version = 0, iman = false, ocupado = false, detectando = false, onMuros, onIman,
 }) {
@@ -314,7 +315,8 @@ export function EditorContorno({
 
   // ---- avisar a Reflex y guardar el borrador
   useEffect(() => {
-    if (!creada(paso)) guardarBorrador(pts, cerrado);
+    if (creada(paso)) return; // la parcela ya existe: su contorno ya no se guarda ni se cambia
+    guardarBorrador(pts, cerrado);
     cb.current.onContorno?.(resumen(pts, cerrado));
   }, [pts, cerrado]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -322,14 +324,32 @@ export function EditorContorno({
   // el siguiente «Añadir parcela» recuperaría el de una finca ya creada. Si se empieza otra
   // desde «listo», también se borra el dibujo.
   const pasoAntes = useRef(paso);
+  const encuadrada = useRef(false); // ya se encuadró la parcela creada
   useEffect(() => {
     if (creada(paso)) guardarBorrador([], false);
     else if (pasoAntes.current === "listo") {
       pasado.current = []; futuro.current = [];
       setPts([]); setCerrado(false); setSel(-1);
+      encuadrada.current = false;
     }
     pasoAntes.current = paso;
   }, [paso]);
+
+  // Parcela ya creada y sin dibujo (se recargó la página en «bancales»): el contorno sale del estado.
+  useEffect(() => {
+    if (!creada(paso) || estado.current.pts.length) return;
+    const ring = contorno?.coordinates?.[0];
+    if (!Array.isArray(ring) || ring.length < 4) return;
+    setPts(ring.slice(0, -1).map(([a, b]) => [a, b]));
+    setCerrado(true);
+  }, [contorno, paso]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Con la parcela creada, encuadrarla una vez en cuanto haya mapa y contorno (también tras recargar).
+  useEffect(() => {
+    if (!listo || !creada(paso) || pts.length < 3 || encuadrada.current) return;
+    encuadrada.current = true;
+    encuadrar(false);
+  }, [listo, paso, pts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Municipio del contorno: una sola consulta cuando se cierra (o cambia mucho de sitio).
   const ultimoLugar = useRef("");
