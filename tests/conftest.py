@@ -36,8 +36,12 @@ def api_db(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def sin_internet(monkeypatch):
-    """Ninguna prueba llama a Open-Meteo de verdad: el clima falla salvo que la prueba lo ponga."""
+def sin_internet(monkeypatch, tmp_path):
+    """Ninguna prueba llama a Open-Meteo de verdad: el clima falla salvo que la prueba lo ponga.
+
+    Tampoco toca el clima guardado en ``data/``: cada prueba usa su propio fichero temporal.
+    """
+    monkeypatch.setattr(weather, "CACHE_FILE", tmp_path / "clima_cache.json")
 
     def sin_red(latitude, longitude):
         raise OSError("sin internet (prueba)")
