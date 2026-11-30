@@ -17,6 +17,9 @@ reflex.lock/
 *.db
 *.db-journal
 
+# Último clima guardado para trabajar sin internet (se regenera solo)
+data/clima_cache.json
+
 # Secretos: se copia .env.example a .env y no se sube nunca
 .env
 .env.*
