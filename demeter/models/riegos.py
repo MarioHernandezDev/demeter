@@ -58,7 +58,9 @@ class Irrigation(SQLModel, table=True):
     # ``programado`` | ``hecho`` | ``cancelado``. Un riego cerrado no se reabre (lo vigila la API).
     status: str = Field(default="programado")
 
-    # Quién lo programó. Los usuarios no se borran (se dan de baja), así que no queda huérfano.
+    # Quién lo programó. Un usuario con riegos NO se puede borrar: ``delete_user`` lanza
+    # ``InUseError`` y hay que darlo de baja (``is_active``). Así un riego nunca queda
+    # apuntando a un usuario que ya no existe.
     created_by: int = Field(foreign_key="users.id")
     created_at: datetime = Field(default_factory=ahora_utc)
 
