@@ -23,7 +23,7 @@ from sqlmodel import Session, select
 from demeter.api import schemas as s
 from demeter.db import conexion
 from demeter.models import (
-    Alert, Parcel, Sensor, SensorData, Tank, TerrainElement, Transaction, User, Zone,
+    Alert, Irrigation, Parcel, Sensor, SensorData, Tank, TerrainElement, Transaction, User, Zone,
 )
 
 # ---------------------------------------------------------------------------------------
@@ -1050,6 +1050,155 @@ def balance(parcel_id: int) -> s.Balance:
 
 
 # ---------------------------------------------------------------------------------------
+# Riegos programados
+#
+# Nada riega de verdad: un riego programado es un recordatorio con estado (``programado`` →
+# ``hecho`` | ``cancelado``). Las reglas (que no se pisen, que la hora no haya pasado, que un riego
+# cerrado no se reabra, ``is_due``) las aplica la API (``demeter/api/routes.py``); aquí solo se
+# guarda y se consulta. ``DbIrrigationStore`` (al final) tiene los 4 métodos de ``IrrigationStore``
+# (``demeter/services/riegos.py``) para que la API cambie la versión en memoria por esta.
+# ---------------------------------------------------------------------------------------
+
+_IRRIGATION_STATUSES = ("programado", "hecho", "cancelado")
+
+
+def _irrigation(row: Irrigation) -> s.IrrigationPlan:
+    # ``is_due`` no se guarda (depende de la hora actual): lo calcula la API al devolverlo.
+    return s.IrrigationPlan(
+        id=row.id,
+        parcel_id=row.parcel_id,
+        zone_id=row.zone_id,
+        start_at=row.start_at,
+        minutes=row.minutes,
+        status=row.status,
+        created_by=row.created_by,
+        created_at=row.created_at,
+        closed_at=row.closed_at,
+        closed_by=row.closed_by,
+    )
+
+
+def _require_user(session: Session, user_id: int) -> None:
+    # Igual que ``_require_parcel``: un ``NotFoundError`` claro en vez del error genérico de la
+    # clave foránea de la base de datos.
+    if session.get(User, user_id) is None:
+        raise NotFoundError(f"El usuario {user_id} no existe")
+
+
+def create_irrigation(
+    parcel_id: int, zone_id: int | None, start_at: datetime, minutes: float, created_by: int
+) -> s.IrrigationPlan:
+    """Guarda un riego ``programado`` con ``created_at`` = ahora (UTC) y lo devuelve.
+
+    - Parcela, usuario (``created_by``) o zona inexistentes: ``NotFoundError``. Una zona de OTRA
+      parcela también cuenta como inexistente: la clave foránea sola no impediría guardarla.
+    - ``minutes`` debe ser un número finito mayor que 0 (``ValueError``). El tope de 720 y que la
+      hora no haya pasado ni esté a más de 30 días son reglas de la API.
+    - ``start_at`` sin zona horaria se toma como UTC.
+    - NO comprueba que se pise con otro riego: eso lo hace la API (``riegos.overlapping``).
+    """
+    if not (math.isfinite(minutes) and minutes > 0):
+        raise ValueError(f"Los minutos deben ser mayores que 0: {minutes!r}")
+    with conexion.open_session() as session:
+        _require_parcel(session, parcel_id)
+        _require_user(session, created_by)
+        if zone_id is not None:
+            zone = session.get(Zone, zone_id)
+            if zone is None or zone.parcel_id != parcel_id:
+                raise NotFoundError(f"La zona {zone_id} no existe en la parcela {parcel_id}")
+        row = Irrigation(
+            parcel_id=parcel_id, zone_id=zone_id, start_at=_as_utc(start_at),
+            minutes=minutes, status="programado", created_by=created_by,
+        )
+        session.add(row)
+        session.commit()
+        return _irrigation(row)
+
+
+def get_irrigation(plan_id: int) -> s.IrrigationPlan | None:
+    """Un riego por su id, o ``None`` si no existe."""
+    with conexion.open_session() as session:
+        row = session.get(Irrigation, plan_id)
+        return _irrigation(row) if row is not None else None
+
+
+def list_irrigations(
+    parcel_id: int, status: str | None = None, limit: int = 50, offset: int = 0
+) -> tuple[list[s.IrrigationPlan], int]:
+    """Los riegos de la parcela por hora de inicio (el más próximo primero). Devuelve ``(página, total)``.
+
+    - ``status``: solo los de ese estado (``None`` = todos). Un estado desconocido lanza
+      ``ValueError``.
+    - ``total`` es cuántos cumplen el filtro SIN contar la paginación (la cabecera
+      ``X-Total-Count`` de la API). Con ``limit <= 0`` la página va vacía pero ``total`` es el real;
+      un ``offset`` negativo lanza ``ValueError``.
+    - A igual hora de inicio, el id desempata, así la paginación no repite ni salta riegos.
+    - Parcela inexistente o sin riegos: ``([], 0)``.
+    """
+    if status is not None and status not in _IRRIGATION_STATUSES:
+        raise ValueError(f"Estado de riego no válido: {status!r}")
+    if offset < 0:
+        raise ValueError("offset no puede ser negativo")
+    conditions = [Irrigation.parcel_id == parcel_id]
+    if status is not None:
+        conditions.append(Irrigation.status == status)
+    with conexion.open_session() as session:
+        total = session.exec(select(func.count()).select_from(Irrigation).where(*conditions)).one()
+        if limit <= 0:
+            return [], total  # en SQLite un LIMIT negativo significa "sin límite": se evita
+        rows = session.exec(
+            select(Irrigation)
+            .where(*conditions)
+            .order_by(Irrigation.start_at, Irrigation.id)
+            .offset(offset)
+            .limit(limit)
+        ).all()
+        return [_irrigation(row) for row in rows], total
+
+
+def close_irrigation(
+    plan_id: int, status: str, closed_at: datetime, closed_by: int
+) -> s.IrrigationPlan | None:
+    """Pasa un riego a ``hecho`` o ``cancelado`` guardando cuándo y quién. ``None`` si no existe.
+
+    - ``status`` solo puede ser ``hecho`` o ``cancelado`` (``ValueError``); ``programado`` no es
+      un cierre.
+    - ``closed_by`` inexistente: ``NotFoundError``. ``closed_at`` sin zona se toma como UTC.
+    - NO comprueba el estado anterior: cerrar uno ya cerrado lo sobrescribe. Que un riego cerrado
+      no se reabra ni se cierre dos veces lo vigila la API antes de llamar aquí.
+    """
+    if status not in ("hecho", "cancelado"):
+        raise ValueError(f"Un riego solo se cierra como hecho o cancelado: {status!r}")
+    with conexion.open_session() as session:
+        row = session.get(Irrigation, plan_id)
+        if row is None:
+            return None
+        _require_user(session, closed_by)
+        row.status = status
+        row.closed_at = _as_utc(closed_at)
+        row.closed_by = closed_by
+        session.commit()
+        return _irrigation(row)
+
+
+class DbIrrigationStore:
+    """Los 4 métodos de ``IrrigationStore`` (``demeter/services/riegos.py``) sobre la base de datos.
+
+    Es solo un envoltorio de las funciones de arriba: así la API cambia de la versión en memoria a
+    esta con una línea (``get_irrigation_store``) sin que el repositorio deje de ser funciones.
+    """
+
+    def create(self, parcel_id, zone_id, start_at, minutes, created_by):
+        return create_irrigation(parcel_id, zone_id, start_at, minutes, created_by)
+
+    def get(self, plan_id):
+        return get_irrigation(plan_id)
+
+    def list(self, parcel_id, status=None, limit=50, offset=0):
+        return list_irrigations(parcel_id, status, limit, offset)
+
+    def close(self, plan_id, status, closed_at, closed_by):
+        return close_irrigation(plan_id, status, closed_at, closed_by)
 # Usuarios: cambiar el nombre o el correo y borrar (gestión de usuarios)
 #
 # ``update_user`` no edita ``username`` ni ``email`` a propósito (son la identidad de la cuenta). Estas
@@ -1108,7 +1257,10 @@ def delete_user(user_id: int) -> bool:
     """Borra un usuario **de verdad** (no se puede deshacer; para algo reversible, ``is_active``).
 
     ``True`` si lo borró, ``False`` si no existía. ``InUseError`` si es propietario de alguna parcela:
-    primero hay que pasarla a otro dueño o borrarla, para no dejarla sin propietario.
+    primero hay que pasarla a otro dueño o borrarla, para no dejarla sin propietario. También si ha
+    programado o cerrado algún riego (``irrigations.created_by`` / ``closed_by``): esos riegos
+    apuntan a él y la base de datos no deja borrarlo. En ese caso lo que corresponde es darlo de
+    baja (``is_active``), como en el resto del proyecto (decisión 24).
     """
     with conexion.open_session() as session:
         row = session.get(User, user_id)
@@ -1117,6 +1269,14 @@ def delete_user(user_id: int) -> bool:
         owned = session.exec(select(func.count()).select_from(Parcel).where(Parcel.owner_id == user_id)).one()
         if owned:
             raise InUseError(f"El usuario es propietario de {owned} parcela(s)")
+        # Los riegos guardan quién los programó y quién los cerró. Con las claves foráneas activas,
+        # borrar a ese usuario fallaría con un error genérico de la base de datos; se avisa antes.
+        irrigations = session.exec(
+            select(func.count()).select_from(Irrigation)
+            .where(or_(Irrigation.created_by == user_id, Irrigation.closed_by == user_id))
+        ).one()
+        if irrigations:
+            raise InUseError(f"El usuario ha programado o cerrado {irrigations} riego(s)")
         session.delete(row)
         session.commit()
         return True

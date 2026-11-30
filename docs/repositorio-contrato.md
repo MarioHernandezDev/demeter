@@ -100,6 +100,10 @@ repositorio ofrece lo que necesitan la pantalla de alertas y el estado de conexi
 | `list_users()` | `list[s.User]` | Todos los usuarios, sin contraseña |
 | `create_user(username, email, role, password_hash=None, google_sub=None, email_verified=False)` | `s.User` | Crea un usuario. Exige `password_hash` **o** `google_sub` (si no, `ValueError`; la base de datos también lo rechaza). Guarda el `email` sin espacios y en minúsculas. Rechaza un `username` vacío o con `@` y un `role` que no sea `admin`, `tecnico` o `lector` (`ValueError`). Si `username`, `email` o `google_sub` ya existen, lanza `AlreadyExistsError`. Recibe el `password_hash` ya calculado: nunca la contraseña en claro |
 | `update_user(user_id, changes)` | `s.User \| None` | Cambia `role`, `is_active`, `email_verified`, `password_hash` o `google_sub`, igual que `update_sensor`. `is_active` (cuenta habilitada) y `email_verified` (correo confirmado) son cosas distintas. `None` en `role`, `is_active` o `email_verified`: `ValueError`. No deja al usuario sin `password_hash` **y** sin `google_sub` (`ValueError`). `google_sub` de otro usuario: `AlreadyExistsError` |
+| `set_username(user_id, username)` | `s.User \| None` | Cambia el nombre de usuario (`update_user` no lo edita: es la identidad de la cuenta). Le quita los espacios de los extremos. Vacío o con `@`: `ValueError`. Otro usuario que ya lo usa: `AlreadyExistsError`; el suyo propio no cuenta como repetido. `None` si el usuario no existe. No toca nada más |
+| `set_email(user_id, email, email_verified)` | `s.User \| None` | Cambia el correo (se guarda sin espacios y en minúsculas) y deja `email_verified` como se indique: quien llama decide si queda verificado (la API lo pone a `True` al confirmar el enlace del correo nuevo, o cuando lo cambia un admin). Vacío: `ValueError`. De otro usuario, sin mirar mayúsculas: `AlreadyExistsError`; el suyo propio no cuenta. `None` si el usuario no existe |
+| `count_parcels_owned(user_id)` | `int` | Cuántas parcelas pertenecen al usuario, **también las dadas de baja**. Un usuario que no existe: 0. Es lo que impide borrar a un propietario |
+| `delete_user(user_id)` | `bool` | Borra un usuario **de verdad** (no se puede deshacer; para algo reversible, `is_active`). `True` si lo borró, `False` si no existía. `InUseError` si es propietario de alguna parcela (también de baja) o ha programado o cerrado algún riego: hay que pasar o borrar eso antes, o darlo de baja. Libera su nombre y su correo |
 | `get_terrain(parcel_id)` | `s.Terrain \| None` | Todo lo del editor 3D: parcela, zonas, elementos, sensores (también los desactivados) y depósitos. Devuelve también las parcelas de baja, como `get_parcel` |
 | `create_zone(parcel_id, body, area_m2)` | `s.Zone` | Crea una zona. La API calcula `area_m2`. Parcela inexistente: `NotFoundError` |
 | `create_element(parcel_id, body)` | `s.TerrainElement` | Crea un árbol, bancal o camino. Parcela inexistente: `NotFoundError` |
@@ -109,11 +113,29 @@ repositorio ofrece lo que necesitan la pantalla de alertas y el estado de conexi
 | `create_transaction(parcel_id, body)` | `s.Transaction` | Crea un movimiento. Parcela inexistente: `NotFoundError` |
 | `balance(parcel_id)` | `s.Balance` | Ingresos, gastos y saldo, redondeados a 2 decimales al final. `by_category` con ingresos en positivo y gastos en negativo, compensados dentro de cada categoría. Sin movimientos (o parcela inexistente): todo a 0 |
 
+### 4.4 Riegos programados
+
+Nada riega de verdad: un riego es un recordatorio con estado (`programado` → `hecho` | `cancelado`). El repositorio **solo guarda y consulta**; las reglas (que no se pisen dos riegos, que la hora no haya pasado ni esté a más de 30 días, que un riego cerrado no se reabra, `is_due`) las aplica la API.
+
+| Función | Devuelve | Qué hace |
+|---|---|---|
+| `create_irrigation(parcel_id, zone_id, start_at, minutes, created_by)` | `s.IrrigationPlan` | Guarda un riego `programado` con `created_at` = ahora (UTC). `zone_id=None`: toda la parcela. Parcela, usuario o zona inexistentes: `NotFoundError`; **una zona de otra parcela cuenta como inexistente**. `minutes` no finito o ≤ 0: `ValueError`. Un `start_at` sin zona se toma como UTC. **No comprueba solapes**: eso es de la API |
+| `get_irrigation(plan_id)` | `s.IrrigationPlan \| None` | Un riego por su id |
+| `list_irrigations(parcel_id, status=None, limit=50, offset=0)` | `(list[s.IrrigationPlan], int)` | Los riegos de la parcela por hora de inicio (el más próximo primero; el id desempata) y el total sin paginar, para `X-Total-Count`. `status` desconocido u `offset` negativo: `ValueError`. Con `limit <= 0`, página vacía y total real. Parcela inexistente: `([], 0)` |
+| `close_irrigation(plan_id, status, closed_at, closed_by)` | `s.IrrigationPlan \| None` | Pasa a `hecho` o `cancelado` y guarda quién y cuándo. `None` si no existe. Otro `status`: `ValueError`. `closed_by` inexistente: `NotFoundError`. **No comprueba el estado anterior**: cerrar uno ya cerrado lo sobrescribe; eso lo vigila la API |
+
+**Borrar usuarios:** `delete_user` lanza `InUseError` si el usuario ha programado o cerrado algún riego (`created_by` / `closed_by`), además de si es propietario de una parcela. La base de datos no deja borrarlo y lo que corresponde es darlo de baja (`is_active`).
+
+`is_due` sale siempre `False` del repositorio: depende de la hora actual y lo calcula la API (`_plan_view`).
+
+**`DbIrrigationStore`** tiene los 4 métodos de `IrrigationStore` (`demeter/services/riegos.py`: `create`, `get`, `list`, `close`) y delega en las funciones de arriba. Para usar la base de datos en lugar de la versión en memoria, `get_irrigation_store` (en `routes.py`) solo tiene que devolver `DbIrrigationStore()`. Los tests de `test_repository.py` pasan el mismo guion contra `InMemoryIrrigationStore` y contra `DbIrrigationStore`, para que el cambio no se note.
+
 ## 5. Errores
 
 Hay dos, y se importan de `demeter.db.repositorio`:
 
 - `NotFoundError`: una escritura apunta a algo que no existe.
+- `InUseError`: no se puede borrar porque otra cosa depende de ello (`delete_user` con parcelas o riegos).
 - `AlreadyExistsError`: se intenta crear algo único que ya existe (`username`, `email` o `google_sub`) o repetir el nombre de una parcela activa del mismo propietario (`create_parcel` y reactivar con `set_parcel_active`).
 
 ## 6. Preguntas abiertas y decisiones

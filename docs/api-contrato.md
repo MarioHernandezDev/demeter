@@ -199,10 +199,12 @@ o lo `cancela`. Si algún día hay una válvula automática, sería ella quien l
 - Estados: `programado` → `hecho` | `cancelado`. Un riego cerrado no se reabre.
 - Reglas: la hora no puede haber pasado ni estar a más de 30 días; de 0 a 720 minutos; dos riegos
   `programado` no se pisan en la misma zona (ni uno de toda la parcela con otro cualquiera).
-- **Hoy se guardan en memoria**: se pierden al reiniciar el servidor. Cuando esté la tabla en la BD
-  solo hay que cambiar `get_irrigation_store` (en `routes.py`).
+- **Se guardan en la base de datos** (tabla `irrigations`, `DbIrrigationStore` en el repositorio) y
+  sobreviven a reiniciar el servidor. La versión en memoria (`InMemoryIrrigationStore`) queda como modelo de
+  la interfaz y para las pruebas, que corren las mismas reglas contra las dos.
+- **Quien programa o cierra un riego no se puede eliminar** (`DELETE /users/{id}` da 409): hay que darlo de baja.
 
-**Interfaz para el repositorio** (`demeter/services/riegos.py`, clase `IrrigationStore`). La versión en
+**Interfaz del almacén** (`demeter/services/riegos.py`, clase `IrrigationStore`; la implementación de verdad es `DbIrrigationStore`). La versión en
 memoria (`InMemoryIrrigationStore`) y sus pruebas (`tests/test_riego_programado.py`) sirven de modelo:
 
 | Método | Qué hace |
