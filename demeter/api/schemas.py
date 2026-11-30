@@ -336,6 +336,9 @@ class SensorSnapshot(BaseModel):
     recent: list[float] = Field(default_factory=list)  # últimos 20 valores, de antiguo a reciente
 
 
+WeatherCondition = Literal["sun", "partly", "cloud", "fog", "drizzle", "rain", "snow", "storm"]
+
+
 class WeatherNow(BaseModel):
     """Tiempo actual en la parcela."""
 
@@ -344,6 +347,7 @@ class WeatherNow(BaseModel):
     wind_kmh: float
     rain_mm: float
     description: str = ""
+    condition: Optional[WeatherCondition] = None  # para elegir el icono; nulo si no se conoce
 
 
 class WeatherHour(BaseModel):
@@ -355,15 +359,37 @@ class WeatherHour(BaseModel):
     rain_mm: float
 
 
+_Day = date  # ``date: date`` dentro de la clase taparía el tipo con el nombre del campo
+
+
+class WeatherDay(BaseModel):
+    """Previsión de un día entero (día **local** de la parcela, no UTC)."""
+
+    date: _Day
+    temperature_max_c: float
+    temperature_min_c: float
+    rain_probability_pct: float  # la máxima del día
+    rain_mm: float  # lo que se espera que caiga en el día
+    description: str = ""
+    condition: Optional[WeatherCondition] = None
+
+
 class Weather(BaseModel):
-    """Clima real de la parcela y previsión. ``GET /api/parcels/{id}/weather``."""
+    """Clima real de la parcela y previsión. ``GET /api/parcels/{id}/weather``.
+
+    ``forecast`` es hora a hora (24 h) y ``daily`` día a día (7 días, empezando hoy): la primera
+    sirve para el riego y las gráficas; la segunda, para la tarjeta «7 días» del panel.
+    """
 
     parcel_id: int
-    updated_at: datetime
+    updated_at: datetime  # cuándo se descargó de Open-Meteo
     current: WeatherNow
     forecast: list[WeatherHour] = Field(default_factory=list)
+    daily: list[WeatherDay] = Field(default_factory=list)
     source: str = "Open-Meteo"
-    stale: bool = False  # true: no se pudo actualizar y son los últimos datos que hubo (hasta 6 h)
+    # true: no se pudo actualizar y son los últimos datos que hubo (hasta 48 h). Se enseña con
+    # ``updated_at`` («actualizado hace…») y solo con las horas y días que aún no han pasado.
+    stale: bool = False
 
 
 class Tank(BaseModel):
@@ -577,6 +603,75 @@ class IrrigationFactors(BaseModel):
     rain_probability_pct: Optional[float] = None  # máxima en las próximas 24 h
     rain_mm_24h: Optional[float] = None  # lluvia total prevista en 24 h
     tank_level_pct: Optional[float] = None
+
+
+class IrrigationSimulationIn(BaseModel):
+    """Cuerpo de ``POST /api/parcels/{id}/irrigation/simulate``: «¿qué pasa si riego X minutos?»."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    minutes: float = Field(gt=0, le=720)
+    zone_id: Optional[int] = None  # sin zona, se usan todas las de cultivo de la parcela
+    flow_l_min: Optional[float] = Field(default=None, gt=0, le=5000)  # por defecto, el de la bomba
+
+
+class IrrigationSimulation(BaseModel):
+    """Resultado de la simulación. **Es una estimación**: ``assumptions`` dice con qué cuentas."""
+
+    parcel_id: int
+    zone_id: Optional[int] = None
+    zone_name: str
+    area_m2: float
+    minutes: float
+    liters: float  # minutos × caudal
+    mm: float  # litros por m² (1 L/m² = 1 mm)
+    moisture_before_pct: Optional[float] = None  # humedad del suelo ahora; nulo si no hay lectura
+    moisture_after_pct: Optional[float] = None  # estimada tras regar
+    moisture_gain_pct: float  # puntos de humedad que subiría
+    target_pct: Optional[float] = None  # la humedad «cómoda» (umbral bajo + 60 % del rango)
+    suggested_minutes: Optional[int] = None  # minutos para llegar a esa humedad cómoda
+    available_l: float  # agua en los depósitos ahora
+    tank_after_l: float  # agua que quedaría
+    tank_after_pct: Optional[float] = None
+    enough_water: bool
+    warnings: list[str] = Field(default_factory=list)
+    estimate: bool = True
+    assumptions: dict[str, float] = Field(default_factory=dict)
+
+
+IrrigationStatus = Literal["programado", "hecho", "cancelado"]
+
+
+class IrrigationPlanCreate(BaseModel):
+    """Cuerpo de ``POST /api/parcels/{id}/irrigations``: programar un riego."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    start_at: datetime  # sin zona horaria se toma como UTC
+    minutes: float = Field(gt=0, le=720)
+    zone_id: Optional[int] = None  # sin zona, se riega toda la parcela
+
+
+class IrrigationPlanUpdate(BaseModel):
+    """Cuerpo de ``PATCH /api/irrigations/{id}``: cerrar un riego programado."""
+
+    status: Literal["hecho", "cancelado"]
+
+
+class IrrigationPlan(BaseModel):
+    """Un riego programado. Nada riega de verdad: ``hecho`` lo marca una persona («ya he regado»)."""
+
+    id: int
+    parcel_id: int
+    zone_id: Optional[int] = None
+    start_at: datetime
+    minutes: float
+    status: IrrigationStatus = "programado"
+    created_by: int  # id del usuario que lo programó
+    created_at: datetime
+    closed_at: Optional[datetime] = None  # cuándo se marcó hecho o cancelado
+    closed_by: Optional[int] = None
+    is_due: bool = False  # programado y ya es la hora (o pasó): toca regar y confirmar
 
 
 class IrrigationAdvice(BaseModel):

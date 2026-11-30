@@ -139,7 +139,7 @@ misma ruta de guardado pero **nunca genera alertas**: es historia, no lo que pas
 | Lecturas: ingesta, histórico, consulta | **BD** |
 | Alertas (motor, listado, leer, «leer todas») y dashboard | **BD** |
 | WebSocket del dashboard y eventos por parcela | **BD** |
-| Clima y previsión | **Real** (Open-Meteo, con caché y reserva) |
+| Clima y previsión (24 h y 7 días) | **Real** (Open-Meteo; caché en memoria y en disco, sirve el último conocido hasta 48 h sin internet) |
 | Login y usuarios (alta, roles, baja) | **BD** (`DbUserStore`); entrada por usuario o por correo |
 | Predicción a 24 h y consejo de riego | **BD** + clima real (cálculo de Mario H. sobre lecturas, zonas, depósitos y previsión guardados) |
 | Terreno, zonas, elementos, depósitos y agua, costes | **BD** |
@@ -160,6 +160,7 @@ predicción 404, consejo `wait`). Lo que llena la base de datos es el simulador 
 | `DEMETER_JWT_SECRET` | Firma de los tokens | aleatorio al arrancar |
 | `DEMETER_JWT_MINUTES` | Duración del token | `60` |
 | `DEMETER_WEATHER_URL` | Servidor del clima | Open-Meteo |
+| `DEMETER_WEATHER_CACHE` | Fichero donde se guarda el último clima | `data/clima_cache.json` |
 | `DEMETER_SEED` | Rellenar con datos de ejemplo al arrancar en Docker | `1` en `docker-compose.yml` |
 | `DEMETER_SIN_VIGILANCIA` | `1` desactiva la vigilancia OFFLINE (pruebas) | no definida |
 
