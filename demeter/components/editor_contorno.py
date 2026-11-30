@@ -9,6 +9,10 @@ Fase 1 del gemelo digital (``docs/plan-gemelo-digital.md``). El componente React
   o ``None`` si aún no vale), ``area_m2``, ``perimetro_m``, ``lado_max_m``, ``valido`` y ``motivo``.
 - ``on_vista(datos)``: al mover el mapa, con el ``zoom``.
 - ``on_lugar(texto)``: el municipio donde cae el contorno (OpenStreetMap), para proponerlo.
+
+En el paso ``"bancales"`` monta además el editor de muros (``assets/gemelo/muros.jsx``): recibe
+los muros que manda el estado (``muros`` + ``version``), deja revisarlos, dibujarlos y borrarlos,
+y devuelve cada cambio con ``on_muros``; ``on_iman(ids)`` pide pegarlos al relieve.
 """
 
 from __future__ import annotations
@@ -28,9 +32,19 @@ class EditorContorno(rx.Component):
 
     paso: Var[str]
 
+    # Paso «bancales» (fase 3, assets/gemelo/muros.jsx)
+    parcela: Var[int]  # id de la parcela creada: clave del borrador de muros en el navegador
+    muros: Var[list[dict]]  # muros que manda el estado (detección, imán)…
+    version: Var[int]  # …cada vez que sube, el editor los toma como nuevos (con deshacer)
+    iman: Var[bool]  # hay MDT02 en la zona: enseñar el imán
+    ocupado: Var[bool]
+    detectando: Var[bool]
+
     on_contorno: rx.EventHandler[lambda datos: [datos]]
     on_vista: rx.EventHandler[lambda datos: [datos]]
     on_lugar: rx.EventHandler[lambda texto: [texto]]
+    on_muros: rx.EventHandler[lambda datos: [datos]]  # {muros, metros} tras cada cambio
+    on_iman: rx.EventHandler[lambda ids: [ids]]  # ids de los muros a pegar (vacío = todos)
 
 
 editor_contorno = EditorContorno.create

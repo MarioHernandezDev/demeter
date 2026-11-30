@@ -2,7 +2,9 @@
 
 from demeter.api import schemas as s
 from demeter.api.geo import rectangle
-from demeter.state.parcela_nueva import cuerpo, cultivo_final, faltan, formato_area
+from demeter.state.parcela_nueva import (
+    PASOS, UMBRAL_DUDA, aplicar_ajuste, cuerpo, cultivo_final, faltan, formato_area, muros_de_deteccion, por_revisar,
+)
 
 
 def test_cultivo_final_usa_el_texto_libre_con_otro():
@@ -29,3 +31,70 @@ def test_formato_area():
     assert formato_area(9600) == "9.600 m²"
     assert formato_area(18200) == "1,82 ha"
     assert formato_area(20000) == "2 ha"
+
+
+# ---------------------------------------------------------------- paso «Bancales» (fase 3)
+LINEA = [[-3.53, 36.75], [-3.529, 36.75]]
+
+
+def test_los_bancales_van_entre_datos_y_listo():
+    assert PASOS.index("datos") < PASOS.index("bancales") < PASOS.index("listo")
+
+
+def test_muros_de_deteccion_tienen_id_origen_y_descartan_los_cortos():
+    r = {"muros": [{"coordinates": LINEA, "conf": 0.9}, {"coordinates": LINEA[:1], "conf": 1}, {"coordinates": LINEA, "conf": 0.4}]}
+    m = muros_de_deteccion(r)
+    assert [x["id"] for x in m] == ["a0", "a2"]
+    assert all(x["origen"] == "auto" and x["revisado"] is False for x in m)
+    assert muros_de_deteccion({}) == []
+
+
+def test_por_revisar_cuenta_solo_los_dudosos_sin_revisar():
+    muros = [
+        {"id": "a", "origen": "auto", "conf": UMBRAL_DUDA - 0.01, "revisado": False},
+        {"id": "b", "origen": "auto", "conf": UMBRAL_DUDA - 0.2, "revisado": True},
+        {"id": "c", "origen": "auto", "conf": UMBRAL_DUDA, "revisado": False},
+        {"id": "d", "origen": "manual", "conf": 0.1, "revisado": False},
+    ]
+    assert por_revisar(muros) == 1
+
+
+def test_aplicar_ajuste_solo_cambia_los_que_se_movieron():
+    muros = [
+        {"id": "a", "coordinates": LINEA, "origen": "auto", "conf": 0.5, "revisado": False},
+        {"id": "b", "coordinates": LINEA, "origen": "manual", "conf": 1, "revisado": True},
+        {"id": "c", "coordinates": LINEA, "origen": "auto", "conf": 0.9, "revisado": False},
+    ]
+    nueva = [[-3.53, 36.7501], [-3.529, 36.7501]]
+    r = {"muros": [{"coordinates": nueva, "movido_m": 1.2}, {"coordinates": LINEA, "movido_m": 0.0}]}
+    salida = aplicar_ajuste(muros, ["a", "b"], r)
+    assert salida[0]["coordinates"] == nueva and salida[0]["origen"] == "ajustado" and salida[0]["revisado"] is True
+    assert salida[1] == muros[1]  # sin escalón cerca: no se toca
+    assert salida[2] == muros[2]  # no se pidió
+    assert por_revisar(salida) == 0
+
+
+def test_send_admite_un_timeout_propio(monkeypatch):
+    import asyncio
+
+    from demeter.state import api
+
+    visto = {}
+
+    class Resp:
+        status_code = 200
+        content = b"{}"
+
+        def json(self):
+            return {}
+
+    async def pedir(method, path, token, **kwargs):
+        visto.update(kwargs)
+        return Resp()
+
+    monkeypatch.setattr(api, "_pedir", pedir)
+    asyncio.run(api.send("POST", "/x", "t", {"a": 1}, timeout=120))
+    assert visto == {"json": {"a": 1}, "timeout": 120}
+    visto.clear()
+    asyncio.run(api.send("POST", "/x", "t", {"a": 1}))
+    assert visto == {"json": {"a": 1}}

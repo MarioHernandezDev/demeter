@@ -1,9 +1,15 @@
-"""Estado del asistente «Añadir parcela» (``/parcelas/nueva``), fase 1 del gemelo digital.
+"""Estado del asistente «Añadir parcela» (``/parcelas/nueva``): fases 1 y 3 del gemelo digital.
 
-Pasos: ``ubicar`` → ``contorno`` → ``datos`` → ``listo``. El dibujo vive en el componente React
-(:mod:`demeter.components.editor_contorno`), que avisa aquí de cada cambio; este estado guarda el
-contorno, el formulario y crea la parcela con ``POST /api/parcels``. Las fases siguientes
-(bancales y gemelo 3D) se enganchan después de ``datos``.
+Pasos: ``ubicar`` → ``contorno`` → ``datos`` → ``bancales`` → ``listo``. El dibujo vive en el
+componente React (:mod:`demeter.components.editor_contorno`), que avisa aquí de cada cambio; este
+estado guarda el contorno, el formulario y crea la parcela con ``POST /api/parcels``.
+
+En ``bancales`` el editor muestra los muros y deja corregirlos (dibujar, borrar, marcar como
+revisado); aquí se piden al motor (``POST /api/gemelo/detectar``) y se ajustan al relieve
+(``POST /api/gemelo/ajustar``). Cuando el estado cambia los muros (detección o imán) sube
+``version`` y el editor los toma como nuevos, con su deshacer. El editor devuelve los muros
+corregidos con ``poner_muros`` cada vez que cambian. Guardarlos en la parcela llega con el gemelo
+3D (fase 4); mientras, el editor los conserva como borrador en el navegador.
 
 Las reglas que no dependen de Reflex (qué paso se puede abrir, el cuerpo de la petición) son
 funciones sueltas para poder probarlas sin servidor.
@@ -16,8 +22,10 @@ import reflex as rx
 from demeter.state import api
 from demeter.state.auth import AuthState
 
-PASOS = ("ubicar", "contorno", "datos", "listo")
-TITULOS = {"ubicar": "Ubicar", "contorno": "Contorno", "datos": "Datos", "listo": "Listo"}
+PASOS = ("ubicar", "contorno", "datos", "bancales", "listo")
+TITULOS = {"ubicar": "Ubicar", "contorno": "Contorno", "datos": "Datos", "bancales": "Bancales", "listo": "Listo"}
+TIMEOUT_DETECCION_S = 120  # la primera vez descarga la ortofoto del IGN: puede tardar
+UMBRAL_DUDA = 0.7  # por debajo de esta confianza un muro detectado se marca «por revisar»
 ZOOM_DIBUJO = 15.5  # por debajo no se distinguen los árboles: mejor acercarse antes de dibujar
 CULTIVOS = ("aguacate", "mango", "chirimoya", "olivo", "almendro", "cítricos", "hortalizas")
 ROLES_EDITORES = ("admin", "tecnico")
@@ -39,6 +47,35 @@ def faltan(nombre: str, lugar: str, cultivo: str) -> str:
     if not huecos:
         return ""
     return "Falta " + (huecos[0] if len(huecos) == 1 else ", ".join(huecos[:-1]) + " y " + huecos[-1])
+
+
+def muros_de_deteccion(respuesta: dict) -> list[dict]:
+    """Los muros de ``/api/gemelo/detectar`` en el formato del editor (con ``id`` y ``origen``)."""
+    return [
+        {"id": f"a{i}", "coordinates": m["coordinates"], "conf": float(m.get("conf", 1.0)), "origen": "auto", "revisado": False}
+        for i, m in enumerate(respuesta.get("muros") or [])
+        if len(m.get("coordinates") or []) >= 2
+    ]
+
+
+def aplicar_ajuste(muros: list[dict], ids: list[str], respuesta: dict) -> list[dict]:
+    """Sustituye la forma de los muros ``ids`` por la que devolvió ``/api/gemelo/ajustar`` (mismo orden).
+
+    Los que el imán movió quedan como ``ajustado`` y revisados (el relieve confirma el escalón);
+    los que no tenían escalón cerca no cambian."""
+    nuevos = dict(zip(ids, respuesta.get("muros") or []))
+    salida = []
+    for m in muros:
+        a = nuevos.get(m["id"])
+        if a and a.get("movido_m", 0) > 0:
+            m = {**m, "coordinates": a["coordinates"], "origen": "ajustado", "revisado": True}
+        salida.append(m)
+    return salida
+
+
+def por_revisar(muros: list[dict]) -> int:
+    """Muros detectados con confianza baja que nadie ha revisado todavía."""
+    return sum(1 for m in muros if m.get("origen") == "auto" and not m.get("revisado") and m.get("conf", 1) < UMBRAL_DUDA)
 
 
 def formato_area(m2: float) -> str:
@@ -76,6 +113,17 @@ class ParcelaNuevaState(rx.State):
     creada_nombre: str = ""
     creada_area: float = 0.0
 
+    # Bancales (fase 3)
+    muros: list[dict] = []  # lo que hay ahora en el editor
+    muros_entrada: list[dict] = []  # lo que el estado le manda al editor (detección, imán)
+    version: int = 0  # sube cada vez que el estado manda muros nuevos
+    metros_muro: int = 0
+    detectando: bool = False
+    ajustando: bool = False
+    detectado: bool = False
+    hay_mdt02: bool = False
+    aviso: str = ""
+
     # ---------------------------------------------------------------- derivados
     @rx.var
     def indice(self) -> int:
@@ -100,6 +148,18 @@ class ParcelaNuevaState(rx.State):
     @rx.var
     def puede_crear(self) -> bool:
         return self.contorno_valido and not self.falta and not self.enviando
+
+    @rx.var
+    def n_muros(self) -> int:
+        return len(self.muros)
+
+    @rx.var
+    def n_dudosos(self) -> int:
+        return por_revisar(self.muros)
+
+    @rx.var
+    def ocupado(self) -> bool:
+        return self.detectando or self.ajustando
 
     # ---------------------------------------------------------------- carga
     @rx.event
@@ -143,8 +203,10 @@ class ParcelaNuevaState(rx.State):
             return
         if paso in ("datos", "listo") and not self.contorno_valido:
             return
-        if paso == "listo":
-            return  # a «listo» solo se llega creando la parcela
+        if self.creada_id and paso in ("ubicar", "contorno", "datos"):
+            return  # la parcela ya existe: su contorno y sus datos no se cambian desde aquí
+        if paso in ("bancales", "listo") and not self.creada_id:
+            return  # a estos pasos solo se llega creando la parcela
         self.paso = paso
         self.error = ""
 
@@ -198,5 +260,104 @@ class ParcelaNuevaState(rx.State):
         self.creada_id = int(p["id"])
         self.creada_nombre = p["name"]
         self.creada_area = float(p.get("area_m2") or 0)
-        self.paso = "listo"
+        self.paso = "bancales"
         yield rx.toast.success(f"«{p['name']}» ya está en tus parcelas")
+        yield ParcelaNuevaState.ver_capacidades
+
+    # ---------------------------------------------------------------- bancales
+    @rx.event
+    async def ver_capacidades(self):
+        """¿Hay relieve fino (MDT02) en la zona? Enciende el imán del editor."""
+        ring = (self.boundary.get("coordinates") or [[]])[0]
+        if not ring:
+            return
+        lons, lats = [p[0] for p in ring], [p[1] for p in ring]
+        token = (await self.get_state(AuthState)).token
+        try:
+            cap = await api.get("/api/gemelo/capacidades", token, {"s": min(lats), "w": min(lons), "n": max(lats), "e": max(lons)})
+        except api.ApiError:
+            self.hay_mdt02 = False
+            return
+        self.hay_mdt02 = bool(cap.get("mdt02"))
+
+    @rx.event
+    def poner_muros(self, datos: dict):
+        """El editor avisa de cada cambio: ``{muros: [...], metros: n}``."""
+        self.muros = list(datos.get("muros") or [])
+        self.metros_muro = int(datos.get("metros") or 0)
+
+    def _mandar(self, muros: list[dict]) -> None:
+        self.muros = muros
+        self.muros_entrada = muros
+        self.version += 1
+
+    def _fallo(self, exc: api.ApiError, que: str):
+        """Traduce un error de la API a un aviso en el panel (o cierra la sesión si caducó)."""
+        if exc.caducada:
+            return AuthState.sesion_caducada
+        if exc.status == 0:
+            self.aviso = "No se puede conectar con el servidor."
+        elif exc.status in (409, 422, 502, 503) and exc.detail:
+            self.aviso = exc.detail
+        else:
+            self.aviso = f"No se ha podido {que} ({exc.detail or exc.status})."
+        return None
+
+    @rx.event
+    async def detectar(self):
+        if self.ocupado or not self.boundary:
+            return
+        self.detectando = True
+        self.aviso = ""
+        yield
+        token = (await self.get_state(AuthState)).token
+        try:
+            r = await api.send("POST", "/api/gemelo/detectar", token, {"boundary": self.boundary}, timeout=TIMEOUT_DETECCION_S)
+        except api.ApiError as exc:
+            self.detectando = False
+            siguiente = self._fallo(exc, "detectar los bancales")
+            if siguiente:
+                yield siguiente
+            return
+        # se conservan los muros dibujados a mano: la detección solo sustituye a la anterior
+        manuales = [m for m in self.muros if m.get("origen") == "manual"]
+        auto = muros_de_deteccion(r)
+        self._mandar(auto + manuales)
+        self.detectando = False
+        self.detectado = True
+        dudosos = por_revisar(auto)
+        if not auto:
+            yield rx.toast.info("No he encontrado muros. Si los hay, dibújalos a mano.")
+        else:
+            yield rx.toast.success(f"{len(auto)} muros encontrados" + (f": revisa los {dudosos} en amarillo" if dudosos else ""))
+
+    @rx.event
+    async def iman(self, ids: list):
+        """Pega al escalón real los muros ``ids`` (todos si viene vacío)."""
+        if self.ocupado or not self.muros or not self.hay_mdt02:
+            return
+        elegidos = [m for m in self.muros if not ids or m["id"] in ids]
+        if not elegidos:
+            return
+        self.ajustando = True
+        self.aviso = ""
+        yield
+        token = (await self.get_state(AuthState)).token
+        body = {"boundary": self.boundary, "muros": [m["coordinates"] for m in elegidos]}
+        try:
+            r = await api.send("POST", "/api/gemelo/ajustar", token, body, timeout=TIMEOUT_DETECCION_S)
+        except api.ApiError as exc:
+            self.ajustando = False
+            siguiente = self._fallo(exc, "ajustar los muros")
+            if siguiente:
+                yield siguiente
+            return
+        self._mandar(aplicar_ajuste(self.muros, [m["id"] for m in elegidos], r))
+        self.ajustando = False
+        movidos = len(elegidos) - int(r.get("sin_escalon") or 0)
+        yield rx.toast.success(f"{movidos} muro{'s' if movidos != 1 else ''} pegado{'s' if movidos != 1 else ''} al relieve")
+
+    @rx.event
+    def terminar(self):
+        if not self.ocupado:
+            self.paso = "listo"

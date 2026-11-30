@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { CapaMuros } from "./muros.jsx";
 
 const OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const PNOA =
@@ -136,6 +137,8 @@ function leerBorrador() {
   return null;
 }
 
+const creada = (paso) => paso === "bancales" || paso === "listo";
+
 function guardarBorrador(pts, cerrado) {
   try {
     if (pts.length) localStorage.setItem(BORRADOR, JSON.stringify({ pts, cerrado }));
@@ -159,7 +162,11 @@ const I = {
 };
 
 // ------------------------------------------------------------------------------- componente
-export function EditorContorno({ paso = "ubicar", onContorno, onVista, onLugar }) {
+export function EditorContorno({
+  paso = "ubicar", onContorno, onVista, onLugar,
+  // paso «bancales» (fase 3): ver muros.jsx
+  parcela = 0, muros = [], version = 0, iman = false, ocupado = false, detectando = false, onMuros, onIman,
+}) {
   const caja = useRef(null);
   const mapa = useRef(null);
   const [listo, setListo] = useState(false);
@@ -307,14 +314,16 @@ export function EditorContorno({ paso = "ubicar", onContorno, onVista, onLugar }
 
   // ---- avisar a Reflex y guardar el borrador
   useEffect(() => {
-    if (paso !== "listo") guardarBorrador(pts, cerrado);
+    if (!creada(paso)) guardarBorrador(pts, cerrado);
     cb.current.onContorno?.(resumen(pts, cerrado));
   }, [pts, cerrado]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Al terminar (parcela creada) se olvida el borrador y, si se empieza otra, también el dibujo.
+  // En cuanto la parcela existe («bancales» o «listo») se olvida el borrador del contorno: si no,
+  // el siguiente «Añadir parcela» recuperaría el de una finca ya creada. Si se empieza otra
+  // desde «listo», también se borra el dibujo.
   const pasoAntes = useRef(paso);
   useEffect(() => {
-    if (paso === "listo") guardarBorrador([], false);
+    if (creada(paso)) guardarBorrador([], false);
     else if (pasoAntes.current === "listo") {
       pasado.current = []; futuro.current = [];
       setPts([]); setCerrado(false); setSel(-1);
@@ -358,7 +367,9 @@ export function EditorContorno({ paso = "ubicar", onContorno, onVista, onLugar }
     const map = mapa.current;
     if (!map || !listo) return;
     map.getCanvas().style.cursor = editable && !cerrado ? "crosshair" : "";
-    if ((paso === "datos" || paso === "listo") && pts.length >= 3) encuadrar(true);
+    if ((paso === "datos" || paso === "bancales" || paso === "listo") && pts.length >= 3) encuadrar(true);
+    // con los muros encima, el relleno del contorno casi desaparece para no tapar la ortofoto
+    map.setPaintProperty("forma-relleno", "fill-opacity", paso === "bancales" || paso === "listo" ? 0.04 : 0.18);
     if (!editable) { setSel(-1); setCursor(null); }
   }, [paso, listo]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -612,6 +623,22 @@ export function EditorContorno({ paso = "ubicar", onContorno, onVista, onLugar }
             <p className="ec__nota">Mide {formatoM(r.lado_max_m)} de lado: la detección automática de bancales trabaja con terrenos de hasta ~{LADO_DETECTOR_M} m. Puedes guardarla igual.</p>
           ) : null}
         </div>
+      ) : null}
+
+      {listo && parcela ? (
+        <CapaMuros
+          mapa={mapa.current}
+          activo={paso === "bancales"}
+          visible={paso === "bancales" || paso === "listo"}
+          parcela={parcela}
+          entrada={muros}
+          version={version}
+          iman={iman}
+          ocupado={ocupado}
+          detectando={detectando}
+          onMuros={onMuros}
+          onIman={onIman}
+        />
       ) : null}
 
       {aviso ? <p className="ec__aviso" role="alert">{aviso}</p> : null}

@@ -34,6 +34,7 @@ CHECK = '<path d="m5 12 5 5 9-10"/>'
 FLECHA = '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'
 ATRAS = '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>'
 CERRAR = '<path d="M6 6l12 12M18 6 6 18"/>'
+BRILLO = '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'
 
 
 # ---------------------------------------------------------------------------------------- piezas
@@ -65,7 +66,7 @@ def _kbd(tecla: str, texto: str) -> rx.Component:
 
 def _ubicar() -> rx.Component:
     return rx.fragment(
-        rx.el.p("Paso 1 de 3", class_name="pn-eyebrow"),
+        rx.el.p("Paso 1 de 4", class_name="pn-eyebrow"),
         rx.el.h2("¿Dónde está tu parcela?"),
         rx.el.p(
             "Busca el municipio o el paraje y acerca el mapa hasta que veas bien tus árboles. "
@@ -92,7 +93,7 @@ def _ubicar() -> rx.Component:
 
 def _contorno() -> rx.Component:
     return rx.fragment(
-        rx.el.p("Paso 2 de 3", class_name="pn-eyebrow"),
+        rx.el.p("Paso 2 de 4", class_name="pn-eyebrow"),
         rx.el.h2("Dibuja el borde"),
         rx.el.p(
             "Toca el mapa en cada esquina de la parcela, siguiendo la linde. "
@@ -144,7 +145,7 @@ def _chip(valor: str, texto: str) -> rx.Component:
 
 def _datos() -> rx.Component:
     return rx.el.form(
-        rx.el.p("Paso 3 de 3", class_name="pn-eyebrow"),
+        rx.el.p("Paso 3 de 4", class_name="pn-eyebrow"),
         rx.el.h2("Ponle nombre"),
         rx.el.p(rx.fragment("Superficie dibujada: ", rx.el.b(S.area_txt), "."), class_name="pn-texto"),
         rx.el.label(
@@ -197,16 +198,100 @@ def _datos() -> rx.Component:
     )
 
 
+def _bancales() -> rx.Component:
+    detectar = rx.el.button(
+        rx.cond(S.detectando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(BRILLO)),
+        rx.cond(S.detectando, "Detectando…", rx.cond(S.detectado, "Volver a detectar", "Detectar bancales")),
+        type="button",
+        on_click=S.detectar,
+        disabled=S.ocupado,
+        class_name=rx.cond(S.detectado, "pn-btn pn-btn--linea pn-btn--ancho", "pn-btn pn-btn--verde pn-btn--ancho pn-btn--grande"),
+    )
+    return rx.fragment(
+        rx.el.p("Paso 4 de 4", class_name="pn-eyebrow"),
+        rx.el.h2("Marca los bancales"),
+        rx.el.p(
+            rx.cond(
+                S.detectado,
+                "Revisa los muros sobre la ortofoto. Los amarillos son dudosos: tócalos para confirmarlos o "
+                "borrarlos, y dibuja los que falten.",
+                "Busco los muros de tus bancales en la ortofoto y el relieve del IGN. Después podrás corregirlos: "
+                "borrar los que sobren y dibujar los que falten.",
+            ),
+            class_name="pn-texto",
+        ),
+        detectar,
+        rx.el.div(
+            rx.el.div(rx.el.small("Muros"), rx.el.b(S.n_muros), class_name="pn-dato"),
+            rx.el.div(
+                rx.el.small("Por revisar"),
+                rx.el.b(S.n_dudosos),
+                class_name=rx.cond(S.n_dudosos > 0, "pn-dato is-duda", rx.cond(S.n_muros > 0, "pn-dato is-ok", "pn-dato")),
+            ),
+            rx.el.div(rx.el.small("Metros de muro"), rx.el.b(S.metros_muro), class_name="pn-dato"),
+            class_name="pn-datos pn-datos--3",
+        ),
+        rx.cond(S.aviso != "", rx.el.p(S.aviso, class_name="pn-error", role="alert")),
+        rx.cond(
+            S.hay_mdt02,
+            rx.el.p(
+                rx.el.b("Relieve fino disponible. "),
+                "Usa el imán para pegar los muros al escalón real del terreno (LiDAR del IGN, 2 m).",
+                class_name="pn-nota",
+            ),
+        ),
+        rx.el.details(
+            rx.el.summary("Atajos de teclado"),
+            rx.el.ul(
+                _kbd("V · D · B", "revisar · dibujar · borrar"),
+                _kbd("N", "siguiente muro por revisar"),
+                _kbd("C", "el muro elegido es correcto"),
+                _kbd("Supr", "borrar el muro elegido"),
+                _kbd("Intro", "terminar el muro que dibujas"),
+                _kbd("Ctrl Z", "deshacer · Ctrl Y rehacer"),
+                rx.cond(S.hay_mdt02, _kbd("M", "imán al relieve")),
+                class_name="pn-atajos",
+            ),
+            class_name="pn-plegable",
+        ),
+        _acciones(
+            rx.el.button(
+                rx.cond(S.n_muros > 0, "Terminar", "Saltar por ahora"), _icono(FLECHA),
+                type="button",
+                on_click=S.terminar,
+                disabled=S.ocupado,
+                class_name=rx.cond(S.n_muros > 0, "pn-btn pn-btn--verde", "pn-btn pn-btn--linea"),
+            ),
+        ),
+        rx.cond(
+            (S.n_dudosos > 0) & ~S.ocupado,
+            rx.el.p("Quedan muros por revisar: puedes terminar igual y corregirlos más adelante.", class_name="pn-falta"),
+        ),
+    )
+
+
 def _listo() -> rx.Component:
     return rx.fragment(
         rx.el.div(_icono(CHECK, 30), class_name="pn-hecho", aria_hidden="true"),
         rx.el.h2(rx.fragment("«", S.creada_nombre, "» ya está en tus parcelas")),
-        rx.el.p(rx.fragment("Superficie: ", rx.el.b(S.creada_area_txt), "."), class_name="pn-texto"),
+        rx.el.p(
+            rx.fragment(
+                "Superficie: ", rx.el.b(S.creada_area_txt),
+                rx.cond(S.n_muros > 0, rx.fragment(" · ", rx.el.b(S.n_muros), " muros de bancal")),
+                ".",
+            ),
+            class_name="pn-texto",
+        ),
         rx.el.div(
             rx.el.span("Muy pronto", class_name="pn-pronto__tag"),
-            rx.el.b("Gemelo digital"),
+            rx.el.b("Gemelo 3D"),
             rx.el.p(
-                "Detectaremos los bancales en la ortofoto y el relieve y podrás ver y ajustar tu finca en 3D.",
+                rx.cond(
+                    S.n_muros > 0,
+                    "Tus muros quedan como borrador en este navegador. Muy pronto podrás ver la finca en 3D, "
+                    "con la altura de cada bancal, y guardarla.",
+                    "Muy pronto podrás ver la finca en 3D, con sus bancales y la altura de cada uno.",
+                ),
             ),
             class_name="pn-pronto",
         ),
@@ -230,7 +315,11 @@ def _panel() -> rx.Component:
         ),
         _pasos(),
         rx.el.div(
-            rx.match(S.paso, ("contorno", _contorno()), ("datos", _datos()), ("listo", _listo()), _ubicar()),
+            rx.match(
+                S.paso,
+                ("contorno", _contorno()), ("datos", _datos()), ("bancales", _bancales()), ("listo", _listo()),
+                _ubicar(),
+            ),
             class_name="pn-panel__cuerpo",
             key=S.paso,
         ),
@@ -256,6 +345,14 @@ def parcela_nueva() -> rx.Component:
                     on_contorno=S.poner_contorno,
                     on_vista=S.poner_vista,
                     on_lugar=S.poner_lugar,
+                    parcela=S.creada_id,
+                    muros=S.muros_entrada,
+                    version=S.version,
+                    iman=S.hay_mdt02,
+                    ocupado=S.ocupado,
+                    detectando=S.detectando,
+                    on_muros=S.poner_muros,
+                    on_iman=S.iman,
                 ),
                 class_name="pn-mapa",
             ),
