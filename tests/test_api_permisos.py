@@ -32,7 +32,10 @@ EDITOR = {
     ("POST", "/api/parcels/{parcel_id}/zones"), ("POST", "/api/parcels/{parcel_id}/elements"),
     ("DELETE", "/api/elements/{element_id}"), ("POST", "/api/parcels/{parcel_id}/transactions"),
     ("PATCH", "/api/alerts/{alert_id}"), ("POST", "/api/alerts/ack-all"),
+    ("POST", "/api/parcels/{parcel_id}/irrigations"), ("PATCH", "/api/irrigations/{irrigation_id}"),
 }
+# Rutas POST que solo calculan (no guardan nada): vale cualquier usuario con sesión, también el lector.
+CALCULATE = {("POST", "/api/parcels/{parcel_id}/irrigation/simulate")}
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -47,7 +50,7 @@ def all_routes():
 def concrete(path):
     """Rellena los parámetros de la ruta con valores que existen en el seed."""
     for name, value in {"parcel_id": "1", "sensor_id": "t001", "user_id": "1", "alert_id": "1",
-                        "element_id": "1", "zone_id": "1"}.items():
+                        "element_id": "1", "zone_id": "1", "irrigation_id": "1"}.items():
         path = path.replace("{" + name + "}", value)
     if path.endswith("/alerts/ack-all"):
         path += "?parcel_id=1"
@@ -71,14 +74,14 @@ def auth(role="admin"):
 
 
 def test_toda_ruta_de_escritura_esta_clasificada():
-    conocidas = PUBLIC | INGEST_KEY | ADMIN | EDITOR
+    conocidas = PUBLIC | INGEST_KEY | ADMIN | EDITOR | CALCULATE
     sin_clasificar = [(m, p) for m, p in all_routes() if m in WRITE_METHODS and (m, p) not in conocidas]
     assert sin_clasificar == [], f"Rutas de escritura sin permisos declarados: {sin_clasificar}"
 
 
 def test_la_tabla_no_nombra_rutas_que_ya_no_existen():
     existentes = set(all_routes())
-    assert (PUBLIC | INGEST_KEY | ADMIN | EDITOR) <= existentes
+    assert (PUBLIC | INGEST_KEY | ADMIN | EDITOR | CALCULATE) <= existentes
 
 
 @pytest.mark.parametrize("method,path", [r for r in all_routes() if r not in PUBLIC | INGEST_KEY])
@@ -89,6 +92,11 @@ def test_sin_token_401(method, path):
 @pytest.mark.parametrize("method,path", sorted(ADMIN | EDITOR))
 def test_un_lector_no_puede_escribir(method, path):
     assert call(method, path, auth("lector")).status_code == 403
+
+
+@pytest.mark.parametrize("method,path", sorted(CALCULATE))
+def test_un_lector_si_puede_usar_lo_que_solo_calcula(method, path):
+    assert call(method, path, auth("lector")).status_code != 403
 
 
 @pytest.mark.parametrize("method,path", sorted(ADMIN))
