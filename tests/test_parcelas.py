@@ -108,3 +108,63 @@ def test_agenda_del_dia(html):
     css = (ASSETS / "parcelas" / "parcelas.css").read_text(encoding="utf-8")
     for e in ("ok", "cerca", "alerta", "sin_senal", "sin_datos"):
         assert f".parc-hora--{e}" in css
+
+
+def test_atlas_de_campo_paneles_y_ganchos(html):
+    """La pantalla «Atlas de campo»: paneles flotantes, cajón, hoja del móvil y ganchos para el mapa."""
+    for clase in ("parc-cmd", "parc-side", "parc-capas", "parc-tira-panel", "parc-cajon", "parc-hoy", "parc-asa", "parc-seg__pulgar"):
+        assert clase in html, clase
+    assert "aria-expanded" in html  # cajón, hoja, paleta de búsqueda y franja plegable
+    assert "mascota.js" not in html  # pantalla completa: sin pie con Demetreo
+    css = (ASSETS / "parcelas" / "parcelas.css").read_text(encoding="utf-8")
+    assert "html.dark .parc" in css and "--d4: 520ms" in css and "--ease-out" in css
+    assert "Schibsted" not in css and "JetBrains" not in css
+
+
+def test_las_partes_plegables_del_estado():
+    s = estado.ParcelasState
+    for nombre in ("abrir_paleta", "cerrar_paleta", "alternar_tira", "abrir_cajon", "cerrar_cajon", "alternar_capas", "poner_hoja", "alternar_hoja"):
+        assert hasattr(s, nombre), nombre
+    assert set(estado.HOJAS) == {"asomada", "media", "completa"}
+
+
+def test_la_cifra_grande_separa_la_coma():
+    from demeter.state.parcelas_vista import partes_valor
+
+    assert partes_valor("41,3 %") == {"ent": "41", "dec": "3", "uni": "%"}
+    assert partes_valor("18 %") == {"ent": "18", "dec": "", "uni": "%"}
+    assert partes_valor("—") == {"ent": "—", "dec": "", "uni": ""}
+
+
+def test_el_mapa_actualiza_por_diferencia_y_deja_ganchos():
+    jsx = (ASSETS / "parcelas" / "mapa.jsx").read_text(encoding="utf-8")
+    # Marcadores y ficha por diferencia (no se recrean en cada refresco).
+    assert "marcas.current.get(f.id)" in jsx and "marcas.current.delete(id)" in jsx
+    # Cámara, resaltado, ola y 3D.
+    assert "flyTo" in jsx and "curve: 1.4" in jsx and "jumpTo" in jsx and "ResizeObserver" in jsx
+    assert "resaltada" in jsx and "setFeatureState" in jsx and "fill-pattern" in jsx
+    # Ganchos para el JS de animaciones.
+    assert "preserveDrawingBuffer: true" in jsx
+    assert "parc:mapa-listo" in jsx and "parc:marcadores" in jsx and "pm-tag" in jsx
+    # Los colores salen de los tokens CSS, no están escritos en el JS.
+    assert "--p-acento" in jsx and "COLOR." not in jsx
+    assert (ASSETS / "parcelas" / "mapa.css").is_file()
+    assert "prefers-reduced-motion" in (ASSETS / "parcelas" / "mapa.css").read_text(encoding="utf-8")
+
+
+def test_la_camara_solo_vuela_cuando_el_usuario_elige():
+    from demeter.components.mapa_parcelas import MapaParcelas
+
+    assert "seleccionada" in MapaParcelas.get_fields()
+    jsx = (ASSETS / "parcelas" / "mapa.jsx").read_text(encoding="utf-8")
+    # El efecto de la cámara depende de `seleccionada`, no de `destacada` (que cambia sola al reordenar).
+    assert "}, [seleccionada, listo]);" in jsx and "selAnterior.current === seleccionada" in jsx
+    assert "destAnterior" not in jsx
+
+
+def test_resaltado_cruzado_lista_y_mapa(html):
+    from demeter.components.mapa_parcelas import MapaParcelas
+
+    assert "resaltada" in MapaParcelas.get_props()
+    assert hasattr(estado.ParcelasState, "resaltar") and "resaltada" in estado.ParcelasState.__fields__
+    assert "is-hl" in html and "/parcelas/mapa.css" in html
