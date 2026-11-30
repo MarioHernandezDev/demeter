@@ -358,6 +358,84 @@ def last_readings(parcel_id: int) -> dict[str, s.Reading]:
 # ---------------------------------------------------------------------------------------
 
 
+def _name_key(name: str) -> str:
+    """Forma de un nombre para compararlo: sin espacios de más y sin distinguir mayúsculas.
+
+    Se usa ``casefold`` (no ``lower``) para que también funcione con acentos y la «ñ»: la función
+    ``lower()`` de SQLite solo entiende ASCII, por eso la comparación se hace aquí en Python.
+    """
+    return " ".join(name.split()).casefold()
+
+
+def _check_parcel_name_free(session: Session, owner_id: int, name: str, exclude_id: int | None) -> None:
+    """Lanza ``AlreadyExistsError`` si el propietario ya tiene una parcela ACTIVA con ese nombre.
+
+    Un propietario tiene pocas parcelas, así que se traen sus nombres y se comparan en Python
+    (ver ``_name_key``). ``exclude_id`` deja fuera a la propia parcela al reactivarla.
+    """
+    query = select(Parcel.id, Parcel.name).where(Parcel.owner_id == owner_id, Parcel.is_active)
+    key = _name_key(name)
+    for parcel_id, other in session.exec(query):
+        if parcel_id != exclude_id and _name_key(other) == key:
+            raise AlreadyExistsError(f"Ya tienes una parcela activa llamada «{other}»")
+
+
+def create_parcel(
+    owner_id: int,
+    name: str,
+    location: str,
+    crop: str,
+    latitude: float,
+    longitude: float,
+    boundary: s.Polygon | None = None,
+    area_m2: float | None = None,
+) -> s.ParcelDetail:
+    """Crea una parcela ACTIVA de ``owner_id`` y la devuelve con su contorno.
+
+    El repositorio guarda, no calcula: el centro (``latitude``/``longitude``) y la superficie
+    (``area_m2``) los calcula la API a partir del contorno dibujado y llegan ya hechos.
+
+    - ``owner_id`` inexistente: ``NotFoundError``.
+    - ``name``: entre 1 y 100 caracteres, ``location`` y ``crop`` no vacíos (``ValueError``).
+    - Coordenadas finitas y dentro de rango (``ValueError``).
+    - ``boundary`` y ``area_m2`` van juntos: los dos o ninguno (``ValueError``). ``area_m2`` no
+      puede ser negativa.
+    - Nombre repetido: ``AlreadyExistsError`` si el propietario ya tiene una parcela ACTIVA con
+      el mismo nombre (sin distinguir mayúsculas ni espacios de más). Una parcela dada de baja
+      libera su nombre. Al reactivar una parcela se vuelve a comprobar (ver ``set_parcel_active``).
+    - No crea sensores ni depósitos: eso es aparte.
+    """
+    name = name.strip()
+    location = location.strip()
+    crop = crop.strip()
+    if not 1 <= len(name) <= 100:
+        raise ValueError("El nombre debe tener entre 1 y 100 caracteres")
+    if not location or not crop:
+        raise ValueError("El municipio y el cultivo no pueden estar vacíos")
+    if not (math.isfinite(latitude) and -90 <= latitude <= 90):
+        raise ValueError(f"Latitud no válida: {latitude!r}")
+    if not (math.isfinite(longitude) and -180 <= longitude <= 180):
+        raise ValueError(f"Longitud no válida: {longitude!r}")
+    if (boundary is None) != (area_m2 is None):
+        raise ValueError("El contorno y la superficie van juntos: los dos o ninguno")
+    if area_m2 is not None and not (math.isfinite(area_m2) and area_m2 >= 0):
+        raise ValueError(f"Superficie no válida: {area_m2!r}")
+
+    with conexion.open_session() as session:
+        if session.get(User, owner_id) is None:
+            raise NotFoundError(f"No existe el usuario {owner_id}")
+        _check_parcel_name_free(session, owner_id, name, exclude_id=None)
+        row = Parcel(
+            owner_id=owner_id, name=name, location=location, crop=crop,
+            latitude=latitude, longitude=longitude,
+            boundary=boundary.model_dump_json() if boundary is not None else None,
+            area_m2=area_m2, is_active=True,
+        )
+        session.add(row)
+        session.commit()
+        return _parcel_detail(row)
+
+
 def set_boundary(parcel_id: int, boundary: s.Polygon, area_m2: float) -> s.ParcelDetail | None:
     """Guarda el contorno dibujado de la parcela y su superficie.
 
@@ -387,12 +465,16 @@ def set_parcel_active(parcel_id: int, active: bool) -> s.Parcel | None:
 
     Ojo: reactivar la parcela reactiva TODOS sus sensores, también los que alguien hubiera
     desactivado por separado antes de darla de baja. Así lo fija el contrato. Devuelve ``None``
-    si la parcela no existe.
+    si la parcela no existe. Reactivar una parcela cuyo nombre ya usa otra parcela activa del
+    mismo propietario lanza ``AlreadyExistsError`` y no cambia nada.
     """
     with conexion.open_session() as session:
         row = session.get(Parcel, parcel_id)
         if row is None:
             return None
+        if active and not row.is_active:
+            # Al estar de baja su nombre pudo quedar libre y otra parcela activa usarlo después.
+            _check_parcel_name_free(session, row.owner_id, row.name, exclude_id=row.id)
         row.is_active = active
         # Un único UPDATE para todos los sensores de la parcela (no uno por sensor).
         session.exec(update(Sensor).where(Sensor.parcel_id == parcel_id).values(is_active=active))
