@@ -109,6 +109,9 @@ misma ruta de guardado pero **nunca genera alertas**: es historia, no lo que pas
   comparada en tiempo constante. Un token de usuario, aunque sea de admin, no vale para ingerir.
 - **WebSocket:** el navegador no puede poner cabeceras, así que el JWT va en la URL; se cierra
   con código 1008 si el token no vale, caduca o el usuario es dado de baja.
+- **Gestión de usuarios:** cada uno cambia su nombre, correo (con confirmación en el correo nuevo) y
+  contraseña, y puede eliminar su cuenta; un admin los lista, edita, da de baja y elimina. Cambiar la
+  contraseña cierra las demás sesiones (el token lleva una huella de la contraseña).
 - **Cuentas nuevas:** el registro propio y Google crean siempre `lector`; solo un admin sube de rol.
   Google se identifica por su `sub`, nunca por el correo. El enlace de verificación es un token
   con propósito que no vale como sesión. Login y registro tienen límite de intentos (en memoria).

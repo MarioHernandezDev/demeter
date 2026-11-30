@@ -39,6 +39,10 @@ class AlreadyExistsError(Exception):
     """Se intenta crear algo único que ya existe (``username``, ``email`` o ``google_sub``)."""
 
 
+class InUseError(Exception):
+    """No se puede borrar porque otra cosa depende de ello (p. ej. un usuario que tiene parcelas)."""
+
+
 # ---------------------------------------------------------------------------------------
 # Fechas
 #
@@ -961,3 +965,76 @@ def balance(parcel_id: int) -> s.Balance:
         balance=round(income - expense, 2),
         by_category={category: round(value, 2) for category, value in sorted(by_category.items())},
     )
+
+
+# ---------------------------------------------------------------------------------------
+# Usuarios: cambiar el nombre o el correo y borrar (gestión de usuarios)
+#
+# ``update_user`` no edita ``username`` ni ``email`` a propósito (son la identidad de la cuenta). Estas
+# funciones lo hacen aparte, con las mismas reglas que ``create_user``: el correo en minúsculas, el
+# nombre sin ``@`` y los dos únicos. Quién puede pedirlo (el propio usuario o un admin) y qué pasa con
+# la verificación del correo lo decide la API.
+# ---------------------------------------------------------------------------------------
+
+
+def set_username(user_id: int, username: str) -> s.User | None:
+    """Cambia el nombre de usuario. ``None`` si no existe; ``ValueError`` si está vacío o lleva ``@``;
+    ``AlreadyExistsError`` si otro usuario ya lo usa."""
+    username = username.strip()
+    if not username or "@" in username:
+        raise ValueError("El nombre de usuario no puede estar vacío ni llevar @")
+    with conexion.open_session() as session:
+        row = session.get(User, user_id)
+        if row is None:
+            return None
+        _check_unique(session, user_id, username=username)
+        row.username = username
+        try:
+            session.commit()
+        except IntegrityError as error:
+            raise AlreadyExistsError("Ya existe un usuario con ese username") from error
+        return _user(row)
+
+
+def set_email(user_id: int, email: str, email_verified: bool) -> s.User | None:
+    """Cambia el correo (se guarda en minúsculas) y dice si queda verificado. ``None`` si no existe;
+    ``ValueError`` si está vacío; ``AlreadyExistsError`` si otro usuario ya lo usa."""
+    email = _normalize_email(email)
+    if not email:
+        raise ValueError("El correo no puede estar vacío")
+    with conexion.open_session() as session:
+        row = session.get(User, user_id)
+        if row is None:
+            return None
+        _check_unique(session, user_id, email=email)
+        row.email = email
+        row.email_verified = email_verified
+        try:
+            session.commit()
+        except IntegrityError as error:
+            raise AlreadyExistsError("Ya existe un usuario con ese email") from error
+        return _user(row)
+
+
+def count_parcels_owned(user_id: int) -> int:
+    """Cuántas parcelas (también las dadas de baja) pertenecen al usuario."""
+    with conexion.open_session() as session:
+        return session.exec(select(func.count()).select_from(Parcel).where(Parcel.owner_id == user_id)).one()
+
+
+def delete_user(user_id: int) -> bool:
+    """Borra un usuario **de verdad** (no se puede deshacer; para algo reversible, ``is_active``).
+
+    ``True`` si lo borró, ``False`` si no existía. ``InUseError`` si es propietario de alguna parcela:
+    primero hay que pasarla a otro dueño o borrarla, para no dejarla sin propietario.
+    """
+    with conexion.open_session() as session:
+        row = session.get(User, user_id)
+        if row is None:
+            return False
+        owned = session.exec(select(func.count()).select_from(Parcel).where(Parcel.owner_id == user_id)).one()
+        if owned:
+            raise InUseError(f"El usuario es propietario de {owned} parcela(s)")
+        session.delete(row)
+        session.commit()
+        return True

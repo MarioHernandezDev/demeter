@@ -139,10 +139,55 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    """Cuerpo de ``PATCH /api/users/{id}`` (solo admin). Desactivar no borra al usuario."""
+    """Cuerpo de ``PATCH /api/users/{id}`` (solo admin). Solo cambia lo enviado. Dar de baja no borra
+    al usuario (para eso, ``DELETE``). Un correo cambiado por un admin queda verificado."""
 
     role: Optional[Role] = None
     is_active: Optional[bool] = None
+    username: Optional[str] = Field(default=None, min_length=1, max_length=60, pattern=r"^[^@\s]+$")
+    email: Optional[str] = Field(default=None, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)
+
+
+class ProfileUpdate(BaseModel):
+    """Cuerpo de ``PATCH /api/users/me``: cambiar el propio nombre de usuario o correo."""
+
+    username: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_.-]{3,30}$")
+    email: Optional[str] = Field(default=None, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)
+
+
+class ProfileResult(BaseModel):
+    """Respuesta de ``PATCH /api/users/me``. El nombre se cambia al momento; el correo **no**: se envía un
+    enlace al correo nuevo y no cambia hasta abrirlo (``email_change_pending``)."""
+
+    user: User
+    email_change_pending: bool = False
+    message: str = ""
+
+
+class PasswordChange(BaseModel):
+    """Cuerpo de ``POST /api/users/me/password``."""
+
+    current_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=8, max_length=72)  # bcrypt solo lee 72 bytes
+
+
+class DeleteAccount(BaseModel):
+    """Cuerpo de ``DELETE /api/users/me``: con contraseña si la cuenta tiene; si solo entra con Google,
+    escribir el propio nombre de usuario para confirmar."""
+
+    password: Optional[str] = Field(default=None, max_length=200)
+    confirm: Optional[str] = Field(default=None, max_length=100)
+
+
+class ResetPassword(BaseModel):
+    """Cuerpo de ``POST /api/auth/reset-password``: el token del enlace y la contraseña nueva."""
+
+    token: str = Field(min_length=10, max_length=2000)
+    new_password: str = Field(min_length=8, max_length=72)
+
+
+class MessageResult(BaseModel):
+    message: str
 
 
 # --------------------------------------------------------------------------------------

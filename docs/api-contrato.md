@@ -55,9 +55,18 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | POST `/api/auth/resend-verification` | público | `{email}` → 202 siempre igual; solo envía si la cuenta existe y no está verificada. 3 por hora |
 | POST `/api/auth/google` | público | **Entrar con Google**: `{id_token}` del botón de Google → `LoginResponse`. Crea la cuenta (rol `lector`) la primera vez. 503 sin configurar, 401 token inválido, 409 si el correo ya tiene cuenta con contraseña |
 | POST `/api/auth/google/link` | cualquiera | Con sesión: enlaza tu cuenta a una de Google **con el mismo correo**. 422 si no coincide, 409 si esa cuenta de Google es de otro usuario |
-| GET `/api/users` | admin | Todos los usuarios, también los de baja (con `email` y `email_verified`, nunca la contraseña) |
+| DELETE `/api/auth/google/link` | cualquiera | Quita el enlace con Google. 409 si es la única forma de entrar (la cuenta no tiene contraseña) |
+| POST `/api/auth/forgot-password` | público | `{email}` → 202 siempre igual; envía el enlace para elegir contraseña si la cuenta existe. 3 por hora |
+| POST `/api/auth/reset-password` | público | `{token, new_password}` con el token del enlace. **Solo sirve una vez**, cierra las sesiones abiertas y da el correo por verificado. 400 si caducó, ya se usó o está manipulado |
+| POST `/api/auth/confirm-email-change` | público | `{token}` del enlace enviado al correo nuevo → cambia el correo y lo verifica. 400 caducado o la cuenta cambió de correo; 409 si otro usuario ya lo tiene |
+| GET `/api/users?q&role&is_active&limit&offset` | admin | Los usuarios, también los de baja (con `email` y `email_verified`, nunca la contraseña). Se buscan por texto (nombre o correo), rol o estado; `X-Total-Count` trae cuántos cumplen el filtro |
 | POST `/api/users` | admin | Crea un usuario: `username` (sin `@`), `email`, `password` (8–72), `role`. La contraseña se guarda con bcrypt. Nombre o correo repetidos (sin mirar mayúsculas): 409 |
-| PATCH `/api/users/{id}` | admin | Cambia `role` o `is_active` (baja o reactivación; no se borra). Un admin no puede quitarse a sí mismo el rol ni darse de baja (409). `null` da 422 |
+| PATCH `/api/users/{id}` | admin | Cambia `role`, `is_active` (baja o reactivación), `username` o `email` (solo lo enviado; un correo cambiado por un admin queda verificado). Un admin no puede quitarse a sí mismo el rol ni darse de baja, ni dejar la app sin admin (409). Nombre o correo ya usados: 409; `null`: 422 |
+| DELETE `/api/users/{id}` | admin | **Elimina** un usuario para siempre (distinto de la baja, que se deshace). 409 si es uno mismo (usa `/users/me`), el último admin o si tiene parcelas. Sus sesiones dejan de valer al instante |
+| POST `/api/users/{id}/password-reset` | admin | Envía al usuario el enlace para elegir una contraseña nueva (el admin no la ve). 409 si está de baja |
+| PATCH `/api/users/me` | cualquiera | **Mi perfil**: `{username?, email?}`. El nombre cambia al momento; el correo **no** hasta abrir el enlace que se envía al correo nuevo (`email_change_pending`). Responde igual si el correo ya existe. El rol no se cambia aquí |
+| POST `/api/users/me/password` | cualquiera | `{current_password, new_password}` → cambia la contraseña, **cierra las demás sesiones** y devuelve un token nuevo. 403 si la actual no vale; 409 si la cuenta solo entra con Google |
+| DELETE `/api/users/me` | cualquiera | **Eliminar mi cuenta** para siempre: `{password}` (o `{confirm: "mi-usuario"}` si solo entra con Google). 403 si no coincide; 409 si soy el último admin o tengo parcelas. 204 |
 | GET `/api/parcels` · `/api/parcels/{id}` | lector | Parcelas (`?include_inactive=true` solo admin) |
 | PATCH `/api/parcels/{id}` | admin | Dar de baja o reactivar (`{"is_active": false}`), con todos sus sensores. **409** al reactivarla si otra parcela activa del mismo propietario ya usa su nombre |
 | PUT `/api/parcels/{id}/boundary` | tecnico | Contorno dibujado (calcula m²). 409 si está de baja; 422 si el contorno no es válido o el repositorio lo rechaza (contorno y superficie van juntos, rangos) |
@@ -247,3 +256,33 @@ correo no sale: **el enlace aparece en el registro del servidor**, útil en desa
 hay que crear en Google Cloud un «ID de cliente de OAuth» de tipo *Aplicación web* y poner en «Orígenes
 autorizados» la dirección de la web (p. ej. `http://localhost:3000`). Dependencia nueva: `pyjwt[crypto]`
 (RS256, para comprobar la firma de Google).
+
+## Gestión de usuarios
+
+**Qué puede hacer cada uno**
+
+| | `lector` / `tecnico` | `admin` |
+|---|---|---|
+| Ver y cambiar **su** nombre de usuario y correo | sí (`PATCH /users/me`) | sí |
+| Cambiar **su** contraseña | sí (`POST /users/me/password`) | sí |
+| Recuperar la contraseña si la olvida | sí (`/auth/forgot-password`) | sí |
+| Eliminar **su** cuenta | sí (`DELETE /users/me`, confirmando) | sí, salvo el último admin o con parcelas |
+| Ver la lista de usuarios, buscar y filtrar | no | sí |
+| Cambiar rol, dar de baja, renombrar o cambiar el correo de otro | no | sí (`PATCH /users/{id}`) |
+| Eliminar a otro | no | sí (`DELETE /users/{id}`) |
+| Enviar a otro el enlace para cambiar su contraseña | no | sí |
+
+**Baja o eliminar.** La *baja* (`PATCH is_active: false`) bloquea la cuenta pero se puede **deshacer** y
+conserva todo: es lo normal. *Eliminar* borra la cuenta **para siempre**. No se elimina a quien tenga
+parcelas (hay que pasarlas o borrarlas antes) ni al último admin activo, y nadie se elimina a sí
+mismo con la ruta de admin.
+
+**Sesiones.** El token de sesión lleva una huella de la contraseña (`pv`). Al **cambiar o restablecer la
+contraseña** la huella cambia y **todas las sesiones anteriores dejan de valer**, también las de los
+WebSockets; quien cambia la contraseña recibe un token nuevo. Al **eliminar** o **dar de baja** una cuenta,
+sus sesiones dejan de valer al instante.
+
+**Correos** (todos por `DEMETER_SMTP_*`; sin él, el enlace sale en el registro del servidor): verificar la
+cuenta (`/verificar`), confirmar un correo nuevo (`/confirmar-correo`) y restablecer la contraseña
+(`/restablecer`). Los tres son tokens firmados con propósito, que **no valen como sesión**, y la interfaz
+necesita una página para cada uno que llame a su ruta con el `token` del enlace.
