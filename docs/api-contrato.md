@@ -48,13 +48,28 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | Método y ruta | Rol mínimo | Para qué |
 |---|---|---|
 | GET `/api/health` | — | Estado |
-| POST `/api/auth/login` · GET `/api/auth/me` | — · cualquiera | Sesión |
-| GET `/api/users` | admin | Todos los usuarios, también los de baja (con `email` y `email_verified`, nunca la contraseña) |
+| POST `/api/auth/login` · GET `/api/auth/me` | — · cualquiera | Sesión. El login admite usuario o correo; 10 fallos seguidos (misma IP y usuario) bloquean 5 min (429); sin el correo verificado, 403 |
+| GET `/api/auth/config` | público | Qué formas de entrar hay: `registration_enabled`, `email_verification_required`, `google_enabled` y `google_client_id`. La interfaz lo lee para enseñar u ocultar «Crear cuenta» y «Entrar con Google» |
+| POST `/api/auth/register` | público | **Crear cuenta**: `{username, email, password}` → 202 siempre con el mismo mensaje. Rol `lector`; envía el enlace de verificación. Nombre repetido 409; correo repetido, misma respuesta 202 sin crear nada; 429 tras 5 cuentas por hora y por IP; 403 si el registro está cerrado |
+| POST `/api/auth/verify-email` | público | `{token}` del enlace del correo → verifica y **abre sesión** (devuelve `LoginResponse`). 400 si está caducado (48 h), manipulado, es de otro correo o la cuenta está de baja |
+| POST `/api/auth/resend-verification` | público | `{email}` → 202 siempre igual; solo envía si la cuenta existe y no está verificada. 3 por hora |
+| POST `/api/auth/google` | público | **Entrar con Google**: `{id_token}` del botón de Google → `LoginResponse`. Crea la cuenta (rol `lector`) la primera vez. 503 sin configurar, 401 token inválido, 409 si el correo ya tiene cuenta con contraseña |
+| POST `/api/auth/google/link` | cualquiera | Con sesión: enlaza tu cuenta a una de Google **con el mismo correo**. 422 si no coincide, 409 si esa cuenta de Google es de otro usuario |
+| DELETE `/api/auth/google/link` | cualquiera | Quita el enlace con Google. 409 si es la única forma de entrar (la cuenta no tiene contraseña) |
+| POST `/api/auth/forgot-password` | público | `{email}` → 202 siempre igual; envía el enlace para elegir contraseña si la cuenta existe. 3 por hora |
+| POST `/api/auth/reset-password` | público | `{token, new_password}` con el token del enlace. **Solo sirve una vez**, cierra las sesiones abiertas y da el correo por verificado. 400 si caducó, ya se usó o está manipulado |
+| POST `/api/auth/confirm-email-change` | público | `{token}` del enlace enviado al correo nuevo → cambia el correo y lo verifica. 400 caducado o la cuenta cambió de correo; 409 si otro usuario ya lo tiene |
+| GET `/api/users?q&role&is_active&limit&offset` | admin | Los usuarios, también los de baja (con `email` y `email_verified`, nunca la contraseña). Se buscan por texto (nombre o correo), rol o estado; `X-Total-Count` trae cuántos cumplen el filtro |
 | POST `/api/users` | admin | Crea un usuario: `username` (sin `@`), `email`, `password` (8–72), `role`. La contraseña se guarda con bcrypt. Nombre o correo repetidos (sin mirar mayúsculas): 409 |
-| PATCH `/api/users/{id}` | admin | Cambia `role` o `is_active` (baja o reactivación; no se borra). Un admin no puede quitarse a sí mismo el rol ni darse de baja (409). `null` da 422 |
+| PATCH `/api/users/{id}` | admin | Cambia `role`, `is_active` (baja o reactivación), `username` o `email` (solo lo enviado; un correo cambiado por un admin queda verificado). Un admin no puede quitarse a sí mismo el rol ni darse de baja, ni dejar la app sin admin (409). Nombre o correo ya usados: 409; `null`: 422 |
+| DELETE `/api/users/{id}` | admin | **Elimina** un usuario para siempre (distinto de la baja, que se deshace). 409 si es uno mismo (usa `/users/me`), el último admin o si tiene parcelas. Sus sesiones dejan de valer al instante |
+| POST `/api/users/{id}/password-reset` | admin | Envía al usuario el enlace para elegir una contraseña nueva (el admin no la ve). 409 si está de baja |
+| PATCH `/api/users/me` | cualquiera | **Mi perfil**: `{username?, email?}`. El nombre cambia al momento; el correo **no** hasta abrir el enlace que se envía al correo nuevo (`email_change_pending`). Responde igual si el correo ya existe. El rol no se cambia aquí |
+| POST `/api/users/me/password` | cualquiera | `{current_password, new_password}` → cambia la contraseña, **cierra las demás sesiones** y devuelve un token nuevo. 403 si la actual no vale; 409 si la cuenta solo entra con Google |
+| DELETE `/api/users/me` | cualquiera | **Eliminar mi cuenta** para siempre: `{password}` (o `{confirm: "mi-usuario"}` si solo entra con Google). 403 si no coincide; 409 si soy el último admin o tengo parcelas. 204 |
 | GET `/api/parcels` · `/api/parcels/{id}` | lector | Parcelas (`?include_inactive=true` solo admin) |
-| POST `/api/parcels` | tecnico | **Añadir parcela**: `name`, `location`, `crop` y `boundary` (el servidor calcula centro y m²) o, sin contorno, `latitude` + `longitude`. El propietario es quien la crea. 201 con la parcela y su contorno. **409** si ya tiene una parcela activa con ese nombre (sin mirar mayúsculas); 422 si el contorno no tiene superficie o le faltan vértices |
-| PATCH `/api/parcels/{id}` | admin | Dar de baja o reactivar (`{"is_active": false}`), con todos sus sensores. **409** al reactivarla si otra parcela activa del mismo propietario ya usa su nombre |
+| POST `/api/parcels` | tecnico | **Añadir parcela**: `{"name", "location", "crop", "boundary"?, "latitude"?, "longitude"?}` → 201 con la parcela (activa, propietario = quien la crea). **El centro y los m² los calcula el servidor** del contorno (centro de masas); con contorno, un centro enviado se ignora. Sin contorno hay que dar `latitude` y `longitude`. No crea sensores ni depósitos. 409 si ya tienes una parcela **activa** con ese nombre (sin mirar mayúsculas ni espacios de más; una de baja libera el nombre); 422 si falta el contorno y el centro, el contorno no encierra superficie o los datos no valen; 403 si eres lector |
+| PATCH `/api/parcels/{id}` | admin | Dar de baja o reactivar (`{"is_active": false}`), con todos sus sensores. Reactivar da 409 si ya usas ese nombre en otra parcela activa. **409** al reactivarla si otra parcela activa del mismo propietario ya usa su nombre |
 | PUT `/api/parcels/{id}/boundary` | tecnico | Contorno dibujado (calcula m²). 409 si está de baja; 422 si el contorno no es válido o el repositorio lo rechaza (contorno y superficie van juntos, rangos) |
 | GET `/api/parcels/{id}/sensors` | lector | Sensores (los de baja solo los ve admin o tecnico) |
 | PATCH `/api/sensors/{id}` | tecnico (umbrales: admin) | Umbrales / colocar en el mapa / activar. Solo cambia lo enviado; `null` vacía el campo; el mínimo debe ser menor que el máximo |
@@ -190,10 +205,12 @@ o lo `cancela`. Si algún día hay una válvula automática, sería ella quien l
 - Estados: `programado` → `hecho` | `cancelado`. Un riego cerrado no se reabre.
 - Reglas: la hora no puede haber pasado ni estar a más de 30 días; de 0 a 720 minutos; dos riegos
   `programado` no se pisan en la misma zona (ni uno de toda la parcela con otro cualquiera).
-- **Hoy se guardan en memoria**: se pierden al reiniciar el servidor. Cuando esté la tabla en la BD
-  solo hay que cambiar `get_irrigation_store` (en `routes.py`).
+- **Se guardan en la base de datos** (tabla `irrigations`, `DbIrrigationStore` en el repositorio) y
+  sobreviven a reiniciar el servidor. La versión en memoria (`InMemoryIrrigationStore`) queda como modelo de
+  la interfaz y para las pruebas, que corren las mismas reglas contra las dos.
+- **Quien programa o cierra un riego no se puede eliminar** (`DELETE /users/{id}` da 409): hay que darlo de baja.
 
-**Interfaz para el repositorio** (`demeter/services/riegos.py`, clase `IrrigationStore`). La versión en
+**Interfaz del almacén** (`demeter/services/riegos.py`, clase `IrrigationStore`; la implementación de verdad es `DbIrrigationStore`). La versión en
 memoria (`InMemoryIrrigationStore`) y sus pruebas (`tests/test_riego_programado.py`) sirven de modelo:
 
 | Método | Qué hace |
@@ -206,3 +223,75 @@ memoria (`InMemoryIrrigationStore`) y sus pruebas (`tests/test_riego_programado.
 Tabla propuesta: `id`, `parcel_id` (FK), `zone_id` (FK, nulo), `start_at`, `minutes`, `status`,
 `created_by` (FK usuarios), `created_at`, `closed_at` (nulo), `closed_by` (FK, nulo). Todas las fechas
 con zona horaria (UTC). `is_due` no se guarda: la API lo calcula.
+
+## Cuentas y roles: crear cuenta, verificar el correo y entrar con Google
+
+**Reglas que valen para las tres formas de entrar** (contraseña, cuenta nueva, Google):
+
+| Cómo se crea la cuenta | Rol al crearla | Correo |
+|---|---|---|
+| Un admin (`POST /users`) | el que elija el admin | verificado (el admin responde) |
+| Registro propio (`POST /auth/register`) | **`lector`** | sin verificar hasta abrir el enlace |
+| Primera vez con Google (`POST /auth/google`) | **`lector`** | verificado por Google |
+| Los 3 usuarios del seed | `admin`, `tecnico`, `lector` | verificados |
+
+- **Nadie se da a sí mismo un rol.** El cuerpo del registro no admite rol. Una cuenta nueva solo puede
+  leer; **un admin la sube** con `PATCH /users/{id}` (`{"role": "tecnico"}`) y vale al instante, porque
+  el rol se lee de la base de datos en cada petición. Entrar con Google no reinicia el rol.
+- **Google se une por su identificador (`sub`), nunca por el correo.** Si alguien se registra en
+  Google con el correo de otra persona no entra en su cuenta: si ese correo ya tiene cuenta con
+  contraseña, 409. La única forma de unir las dos es con la sesión iniciada (`/auth/google/link`),
+  que prueba que controlas ambas. Un usuario que solo entra con Google no tiene contraseña.
+- **No se revela qué correos tienen cuenta:** el registro y el reenvío responden igual exista o no.
+- **Tokens con propósito.** El enlace de verificación es un token firmado que lleva el id y
+  `purpose: verify-email`; **no sirve como token de sesión** (la API lo rechaza), solo para verificar.
+- **El registro puede cerrarse** (`DEMETER_REGISTRATION=0`): entonces solo un admin crea cuentas y Google
+  tampoco crea cuentas nuevas (las existentes siguen entrando).
+
+**Flujo de la interfaz**
+1. Al cargar, `GET /auth/config`: enseñar «Crear cuenta» si `registration_enabled`, y el botón de Google
+   (con `google_client_id`) si `google_enabled`.
+2. **Crear cuenta:** `POST /auth/register` → mensaje «revisa tu correo». Una página `/verificar?token=…`
+   llama a `POST /auth/verify-email`, guarda el `access_token` y entra. «No me ha llegado»:
+   `POST /auth/resend-verification`.
+3. **Google:** el botón de Google da un `credential` (el ID token) → `POST /auth/google`. Si responde 409,
+   decir «ya tienes cuenta con ese correo: entra con tu contraseña y enlaza Google desde tu perfil».
+4. Un login con 403 = «verifica tu correo» (con enlace a reenviar). Con 429, «espera unos minutos».
+
+**Configuración** (`.env.example`): `DEMETER_PUBLIC_URL` (la dirección de los enlaces),
+`DEMETER_REGISTRATION`, `DEMETER_REQUIRE_VERIFIED_EMAIL`, `DEMETER_SMTP_*` (sin `DEMETER_SMTP_HOST` el
+correo no sale: **el enlace aparece en el registro del servidor**, útil en desarrollo) y
+`DEMETER_GOOGLE_CLIENT_ID` (el ID de cliente OAuth de Google Cloud; sin él no hay Google). Para Google
+hay que crear en Google Cloud un «ID de cliente de OAuth» de tipo *Aplicación web* y poner en «Orígenes
+autorizados» la dirección de la web (p. ej. `http://localhost:3000`). Dependencia nueva: `pyjwt[crypto]`
+(RS256, para comprobar la firma de Google).
+
+## Gestión de usuarios
+
+**Qué puede hacer cada uno**
+
+| | `lector` / `tecnico` | `admin` |
+|---|---|---|
+| Ver y cambiar **su** nombre de usuario y correo | sí (`PATCH /users/me`) | sí |
+| Cambiar **su** contraseña | sí (`POST /users/me/password`) | sí |
+| Recuperar la contraseña si la olvida | sí (`/auth/forgot-password`) | sí |
+| Eliminar **su** cuenta | sí (`DELETE /users/me`, confirmando) | sí, salvo el último admin o con parcelas |
+| Ver la lista de usuarios, buscar y filtrar | no | sí |
+| Cambiar rol, dar de baja, renombrar o cambiar el correo de otro | no | sí (`PATCH /users/{id}`) |
+| Eliminar a otro | no | sí (`DELETE /users/{id}`) |
+| Enviar a otro el enlace para cambiar su contraseña | no | sí |
+
+**Baja o eliminar.** La *baja* (`PATCH is_active: false`) bloquea la cuenta pero se puede **deshacer** y
+conserva todo: es lo normal. *Eliminar* borra la cuenta **para siempre**. No se elimina a quien tenga
+parcelas (hay que pasarlas o borrarlas antes) ni al último admin activo, y nadie se elimina a sí
+mismo con la ruta de admin.
+
+**Sesiones.** El token de sesión lleva una huella de la contraseña (`pv`). Al **cambiar o restablecer la
+contraseña** la huella cambia y **todas las sesiones anteriores dejan de valer**, también las de los
+WebSockets; quien cambia la contraseña recibe un token nuevo. Al **eliminar** o **dar de baja** una cuenta,
+sus sesiones dejan de valer al instante.
+
+**Correos** (todos por `DEMETER_SMTP_*`; sin él, el enlace sale en el registro del servidor): verificar la
+cuenta (`/verificar`), confirmar un correo nuevo (`/confirmar-correo`) y restablecer la contraseña
+(`/restablecer`). Los tres son tokens firmados con propósito, que **no valen como sesión**, y la interfaz
+necesita una página para cada uno que llame a su ruta con el `token` del enlace.

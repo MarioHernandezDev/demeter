@@ -23,7 +23,7 @@ from sqlmodel import Session, select
 from demeter.api import schemas as s
 from demeter.db import conexion
 from demeter.models import (
-    Alert, Parcel, Sensor, SensorData, Tank, TerrainElement, Transaction, User, Zone,
+    Alert, Irrigation, Parcel, Sensor, SensorData, Tank, TerrainElement, Transaction, User, Zone,
 )
 
 # ---------------------------------------------------------------------------------------
@@ -37,6 +37,10 @@ class NotFoundError(Exception):
 
 class AlreadyExistsError(Exception):
     """Se intenta crear algo único que ya existe (``username``, ``email`` o ``google_sub``)."""
+
+
+class InUseError(Exception):
+    """No se puede borrar porque otra cosa depende de ello (p. ej. un usuario que tiene parcelas)."""
 
 
 # ---------------------------------------------------------------------------------------
@@ -358,6 +362,84 @@ def last_readings(parcel_id: int) -> dict[str, s.Reading]:
 # ---------------------------------------------------------------------------------------
 
 
+def _name_key(name: str) -> str:
+    """Forma de un nombre para compararlo: sin espacios de más y sin distinguir mayúsculas.
+
+    Se usa ``casefold`` (no ``lower``) para que también funcione con acentos y la «ñ»: la función
+    ``lower()`` de SQLite solo entiende ASCII, por eso la comparación se hace aquí en Python.
+    """
+    return " ".join(name.split()).casefold()
+
+
+def _check_parcel_name_free(session: Session, owner_id: int, name: str, exclude_id: int | None) -> None:
+    """Lanza ``AlreadyExistsError`` si el propietario ya tiene una parcela ACTIVA con ese nombre.
+
+    Un propietario tiene pocas parcelas, así que se traen sus nombres y se comparan en Python
+    (ver ``_name_key``). ``exclude_id`` deja fuera a la propia parcela al reactivarla.
+    """
+    query = select(Parcel.id, Parcel.name).where(Parcel.owner_id == owner_id, Parcel.is_active)
+    key = _name_key(name)
+    for parcel_id, other in session.exec(query):
+        if parcel_id != exclude_id and _name_key(other) == key:
+            raise AlreadyExistsError(f"Ya tienes una parcela activa llamada «{other}»")
+
+
+def create_parcel(
+    owner_id: int,
+    name: str,
+    location: str,
+    crop: str,
+    latitude: float,
+    longitude: float,
+    boundary: s.Polygon | None = None,
+    area_m2: float | None = None,
+) -> s.ParcelDetail:
+    """Crea una parcela ACTIVA de ``owner_id`` y la devuelve con su contorno.
+
+    El repositorio guarda, no calcula: el centro (``latitude``/``longitude``) y la superficie
+    (``area_m2``) los calcula la API a partir del contorno dibujado y llegan ya hechos.
+
+    - ``owner_id`` inexistente: ``NotFoundError``.
+    - ``name``: entre 1 y 100 caracteres, ``location`` y ``crop`` no vacíos (``ValueError``).
+    - Coordenadas finitas y dentro de rango (``ValueError``).
+    - ``boundary`` y ``area_m2`` van juntos: los dos o ninguno (``ValueError``). ``area_m2`` no
+      puede ser negativa.
+    - Nombre repetido: ``AlreadyExistsError`` si el propietario ya tiene una parcela ACTIVA con
+      el mismo nombre (sin distinguir mayúsculas ni espacios de más). Una parcela dada de baja
+      libera su nombre. Al reactivar una parcela se vuelve a comprobar (ver ``set_parcel_active``).
+    - No crea sensores ni depósitos: eso es aparte.
+    """
+    name = name.strip()
+    location = location.strip()
+    crop = crop.strip()
+    if not 1 <= len(name) <= 100:
+        raise ValueError("El nombre debe tener entre 1 y 100 caracteres")
+    if not location or not crop:
+        raise ValueError("El municipio y el cultivo no pueden estar vacíos")
+    if not (math.isfinite(latitude) and -90 <= latitude <= 90):
+        raise ValueError(f"Latitud no válida: {latitude!r}")
+    if not (math.isfinite(longitude) and -180 <= longitude <= 180):
+        raise ValueError(f"Longitud no válida: {longitude!r}")
+    if (boundary is None) != (area_m2 is None):
+        raise ValueError("El contorno y la superficie van juntos: los dos o ninguno")
+    if area_m2 is not None and not (math.isfinite(area_m2) and area_m2 >= 0):
+        raise ValueError(f"Superficie no válida: {area_m2!r}")
+
+    with conexion.open_session() as session:
+        if session.get(User, owner_id) is None:
+            raise NotFoundError(f"No existe el usuario {owner_id}")
+        _check_parcel_name_free(session, owner_id, name, exclude_id=None)
+        row = Parcel(
+            owner_id=owner_id, name=name, location=location, crop=crop,
+            latitude=latitude, longitude=longitude,
+            boundary=boundary.model_dump_json() if boundary is not None else None,
+            area_m2=area_m2, is_active=True,
+        )
+        session.add(row)
+        session.commit()
+        return _parcel_detail(row)
+
+
 def set_boundary(parcel_id: int, boundary: s.Polygon, area_m2: float) -> s.ParcelDetail | None:
     """Guarda el contorno dibujado de la parcela y su superficie.
 
@@ -378,50 +460,6 @@ def set_boundary(parcel_id: int, boundary: s.Polygon, area_m2: float) -> s.Parce
         return _parcel_detail(row)
 
 
-def _check_parcel_name(session: Session, owner_id: int, name: str, parcel_id: int | None) -> None:
-    """``AlreadyExistsError`` si otra parcela ACTIVA del mismo propietario ya se llama así.
-
-    Sin mirar mayúsculas ni espacios de los extremos: «Huerta» y « huerta » son la misma. Una
-    dada de baja no cuenta (libera el nombre)."""
-    wanted = name.strip().casefold()
-    query = select(Parcel).where(Parcel.owner_id == owner_id, Parcel.is_active)
-    for row in session.exec(query).all():
-        if row.id != parcel_id and row.name.strip().casefold() == wanted:
-            raise AlreadyExistsError(f"Ya tienes una parcela activa llamada «{row.name}»")
-
-
-def create_parcel(
-    owner_id: int,
-    body: s.ParcelCreate,
-    latitude: float,
-    longitude: float,
-    area_m2: float | None,
-) -> s.ParcelDetail:
-    """Da de alta una parcela de ``owner_id`` («Añadir parcela»).
-
-    El centro y la superficie los calcula la API a partir del contorno (``geo``), como en
-    ``set_boundary``; el repositorio solo los guarda. Nombre repetido entre las parcelas activas
-    del propietario: ``AlreadyExistsError``. Propietario inexistente: ``NotFoundError``.
-    """
-    with conexion.open_session() as session:
-        if session.get(User, owner_id) is None:
-            raise NotFoundError(f"El usuario {owner_id} no existe")
-        _check_parcel_name(session, owner_id, body.name, None)
-        row = Parcel(
-            owner_id=owner_id,
-            name=body.name,
-            location=body.location,
-            crop=body.crop,
-            latitude=latitude,
-            longitude=longitude,
-            boundary=body.boundary.model_dump_json() if body.boundary else None,
-            area_m2=area_m2,
-        )
-        session.add(row)
-        session.commit()
-        return _parcel_detail(row)
-
-
 def set_parcel_active(parcel_id: int, active: bool) -> s.Parcel | None:
     """Da de baja (``False``) o reactiva (``True``) una parcela Y TODOS sus sensores.
 
@@ -431,14 +469,16 @@ def set_parcel_active(parcel_id: int, active: bool) -> s.Parcel | None:
 
     Ojo: reactivar la parcela reactiva TODOS sus sensores, también los que alguien hubiera
     desactivado por separado antes de darla de baja. Así lo fija el contrato. Devuelve ``None``
-    si la parcela no existe.
+    si la parcela no existe. Reactivar una parcela cuyo nombre ya usa otra parcela activa del
+    mismo propietario lanza ``AlreadyExistsError`` y no cambia nada.
     """
     with conexion.open_session() as session:
         row = session.get(Parcel, parcel_id)
         if row is None:
             return None
-        if active and not row.is_active:  # al volver, su nombre tiene que seguir siendo único
-            _check_parcel_name(session, row.owner_id, row.name, row.id)
+        if active and not row.is_active:
+            # Al estar de baja su nombre pudo quedar libre y otra parcela activa usarlo después.
+            _check_parcel_name_free(session, row.owner_id, row.name, exclude_id=row.id)
         row.is_active = active
         # Un único UPDATE para todos los sensores de la parcela (no uno por sensor).
         session.exec(update(Sensor).where(Sensor.parcel_id == parcel_id).values(is_active=active))
@@ -1007,3 +1047,236 @@ def balance(parcel_id: int) -> s.Balance:
         balance=round(income - expense, 2),
         by_category={category: round(value, 2) for category, value in sorted(by_category.items())},
     )
+
+
+# ---------------------------------------------------------------------------------------
+# Riegos programados
+#
+# Nada riega de verdad: un riego programado es un recordatorio con estado (``programado`` →
+# ``hecho`` | ``cancelado``). Las reglas (que no se pisen, que la hora no haya pasado, que un riego
+# cerrado no se reabra, ``is_due``) las aplica la API (``demeter/api/routes.py``); aquí solo se
+# guarda y se consulta. ``DbIrrigationStore`` (al final) tiene los 4 métodos de ``IrrigationStore``
+# (``demeter/services/riegos.py``) para que la API cambie la versión en memoria por esta.
+# ---------------------------------------------------------------------------------------
+
+_IRRIGATION_STATUSES = ("programado", "hecho", "cancelado")
+
+
+def _irrigation(row: Irrigation) -> s.IrrigationPlan:
+    # ``is_due`` no se guarda (depende de la hora actual): lo calcula la API al devolverlo.
+    return s.IrrigationPlan(
+        id=row.id,
+        parcel_id=row.parcel_id,
+        zone_id=row.zone_id,
+        start_at=row.start_at,
+        minutes=row.minutes,
+        status=row.status,
+        created_by=row.created_by,
+        created_at=row.created_at,
+        closed_at=row.closed_at,
+        closed_by=row.closed_by,
+    )
+
+
+def _require_user(session: Session, user_id: int) -> None:
+    # Igual que ``_require_parcel``: un ``NotFoundError`` claro en vez del error genérico de la
+    # clave foránea de la base de datos.
+    if session.get(User, user_id) is None:
+        raise NotFoundError(f"El usuario {user_id} no existe")
+
+
+def create_irrigation(
+    parcel_id: int, zone_id: int | None, start_at: datetime, minutes: float, created_by: int
+) -> s.IrrigationPlan:
+    """Guarda un riego ``programado`` con ``created_at`` = ahora (UTC) y lo devuelve.
+
+    - Parcela, usuario (``created_by``) o zona inexistentes: ``NotFoundError``. Una zona de OTRA
+      parcela también cuenta como inexistente: la clave foránea sola no impediría guardarla.
+    - ``minutes`` debe ser un número finito mayor que 0 (``ValueError``). El tope de 720 y que la
+      hora no haya pasado ni esté a más de 30 días son reglas de la API.
+    - ``start_at`` sin zona horaria se toma como UTC.
+    - NO comprueba que se pise con otro riego: eso lo hace la API (``riegos.overlapping``).
+    """
+    if not (math.isfinite(minutes) and minutes > 0):
+        raise ValueError(f"Los minutos deben ser mayores que 0: {minutes!r}")
+    with conexion.open_session() as session:
+        _require_parcel(session, parcel_id)
+        _require_user(session, created_by)
+        if zone_id is not None:
+            zone = session.get(Zone, zone_id)
+            if zone is None or zone.parcel_id != parcel_id:
+                raise NotFoundError(f"La zona {zone_id} no existe en la parcela {parcel_id}")
+        row = Irrigation(
+            parcel_id=parcel_id, zone_id=zone_id, start_at=_as_utc(start_at),
+            minutes=minutes, status="programado", created_by=created_by,
+        )
+        session.add(row)
+        session.commit()
+        return _irrigation(row)
+
+
+def get_irrigation(plan_id: int) -> s.IrrigationPlan | None:
+    """Un riego por su id, o ``None`` si no existe."""
+    with conexion.open_session() as session:
+        row = session.get(Irrigation, plan_id)
+        return _irrigation(row) if row is not None else None
+
+
+def list_irrigations(
+    parcel_id: int, status: str | None = None, limit: int = 50, offset: int = 0
+) -> tuple[list[s.IrrigationPlan], int]:
+    """Los riegos de la parcela por hora de inicio (el más próximo primero). Devuelve ``(página, total)``.
+
+    - ``status``: solo los de ese estado (``None`` = todos). Un estado desconocido lanza
+      ``ValueError``.
+    - ``total`` es cuántos cumplen el filtro SIN contar la paginación (la cabecera
+      ``X-Total-Count`` de la API). Con ``limit <= 0`` la página va vacía pero ``total`` es el real;
+      un ``offset`` negativo lanza ``ValueError``.
+    - A igual hora de inicio, el id desempata, así la paginación no repite ni salta riegos.
+    - Parcela inexistente o sin riegos: ``([], 0)``.
+    """
+    if status is not None and status not in _IRRIGATION_STATUSES:
+        raise ValueError(f"Estado de riego no válido: {status!r}")
+    if offset < 0:
+        raise ValueError("offset no puede ser negativo")
+    conditions = [Irrigation.parcel_id == parcel_id]
+    if status is not None:
+        conditions.append(Irrigation.status == status)
+    with conexion.open_session() as session:
+        total = session.exec(select(func.count()).select_from(Irrigation).where(*conditions)).one()
+        if limit <= 0:
+            return [], total  # en SQLite un LIMIT negativo significa "sin límite": se evita
+        rows = session.exec(
+            select(Irrigation)
+            .where(*conditions)
+            .order_by(Irrigation.start_at, Irrigation.id)
+            .offset(offset)
+            .limit(limit)
+        ).all()
+        return [_irrigation(row) for row in rows], total
+
+
+def close_irrigation(
+    plan_id: int, status: str, closed_at: datetime, closed_by: int
+) -> s.IrrigationPlan | None:
+    """Pasa un riego a ``hecho`` o ``cancelado`` guardando cuándo y quién. ``None`` si no existe.
+
+    - ``status`` solo puede ser ``hecho`` o ``cancelado`` (``ValueError``); ``programado`` no es
+      un cierre.
+    - ``closed_by`` inexistente: ``NotFoundError``. ``closed_at`` sin zona se toma como UTC.
+    - NO comprueba el estado anterior: cerrar uno ya cerrado lo sobrescribe. Que un riego cerrado
+      no se reabra ni se cierre dos veces lo vigila la API antes de llamar aquí.
+    """
+    if status not in ("hecho", "cancelado"):
+        raise ValueError(f"Un riego solo se cierra como hecho o cancelado: {status!r}")
+    with conexion.open_session() as session:
+        row = session.get(Irrigation, plan_id)
+        if row is None:
+            return None
+        _require_user(session, closed_by)
+        row.status = status
+        row.closed_at = _as_utc(closed_at)
+        row.closed_by = closed_by
+        session.commit()
+        return _irrigation(row)
+
+
+class DbIrrigationStore:
+    """Los 4 métodos de ``IrrigationStore`` (``demeter/services/riegos.py``) sobre la base de datos.
+
+    Es solo un envoltorio de las funciones de arriba: así la API cambia de la versión en memoria a
+    esta con una línea (``get_irrigation_store``) sin que el repositorio deje de ser funciones.
+    """
+
+    def create(self, parcel_id, zone_id, start_at, minutes, created_by):
+        return create_irrigation(parcel_id, zone_id, start_at, minutes, created_by)
+
+    def get(self, plan_id):
+        return get_irrigation(plan_id)
+
+    def list(self, parcel_id, status=None, limit=50, offset=0):
+        return list_irrigations(parcel_id, status, limit, offset)
+
+    def close(self, plan_id, status, closed_at, closed_by):
+        return close_irrigation(plan_id, status, closed_at, closed_by)
+# Usuarios: cambiar el nombre o el correo y borrar (gestión de usuarios)
+#
+# ``update_user`` no edita ``username`` ni ``email`` a propósito (son la identidad de la cuenta). Estas
+# funciones lo hacen aparte, con las mismas reglas que ``create_user``: el correo en minúsculas, el
+# nombre sin ``@`` y los dos únicos. Quién puede pedirlo (el propio usuario o un admin) y qué pasa con
+# la verificación del correo lo decide la API.
+# ---------------------------------------------------------------------------------------
+
+
+def set_username(user_id: int, username: str) -> s.User | None:
+    """Cambia el nombre de usuario. ``None`` si no existe; ``ValueError`` si está vacío o lleva ``@``;
+    ``AlreadyExistsError`` si otro usuario ya lo usa."""
+    username = username.strip()
+    if not username or "@" in username:
+        raise ValueError("El nombre de usuario no puede estar vacío ni llevar @")
+    with conexion.open_session() as session:
+        row = session.get(User, user_id)
+        if row is None:
+            return None
+        _check_unique(session, user_id, username=username)
+        row.username = username
+        try:
+            session.commit()
+        except IntegrityError as error:
+            raise AlreadyExistsError("Ya existe un usuario con ese username") from error
+        return _user(row)
+
+
+def set_email(user_id: int, email: str, email_verified: bool) -> s.User | None:
+    """Cambia el correo (se guarda en minúsculas) y dice si queda verificado. ``None`` si no existe;
+    ``ValueError`` si está vacío; ``AlreadyExistsError`` si otro usuario ya lo usa."""
+    email = _normalize_email(email)
+    if not email:
+        raise ValueError("El correo no puede estar vacío")
+    with conexion.open_session() as session:
+        row = session.get(User, user_id)
+        if row is None:
+            return None
+        _check_unique(session, user_id, email=email)
+        row.email = email
+        row.email_verified = email_verified
+        try:
+            session.commit()
+        except IntegrityError as error:
+            raise AlreadyExistsError("Ya existe un usuario con ese email") from error
+        return _user(row)
+
+
+def count_parcels_owned(user_id: int) -> int:
+    """Cuántas parcelas (también las dadas de baja) pertenecen al usuario."""
+    with conexion.open_session() as session:
+        return session.exec(select(func.count()).select_from(Parcel).where(Parcel.owner_id == user_id)).one()
+
+
+def delete_user(user_id: int) -> bool:
+    """Borra un usuario **de verdad** (no se puede deshacer; para algo reversible, ``is_active``).
+
+    ``True`` si lo borró, ``False`` si no existía. ``InUseError`` si es propietario de alguna parcela:
+    primero hay que pasarla a otro dueño o borrarla, para no dejarla sin propietario. También si ha
+    programado o cerrado algún riego (``irrigations.created_by`` / ``closed_by``): esos riegos
+    apuntan a él y la base de datos no deja borrarlo. En ese caso lo que corresponde es darlo de
+    baja (``is_active``), como en el resto del proyecto (decisión 24).
+    """
+    with conexion.open_session() as session:
+        row = session.get(User, user_id)
+        if row is None:
+            return False
+        owned = session.exec(select(func.count()).select_from(Parcel).where(Parcel.owner_id == user_id)).one()
+        if owned:
+            raise InUseError(f"El usuario es propietario de {owned} parcela(s)")
+        # Los riegos guardan quién los programó y quién los cerró. Con las claves foráneas activas,
+        # borrar a ese usuario fallaría con un error genérico de la base de datos; se avisa antes.
+        irrigations = session.exec(
+            select(func.count()).select_from(Irrigation)
+            .where(or_(Irrigation.created_by == user_id, Irrigation.closed_by == user_id))
+        ).one()
+        if irrigations:
+            raise InUseError(f"El usuario ha programado o cerrado {irrigations} riego(s)")
+        session.delete(row)
+        session.commit()
+        return True

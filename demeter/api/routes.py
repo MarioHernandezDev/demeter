@@ -15,20 +15,28 @@ import asyncio
 import hmac
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, WebSocket, WebSocketDisconnect, WebSocketException
+from fastapi import (
+    APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response, WebSocket,
+    WebSocketDisconnect, WebSocketException,
+)
 
 from demeter.api import schemas as s
-from demeter.api.auth import ADMIN, ANY, EDITOR, UserStore, authenticate, get_user_store
+from demeter.api.auth import (
+    ADMIN, ANY, EDITOR, DbUserStore, UserStore, authenticate, get_user_store, session_for, user_from_token,
+)
 from demeter.api.geo import polygon_area_m2, polygon_centroid
 from demeter.api.ranges import out_of_range
-from demeter.api.security import create_access_token, decode_access_token, hash_password
+from demeter.api.security import (
+    create_purpose_token, decode_purpose_token, hash_password, password_version, verify_password,
+)
 from demeter.db import conexion
 from demeter.db import repositorio as repo
 from demeter.services.alert_rules import card_status
-from demeter.services import eventos
+from demeter.services import correo, eventos, google_auth, limite
 from demeter.services import history as history_service
 from demeter.services import weather as weather_service
 from demeter.services.forecast import predict_sensor
@@ -58,13 +66,221 @@ def health():
     return s.Health(version=VERSION)
 
 
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "desconocida"
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    return os.environ.get(name, "1" if default else "0").strip().lower() not in ("0", "false", "no", "")
+
+
+def registration_enabled() -> bool:
+    return _env_flag("DEMETER_REGISTRATION", True)
+
+
+def verification_required() -> bool:
+    return _env_flag("DEMETER_REQUIRE_VERIFIED_EMAIL", True)
+
+
+LOGIN_ATTEMPTS = (10, 300.0)  # intentos fallidos por IP y usuario, en 5 min
+REGISTER_ATTEMPTS = (5, 3600.0)  # cuentas nuevas por IP, en 1 h
+RESEND_ATTEMPTS = (3, 3600.0)  # reenvíos del correo por IP y correo, en 1 h
+GOOGLE_ATTEMPTS = (30, 60.0)  # entradas con Google por IP, en 1 min
+VERIFY_TOKEN_MINUTES = 48 * 60
+DEFAULT_ROLE = "lector"  # toda cuenta nueva (registro o Google) empieza sin poder editar nada
+
+
+@router.get("/auth/config", response_model=s.AuthConfig, tags=["auth"])
+def auth_config():
+    """Qué formas de entrar hay (público): crear cuenta, verificar el correo, entrar con Google."""
+    client_id = google_auth.client_id()
+    return s.AuthConfig(
+        registration_enabled=registration_enabled(), email_verification_required=verification_required(),
+        google_enabled=bool(client_id), google_client_id=client_id or None,
+    )
+
+
 @router.post("/auth/login", response_model=s.LoginResponse, tags=["auth"])
-def login(body: s.LoginRequest, store: UserStore = Depends(get_user_store)):
-    """Devuelve un token JWT (caduca en 60 min). Ejemplo: ``admin`` / ``demo1234``."""
+def login(body: s.LoginRequest, request: Request, store: UserStore = Depends(get_user_store)):
+    """Devuelve un token JWT (caduca en 60 min). Ejemplo: ``admin`` / ``demo1234``.
+
+    Se puede entrar con el nombre de usuario o con el correo. Tras 10 fallos seguidos (misma IP y
+    mismo usuario) se bloquea 5 min (429). Si la cuenta aún no tiene el correo verificado y se pide
+    verificarlo, 403 (solo tras acertar la contraseña, para no revelar qué cuentas existen).
+    """
+    key = f"login|{_client_ip(request)}|{body.username.strip().lower()}"
+    if limite.too_many(key, *LOGIN_ATTEMPTS):
+        raise HTTPException(429, "Demasiados intentos. Espera unos minutos y vuelve a probar")
     user = authenticate(store, body.username, body.password)
     if user is None:
+        limite.record(key, LOGIN_ATTEMPTS[1])
         raise HTTPException(401, "Usuario o contraseña incorrectos")
-    return s.LoginResponse(access_token=create_access_token(user.id), user=user)
+    limite.reset(key)
+    if verification_required() and not user.email_verified:
+        raise HTTPException(403, "Tienes que verificar tu correo: busca el enlace que te enviamos")
+    return session_for(store, user)
+
+
+# ---------------------------------------------------------------- crear cuenta y verificar el correo
+
+_REGISTERED = "Si el correo es nuevo, te hemos enviado un enlace para verificarlo."
+
+
+def _verification_mail(user_id: int, username: str, email: str) -> None:
+    token = create_purpose_token("verify-email", user_id, VERIFY_TOKEN_MINUTES, email=email)
+    base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
+    correo.send(
+        email, "Verifica tu correo en Demeter",
+        f"Hola {username},\n\nPara activar tu cuenta de Demeter abre este enlace (vale 48 horas):\n\n"
+        f"{base}/verificar?token={token}\n\nSi no has sido tú, ignora este mensaje.\n",
+    )
+
+
+@router.post("/auth/register", response_model=s.RegisterResult, status_code=202, tags=["auth"])
+def register(body: s.RegisterRequest, request: Request, background: BackgroundTasks):
+    """Crea una cuenta nueva con rol ``lector`` (un admin la sube de rol) y envía el enlace de verificación.
+
+    - Nombre de usuario ya cogido: 409. Se guarda en minúsculas.
+    - Correo ya usado: **la misma respuesta 202** de siempre y no se crea nada (no se revela qué correos
+      tienen cuenta).
+    - Máximo 5 cuentas por hora y por IP (429). Con ``DEMETER_REGISTRATION=0`` el registro está cerrado (403).
+    - Sin verificar el correo no se puede entrar (``DEMETER_REQUIRE_VERIFIED_EMAIL=0`` lo desactiva).
+    """
+    if not registration_enabled():
+        raise HTTPException(403, "El registro está cerrado: pide a un administrador que te cree la cuenta")
+    key = f"register|{_client_ip(request)}"
+    if limite.too_many(key, *REGISTER_ATTEMPTS):
+        raise HTTPException(429, "Demasiadas cuentas nuevas desde esta conexión. Prueba más tarde")
+    limite.record(key, REGISTER_ATTEMPTS[1])
+    username = body.username.lower()
+    required = verification_required()
+    result = s.RegisterResult(message=_REGISTERED if required else "Cuenta creada. Ya puedes entrar.",
+                              verification_required=required)
+    if repo.get_user_by_username(username) is not None:
+        raise HTTPException(409, "Ese nombre de usuario ya existe")
+    try:
+        user = repo.create_user(
+            username=username, email=body.email, role=DEFAULT_ROLE,
+            password_hash=hash_password(body.password), email_verified=not required,
+        )
+    except repo.AlreadyExistsError as e:
+        if "username" in str(e):
+            raise HTTPException(409, "Ese nombre de usuario ya existe")
+        return result  # el correo ya tenía cuenta: misma respuesta, sin crear ni enviar nada
+    if required:
+        background.add_task(_verification_mail, user.id, user.username, user.email)
+    return result
+
+
+@router.post("/auth/resend-verification", response_model=s.RegisterResult, status_code=202, tags=["auth"])
+def resend_verification(body: s.EmailRequest, request: Request, background: BackgroundTasks):
+    """Vuelve a enviar el enlace a una cuenta sin verificar. Responde igual exista o no la cuenta (3 por hora)."""
+    key = f"resend|{_client_ip(request)}|{body.email.lower()}"
+    if limite.too_many(key, *RESEND_ATTEMPTS):
+        raise HTTPException(429, "Ya te lo hemos enviado varias veces. Revisa el correo (y el spam)")
+    limite.record(key, RESEND_ATTEMPTS[1])
+    row = repo.get_user_by_email(body.email)
+    if row is not None and row.is_active and not row.email_verified:
+        background.add_task(_verification_mail, row.id, row.username, row.email)
+    return s.RegisterResult(message=_REGISTERED, verification_required=True)
+
+
+@router.post("/auth/verify-email", response_model=s.LoginResponse, tags=["auth"])
+def verify_email(body: s.TokenRequest):
+    """Verifica el correo con el token del enlace y **abre sesión** (el token prueba que controla el buzón).
+
+    Vale 48 h y solo para ese correo: si la cuenta cambió de correo, o el token está caducado o
+    manipulado, 400. Repetirlo con una cuenta ya verificada también vale.
+    """
+    claims = decode_purpose_token(body.token, "verify-email")
+    row = repo.get_user(claims["sub"]) if claims else None
+    if row is None or not row.is_active or claims.get("email") != row.email:
+        raise HTTPException(400, "El enlace no es válido o ha caducado. Pide uno nuevo")
+    if not row.email_verified:
+        repo.update_user(row.id, {"email_verified": True})
+        row = repo.get_user(row.id)
+    return session_for(get_user_store(), DbUserStore._stored(row).user)
+
+
+# ---------------------------------------------------------------- entrar con Google
+
+
+def _google_claims(id_token: str) -> dict:
+    """Las claims de un ID token de Google ya comprobado, o el error HTTP que toque."""
+    if not google_auth.client_id():
+        raise HTTPException(503, "Entrar con Google no está configurado en este servidor")
+    try:
+        claims = google_auth.verify_id_token(id_token, google_auth.client_id())
+    except google_auth.GoogleAuthError:
+        raise HTTPException(401, "El token de Google no es válido")
+    return claims
+
+
+def _unique_username(email: str) -> str:
+    """Un nombre de usuario libre sacado de la parte local del correo (``ana.perez@x.com`` → ``ana.perez``)."""
+    base = re.sub(r"[^a-z0-9_.-]", "", email.split("@")[0].lower())[:24].ljust(3, "0")
+    for n in range(1, 1000):
+        name = base if n == 1 else f"{base}{n}"
+        if repo.get_user_by_username(name) is None:
+            return name
+    raise HTTPException(500, "No se pudo elegir un nombre de usuario")
+
+
+@router.post("/auth/google", response_model=s.LoginResponse, tags=["auth"])
+def login_google(body: s.GoogleLoginRequest, request: Request):
+    """Entra (o crea la cuenta) con el «ID token» del botón de Google.
+
+    - La cuenta se identifica **solo por el identificador de Google** (``sub``), nunca por el correo:
+      si no, quien controlara un correo igual en Google podría entrar en otra cuenta.
+    - Primera vez: se crea con rol ``lector`` y correo ya verificado. Un admin la sube de rol.
+    - Con el registro cerrado (``DEMETER_REGISTRATION=0``) no crea cuentas nuevas (403), pero las que ya
+      existen siguen entrando.
+    - Si ya hay una cuenta con ese correo pero sin Google enlazado: 409. Hay que entrar con la
+      contraseña y enlazar Google desde la sesión (``POST /auth/google/link``).
+    - 503 si el servidor no tiene ``DEMETER_GOOGLE_CLIENT_ID``; 401 si el token no vale o la cuenta está de baja.
+    """
+    key = f"google|{_client_ip(request)}"
+    if limite.too_many(key, *GOOGLE_ATTEMPTS):
+        raise HTTPException(429, "Demasiados intentos. Espera un minuto")
+    limite.record(key, GOOGLE_ATTEMPTS[1])
+    claims = _google_claims(body.id_token)
+    row = repo.get_user_by_google_sub(claims["sub"])
+    if row is None:
+        if not registration_enabled():  # con el registro cerrado, Google tampoco crea cuentas nuevas
+            raise HTTPException(403, "El registro está cerrado: pide a un administrador que te cree la cuenta")
+        email = str(claims.get("email", "")).strip().lower()
+        if not email or not google_auth.email_is_verified(claims):
+            raise HTTPException(401, "Google no ha verificado el correo de esa cuenta")
+        if repo.get_user_by_email(email) is not None:
+            raise HTTPException(
+                409, "Ya hay una cuenta con ese correo. Entra con tu contraseña y enlaza Google desde tu perfil"
+            )
+        try:
+            repo.create_user(username=_unique_username(email), email=email, role=DEFAULT_ROLE,
+                             google_sub=claims["sub"], email_verified=True)
+        except repo.AlreadyExistsError:
+            raise HTTPException(409, "No se pudo crear la cuenta: el nombre o el correo ya existen")
+        row = repo.get_user_by_google_sub(claims["sub"])
+    if not row.is_active:
+        raise HTTPException(401, "Esta cuenta está dada de baja")
+    return session_for(get_user_store(), DbUserStore._stored(row).user)
+
+
+@router.post("/auth/google/link", response_model=s.User, tags=["auth"])
+def link_google(body: s.GoogleLoginRequest, user: s.User = ANY):
+    """Enlaza tu cuenta (con sesión iniciada) a una cuenta de Google **con el mismo correo**.
+
+    Es la única forma segura de unir una cuenta con contraseña y Google: se prueba que controlas las dos.
+    409 si esa cuenta de Google ya está enlazada a otro usuario; 422 si el correo no coincide.
+    """
+    claims = _google_claims(body.id_token)
+    if not google_auth.email_is_verified(claims) or str(claims.get("email", "")).strip().lower() != (user.email or ""):
+        raise HTTPException(422, "El correo de Google no coincide con el de tu cuenta")
+    other = repo.get_user_by_google_sub(claims["sub"])
+    if other is not None and other.id != user.id:
+        raise HTTPException(409, "Esa cuenta de Google ya está enlazada a otro usuario")
+    updated = repo.update_user(user.id, {"google_sub": claims["sub"]})
+    return updated
 
 
 @router.get("/auth/me", response_model=s.User, tags=["auth"])
@@ -73,9 +289,27 @@ def me(user: s.User = ANY):
 
 
 @router.get("/users", response_model=list[s.User], tags=["usuarios"])
-def list_users(_: s.User = ADMIN):
-    """Todos los usuarios, también los dados de baja (solo admin)."""
-    return repo.list_users()
+def list_users(
+    response: Response,
+    q: Optional[str] = Query(default=None, max_length=100, description="Texto que debe llevar el nombre o el correo"),
+    role: Optional[s.Role] = None,
+    is_active: Optional[bool] = None,
+    limit: int = Query(default=200, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    _: s.User = ADMIN,
+):
+    """Los usuarios (solo admin), también los de baja, por id. Se pueden buscar por texto (nombre o
+    correo), rol o estado. ``X-Total-Count`` trae cuántos cumplen el filtro, sin paginar."""
+    users = repo.list_users()
+    if q:
+        needle = q.strip().lower()
+        users = [u for u in users if needle in u.username.lower() or needle in (u.email or "")]
+    if role is not None:
+        users = [u for u in users if u.role == role]
+    if is_active is not None:
+        users = [u for u in users if u.is_active == is_active]
+    response.headers["X-Total-Count"] = str(len(users))
+    return users[offset:offset + limit]
 
 
 @router.post("/users", response_model=s.User, status_code=201, tags=["usuarios"])
@@ -87,7 +321,7 @@ def create_user(body: s.UserCreate, _: s.User = ADMIN):
     try:
         return repo.create_user(
             username=body.username, email=body.email, role=body.role,
-            password_hash=hash_password(body.password),
+            password_hash=hash_password(body.password), email_verified=True,  # un admin responde del correo
         )
     except repo.AlreadyExistsError as e:
         raise HTTPException(409, str(e))
@@ -95,16 +329,148 @@ def create_user(body: s.UserCreate, _: s.User = ADMIN):
         raise HTTPException(422, str(e))
 
 
+# --- «mi cuenta»: lo declarado aquí va ANTES de /users/{user_id}, para que «me» no se tome por un id
+
+_EMAIL_CHANGE_MESSAGE = "Si el correo es nuevo, te hemos enviado un enlace para confirmarlo. Hasta abrirlo no cambia."
+
+
+def _email_change_mail(user: s.User, new_email: str) -> None:
+    token = create_purpose_token("change-email", user.id, VERIFY_TOKEN_MINUTES, email=new_email, old=user.email or "")
+    base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
+    correo.send(
+        new_email, "Confirma tu nuevo correo en Demeter",
+        f"Hola {user.username},\n\nHas pedido cambiar el correo de tu cuenta de Demeter a este. Para confirmarlo "
+        f"abre este enlace (vale 48 horas):\n\n{base}/confirmar-correo?token={token}\n\n"
+        "Si no has sido tú, ignora este mensaje: tu correo actual no cambia.\n",
+    )
+
+
+def _reset_mail(row) -> None:
+    token = create_purpose_token("reset-password", row.id, 60, pv=password_version(row.password_hash))
+    base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
+    correo.send(
+        row.email, "Restablece tu contraseña de Demeter",
+        f"Hola {row.username},\n\nPara elegir una contraseña nueva abre este enlace (vale 1 hora y solo sirve "
+        f"una vez):\n\n{base}/restablecer?token={token}\n\nSi no lo has pedido tú, ignora este mensaje.\n",
+    )
+
+
+@router.patch("/users/me", response_model=s.ProfileResult, tags=["usuarios"])
+def update_me(body: s.ProfileUpdate, request: Request, background: BackgroundTasks, user: s.User = ANY):
+    """Cambia tu nombre de usuario o tu correo (solo lo enviado).
+
+    - **Nombre:** se cambia al momento (en minúsculas); 409 si otro ya lo usa.
+    - **Correo:** no cambia hasta que abras el enlace que se envía **al correo nuevo** (así nadie se
+      queda con un correo equivocado ni se apropia de uno ajeno). Responde igual exista ya o no ese
+      correo. Mientras tanto sigue valiendo el actual.
+    - El rol y el estado no se cambian aquí: son cosa de un admin.
+    """
+    changes = body.model_dump(exclude_unset=True)
+    pending = False
+    if changes.get("username") and changes["username"].lower() != user.username:
+        try:
+            user = repo.set_username(user.id, changes["username"].lower()) or user
+        except repo.AlreadyExistsError:
+            raise HTTPException(409, "Ese nombre de usuario ya existe")
+    new_email = (changes.get("email") or "").strip().lower()
+    if new_email and new_email != (user.email or ""):
+        key = f"email-change|{user.id}"
+        if limite.too_many(key, *RESEND_ATTEMPTS):
+            raise HTTPException(429, "Has pedido cambiar el correo demasiadas veces. Prueba más tarde")
+        limite.record(key, RESEND_ATTEMPTS[1])
+        pending = True
+        if repo.get_user_by_email(new_email) is None:  # si ya es de otra cuenta, no se envía nada (y no se avisa)
+            background.add_task(_email_change_mail, user, new_email)
+    return s.ProfileResult(user=user, email_change_pending=pending, message=_EMAIL_CHANGE_MESSAGE if pending else "")
+
+
+@router.post("/users/me/password", response_model=s.LoginResponse, tags=["usuarios"])
+def change_my_password(
+    body: s.PasswordChange, user: s.User = ANY, store: UserStore = Depends(get_user_store),
+):
+    """Cambia tu contraseña (hay que dar la actual). **Cierra todas las demás sesiones** y devuelve un
+    token nuevo para esta. 403 si la actual no es correcta; 409 si la cuenta solo entra con Google;
+    422 si la nueva es igual a la actual."""
+    key = f"pwchange|{user.id}"
+    if limite.too_many(key, 5, 900.0):
+        raise HTTPException(429, "Demasiados intentos. Espera unos minutos")
+    row = repo.get_user(user.id)
+    if row is None or not row.password_hash:
+        raise HTTPException(409, "Tu cuenta entra con Google y no tiene contraseña")
+    if not verify_password(body.current_password, row.password_hash):
+        limite.record(key, 900.0)
+        raise HTTPException(403, "La contraseña actual no es correcta")
+    if body.new_password == body.current_password:
+        raise HTTPException(422, "La contraseña nueva debe ser distinta de la actual")
+    limite.reset(key)
+    repo.update_user(user.id, {"password_hash": hash_password(body.new_password)})
+    return session_for(store, user)
+
+
+def _admin_would_be_lost(target_id: int) -> bool:
+    """``True`` si quitar de en medio a este usuario dejaría la aplicación sin ningún admin activo."""
+    others = [u for u in repo.list_users() if u.role == "admin" and u.is_active and u.id != target_id]
+    return not others
+
+
+def _delete_account(user_id: int) -> None:
+    if _admin_would_be_lost(user_id) and next((u for u in repo.list_users() if u.id == user_id), None).role == "admin":
+        raise HTTPException(409, "Debe quedar al menos un admin activo")
+    try:
+        repo.delete_user(user_id)
+    except repo.InUseError as e:
+        raise HTTPException(
+            409, f"{e}. No se puede eliminar: dale de baja (PATCH is_active) o pasa o borra antes lo que depende de él"
+        )
+
+
+@router.delete("/users/me", status_code=204, tags=["usuarios"])
+def delete_me(body: s.DeleteAccount, user: s.User = ANY):
+    """Elimina tu cuenta **para siempre** (no se puede deshacer; para algo reversible, pide la baja a un admin).
+
+    Hay que confirmar: con tu **contraseña** si la cuenta tiene, o escribiendo tu **nombre de usuario**
+    si solo entra con Google. 403 si no coincide. 409 si eres el último admin o tienes parcelas.
+    """
+    row = repo.get_user(user.id)
+    if row is None:
+        raise HTTPException(404, "Usuario no encontrado")
+    key = f"delete|{user.id}"
+    if limite.too_many(key, 5, 900.0):
+        raise HTTPException(429, "Demasiados intentos. Espera unos minutos")
+    if row.password_hash:
+        confirmed = body.password is not None and verify_password(body.password, row.password_hash)
+    else:
+        confirmed = (body.confirm or "").strip().lower() == user.username.lower()
+    if not confirmed:
+        limite.record(key, 900.0)
+        raise HTTPException(403, "No has confirmado: escribe tu contraseña" if row.password_hash
+                            else "No has confirmado: escribe tu nombre de usuario")
+    _delete_account(user.id)
+
+
+@router.post("/users/{user_id}/password-reset", response_model=s.MessageResult, status_code=202, tags=["usuarios"])
+def admin_send_password_reset(user_id: int, background: BackgroundTasks, _: s.User = ADMIN):
+    """Envía al usuario el enlace para elegir una contraseña nueva (solo admin). El admin no la ve ni la elige."""
+    row = repo.get_user(user_id)
+    if row is None:
+        raise HTTPException(404, "Usuario no encontrado")
+    if not row.is_active:
+        raise HTTPException(409, "El usuario está dado de baja")
+    background.add_task(_reset_mail, row)
+    return s.MessageResult(message="Enlace enviado al correo del usuario.")
+
+
 @router.patch("/users/{user_id}", response_model=s.User, tags=["usuarios"])
 def update_user(user_id: int, body: s.UserUpdate, admin: s.User = ADMIN):
-    """Cambia el rol o da de baja o reactiva a un usuario (no se borra). Solo lo enviado.
+    """Cambia el rol, la baja, el nombre de usuario o el correo de un usuario (solo admin). Solo lo enviado.
 
     Para no quedarse sin acceso, un admin no puede quitarse a sí mismo el rol ni darse de baja,
-    y siempre debe quedar al menos un admin activo (409).
+    y siempre debe quedar al menos un admin activo (409). Nombre o correo ya usados: 409. Un correo
+    cambiado por un admin queda verificado (el admin responde de él).
     """
     changes = body.model_dump(exclude_unset=True)
     if any(changes.get(k) is None for k in changes):
-        raise HTTPException(422, "role e is_active no pueden ser null")
+        raise HTTPException(422, "Los campos enviados no pueden ser null")
     target = next((u for u in repo.list_users() if u.id == user_id), None)
     if target is None:
         raise HTTPException(404, "Usuario no encontrado")
@@ -116,8 +482,95 @@ def update_user(user_id: int, body: s.UserUpdate, admin: s.User = ADMIN):
             raise HTTPException(409, "No puedes quitarte a ti mismo el rol de admin ni darte de baja")
         if sum(u.role == "admin" and u.is_active for u in repo.list_users()) <= 1:
             raise HTTPException(409, "Debe quedar al menos un admin activo")
-    updated = repo.update_user(user_id, changes) if changes else target
+    updated = target
+    try:
+        if "username" in changes and changes["username"] != target.username:
+            updated = repo.set_username(user_id, changes["username"]) or updated
+        if "email" in changes and changes["email"].strip().lower() != (target.email or ""):
+            updated = repo.set_email(user_id, changes["email"], email_verified=True) or updated
+        basic = {k: v for k, v in changes.items() if k in ("role", "is_active")}
+        if basic:
+            updated = repo.update_user(user_id, basic) or updated
+    except repo.AlreadyExistsError as e:
+        raise HTTPException(409, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
     return updated
+
+
+@router.delete("/users/{user_id}", status_code=204, tags=["usuarios"])
+def delete_user(user_id: int, admin: s.User = ADMIN):
+    """Elimina un usuario **para siempre** (solo admin). Es distinto de la baja (``PATCH is_active``), que se
+    puede deshacer. No se puede borrar a uno mismo por aquí (usa ``DELETE /users/me``), ni al último admin
+    activo, ni a quien tenga parcelas (409). Sus sesiones dejan de valer al instante."""
+    target = next((u for u in repo.list_users() if u.id == user_id), None)
+    if target is None:
+        raise HTTPException(404, "Usuario no encontrado")
+    if target.id == admin.id:
+        raise HTTPException(409, "Para eliminar tu propia cuenta usa DELETE /users/me")
+    _delete_account(user_id)
+
+
+# ---------------------------------------------------------------- recuperar la contraseña y confirmar un correo nuevo
+
+
+@router.post("/auth/forgot-password", response_model=s.RegisterResult, status_code=202, tags=["auth"])
+def forgot_password(body: s.EmailRequest, request: Request, background: BackgroundTasks):
+    """Envía el enlace para elegir una contraseña nueva. Responde igual exista o no la cuenta (3 por hora)."""
+    key = f"forgot|{_client_ip(request)}|{body.email.lower()}"
+    if limite.too_many(key, *RESEND_ATTEMPTS):
+        raise HTTPException(429, "Ya te lo hemos enviado varias veces. Revisa el correo (y el spam)")
+    limite.record(key, RESEND_ATTEMPTS[1])
+    row = repo.get_user_by_email(body.email)
+    if row is not None and row.is_active:
+        background.add_task(_reset_mail, row)
+    return s.RegisterResult(message="Si hay una cuenta con ese correo, te hemos enviado un enlace.",
+                            verification_required=False)
+
+
+@router.post("/auth/reset-password", response_model=s.MessageResult, tags=["auth"])
+def reset_password(body: s.ResetPassword, request: Request):
+    """Pone la contraseña nueva con el token del enlace del correo. **Solo sirve una vez** (el token lleva la
+    huella de la contraseña vieja) y cierra todas las sesiones abiertas. También da el correo por verificado:
+    quien lo abre controla ese buzón. 400 si está caducado, ya usado o manipulado."""
+    key = f"reset|{_client_ip(request)}"
+    if limite.too_many(key, 10, 900.0):
+        raise HTTPException(429, "Demasiados intentos. Espera unos minutos")
+    claims = decode_purpose_token(body.token, "reset-password")
+    row = repo.get_user(claims["sub"]) if claims else None
+    if row is None or not row.is_active or claims.get("pv") != password_version(row.password_hash):
+        limite.record(key, 900.0)
+        raise HTTPException(400, "El enlace no es válido o ya se usó. Pide uno nuevo")
+    repo.update_user(row.id, {"password_hash": hash_password(body.new_password), "email_verified": True})
+    return s.MessageResult(message="Contraseña cambiada. Ya puedes entrar con la nueva.")
+
+
+@router.post("/auth/confirm-email-change", response_model=s.User, tags=["auth"])
+def confirm_email_change(body: s.TokenRequest):
+    """Confirma el correo nuevo con el token del enlace que se envió a ese correo. Lo deja verificado.
+    400 si está caducado, manipulado, o si mientras tanto la cuenta cambió de correo; 409 si otro usuario
+    ya tiene ese correo."""
+    claims = decode_purpose_token(body.token, "change-email")
+    row = repo.get_user(claims["sub"]) if claims else None
+    if row is None or not row.is_active or claims.get("old") != row.email:
+        raise HTTPException(400, "El enlace no es válido o ha caducado")
+    try:
+        user = repo.set_email(row.id, claims["email"], email_verified=True)
+    except repo.AlreadyExistsError:
+        raise HTTPException(409, "Ese correo ya lo usa otra cuenta")
+    return user
+
+
+@router.delete("/auth/google/link", response_model=s.User, tags=["auth"])
+def unlink_google(user: s.User = ANY):
+    """Quita el enlace de tu cuenta con Google. Solo si la cuenta tiene contraseña: si no, te quedarías
+    sin forma de entrar (409)."""
+    row = repo.get_user(user.id)
+    if row is None or not row.google_sub:
+        raise HTTPException(409, "Tu cuenta no está enlazada a Google")
+    if not row.password_hash:
+        raise HTTPException(409, "Tu cuenta solo entra con Google: crea antes una contraseña (recuperar contraseña)")
+    return repo.update_user(user.id, {"google_sub": None})
 
 
 # ---------------------------------------------------------------- parcelas y sensores
@@ -153,23 +606,35 @@ def list_parcels(include_inactive: bool = False, user: s.User = ANY):
 
 @router.post("/parcels", response_model=s.ParcelDetail, status_code=201, tags=["parcelas"])
 def create_parcel(body: s.ParcelCreate, user: s.User = EDITOR):
-    """«Añadir parcela». Con contorno, el centro y los m² los calcula el servidor; sin él, hace
-    falta el centro. El propietario es quien la crea. 409 si ya tiene una activa con ese nombre."""
+    """«Añadir parcela»: se dibuja el contorno sobre el mapa y se da nombre, municipio y cultivo.
+
+    - **El centro y los m² los calcula el servidor** a partir del contorno (el centro es el centro de masas
+      de la superficie). Sin contorno hay que dar el centro (``latitude`` y ``longitude``); con contorno,
+      si también se envía un centro se **ignora**.
+    - La parcela nace **activa** y su propietario es quien la crea. No crea sensores ni depósitos.
+    - El nombre no puede repetirse entre las parcelas **activas** del mismo propietario, sin mirar
+      mayúsculas ni espacios de más (409); una dada de baja libera su nombre.
+    - Solo técnico o admin (un lector no crea parcelas).
+    """
+    area = None
     if body.boundary is not None:
         try:
             area = polygon_area_m2(body.boundary)
-            lat, lon = polygon_centroid(body.boundary)
+            latitude, longitude = polygon_centroid(body.boundary)
         except ValueError as e:
             raise HTTPException(422, str(e))
-        if area <= 0:
-            raise HTTPException(422, "El contorno no tiene superficie")
+        if area < 1:
+            raise HTTPException(422, "El contorno no encierra una superficie: dibuja al menos tres puntos que no estén en línea")
     else:
-        area, lat, lon = None, body.latitude, body.longitude
+        latitude, longitude = body.latitude, body.longitude
     try:
-        return repo.create_parcel(user.id, body, lat, lon, area)
+        return repo.create_parcel(
+            owner_id=user.id, name=body.name, location=body.location, crop=body.crop,
+            latitude=latitude, longitude=longitude, boundary=body.boundary, area_m2=area,
+        )
     except repo.AlreadyExistsError as e:
         raise HTTPException(409, str(e))
-    except ValueError as e:  # el repositorio también valida rangos
+    except ValueError as e:
         raise HTTPException(422, str(e))
 
 
@@ -495,9 +960,7 @@ async def dashboard_ws(
       puede ver, o si más tarde el token caduca o el usuario es dado de baja.
     """
     def current():
-        user_id = decode_access_token(token)
-        stored = store.get_by_id(user_id) if user_id is not None else None
-        return stored.user if stored and stored.user.is_active else None
+        return user_from_token(token, store)
 
     user = current()
     if user is None:
@@ -559,9 +1022,7 @@ async def parcel_events_ws(
     - Para el resumen completo del dashboard, ver ``/ws/dashboard``.
     """
     def current() -> Optional[s.User]:
-        user_id = decode_access_token(token)
-        stored = store.get_by_id(user_id) if user_id is not None else None
-        return stored.user if stored and stored.user.is_active else None
+        return user_from_token(token, store)
 
     def can_see(user: s.User) -> bool:
         try:
@@ -797,9 +1258,10 @@ def simulate_irrigation(parcel_id: int, body: s.IrrigationSimulationIn, user: s.
 
 # ---------------------------------------------------------------- riego programado
 
-# Hoy los riegos programados viven en memoria (se pierden al reiniciar). Cuando esté la tabla en la
-# BD, se cambia solo esto: ver la interfaz y las reglas en ``demeter/services/riegos.py``.
-_irrigation_store: riegos.IrrigationStore = riegos.InMemoryIrrigationStore()
+# Los riegos programados se guardan en la tabla ``irrigations`` (``repo.DbIrrigationStore``). La versión
+# en memoria (``riegos.InMemoryIrrigationStore``) sigue existiendo como modelo de la interfaz y para las
+# pruebas; las reglas (estados, solapes, horas) están en ``demeter/services/riegos.py`` y en estas rutas.
+_irrigation_store: riegos.IrrigationStore = repo.DbIrrigationStore()
 MAX_SCHEDULE_AHEAD = timedelta(days=30)
 START_GRACE = timedelta(minutes=5)  # margen para un reloj o una pantalla un poco atrasados
 
@@ -846,7 +1308,10 @@ def schedule_irrigation(
     if clash:
         c = clash[0]
         raise HTTPException(409, f"Se pisa con el riego #{c.id} ({c.start_at:%d/%m %H:%M} UTC, {c.minutes:g} min)")
-    plan = store.create(parcel_id, body.zone_id, start, body.minutes, user.id)
+    try:
+        plan = store.create(parcel_id, body.zone_id, start, body.minutes, user.id)
+    except repo.NotFoundError as e:  # la parcela, la zona o el usuario desaparecieron entre la comprobación y el guardado
+        raise HTTPException(404, str(e))
     eventos.publish(parcel_id, _plan_event(plan, now))
     return _plan_view(plan, now)
 
@@ -887,7 +1352,12 @@ def close_irrigation(
         raise HTTPException(409, f"Ese riego ya está {plan.status}")
     if body.status == "hecho" and _utc(plan.start_at) > now:
         raise HTTPException(409, "Todavía no ha llegado la hora de inicio: espera o cancélalo")
-    closed = store.close(irrigation_id, body.status, now, user.id)
+    try:
+        closed = store.close(irrigation_id, body.status, now, user.id)
+    except repo.NotFoundError as e:
+        raise HTTPException(404, str(e))
+    if closed is None:  # lo borraron entre la lectura y el cierre
+        raise HTTPException(404, "Riego no encontrado")
     eventos.publish(plan.parcel_id, _plan_event(closed, now))
     return _plan_view(closed, now)
 

@@ -9,7 +9,8 @@
 // Sin bucle: los mundos van del primero al último. La rueda avanza de uno en uno y, en el primero
 // (hacia arriba) y el último (hacia abajo), deja que la página siga; flechas, puntos y arrastre se
 // paran en los extremos (el arrastre con rebote elástico).
-import { paralaje } from './world.js';
+// world.js con la misma query que este módulo (la hereda de main.js).
+const { paralaje } = await import('./world.js' + new URL(import.meta.url).search);
 
 const UMBRAL_RUEDA = 55; // delta acumulado para avanzar una ventana
 const RESISTENCIA = 0.35; // el cilindro sigue al dedo con esta resistencia
@@ -71,13 +72,22 @@ export function crearCarrusel({ gsap, Observer, raiz, escenario, cilindro, venta
       const piezas = [v.titulo, v.sub, v.cta];
       gsap.killTweensOf(piezas);
       if (on) {
-        gsap.fromTo(piezas, { y: reducido ? 0 : 20, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: reducido ? 0.3 : 0.7, delay: reducido ? 0 : 0.35, stagger: 0.06, ease: 'power3.out' });
+        gsap.fromTo(piezas, { y: reducido ? 0 : 20, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: reducido ? 0.28 : 0.7, delay: reducido ? 0 : 0.35, stagger: 0.06, ease: 'power3.out' });
       } else {
         gsap.to(piezas, { autoAlpha: 0, duration: 0.25, ease: 'power1.out' });
       }
     });
     raiz.querySelectorAll('[data-paso]').forEach((b) => { const d = Number(b.dataset.paso); b.disabled = (d < 0 && i === 0) || (d > 0 && i === N - 1); });
     alCambiar?.(i);
+  }
+
+  // ---- fundido cruzado (solo «reducir movimiento»): clon de la vista anterior que se desvanece
+  let clonFundido = null;
+  function quitarClon() {
+    if (!clonFundido) return;
+    gsap.killTweensOf(clonFundido);
+    clonFundido.remove();
+    clonFundido = null;
   }
 
   // ---- navegación
@@ -90,8 +100,25 @@ export function crearCarrusel({ gsap, Observer, raiz, escenario, cilindro, venta
     resp?.kill();
     bloqueado = true;
     if (reducido) {
-      gsap.fromTo(cilindro, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3 });
+      // Sin movimiento: fundido cruzado. Un clon de la vista vieja se desvanece encima de la nueva.
+      gsap.killTweensOf(cilindro);
+      cilindro.style.opacity = ''; cilindro.style.visibility = '';
+      quitarClon(); // nunca más de un clon: el anterior se elimina al instante
+      const clon = cilindro.cloneNode(true);
+      // El clon es solo decorativo: sin id/data-* (otros scripts no lo encuentran), inerte y sin ratón.
+      [clon, ...clon.querySelectorAll('*')].forEach((n) => {
+        n.removeAttribute('id');
+        [...n.attributes].forEach((a) => { if (a.name.startsWith('data-')) n.removeAttribute(a.name); });
+      });
+      clon.setAttribute('aria-hidden', 'true');
+      clon.setAttribute('inert', '');
+      clon.style.pointerEvents = 'none';
+      clon.style.position = 'absolute'; clon.style.inset = '0';
+      clon.style.transform = cilindro.style.transform; // misma pose que la vista vieja
+      cilindro.after(clon);
+      clonFundido = clon;
       estado.pos = abs; estado.resp = 0; pintar(); bloqueado = false;
+      gsap.to(clon, { autoAlpha: 0, duration: 0.28, ease: 'power1.out', onComplete: () => { if (clonFundido === clon) quitarClon(); else clon.remove(); } });
       return;
     }
     anim = gsap.to(estado, {
@@ -128,7 +155,8 @@ export function crearCarrusel({ gsap, Observer, raiz, escenario, cilindro, venta
     acc += delta;
     if (Math.abs(acc) >= UMBRAL_RUEDA) {
       const d = Math.sign(acc); acc = 0;
-      libreHasta = ahora + DURACION * 1000 + 120;
+      // En modo reducido el cambio es instantáneo: solo se espera lo que dura el fundido de textos.
+      libreHasta = ahora + (reducido ? 300 : DURACION * 1000 + 120);
       paso(d);
     }
   };
@@ -192,6 +220,7 @@ export function crearCarrusel({ gsap, Observer, raiz, escenario, cilindro, venta
     get activo() { return activo; },
     destruir() {
       anim?.kill(); resp?.kill();
+      quitarClon();
       observer.kill();
       raiz.removeEventListener('wheel', alRueda);
       cilindro.removeEventListener('click', alClic);

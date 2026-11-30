@@ -558,6 +558,140 @@ def test_set_boundary_acepta_parcelas_de_baja(db):
 
 
 # ---------------------------------------------------------------------------------------
+# create_parcel
+# ---------------------------------------------------------------------------------------
+
+
+def _new(**changes):
+    """Argumentos válidos de ``create_parcel`` (propietario 1); cada prueba cambia lo que le importa."""
+    args = dict(owner_id=1, name="Nueva", location="Almuñécar", crop="mango",
+                latitude=36.7, longitude=-3.6)
+    args.update(changes)
+    return args
+
+
+def test_create_parcel_crea_una_parcela_activa_y_la_devuelve_completa(db):
+    result = repositorio.create_parcel(**_new(boundary=NEW_BOUNDARY, area_m2=987.6))
+    assert isinstance(result, s.ParcelDetail)
+    assert result.id == 4  # las del fixture son la 1, 2 y 3
+    assert (result.name, result.location, result.crop) == ("Nueva", "Almuñécar", "mango")
+    assert (result.latitude, result.longitude, result.area_m2) == (36.7, -3.6, 987.6)
+    assert result.boundary == NEW_BOUNDARY
+    assert result.is_active is True
+
+
+def test_create_parcel_se_puede_leer_despues_y_sale_entre_las_activas(db):
+    created = repositorio.create_parcel(**_new())
+    assert repositorio.get_parcel(created.id) == created
+    assert created.id in [p.id for p in repositorio.list_parcels()]
+
+
+def test_create_parcel_sin_contorno_deja_contorno_y_superficie_vacios(db):
+    result = repositorio.create_parcel(**_new())
+    assert result.boundary is None and result.area_m2 is None
+
+
+def test_create_parcel_guarda_el_contorno_como_texto_geojson(db):
+    created = repositorio.create_parcel(**_new(boundary=NEW_BOUNDARY, area_m2=1.0))
+    with conexion.open_session() as session:
+        raw = session.get(Parcel, created.id).boundary
+    assert isinstance(raw, str) and s.Polygon.model_validate_json(raw) == NEW_BOUNDARY
+
+
+def test_create_parcel_recorta_los_espacios_de_los_textos(db):
+    result = repositorio.create_parcel(**_new(name="  Nueva  ", location=" Motril ", crop=" kiwi "))
+    assert (result.name, result.location, result.crop) == ("Nueva", "Motril", "kiwi")
+
+
+def test_create_parcel_no_crea_sensores_ni_depositos_ni_toca_otras_parcelas(db):
+    created = repositorio.create_parcel(**_new())
+    assert repositorio.parcel_sensors(created.id) == []
+    assert repositorio.tanks(created.id) == []
+    assert [p.id for p in repositorio.list_parcels(include_inactive=True)] == [1, 2, 3, 4]
+
+
+def test_create_parcel_propietario_inexistente_lanza_not_found(db):
+    with pytest.raises(repositorio.NotFoundError):
+        repositorio.create_parcel(**_new(owner_id=99))
+    assert [p.id for p in repositorio.list_parcels(include_inactive=True)] == [1, 2, 3]
+
+
+@pytest.mark.parametrize("name", ["Activa", "activa", "  ACTIVA  "])
+def test_create_parcel_nombre_repetido_entre_activas_lanza_already_exists(db, name):
+    with pytest.raises(repositorio.AlreadyExistsError):
+        repositorio.create_parcel(**_new(name=name))
+
+
+def test_create_parcel_el_nombre_repetido_ignora_mayusculas_acentos_y_espacios_internos(db):
+    repositorio.create_parcel(**_new(name="Finca  Ñandú del Sur"))
+    with pytest.raises(repositorio.AlreadyExistsError):
+        repositorio.create_parcel(**_new(name="finca ñandú DEL sur"))
+
+
+def test_create_parcel_una_parcela_de_baja_libera_su_nombre(db):
+    # La parcela 3 se llama «De baja» y está desactivada: su nombre se puede reutilizar.
+    assert repositorio.create_parcel(**_new(name="De baja")).is_active is True
+
+
+def test_create_parcel_el_mismo_nombre_vale_para_otro_propietario(db):
+    with conexion.open_session() as session:
+        session.add(User(username="otro", email="o@x.es", password_hash="x", role="tecnico"))
+        session.commit()
+    created = repositorio.create_parcel(**_new(owner_id=2, name="Activa"))
+    with conexion.open_session() as session:
+        assert session.get(Parcel, created.id).owner_id == 2
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"name": ""}, {"name": "   "}, {"name": "x" * 101},
+        {"location": ""}, {"crop": "  "},
+        {"latitude": 91}, {"latitude": float("nan")}, {"longitude": -181},
+        {"longitude": float("inf")},
+        {"boundary": NEW_BOUNDARY},            # contorno sin superficie
+        {"area_m2": 10.0},                      # superficie sin contorno
+        {"boundary": NEW_BOUNDARY, "area_m2": -1.0},
+        {"boundary": NEW_BOUNDARY, "area_m2": float("nan")},
+    ],
+)
+def test_create_parcel_datos_no_validos_lanzan_value_error_y_no_guardan_nada(db, changes):
+    with pytest.raises(ValueError):
+        repositorio.create_parcel(**_new(**changes))
+    assert [p.id for p in repositorio.list_parcels(include_inactive=True)] == [1, 2, 3]
+
+
+def test_create_parcel_acepta_el_limite_de_100_caracteres(db):
+    assert repositorio.create_parcel(**_new(name="x" * 100)).name == "x" * 100
+
+
+# ---------------------------------------------------------------------------------------
+# set_parcel_active: reactivar no puede repetir el nombre de otra parcela activa
+# ---------------------------------------------------------------------------------------
+
+
+def test_set_parcel_active_reactivar_con_el_nombre_ocupado_lanza_already_exists(db):
+    repositorio.create_parcel(**_new(name="De baja"))  # ocupa el nombre de la parcela 3
+    sensors_before = _active_sensors(3)
+    with pytest.raises(repositorio.AlreadyExistsError):
+        repositorio.set_parcel_active(3, True)
+    # No cambia nada: ni la parcela ni su sensor.
+    assert [p.id for p in repositorio.list_parcels()] == [1, 2, 4]
+    assert _active_sensors(3) == sensors_before
+    with conexion.open_session() as session:
+        assert session.get(Parcel, 3).is_active is False
+
+
+def test_set_parcel_active_reactivar_una_parcela_ya_activa_no_choca_consigo_misma(db):
+    assert repositorio.set_parcel_active(1, True).is_active is True
+
+
+def test_set_parcel_active_dar_de_baja_nunca_comprueba_nombres(db):
+    repositorio.create_parcel(**_new(name="Activa 2"))
+    assert repositorio.set_parcel_active(1, False).is_active is False
+
+
+# ---------------------------------------------------------------------------------------
 # set_parcel_active
 # ---------------------------------------------------------------------------------------
 
@@ -1390,3 +1524,433 @@ def test_balance_solo_cuenta_esa_parcela(db):
 def test_balance_sin_movimientos_todo_a_cero(db, parcel_id):
     result = repositorio.balance(parcel_id)
     assert (result.income, result.expense, result.balance, result.by_category) == (0, 0, 0, {})
+
+
+# ---------------------------------------------------------------------------------------
+# Riegos programados: create_irrigation / get_irrigation / list_irrigations / close_irrigation
+# ---------------------------------------------------------------------------------------
+
+from sqlalchemy.exc import IntegrityError  # noqa: E402
+
+from demeter.models import Irrigation  # noqa: E402
+from demeter.services import riegos  # noqa: E402
+
+
+def _irr(**changes):
+    """Argumentos válidos de ``create_irrigation`` (parcela 1, usuario 1, en 60 min, 30 min de riego)."""
+    args = dict(parcel_id=1, zone_id=None, start_at=at(60), minutes=30, created_by=1)
+    args.update(changes)
+    return repositorio.create_irrigation(**args)
+
+
+def _irrigation_ids(parcel_id=1, **filters):
+    return [p.id for p in repositorio.list_irrigations(parcel_id, **filters)[0]]
+
+
+def test_create_irrigation_guarda_un_riego_programado_sin_cerrar(db):
+    before = datetime.now(timezone.utc)
+    plan = _irr()
+    after = datetime.now(timezone.utc)
+    assert isinstance(plan, s.IrrigationPlan) and plan.id == 1
+    assert (plan.parcel_id, plan.zone_id, plan.start_at, plan.minutes) == (1, None, at(60), 30)
+    assert plan.status == "programado" and plan.created_by == 1
+    assert before <= plan.created_at <= after  # «ahora», en UTC y con zona
+    assert plan.closed_at is None and plan.closed_by is None
+    assert plan.is_due is False  # no se guarda: lo calcula la API
+
+
+def test_create_irrigation_se_puede_leer_despues_con_los_mismos_datos(db):
+    plan = _irr(minutes=12.5)
+    assert repositorio.get_irrigation(plan.id) == plan
+
+
+def test_create_irrigation_las_fechas_salen_en_utc_con_zona(db):
+    plan = repositorio.get_irrigation(_irr().id)
+    assert plan.start_at.tzinfo is not None and plan.created_at.tzinfo is not None
+    assert plan.start_at.utcoffset() == timedelta(0)
+
+
+def test_create_irrigation_una_hora_sin_zona_se_toma_como_utc(db):
+    plan = _irr(start_at=at(60).replace(tzinfo=None))
+    assert plan.start_at == at(60)
+
+
+def test_create_irrigation_con_zona_de_la_misma_parcela(db):
+    zone = repositorio.create_zone(1, ZONE_BODY, 100.0)
+    assert _irr(zone_id=zone.id).zone_id == zone.id
+
+
+def test_create_irrigation_los_ids_crecen_y_no_se_mezclan_parcelas(db):
+    a, b = _irr(), _irr(parcel_id=2)
+    assert (a.id, b.id) == (1, 2) and (a.parcel_id, b.parcel_id) == (1, 2)
+
+
+def test_create_irrigation_no_comprueba_solapes_eso_es_de_la_api(db):
+    # Dos riegos idénticos: el repositorio guarda, la API es quien rechaza el solape.
+    assert _irr().id != _irr().id
+
+
+@pytest.mark.parametrize("changes", [{"parcel_id": 99}, {"created_by": 99}, {"zone_id": 99}])
+def test_create_irrigation_con_algo_inexistente_lanza_not_found_y_no_guarda(db, changes):
+    with pytest.raises(repositorio.NotFoundError):
+        _irr(**changes)
+    assert repositorio.list_irrigations(1)[1] == 0
+
+
+def test_create_irrigation_una_zona_de_otra_parcela_cuenta_como_inexistente(db):
+    other = repositorio.create_zone(2, ZONE_BODY, 100.0)  # zona de la parcela 2
+    with pytest.raises(repositorio.NotFoundError):
+        _irr(parcel_id=1, zone_id=other.id)
+    assert repositorio.list_irrigations(1)[1] == 0
+
+
+@pytest.mark.parametrize("minutes", [0, -5, float("nan"), float("inf")])
+def test_create_irrigation_minutos_no_validos_lanzan_value_error_y_no_guardan(db, minutes):
+    with pytest.raises(ValueError):
+        _irr(minutes=minutes)
+    assert repositorio.list_irrigations(1)[1] == 0
+
+
+def test_get_irrigation_inexistente_devuelve_none(db):
+    assert repositorio.get_irrigation(99) is None
+
+
+# --- list_irrigations
+
+
+def test_list_irrigations_por_hora_de_inicio_y_el_id_desempata(db):
+    late, early, tie_a, tie_b = _irr(start_at=at(90)), _irr(start_at=at(10)), _irr(start_at=at(50)), _irr(start_at=at(50))
+    plans, total = repositorio.list_irrigations(1)
+    assert [p.id for p in plans] == [early.id, tie_a.id, tie_b.id, late.id] and total == 4
+
+
+def test_list_irrigations_filtra_por_estado_y_el_total_respeta_el_filtro(db):
+    a, b, c = _irr(start_at=at(10)), _irr(start_at=at(20)), _irr(start_at=at(30))
+    repositorio.close_irrigation(b.id, "cancelado", at(15), 1)
+    repositorio.close_irrigation(c.id, "hecho", at(35), 1)
+    assert repositorio.list_irrigations(1, status="programado") == ([repositorio.get_irrigation(a.id)], 1)
+    assert _irrigation_ids(status="cancelado") == [b.id]
+    assert _irrigation_ids(status="hecho") == [c.id]
+    assert repositorio.list_irrigations(1)[1] == 3  # sin filtro, todos
+
+
+def test_list_irrigations_pagina_y_el_total_no_cuenta_la_paginacion(db):
+    ids = [_irr(start_at=at(10 * n)).id for n in range(1, 6)]
+    page, total = repositorio.list_irrigations(1, limit=2, offset=2)
+    assert [p.id for p in page] == ids[2:4] and total == 5
+    assert repositorio.list_irrigations(1, limit=2, offset=99) == ([], 5)  # más allá del final
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_list_irrigations_limit_cero_o_negativo_devuelve_pagina_vacia_con_el_total_real(db, limit):
+    _irr(), _irr()
+    assert repositorio.list_irrigations(1, limit=limit) == ([], 2)
+
+
+def test_list_irrigations_offset_negativo_o_estado_desconocido_lanzan_value_error(db):
+    with pytest.raises(ValueError):
+        repositorio.list_irrigations(1, offset=-1)
+    with pytest.raises(ValueError):
+        repositorio.list_irrigations(1, status="otro")
+
+
+def test_list_irrigations_no_mezcla_parcelas_y_una_inexistente_va_vacia(db):
+    a, b = _irr(parcel_id=1), _irr(parcel_id=2)
+    assert _irrigation_ids(1) == [a.id] and _irrigation_ids(2) == [b.id]
+    assert repositorio.list_irrigations(99) == ([], 0)
+
+
+# --- close_irrigation
+
+
+def test_close_irrigation_hecho_guarda_quien_y_cuando(db):
+    plan = _irr()
+    closed = repositorio.close_irrigation(plan.id, "hecho", at(65), 1)
+    assert (closed.status, closed.closed_at, closed.closed_by) == ("hecho", at(65), 1)
+    assert closed.start_at == plan.start_at and closed.created_at == plan.created_at  # lo demás igual
+    assert repositorio.get_irrigation(plan.id) == closed  # y quedó guardado
+
+
+def test_close_irrigation_cancelado_y_hora_sin_zona_se_toma_como_utc(db):
+    plan = _irr()
+    closed = repositorio.close_irrigation(plan.id, "cancelado", at(5).replace(tzinfo=None), 1)
+    assert closed.status == "cancelado" and closed.closed_at == at(5)
+
+
+def test_close_irrigation_inexistente_devuelve_none(db):
+    assert repositorio.close_irrigation(99, "hecho", at(5), 1) is None
+
+
+@pytest.mark.parametrize("status", ["programado", "otro", ""])
+def test_close_irrigation_estado_que_no_es_un_cierre_lanza_value_error_y_no_cambia_nada(db, status):
+    plan = _irr()
+    with pytest.raises(ValueError):
+        repositorio.close_irrigation(plan.id, status, at(5), 1)
+    assert repositorio.get_irrigation(plan.id) == plan
+
+
+def test_close_irrigation_usuario_inexistente_lanza_not_found_y_no_cambia_nada(db):
+    plan = _irr()
+    with pytest.raises(repositorio.NotFoundError):
+        repositorio.close_irrigation(plan.id, "hecho", at(5), 99)
+    assert repositorio.get_irrigation(plan.id) == plan
+
+
+def test_close_irrigation_no_comprueba_el_estado_anterior(db):
+    # Contrato: eso lo vigila la API. Aquí cerrar otra vez simplemente sobrescribe.
+    plan = _irr()
+    repositorio.close_irrigation(plan.id, "hecho", at(5), 1)
+    assert repositorio.close_irrigation(plan.id, "cancelado", at(9), 1).status == "cancelado"
+
+
+def test_close_irrigation_no_toca_otros_riegos(db):
+    a, b = _irr(), _irr(start_at=at(120))
+    repositorio.close_irrigation(a.id, "hecho", at(5), 1)
+    assert repositorio.get_irrigation(b.id) == b
+
+
+# --- lo que vigila la propia base de datos (si el código fallara, la fila no entra)
+
+
+def _insert_irrigation(**changes):
+    values = dict(
+        parcel_id=1, start_at=at(60), minutes=30.0, status="programado", created_by=1,
+        created_at=at(0), closed_at=None, closed_by=None,
+    )
+    values.update(changes)
+    with conexion.open_session() as session:
+        session.add(Irrigation(**values))
+        session.commit()
+
+
+def test_la_base_de_datos_acepta_un_riego_programado_y_uno_cerrado_bien(db):
+    _insert_irrigation()
+    _insert_irrigation(status="hecho", closed_at=at(70), closed_by=1)
+    assert repositorio.list_irrigations(1)[1] == 2
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"status": "otro", "closed_at": at(70), "closed_by": 1},  # estado inventado
+        {"minutes": 0.0},                                          # sin minutos
+        {"minutes": -1.0},
+        {"status": "hecho"},                                       # cerrado sin quién ni cuándo
+        {"status": "cancelado", "closed_at": at(70)},              # cerrado sin quién
+        {"closed_at": at(70), "closed_by": 1},                     # programado pero ya «cerrado»
+        {"parcel_id": 99},                                         # parcela que no existe
+        {"zone_id": 99},                                           # zona que no existe
+        {"created_by": 99},                                        # usuario que no existe
+    ],
+)
+def test_la_base_de_datos_rechaza_filas_contradictorias(db, changes):
+    with pytest.raises(IntegrityError):
+        _insert_irrigation(**changes)
+
+
+# --- DbIrrigationStore tiene que poder sustituir al almacén en memoria de Alex
+
+
+@pytest.fixture(params=["memoria", "bd"])
+def store(request, db):
+    return riegos.InMemoryIrrigationStore() if request.param == "memoria" else repositorio.DbIrrigationStore()
+
+
+def test_el_almacen_en_bd_y_el_de_memoria_se_comportan_igual(store):
+    # Mismo guion contra los dos: si alguno se desvía, la API de Alex notaría el cambio.
+    late = store.create(1, None, at(90), 20, 1)
+    early = store.create(1, None, at(10), 45, 1)
+    store.create(2, None, at(5), 10, 1)  # otra parcela
+    assert (late.status, late.closed_at, late.closed_by, late.is_due) == ("programado", None, None, False)
+    assert store.get(early.id) == early and store.get(999) is None
+    assert [p.id for p in store.list(1)[0]] == [early.id, late.id] and store.list(1)[1] == 2
+    assert store.list(1, limit=1, offset=1) == ([late], 2)
+
+    closed = store.close(early.id, "hecho", at(15), 1)
+    assert (closed.status, closed.closed_at, closed.closed_by) == ("hecho", at(15), 1)
+    assert store.list(1, status="programado") == ([late], 1)
+    assert store.close(999, "hecho", at(15), 1) is None
+
+
+# --- delete_user y los riegos: un usuario con riegos no se puede borrar, se da de baja
+
+
+def _second_user():
+    with conexion.open_session() as session:
+        session.add(User(username="tec", email="t@x.es", password_hash="x", role="tecnico"))
+        session.commit()
+        return session.exec(select(User.id).where(User.username == "tec")).one()
+
+
+def test_delete_user_sin_riegos_ni_parcelas_lo_borra(db):
+    user_id = _second_user()
+    assert repositorio.delete_user(user_id) is True
+    assert repositorio.get_user(user_id) is None
+
+
+def test_delete_user_que_programo_un_riego_lanza_in_use_y_no_lo_borra(db):
+    user_id = _second_user()
+    _irr(created_by=user_id)
+    with pytest.raises(repositorio.InUseError):
+        repositorio.delete_user(user_id)
+    assert repositorio.get_user(user_id) is not None
+
+
+def test_delete_user_que_cerro_un_riego_lanza_in_use_y_no_lo_borra(db):
+    user_id = _second_user()
+    plan = _irr(created_by=1)
+    repositorio.close_irrigation(plan.id, "hecho", at(65), user_id)
+    with pytest.raises(repositorio.InUseError):
+        repositorio.delete_user(user_id)
+    assert repositorio.get_user(user_id) is not None
+
+
+def test_delete_user_los_riegos_de_otro_usuario_no_lo_impiden(db):
+    user_id = _second_user()
+    _irr(created_by=1)  # lo programó el admin, no este usuario
+    assert repositorio.delete_user(user_id) is True
+
+
+# ---------------------------------------------------------------------------------------
+# Usuarios: set_username, set_email, count_parcels_owned y delete_user
+#
+# ``update_user`` no edita ``username`` ni ``email`` (son la identidad de la cuenta): estas funciones lo
+# hacen aparte, con las mismas reglas que ``create_user``. ``delete_user`` borra DE VERDAD, así que se
+# protege: no a quien tiene parcelas ni riegos (para eso está ``is_active``).
+# ---------------------------------------------------------------------------------------
+
+
+def test_set_username_cambia_el_nombre_y_solo_el_nombre(db):
+    created = _new_user()
+    result = repositorio.set_username(created.id, "ana.nueva")
+    assert isinstance(result, s.User) and result.username == "ana.nueva"
+    guardado = repositorio.get_user(created.id)
+    assert (guardado.username, guardado.email, guardado.role, guardado.password_hash) == (
+        "ana.nueva", "ana@x.es", "tecnico", "hash-ana")  # nada más cambia
+    assert repositorio.get_user_by_username("ana") is None
+    assert repositorio.get_user_by_username("ana.nueva").id == created.id
+
+
+def test_set_username_recorta_los_espacios_y_admite_el_mismo_nombre(db):
+    created = _new_user()
+    assert repositorio.set_username(created.id, "  ana2  ").username == "ana2"
+    assert repositorio.set_username(created.id, "ana2").username == "ana2"  # su propio nombre no cuenta como repetido
+
+
+@pytest.mark.parametrize("username", ["", "   ", "con@arroba", "@"])
+def test_set_username_rechaza_un_nombre_vacio_o_con_arroba(db, username):
+    created = _new_user()
+    with pytest.raises(ValueError):
+        repositorio.set_username(created.id, username)
+    assert repositorio.get_user(created.id).username == "ana"
+
+
+def test_set_username_de_otro_usuario_lanza_already_exists_y_no_cambia_nada(db):
+    created = _new_user()
+    with pytest.raises(repositorio.AlreadyExistsError):
+        repositorio.set_username(created.id, "admin")
+    assert repositorio.get_user(created.id).username == "ana"
+
+
+def test_set_username_de_un_usuario_que_no_existe_devuelve_none(db):
+    assert repositorio.set_username(999, "nadie") is None
+
+
+def test_set_email_lo_guarda_en_minusculas_y_dice_si_queda_verificado(db):
+    created = _new_user()
+    result = repositorio.set_email(created.id, "  Ana.Nueva@Correo.ES ", email_verified=False)
+    assert result.email == "ana.nueva@correo.es" and result.email_verified is False
+    assert repositorio.get_user_by_email("ANA.NUEVA@correo.es").id == created.id
+    assert repositorio.get_user_by_email("ana@x.es") is None
+    assert repositorio.set_email(created.id, "ana.nueva@correo.es", email_verified=True).email_verified is True
+
+
+def test_set_email_cambiar_el_correo_no_toca_el_resto(db):
+    created = _new_user()
+    repositorio.set_email(created.id, "otro@x.es", email_verified=True)
+    guardado = repositorio.get_user(created.id)
+    assert (guardado.username, guardado.role, guardado.password_hash, guardado.is_active) == (
+        "ana", "tecnico", "hash-ana", True)
+
+
+@pytest.mark.parametrize("email", ["", "   "])
+def test_set_email_rechaza_un_correo_vacio(db, email):
+    created = _new_user()
+    with pytest.raises(ValueError):
+        repositorio.set_email(created.id, email, email_verified=True)
+    assert repositorio.get_user(created.id).email == "ana@x.es"
+
+
+def test_set_email_de_otro_usuario_lanza_already_exists_sin_mirar_mayusculas(db):
+    created = _new_user()
+    with pytest.raises(repositorio.AlreadyExistsError):
+        repositorio.set_email(created.id, "A@X.ES", email_verified=True)  # es el del admin
+    assert repositorio.get_user(created.id).email == "ana@x.es"
+
+
+def test_set_email_su_propio_correo_no_cuenta_como_repetido(db):
+    created = _new_user()
+    assert repositorio.set_email(created.id, "ANA@x.es", email_verified=True).email == "ana@x.es"
+
+
+def test_set_email_de_un_usuario_que_no_existe_devuelve_none(db):
+    assert repositorio.set_email(999, "nadie@x.es", email_verified=True) is None
+
+
+def test_count_parcels_owned_cuenta_tambien_las_de_baja(db):
+    assert repositorio.count_parcels_owned(1) == 3  # las tres parcelas de la prueba, una de ellas de baja
+    assert repositorio.count_parcels_owned(_new_user().id) == 0
+    assert repositorio.count_parcels_owned(999) == 0  # un usuario que no existe no tiene parcelas
+
+
+def test_count_parcels_owned_sube_al_crear_una_parcela_y_no_mezcla_propietarios(db):
+    ana = _new_user()
+    repositorio.create_parcel(owner_id=ana.id, name="De Ana", location="Motril", crop="mango",
+                              latitude=36.0, longitude=-3.0)
+    assert repositorio.count_parcels_owned(ana.id) == 1 and repositorio.count_parcels_owned(1) == 3
+
+
+def test_delete_user_borra_de_verdad_y_devuelve_true(db):
+    created = _new_user()
+    assert repositorio.delete_user(created.id) is True
+    assert repositorio.get_user(created.id) is None
+    assert repositorio.get_user_by_username("ana") is None and repositorio.get_user_by_email("ana@x.es") is None
+    assert [u.username for u in repositorio.list_users()] == ["admin"]
+
+
+def test_delete_user_libera_el_nombre_y_el_correo(db):
+    created = _new_user()
+    repositorio.delete_user(created.id)
+    assert _new_user().username == "ana"  # se puede volver a crear
+
+
+def test_delete_user_que_no_existe_devuelve_false(db):
+    assert repositorio.delete_user(999) is False
+
+
+def test_delete_user_con_parcelas_lanza_in_use_y_no_borra_nada(db):
+    with pytest.raises(repositorio.InUseError, match="3 parcela"):
+        repositorio.delete_user(1)  # el admin es dueño de las tres, también de la de baja
+    assert repositorio.get_user(1) is not None and repositorio.count_parcels_owned(1) == 3
+
+
+def test_delete_user_con_una_sola_parcela_de_baja_tambien_lo_impide(db):
+    ana = _new_user()
+    parcela = repositorio.create_parcel(owner_id=ana.id, name="De Ana", location="Motril", crop="mango",
+                                        latitude=36.0, longitude=-3.0)
+    repositorio.set_parcel_active(parcela.id, False)
+    with pytest.raises(repositorio.InUseError):
+        repositorio.delete_user(ana.id)
+
+
+def test_delete_user_deja_de_estar_en_uso_cuando_pierde_sus_parcelas(db):
+    ana = _new_user()
+    with Session(conexion.get_engine()) as session:
+        session.add(Parcel(owner_id=ana.id, name="X", location="Motril", crop="mango", latitude=36.0, longitude=-3.0))
+        session.commit()
+    with pytest.raises(repositorio.InUseError):
+        repositorio.delete_user(ana.id)
+    with Session(conexion.get_engine()) as session:
+        session.exec(Parcel.__table__.update().where(Parcel.owner_id == ana.id).values(owner_id=1))
+        session.commit()
+    assert repositorio.delete_user(ana.id) is True
