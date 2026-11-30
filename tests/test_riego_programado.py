@@ -9,15 +9,19 @@ from starlette.websockets import WebSocketDisconnect
 from demeter.api import routes
 from demeter.api.app import api
 from demeter.api.geo import rectangle
+from demeter.db import repositorio as repo
 from demeter.services import riegos
 
 client = TestClient(api)
 
 
-@pytest.fixture(autouse=True)
-def almacen_limpio(monkeypatch, api_db):
-    """Cada prueba, con una BD nueva y un almacén de riegos vacío (están en memoria)."""
-    monkeypatch.setattr(routes, "_irrigation_store", riegos.InMemoryIrrigationStore())
+@pytest.fixture(autouse=True, params=["bd", "memoria"])
+def almacen_limpio(request, monkeypatch, api_db):
+    """Cada prueba, con una BD nueva, y **las dos veces**: una con el almacén de verdad (la tabla
+    ``irrigations``) y otra con el de memoria. Las reglas viven en la API, así que deben dar lo mismo con
+    cualquiera de los dos."""
+    store = repo.DbIrrigationStore() if request.param == "bd" else riegos.InMemoryIrrigationStore()
+    monkeypatch.setattr(routes, "_irrigation_store", store)
     monkeypatch.setattr(routes, "WS_POLL_SECONDS", 0.05)
 
 
@@ -270,3 +274,42 @@ def test_overlapping_con_intervalos_semiabiertos():
     assert riegos.overlapping([p], 5, t0 + timedelta(minutes=29), 10) == [p]
     assert riegos.overlapping([p], 6, t0, 30) == []  # otra zona
     assert riegos.overlapping([p], None, t0, 30) == [p]  # toda la parcela
+
+
+# ---------------------------------------------------------------- con la tabla de verdad
+
+
+def test_el_almacen_por_defecto_de_la_api_es_el_de_la_base_de_datos():
+    import inspect
+
+    # los fixtures lo cambian en cada prueba: se mira lo que dice el código del módulo
+    assert "_irrigation_store: riegos.IrrigationStore = repo.DbIrrigationStore()" in inspect.getsource(routes)
+
+
+def test_quien_programo_un_riego_no_se_puede_eliminar_pero_si_dar_de_baja(almacen_limpio):
+    if not isinstance(routes._irrigation_store, repo.DbIrrigationStore):
+        pytest.skip("solo con la tabla: el almacén de memoria no impide borrar usuarios")
+    body = {"username": "regante", "email": "regante@correo.es", "password": "una-clave-larga", "role": "tecnico"}
+    assert client.post("/api/users", json=body, headers=auth()).status_code == 201
+    tok = client.post("/api/auth/login", json={"username": "regante", "password": "una-clave-larga"}).json()["access_token"]
+    plan = client.post("/api/parcels/3/irrigations", json={"start_at": en(60), "minutes": 30},
+                       headers={"Authorization": f"Bearer {tok}"})
+    assert plan.status_code == 201
+    uid = next(u["id"] for u in client.get("/api/users", headers=auth()).json() if u["username"] == "regante")
+    r = client.delete(f"/api/users/{uid}", headers=auth())
+    assert r.status_code == 409 and "riego" in r.json()["detail"] and "baja" in r.json()["detail"]
+    assert client.patch(f"/api/users/{uid}", json={"is_active": False}, headers=auth()).status_code == 200  # la baja sí
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {tok}"}).status_code == 401
+    assert client.get("/api/parcels/3/irrigations", headers=auth()).json()[0]["created_by"] == uid  # el riego sigue ahí
+
+
+def test_si_el_usuario_o_la_parcela_desaparecen_a_mitad_el_guardado_da_404(monkeypatch, almacen_limpio):
+    if not isinstance(routes._irrigation_store, repo.DbIrrigationStore):
+        pytest.skip("solo la tabla lanza NotFoundError")
+
+    def falla(*args, **kwargs):
+        raise repo.NotFoundError("La zona 9 no existe en la parcela 3")
+
+    monkeypatch.setattr(routes._irrigation_store, "create", falla)
+    r = programar()
+    assert r.status_code == 404 and "zona 9" in r.json()["detail"]

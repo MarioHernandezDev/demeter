@@ -1809,3 +1809,148 @@ def test_delete_user_los_riegos_de_otro_usuario_no_lo_impiden(db):
     user_id = _second_user()
     _irr(created_by=1)  # lo programó el admin, no este usuario
     assert repositorio.delete_user(user_id) is True
+
+
+# ---------------------------------------------------------------------------------------
+# Usuarios: set_username, set_email, count_parcels_owned y delete_user
+#
+# ``update_user`` no edita ``username`` ni ``email`` (son la identidad de la cuenta): estas funciones lo
+# hacen aparte, con las mismas reglas que ``create_user``. ``delete_user`` borra DE VERDAD, así que se
+# protege: no a quien tiene parcelas ni riegos (para eso está ``is_active``).
+# ---------------------------------------------------------------------------------------
+
+
+def test_set_username_cambia_el_nombre_y_solo_el_nombre(db):
+    created = _new_user()
+    result = repositorio.set_username(created.id, "ana.nueva")
+    assert isinstance(result, s.User) and result.username == "ana.nueva"
+    guardado = repositorio.get_user(created.id)
+    assert (guardado.username, guardado.email, guardado.role, guardado.password_hash) == (
+        "ana.nueva", "ana@x.es", "tecnico", "hash-ana")  # nada más cambia
+    assert repositorio.get_user_by_username("ana") is None
+    assert repositorio.get_user_by_username("ana.nueva").id == created.id
+
+
+def test_set_username_recorta_los_espacios_y_admite_el_mismo_nombre(db):
+    created = _new_user()
+    assert repositorio.set_username(created.id, "  ana2  ").username == "ana2"
+    assert repositorio.set_username(created.id, "ana2").username == "ana2"  # su propio nombre no cuenta como repetido
+
+
+@pytest.mark.parametrize("username", ["", "   ", "con@arroba", "@"])
+def test_set_username_rechaza_un_nombre_vacio_o_con_arroba(db, username):
+    created = _new_user()
+    with pytest.raises(ValueError):
+        repositorio.set_username(created.id, username)
+    assert repositorio.get_user(created.id).username == "ana"
+
+
+def test_set_username_de_otro_usuario_lanza_already_exists_y_no_cambia_nada(db):
+    created = _new_user()
+    with pytest.raises(repositorio.AlreadyExistsError):
+        repositorio.set_username(created.id, "admin")
+    assert repositorio.get_user(created.id).username == "ana"
+
+
+def test_set_username_de_un_usuario_que_no_existe_devuelve_none(db):
+    assert repositorio.set_username(999, "nadie") is None
+
+
+def test_set_email_lo_guarda_en_minusculas_y_dice_si_queda_verificado(db):
+    created = _new_user()
+    result = repositorio.set_email(created.id, "  Ana.Nueva@Correo.ES ", email_verified=False)
+    assert result.email == "ana.nueva@correo.es" and result.email_verified is False
+    assert repositorio.get_user_by_email("ANA.NUEVA@correo.es").id == created.id
+    assert repositorio.get_user_by_email("ana@x.es") is None
+    assert repositorio.set_email(created.id, "ana.nueva@correo.es", email_verified=True).email_verified is True
+
+
+def test_set_email_cambiar_el_correo_no_toca_el_resto(db):
+    created = _new_user()
+    repositorio.set_email(created.id, "otro@x.es", email_verified=True)
+    guardado = repositorio.get_user(created.id)
+    assert (guardado.username, guardado.role, guardado.password_hash, guardado.is_active) == (
+        "ana", "tecnico", "hash-ana", True)
+
+
+@pytest.mark.parametrize("email", ["", "   "])
+def test_set_email_rechaza_un_correo_vacio(db, email):
+    created = _new_user()
+    with pytest.raises(ValueError):
+        repositorio.set_email(created.id, email, email_verified=True)
+    assert repositorio.get_user(created.id).email == "ana@x.es"
+
+
+def test_set_email_de_otro_usuario_lanza_already_exists_sin_mirar_mayusculas(db):
+    created = _new_user()
+    with pytest.raises(repositorio.AlreadyExistsError):
+        repositorio.set_email(created.id, "A@X.ES", email_verified=True)  # es el del admin
+    assert repositorio.get_user(created.id).email == "ana@x.es"
+
+
+def test_set_email_su_propio_correo_no_cuenta_como_repetido(db):
+    created = _new_user()
+    assert repositorio.set_email(created.id, "ANA@x.es", email_verified=True).email == "ana@x.es"
+
+
+def test_set_email_de_un_usuario_que_no_existe_devuelve_none(db):
+    assert repositorio.set_email(999, "nadie@x.es", email_verified=True) is None
+
+
+def test_count_parcels_owned_cuenta_tambien_las_de_baja(db):
+    assert repositorio.count_parcels_owned(1) == 3  # las tres parcelas de la prueba, una de ellas de baja
+    assert repositorio.count_parcels_owned(_new_user().id) == 0
+    assert repositorio.count_parcels_owned(999) == 0  # un usuario que no existe no tiene parcelas
+
+
+def test_count_parcels_owned_sube_al_crear_una_parcela_y_no_mezcla_propietarios(db):
+    ana = _new_user()
+    repositorio.create_parcel(owner_id=ana.id, name="De Ana", location="Motril", crop="mango",
+                              latitude=36.0, longitude=-3.0)
+    assert repositorio.count_parcels_owned(ana.id) == 1 and repositorio.count_parcels_owned(1) == 3
+
+
+def test_delete_user_borra_de_verdad_y_devuelve_true(db):
+    created = _new_user()
+    assert repositorio.delete_user(created.id) is True
+    assert repositorio.get_user(created.id) is None
+    assert repositorio.get_user_by_username("ana") is None and repositorio.get_user_by_email("ana@x.es") is None
+    assert [u.username for u in repositorio.list_users()] == ["admin"]
+
+
+def test_delete_user_libera_el_nombre_y_el_correo(db):
+    created = _new_user()
+    repositorio.delete_user(created.id)
+    assert _new_user().username == "ana"  # se puede volver a crear
+
+
+def test_delete_user_que_no_existe_devuelve_false(db):
+    assert repositorio.delete_user(999) is False
+
+
+def test_delete_user_con_parcelas_lanza_in_use_y_no_borra_nada(db):
+    with pytest.raises(repositorio.InUseError, match="3 parcela"):
+        repositorio.delete_user(1)  # el admin es dueño de las tres, también de la de baja
+    assert repositorio.get_user(1) is not None and repositorio.count_parcels_owned(1) == 3
+
+
+def test_delete_user_con_una_sola_parcela_de_baja_tambien_lo_impide(db):
+    ana = _new_user()
+    parcela = repositorio.create_parcel(owner_id=ana.id, name="De Ana", location="Motril", crop="mango",
+                                        latitude=36.0, longitude=-3.0)
+    repositorio.set_parcel_active(parcela.id, False)
+    with pytest.raises(repositorio.InUseError):
+        repositorio.delete_user(ana.id)
+
+
+def test_delete_user_deja_de_estar_en_uso_cuando_pierde_sus_parcelas(db):
+    ana = _new_user()
+    with Session(conexion.get_engine()) as session:
+        session.add(Parcel(owner_id=ana.id, name="X", location="Motril", crop="mango", latitude=36.0, longitude=-3.0))
+        session.commit()
+    with pytest.raises(repositorio.InUseError):
+        repositorio.delete_user(ana.id)
+    with Session(conexion.get_engine()) as session:
+        session.exec(Parcel.__table__.update().where(Parcel.owner_id == ana.id).values(owner_id=1))
+        session.commit()
+    assert repositorio.delete_user(ana.id) is True

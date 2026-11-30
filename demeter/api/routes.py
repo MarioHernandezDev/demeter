@@ -419,7 +419,9 @@ def _delete_account(user_id: int) -> None:
     try:
         repo.delete_user(user_id)
     except repo.InUseError as e:
-        raise HTTPException(409, f"{e}. Pasa o borra sus parcelas antes de eliminar la cuenta")
+        raise HTTPException(
+            409, f"{e}. No se puede eliminar: dale de baja (PATCH is_active) o pasa o borra antes lo que depende de él"
+        )
 
 
 @router.delete("/users/me", status_code=204, tags=["usuarios"])
@@ -1256,9 +1258,10 @@ def simulate_irrigation(parcel_id: int, body: s.IrrigationSimulationIn, user: s.
 
 # ---------------------------------------------------------------- riego programado
 
-# Hoy los riegos programados viven en memoria (se pierden al reiniciar). Cuando esté la tabla en la
-# BD, se cambia solo esto: ver la interfaz y las reglas en ``demeter/services/riegos.py``.
-_irrigation_store: riegos.IrrigationStore = riegos.InMemoryIrrigationStore()
+# Los riegos programados se guardan en la tabla ``irrigations`` (``repo.DbIrrigationStore``). La versión
+# en memoria (``riegos.InMemoryIrrigationStore``) sigue existiendo como modelo de la interfaz y para las
+# pruebas; las reglas (estados, solapes, horas) están en ``demeter/services/riegos.py`` y en estas rutas.
+_irrigation_store: riegos.IrrigationStore = repo.DbIrrigationStore()
 MAX_SCHEDULE_AHEAD = timedelta(days=30)
 START_GRACE = timedelta(minutes=5)  # margen para un reloj o una pantalla un poco atrasados
 
@@ -1305,7 +1308,10 @@ def schedule_irrigation(
     if clash:
         c = clash[0]
         raise HTTPException(409, f"Se pisa con el riego #{c.id} ({c.start_at:%d/%m %H:%M} UTC, {c.minutes:g} min)")
-    plan = store.create(parcel_id, body.zone_id, start, body.minutes, user.id)
+    try:
+        plan = store.create(parcel_id, body.zone_id, start, body.minutes, user.id)
+    except repo.NotFoundError as e:  # la parcela, la zona o el usuario desaparecieron entre la comprobación y el guardado
+        raise HTTPException(404, str(e))
     eventos.publish(parcel_id, _plan_event(plan, now))
     return _plan_view(plan, now)
 
@@ -1346,7 +1352,12 @@ def close_irrigation(
         raise HTTPException(409, f"Ese riego ya está {plan.status}")
     if body.status == "hecho" and _utc(plan.start_at) > now:
         raise HTTPException(409, "Todavía no ha llegado la hora de inicio: espera o cancélalo")
-    closed = store.close(irrigation_id, body.status, now, user.id)
+    try:
+        closed = store.close(irrigation_id, body.status, now, user.id)
+    except repo.NotFoundError as e:
+        raise HTTPException(404, str(e))
+    if closed is None:  # lo borraron entre la lectura y el cierre
+        raise HTTPException(404, "Riego no encontrado")
     eventos.publish(plan.parcel_id, _plan_event(closed, now))
     return _plan_view(closed, now)
 

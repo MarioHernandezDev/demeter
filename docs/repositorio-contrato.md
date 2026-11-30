@@ -100,6 +100,10 @@ repositorio ofrece lo que necesitan la pantalla de alertas y el estado de conexi
 | `list_users()` | `list[s.User]` | Todos los usuarios, sin contraseña |
 | `create_user(username, email, role, password_hash=None, google_sub=None, email_verified=False)` | `s.User` | Crea un usuario. Exige `password_hash` **o** `google_sub` (si no, `ValueError`; la base de datos también lo rechaza). Guarda el `email` sin espacios y en minúsculas. Rechaza un `username` vacío o con `@` y un `role` que no sea `admin`, `tecnico` o `lector` (`ValueError`). Si `username`, `email` o `google_sub` ya existen, lanza `AlreadyExistsError`. Recibe el `password_hash` ya calculado: nunca la contraseña en claro |
 | `update_user(user_id, changes)` | `s.User \| None` | Cambia `role`, `is_active`, `email_verified`, `password_hash` o `google_sub`, igual que `update_sensor`. `is_active` (cuenta habilitada) y `email_verified` (correo confirmado) son cosas distintas. `None` en `role`, `is_active` o `email_verified`: `ValueError`. No deja al usuario sin `password_hash` **y** sin `google_sub` (`ValueError`). `google_sub` de otro usuario: `AlreadyExistsError` |
+| `set_username(user_id, username)` | `s.User \| None` | Cambia el nombre de usuario (`update_user` no lo edita: es la identidad de la cuenta). Le quita los espacios de los extremos. Vacío o con `@`: `ValueError`. Otro usuario que ya lo usa: `AlreadyExistsError`; el suyo propio no cuenta como repetido. `None` si el usuario no existe. No toca nada más |
+| `set_email(user_id, email, email_verified)` | `s.User \| None` | Cambia el correo (se guarda sin espacios y en minúsculas) y deja `email_verified` como se indique: quien llama decide si queda verificado (la API lo pone a `True` al confirmar el enlace del correo nuevo, o cuando lo cambia un admin). Vacío: `ValueError`. De otro usuario, sin mirar mayúsculas: `AlreadyExistsError`; el suyo propio no cuenta. `None` si el usuario no existe |
+| `count_parcels_owned(user_id)` | `int` | Cuántas parcelas pertenecen al usuario, **también las dadas de baja**. Un usuario que no existe: 0. Es lo que impide borrar a un propietario |
+| `delete_user(user_id)` | `bool` | Borra un usuario **de verdad** (no se puede deshacer; para algo reversible, `is_active`). `True` si lo borró, `False` si no existía. `InUseError` si es propietario de alguna parcela (también de baja) o ha programado o cerrado algún riego: hay que pasar o borrar eso antes, o darlo de baja. Libera su nombre y su correo |
 | `get_terrain(parcel_id)` | `s.Terrain \| None` | Todo lo del editor 3D: parcela, zonas, elementos, sensores (también los desactivados) y depósitos. Devuelve también las parcelas de baja, como `get_parcel` |
 | `create_zone(parcel_id, body, area_m2)` | `s.Zone` | Crea una zona. La API calcula `area_m2`. Parcela inexistente: `NotFoundError` |
 | `create_element(parcel_id, body)` | `s.TerrainElement` | Crea un árbol, bancal o camino. Parcela inexistente: `NotFoundError` |
@@ -131,6 +135,7 @@ Nada riega de verdad: un riego es un recordatorio con estado (`programado` → `
 Hay dos, y se importan de `demeter.db.repositorio`:
 
 - `NotFoundError`: una escritura apunta a algo que no existe.
+- `InUseError`: no se puede borrar porque otra cosa depende de ello (`delete_user` con parcelas o riegos).
 - `AlreadyExistsError`: se intenta crear algo único que ya existe (`username`, `email` o `google_sub`) o repetir el nombre de una parcela activa del mismo propietario (`create_parcel` y reactivar con `set_parcel_active`).
 
 ## 6. Preguntas abiertas y decisiones
