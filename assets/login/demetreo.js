@@ -11,7 +11,7 @@ const svg = $("av-svg");
 
 if (wrap && svg) {
   const bounce = $("av-bounce"), mouth = $("av-mouth"), bubble = $("av-bubble");
-  const bEmoji = $("av-bubble-emoji"), bText = $("av-bubble-text");
+  const bText = $("av-bubble-text");
   const user = $("pl4-username"), pass = $("pl4-password"), ojo = $("pl4-ojo"), err = $("pl4-err");
   const form = pass?.closest("form");
   const pupils = [...svg.querySelectorAll(".pupil")];
@@ -39,14 +39,14 @@ if (wrap && svg) {
   });
 
   // ms = 0: el bocadillo se queda hasta que otro say() o hush() lo cambie.
-  const say = (emoji, text, ms = 2600) => {
-    bEmoji.textContent = emoji; bText.textContent = text;
+  const say = (text, ms = 2600) => {
+    bText.textContent = text; // sin emoji: Demetreo habla solo con texto
     bubble.classList.add("is-on");
     clearTimeout(bubbleT);
     if (ms) bubbleT = setTimeout(() => bubble.classList.remove("is-on"), ms);
   };
   const hush = () => { clearTimeout(bubbleT); bubble.classList.remove("is-on"); };
-  const PEEK = ["🫣", "¡Solo un vistazo rápido con un ojo!"];
+  const PEEK = "¡Solo un vistazo rápido con un ojo!";
 
   const setMouth = (kind, ms = 1200) => {
     mouth.setAttribute("d", MOUTH[kind]);
@@ -103,7 +103,7 @@ if (wrap && svg) {
   // 3) Contraseña: se tapa los ojos
   on(pass, "focus", () => {
     passFocus = true; userFocus = false; brows(); hands();
-    if (!passVisible) say("🙈", "¡Tranquilo, no miro tu contraseña!", 2200);
+    if (!passVisible) say("¡Tranquilo, no miro tu contraseña!", 2200);
   });
   on(pass, "blur", (e) => {
     if (e.relatedTarget === ojo) return; // pulsar «Mostrar» no debe bajar las manos
@@ -124,7 +124,7 @@ if (wrap && svg) {
     syncType();
     if (!passFocus) return;
     hands(); // mantiene la pose (tapado o espiando)
-    if (passVisible) say(...PEEK, 0); // y el bocadillo del vistazo no se va al borrar
+    if (passVisible) say(PEEK, 0); // y el bocadillo del vistazo no se va al borrar
   });
 
   // 4) Mostrar / ocultar
@@ -135,14 +135,14 @@ if (wrap && svg) {
     ojo.textContent = passVisible ? "Ocultar" : "Mostrar";
     ojo.setAttribute("aria-pressed", String(passVisible));
     pass.focus(); passFocus = true; hands();
-    if (passVisible) say(...PEEK, 0); // se queda mientras la contraseña se vea
-    else say("🙈", "¡Ojos tapados de nuevo!", 1800);
+    if (passVisible) say(PEEK, 0); // se queda mientras la contraseña se vea
+    else say("¡Ojos tapados de nuevo!", 1800);
   });
 
   // 5) Enviar y error
   if (form) on(form, "submit", () => {
     passFocus = false; userFocus = false; brows(); hands(); lookAt(180, 145);
-    if (user.value.trim() && pass.value) { play("avocado-happy"); setMouth("happy"); say("🥑", "¡Entrando!", 1600); }
+    if (user.value.trim() && pass.value) { play("avocado-happy"); setMouth("happy"); say("¡Entrando!", 1600); }
   });
   if (err) {
     const watcher = new MutationObserver(() => {
@@ -151,14 +151,14 @@ if (wrap && svg) {
       passFocus = false; hands(); play("avocado-oops"); setMouth("oops", 1800);
       brows("translateY(-3px) rotate(-10deg)", "translateY(-3px) rotate(10deg)");
       setTimeout(() => brows(), 1800);
-      say("🤔", t, 3200);
+      say(t, 3200);
     });
     watcher.observe(err, { childList: true, characterData: true, subtree: true });
     off.push(() => watcher.disconnect());
   }
 
   // 6) Clic en el aguacate
-  on(wrap, "click", () => { play("avocado-happy"); setMouth("happy"); say("🥑", "¡Hola! Listo para entrar"); });
+  on(wrap, "click", () => { play("avocado-happy"); setMouth("happy"); say("¡Hola! Listo para entrar"); });
 
   window.__avocadoOff = () => { off.forEach((fn) => fn()); cancelAnimationFrame(raf); clearTimeout(bubbleT); clearTimeout(mouthT); };
 }

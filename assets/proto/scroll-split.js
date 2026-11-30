@@ -151,8 +151,11 @@ if (root && card) {
     }
   };
   const stopWheel = (e) => { if (locked) e.preventDefault(); };
-  addEventListener('scroll', snap, { passive: true });
-  addEventListener('wheel', stopWheel, { passive: false });
+  // Con «reducir movimiento» no se recoloca la página (saltaría cientos de px): scroll libre.
+  if (!reduced) {
+    addEventListener('scroll', snap, { passive: true });
+    addEventListener('wheel', stopWheel, { passive: false });
+  }
 
   window.__ssCleanup = () => {
     cancelAnimationFrame(tween);

@@ -1,17 +1,8 @@
 // Fallback CSS de la sección «mundos» (sin WebGL o con «reducir movimiento»). La versión normal es la
 // escena three.js de demeter/components/cabina3d.jsx, que carga este archivo solo cuando hace falta.
-// GSAP (Observer + CustomEase) viene de cdnjs con versión fija. Los datos, de mundos.json.
-import { crearVentana } from './world.js';
-import { crearCarrusel } from './carousel.js';
-import { crearCabina } from './cabin.js';
-import { crearDetalle } from './detail.js';
-
-const GSAP = 'https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/';
-const cargar = (src) => new Promise((ok, ko) => {
-  const s = document.createElement('script');
-  s.src = src; s.onload = ok; s.onerror = () => ko(new Error(`No se pudo cargar ${src}`));
-  document.head.appendChild(s);
-});
+// Las animaciones y el arrastre los da ./anim.js (módulo propio, sin dependencias externas). Los datos, de mundos.json.
+// Las dependencias se cargan con la misma query (?v=…) que este módulo, para no mezclar versiones en caché.
+const v = new URL(import.meta.url).search;
 
 async function iniciar() {
   window.__cab3Cleanup?.();
@@ -19,13 +10,13 @@ async function iniciar() {
   const raiz = document.querySelector('[data-cab3]');
   if (!raiz) return;
 
-  if (!window.gsap) await cargar(`${GSAP}gsap.min.js`);
-  if (!window.Observer) await cargar(`${GSAP}Observer.min.js`);
-  if (!window.CustomEase) await cargar(`${GSAP}CustomEase.min.js`);
-  const { gsap, Observer, CustomEase } = window;
-  gsap.registerPlugin(Observer, CustomEase);
-  CustomEase.create('cabina', 'M0,0 C0.16,1 0.3,1 1,1'); // de salida: arranca ya y frena
-  if (!raiz.isConnected || window.__cab3Turno !== turno) return; // la página cambió mientras cargaba GSAP
+  const [{ crearVentana }, { crearCarrusel }, { crearCabina }, { crearDetalle }, { gsap, Observer, registrarEase }] = await Promise.all([
+    import('./world.js' + v), import('./carousel.js' + v), import('./cabin.js' + v), import('./detail.js' + v), import('./anim.js' + v),
+  ]);
+  if (window.__cab3Turno !== turno) return;
+  registrarEase('cabina', [0.16, 1, 0.3, 1]); // cubic-bezier de salida: arranca ya y frena
+  const ac = new AbortController(); // todos los listeners de esta ejecución se quitan con ac.abort()
+  const { signal } = ac;
 
   const MUNDOS = window.__CAB3_MUNDOS || (await (await fetch('/proto/cabina/mundos.json')).json());
   if (!raiz.isConnected || window.__cab3Turno !== turno) return;
@@ -44,7 +35,7 @@ async function iniciar() {
   puntosEl.replaceChildren(...MUNDOS.map((m, i) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'hud__dot'; b.setAttribute('aria-label', `Ir a ${m.titulo}`);
-    b.addEventListener('click', () => carrusel.irAIndice(i));
+    b.addEventListener('click', () => carrusel.irAIndice(i), { signal });
     return b;
   }));
   const puntos = [...puntosEl.children];
@@ -64,8 +55,8 @@ async function iniciar() {
     gsap, Observer, raiz, escenario, cilindro, ventanas, reducido, alCambiar,
     hayDetalle: () => detalle.abierto,
   });
-  ventanas.forEach((v, i) => v.cta.addEventListener('click', () => detalle.abrir(MUNDOS[i])));
-  raiz.querySelectorAll('[data-paso]').forEach((b) => b.addEventListener('click', () => carrusel.paso(Number(b.dataset.paso))));
+  ventanas.forEach((v, i) => v.cta.addEventListener('click', () => detalle.abrir(MUNDOS[i]), { signal }));
+  raiz.querySelectorAll('[data-paso]').forEach((b) => b.addEventListener('click', () => carrusel.paso(Number(b.dataset.paso)), { signal }));
 
   // Sin tope no hay «final» al que llegar con la rueda: ↓ / Re Pág bajan por la portada y ↑ / Av Pág suben.
   const alTecla = (e) => {
@@ -75,7 +66,7 @@ async function iniciar() {
     if (['ArrowDown', 'PageDown'].includes(e.key)) { e.preventDefault(); document.getElementById('gemelo')?.scrollIntoView({ behavior: reducido ? 'auto' : 'smooth' }); }
     if (['ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); scrollTo({ top: raiz.offsetTop - innerHeight, behavior: reducido ? 'auto' : 'smooth' }); }
   };
-  addEventListener('keydown', alTecla);
+  addEventListener('keydown', alTecla, { signal });
 
   const cabina = crearCabina({ raiz, vista: $('[data-vista]'), consolaVista: $('[data-consola-vista]'), reducido, respiracion: () => carrusel.resp });
 
@@ -85,7 +76,7 @@ async function iniciar() {
   window.__cab3Cleanup = () => {
     vigia.disconnect(); document.documentElement.classList.remove('in-cab3');
     carrusel.destruir(); cabina.destruir(); detalle.destruir();
-    removeEventListener('keydown', alTecla);
+    ac.abort(); // quita botones del HUD, puntos, CTAs y teclado
   };
   raiz.classList.add('is-ready');
 }

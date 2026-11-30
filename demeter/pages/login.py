@@ -53,7 +53,6 @@ def _demetreo() -> list[rx.Component]:
     return [
         # Lo que dice Demetreo lo escribe el JS (decorativo).
         rx.el.div(
-            rx.el.span("🥑", id="av-bubble-emoji"),
             rx.el.span("¡Hola! Listo para entrar", id="av-bubble-text"),
             id="av-bubble",
             class_name="pl4__bubble",
