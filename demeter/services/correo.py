@@ -33,10 +33,11 @@ def configured() -> bool:
     return bool(os.environ.get("DEMETER_SMTP_HOST", "").strip())
 
 
-def send(to: str, subject: str, body: str) -> bool:
+def send(to: str, subject: str, body: str, raise_errors: bool = False) -> bool:
     """Envía un correo. ``True`` si salió por SMTP; ``False`` si solo quedó en el registro (o falló).
 
-    Nunca lanza: un correo que no sale no debe romper el registro (la persona puede pedir otro).
+    Por defecto nunca lanza: un correo que no sale no debe romper el registro (la persona puede pedir
+    otro). Con ``raise_errors=True`` (el comando de prueba) el error de SMTP se propaga para poder verlo.
     """
     OUTBOX.append(Mail(to, subject, body))
     del OUTBOX[:-OUTBOX_MAX]
@@ -58,5 +59,67 @@ def send(to: str, subject: str, body: str) -> bool:
             smtp.send_message(message)
         return True
     except Exception as e:  # servidor caído, credenciales malas, dirección rechazada…
+        if raise_errors:
+            raise
         log.error("No se pudo enviar el correo a %s: %s", to, e)
         return False
+
+
+# ---------------------------------------------------------------- comando de prueba
+
+def _explicar(error: Exception) -> str:
+    """Qué significa un error de SMTP, en cristiano y con lo que hay que mirar."""
+    if isinstance(error, smtplib.SMTPAuthenticationError):
+        return ("El servidor rechazó el usuario o la contraseña. Con Gmail hace falta una «contraseña de "
+                "aplicación» (cuenta de Google → Seguridad → Verificación en 2 pasos → Contraseñas de "
+                "aplicaciones), no la de la cuenta, y la verificación en 2 pasos activada.")
+    if isinstance(error, (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused)):
+        return "El servidor rechazó el remitente o el destinatario: revisa DEMETER_SMTP_FROM y la dirección de destino."
+    if isinstance(error, (ConnectionRefusedError, TimeoutError, OSError)):
+        return ("No se pudo conectar con el servidor: revisa DEMETER_SMTP_HOST y DEMETER_SMTP_PORT (587 con "
+                "STARTTLS) y que haya internet y el puerto no esté bloqueado.")
+    if isinstance(error, smtplib.SMTPException):
+        return "El servidor SMTP respondió con un error (ver abajo)."
+    return "Error inesperado (ver abajo)."
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m demeter.services.correo destino@correo.es``: manda un correo de prueba **de verdad**.
+
+    Lee la configuración del ``.env`` (y del entorno), la enseña (sin la contraseña) y envía un mensaje
+    con un enlace de ejemplo. Termina con 0 si salió, 1 si no. Sirve para comprobar el SMTP antes de la demo.
+    """
+    import sys
+
+    from demeter import entorno
+
+    args = list(sys.argv[1:] if argv is None else argv)
+    cargadas = entorno.cargar()
+    if len(args) != 1 or "@" not in args[0]:
+        print("Uso: python -m demeter.services.correo destino@correo.es")
+        return 2
+    print(f"Fichero .env: {'leído (' + ', '.join(cargadas) + ')' if cargadas else 'sin variables nuevas'}")
+    if not configured():
+        print("DEMETER_SMTP_HOST no está definido: el correo NO saldría. Pon en el .env:\n"
+              "  DEMETER_SMTP_HOST=smtp.gmail.com\n  DEMETER_SMTP_PORT=587\n"
+              "  DEMETER_SMTP_USER=tu-cuenta@gmail.com\n  DEMETER_SMTP_PASSWORD=la-contraseña-de-aplicación")
+        return 1
+    usuario = os.environ.get("DEMETER_SMTP_USER", "")
+    print(f"Servidor: {os.environ['DEMETER_SMTP_HOST']}:{os.environ.get('DEMETER_SMTP_PORT', '587')}")
+    print(f"Usuario:  {usuario or '(sin usuario)'}   Contraseña: {'definida' if os.environ.get('DEMETER_SMTP_PASSWORD') else 'VACÍA'}")
+    print(f"Remitente: {os.environ.get('DEMETER_SMTP_FROM') or usuario}")
+    print(f"Enviando a {args[0]} …")
+    base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
+    try:
+        send(args[0], "Prueba de correo de Demeter",
+             f"Si lees esto, el correo de Demeter funciona.\n\nAsí se verá un enlace: {base}/verificar?token=ejemplo\n",
+             raise_errors=True)
+    except Exception as error:
+        print(f"\n❌ No se pudo enviar.\n{_explicar(error)}\n\nDetalle técnico: {type(error).__name__}: {error}")
+        return 1
+    print("\n✅ Enviado. Mira la bandeja de entrada (y el spam) de esa dirección.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

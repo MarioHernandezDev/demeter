@@ -289,3 +289,20 @@ sus sesiones dejan de valer al instante.
 cuenta (`/verificar`), confirmar un correo nuevo (`/confirmar-correo`) y restablecer la contraseña
 (`/restablecer`). Los tres son tokens firmados con propósito, que **no valen como sesión**, y la interfaz
 necesita una página para cada uno que llame a su ruta con el `token` del enlace.
+
+## Probar el correo (SMTP) antes de la demo
+
+El correo (verificar la cuenta, confirmar un correo nuevo, restablecer la contraseña) solo sale de verdad
+si hay un servidor SMTP configurado. Con Gmail:
+
+1. En la cuenta de Google, activa la **verificación en 2 pasos** y crea una **contraseña de aplicación**
+   (Seguridad → Verificación en 2 pasos → Contraseñas de aplicaciones). Son 16 letras; valen con o sin espacios.
+2. Copia `.env.example` a `.env` y rellena `DEMETER_SMTP_HOST=smtp.gmail.com`, `DEMETER_SMTP_PORT=587`,
+   `DEMETER_SMTP_USER`, `DEMETER_SMTP_PASSWORD` y `DEMETER_PUBLIC_URL` (la dirección de la web, que va en los
+   enlaces). La app lee el `.env` al arrancar; `.env` no se sube a git.
+3. Comprueba que sale **antes** de la demo: `python -m demeter.services.correo tu-correo@ejemplo.com`. Enseña la
+   configuración (sin la contraseña), manda un mensaje de verdad y, si falla, dice por qué (contraseña de
+   aplicación incorrecta, servidor inalcanzable, destinatario rechazado). Termina con 0 si salió y 1 si no.
+
+Sin `DEMETER_SMTP_HOST` el correo **no sale**: el enlace aparece en el registro del servidor. Para una
+demo sin internet, `DEMETER_REQUIRE_VERIFIED_EMAIL=0` evita depender del correo.
