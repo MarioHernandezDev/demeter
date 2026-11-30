@@ -111,7 +111,7 @@ Diseño «Parcelas v2» del lienzo del equipo: el mapa manda y debajo van las fi
 - **Móvil:** se elige ver el mapa o la lista; capas en una fila que se desliza; zoom con los dedos.
 - **Tipografía de prueba**, solo en esta pantalla: Schibsted Grotesk (texto) + JetBrains Mono (cifras), cifras
   tabulares. Si el equipo la aprueba, se pasa a `theme.FUENTES` para toda la app.
-- **Pendiente:** «Añadir parcela» (falta `POST /api/parcels`, C7), escuchar el WebSocket en vez de refrescar,
+- **Pendiente:** «Añadir parcela» (la API ya está: `POST /api/parcels`; falta la pantalla, C7), escuchar el WebSocket en vez de refrescar,
   y que el panel abra la finca pedida.
 
 ## Rutas
