@@ -75,6 +75,9 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | GET `/api/sensors/{id}/prediction` | lector | Predicción a 24 h con las últimas 72 h de lecturas. Sin datos suficientes, 404 |
 | GET `/api/parcels/{id}/irrigation` | lector | Consejo de riego con zonas, humedad del suelo, depósitos y clima reales. Sin previsión del tiempo (sin internet), el consejo es `wait`: no se riega a ciegas. El sensor de humedad debe estar colocado dentro de la zona para contar para ella |
 | POST `/api/parcels/{id}/irrigation/simulate` | lector | **Simulador de riego**: `{"minutes": 10, "zone_id": 3, "flow_l_min": 300}` (`zone_id` y `flow_l_min` opcionales; sin zona, todas las de cultivo) → litros, mm, humedad del suelo antes y **estimada** después, humedad «cómoda» y `suggested_minutes` para llegar a ella, agua que queda en los depósitos, `enough_water` y `warnings`. **Es una estimación** (`estimate: true`; `assumptions` dice con qué caudal, capa de suelo y eficiencia). No guarda ni riega nada, por eso vale cualquier usuario con sesión. 404 si la zona no es de cultivo de esa parcela; 422 si la parcela no tiene zonas de cultivo |
+| POST `/api/parcels/{id}/irrigations` | tecnico | **Programar un riego**: `{"start_at": "2026-12-01T06:00:00Z", "minutes": 30, "zone_id": 3}` (`zone_id` opcional: sin él, toda la parcela). La hora no puede haber pasado (margen de 5 min) ni estar a más de 30 días; la zona debe ser de cultivo de esa parcela (404); no puede pisarse con otro `programado` de la misma zona o de toda la parcela (409, con el número del que choca). Parcela de baja: 409 |
+| GET `/api/parcels/{id}/irrigations?status&limit&offset` | lector | Los riegos por hora de inicio (el más próximo primero), con `X-Total-Count`. `status`: `programado`, `hecho` o `cancelado`. `is_due: true` = programado y ya es la hora: toca regar y confirmar |
+| PATCH `/api/irrigations/{id}` | tecnico | Cierra un riego `programado`: `{"status": "hecho"}` («ya he regado») o `{"status": "cancelado"}`. Uno ya cerrado no se reabre (409). `hecho` exige que haya llegado la hora (409 si no; se puede cancelar siempre). Guarda `closed_at` y `closed_by` |
 
 ## Qué es nuevo respecto a `demeter/state/types.py`
 
@@ -130,6 +133,7 @@ Es el canal de **eventos sueltos** (el de `/ws/dashboard` manda el resumen compl
 | `ready` | Al conectar | `{"type": "ready", "parcel_id": 1}` |
 | `reading` | Cada lectura **nueva** guardada por `POST /sensors/{id}/data` | `{"type": "reading", "parcel_id": 1, "data": <Reading>}` |
 | `alert` | Cada alerta que esa lectura **abre** | `{"type": "alert", "parcel_id": 1, "data": <Alert>}` |
+| `irrigation` | Al programar un riego y al cerrarlo (hecho o cancelado) | `{"type": "irrigation", "parcel_id": 1, "data": <IrrigationPlan>}` |
 | `pong` | Si el cliente manda el texto `ping` | `{"type": "pong"}` |
 
 - Llegan en cuanto la ingesta guarda (la ingesta avisa por dentro, sin sondeo): del orden de
@@ -162,3 +166,29 @@ recomendador (`GET /irrigation`) responde a «¿cuánto hace falta?». Cuentas (
   son dos preguntas distintas.
 - No modela el tipo de suelo, la pendiente ni la lluvia. Revisión pendiente de Mario H. (fórmulas en
   `demeter/services/riego_simulacion.py`).
+
+## Riego programado
+
+Nada riega de verdad: el riego programado es un **recordatorio con estado**. Una persona programa
+(`programado`), llega la hora (`is_due`), alguien riega y lo marca `hecho` con el botón «ya he regado»,
+o lo `cancela`. Si algún día hay una válvula automática, sería ella quien lo marcara `hecho`.
+
+- Estados: `programado` → `hecho` | `cancelado`. Un riego cerrado no se reabre.
+- Reglas: la hora no puede haber pasado ni estar a más de 30 días; de 0 a 720 minutos; dos riegos
+  `programado` no se pisan en la misma zona (ni uno de toda la parcela con otro cualquiera).
+- **Hoy se guardan en memoria**: se pierden al reiniciar el servidor. Cuando esté la tabla en la BD
+  solo hay que cambiar `get_irrigation_store` (en `routes.py`).
+
+**Interfaz para el repositorio** (`demeter/services/riegos.py`, clase `IrrigationStore`). La versión en
+memoria (`InMemoryIrrigationStore`) y sus pruebas (`tests/test_riego_programado.py`) sirven de modelo:
+
+| Método | Qué hace |
+|---|---|
+| `create(parcel_id, zone_id, start_at, minutes, created_by)` | Guarda un riego `programado` con `created_at` = ahora (UTC). Devuelve `s.IrrigationPlan` |
+| `get(plan_id)` | El riego o `None` |
+| `list(parcel_id, status=None, limit=50, offset=0)` | `(riegos, total)` por `start_at` y luego `id`, el total sin paginar |
+| `close(plan_id, status, closed_at, closed_by)` | Pasa a `hecho` o `cancelado` y guarda quién y cuándo. `None` si no existe. **No comprueba el estado anterior**: eso lo hace la API |
+
+Tabla propuesta: `id`, `parcel_id` (FK), `zone_id` (FK, nulo), `start_at`, `minutes`, `status`,
+`created_by` (FK usuarios), `created_at`, `closed_at` (nulo), `closed_by` (FK, nulo). Todas las fechas
+con zona horaria (UTC). `is_due` no se guarda: la API lo calcula.

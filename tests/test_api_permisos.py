@@ -32,6 +32,7 @@ EDITOR = {
     ("POST", "/api/parcels/{parcel_id}/zones"), ("POST", "/api/parcels/{parcel_id}/elements"),
     ("DELETE", "/api/elements/{element_id}"), ("POST", "/api/parcels/{parcel_id}/transactions"),
     ("PATCH", "/api/alerts/{alert_id}"), ("POST", "/api/alerts/ack-all"),
+    ("POST", "/api/parcels/{parcel_id}/irrigations"), ("PATCH", "/api/irrigations/{irrigation_id}"),
 }
 # Rutas POST que solo calculan (no guardan nada): vale cualquier usuario con sesión, también el lector.
 CALCULATE = {("POST", "/api/parcels/{parcel_id}/irrigation/simulate")}
@@ -49,7 +50,7 @@ def all_routes():
 def concrete(path):
     """Rellena los parámetros de la ruta con valores que existen en el seed."""
     for name, value in {"parcel_id": "1", "sensor_id": "t001", "user_id": "1", "alert_id": "1",
-                        "element_id": "1", "zone_id": "1"}.items():
+                        "element_id": "1", "zone_id": "1", "irrigation_id": "1"}.items():
         path = path.replace("{" + name + "}", value)
     if path.endswith("/alerts/ack-all"):
         path += "?parcel_id=1"

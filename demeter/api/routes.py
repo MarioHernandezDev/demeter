@@ -32,7 +32,7 @@ from demeter.services import eventos
 from demeter.services import history as history_service
 from demeter.services import weather as weather_service
 from demeter.services.forecast import predict_sensor
-from demeter.services import riego_simulacion
+from demeter.services import riego_simulacion, riegos
 from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, point_in_polygon, recommend
 from demeter.services.alerts import evaluar_lectura
 
@@ -771,6 +771,103 @@ def simulate_irrigation(parcel_id: int, body: s.IrrigationSimulationIn, user: s.
         assumptions={"flow_l_min": sim.flow_l_min, "layer_mm": sim.layer_mm,
                      "efficiency": sim.efficiency},
     )
+
+
+# ---------------------------------------------------------------- riego programado
+
+# Hoy los riegos programados viven en memoria (se pierden al reiniciar). Cuando esté la tabla en la
+# BD, se cambia solo esto: ver la interfaz y las reglas en ``demeter/services/riegos.py``.
+_irrigation_store: riegos.IrrigationStore = riegos.InMemoryIrrigationStore()
+MAX_SCHEDULE_AHEAD = timedelta(days=30)
+START_GRACE = timedelta(minutes=5)  # margen para un reloj o una pantalla un poco atrasados
+
+
+def get_irrigation_store() -> riegos.IrrigationStore:
+    return _irrigation_store
+
+
+def _plan_view(plan: s.IrrigationPlan, now: datetime) -> s.IrrigationPlan:
+    return plan.model_copy(update={"is_due": plan.status == "programado" and _utc(plan.start_at) <= now})
+
+
+def _plan_event(plan: s.IrrigationPlan, now: datetime) -> dict:
+    return {"type": "irrigation", "parcel_id": plan.parcel_id,
+            "data": _plan_view(plan, now).model_dump(mode="json")}
+
+
+@router.post("/parcels/{parcel_id}/irrigations", response_model=s.IrrigationPlan, status_code=201, tags=["riego"])
+def schedule_irrigation(
+    parcel_id: int, body: s.IrrigationPlanCreate, user: s.User = EDITOR,
+    store: riegos.IrrigationStore = Depends(get_irrigation_store),
+):
+    """Programa un riego (``programado``). Hay que dar la hora y los minutos; la zona es opcional.
+
+    - La hora no puede haber pasado (más de 5 min) ni estar a más de 30 días.
+    - La zona debe ser de cultivo y de esa parcela (404 si no).
+    - No puede pisarse con otro riego ``programado`` de la misma zona o de toda la parcela (409).
+    - Nada riega de verdad: avisa a quien esté escuchando por WebSocket (evento ``irrigation``) y
+      cuando llega la hora, el riego sale con ``is_due: true`` para que alguien lo haga y lo confirme.
+    """
+    _editable_parcel(parcel_id, user)
+    now = datetime.now(timezone.utc)
+    start = _utc(body.start_at)
+    if start < now - START_GRACE:
+        raise HTTPException(422, "La hora de inicio ya ha pasado")
+    if start > now + MAX_SCHEDULE_AHEAD:
+        raise HTTPException(422, "No se puede programar un riego a más de 30 días")
+    if body.zone_id is not None:
+        found = repo.get_terrain(parcel_id)
+        if not any(z.id == body.zone_id and z.type == "crop" for z in found.zones):
+            raise HTTPException(404, "Esa zona de cultivo no existe en la parcela")
+    pending, _ = store.list(parcel_id, status="programado", limit=1000)
+    clash = riegos.overlapping(pending, body.zone_id, start, body.minutes)
+    if clash:
+        c = clash[0]
+        raise HTTPException(409, f"Se pisa con el riego #{c.id} ({c.start_at:%d/%m %H:%M} UTC, {c.minutes:g} min)")
+    plan = store.create(parcel_id, body.zone_id, start, body.minutes, user.id)
+    eventos.publish(parcel_id, _plan_event(plan, now))
+    return _plan_view(plan, now)
+
+
+@router.get("/parcels/{parcel_id}/irrigations", response_model=list[s.IrrigationPlan], tags=["riego"])
+def list_irrigations(
+    parcel_id: int, response: Response,
+    status: Optional[s.IrrigationStatus] = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    user: s.User = ANY,
+    store: riegos.IrrigationStore = Depends(get_irrigation_store),
+):
+    """Los riegos de la parcela por hora de inicio (el más próximo primero). ``X-Total-Count`` trae el total."""
+    _visible_parcel(parcel_id, user)
+    plans, total = store.list(parcel_id, status=status, limit=limit, offset=offset)
+    response.headers["X-Total-Count"] = str(total)
+    now = datetime.now(timezone.utc)
+    return [_plan_view(p, now) for p in plans]
+
+
+@router.patch("/irrigations/{irrigation_id}", response_model=s.IrrigationPlan, tags=["riego"])
+def close_irrigation(
+    irrigation_id: int, body: s.IrrigationPlanUpdate, user: s.User = EDITOR,
+    store: riegos.IrrigationStore = Depends(get_irrigation_store),
+):
+    """Marca un riego ``programado`` como ``hecho`` («ya he regado») o ``cancelado``.
+
+    Solo se cierra uno ``programado`` (409 si ya estaba cerrado); un riego cerrado no se reabre.
+    ``hecho`` exige que ya haya llegado la hora de inicio (409 si no: se cancela o se espera).
+    """
+    plan = store.get(irrigation_id)
+    if plan is None:
+        raise HTTPException(404, "Riego no encontrado")
+    _editable_parcel(plan.parcel_id, user)
+    now = datetime.now(timezone.utc)
+    if plan.status != "programado":
+        raise HTTPException(409, f"Ese riego ya está {plan.status}")
+    if body.status == "hecho" and _utc(plan.start_at) > now:
+        raise HTTPException(409, "Todavía no ha llegado la hora de inicio: espera o cancélalo")
+    closed = store.close(irrigation_id, body.status, now, user.id)
+    eventos.publish(plan.parcel_id, _plan_event(closed, now))
+    return _plan_view(closed, now)
 
 
 # ---------------------------------------------------------------- terreno 3D

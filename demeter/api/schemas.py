@@ -613,6 +613,41 @@ class IrrigationSimulation(BaseModel):
     assumptions: dict[str, float] = Field(default_factory=dict)
 
 
+IrrigationStatus = Literal["programado", "hecho", "cancelado"]
+
+
+class IrrigationPlanCreate(BaseModel):
+    """Cuerpo de ``POST /api/parcels/{id}/irrigations``: programar un riego."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    start_at: datetime  # sin zona horaria se toma como UTC
+    minutes: float = Field(gt=0, le=720)
+    zone_id: Optional[int] = None  # sin zona, se riega toda la parcela
+
+
+class IrrigationPlanUpdate(BaseModel):
+    """Cuerpo de ``PATCH /api/irrigations/{id}``: cerrar un riego programado."""
+
+    status: Literal["hecho", "cancelado"]
+
+
+class IrrigationPlan(BaseModel):
+    """Un riego programado. Nada riega de verdad: ``hecho`` lo marca una persona («ya he regado»)."""
+
+    id: int
+    parcel_id: int
+    zone_id: Optional[int] = None
+    start_at: datetime
+    minutes: float
+    status: IrrigationStatus = "programado"
+    created_by: int  # id del usuario que lo programó
+    created_at: datetime
+    closed_at: Optional[datetime] = None  # cuándo se marcó hecho o cancelado
+    closed_by: Optional[int] = None
+    is_due: bool = False  # programado y ya es la hora (o pasó): toca regar y confirmar
+
+
 class IrrigationAdvice(BaseModel):
     """Consejo de riego de una parcela. ``GET /api/parcels/{id}/irrigation``.
 
