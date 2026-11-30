@@ -558,6 +558,140 @@ def test_set_boundary_acepta_parcelas_de_baja(db):
 
 
 # ---------------------------------------------------------------------------------------
+# create_parcel
+# ---------------------------------------------------------------------------------------
+
+
+def _new(**changes):
+    """Argumentos válidos de ``create_parcel`` (propietario 1); cada prueba cambia lo que le importa."""
+    args = dict(owner_id=1, name="Nueva", location="Almuñécar", crop="mango",
+                latitude=36.7, longitude=-3.6)
+    args.update(changes)
+    return args
+
+
+def test_create_parcel_crea_una_parcela_activa_y_la_devuelve_completa(db):
+    result = repositorio.create_parcel(**_new(boundary=NEW_BOUNDARY, area_m2=987.6))
+    assert isinstance(result, s.ParcelDetail)
+    assert result.id == 4  # las del fixture son la 1, 2 y 3
+    assert (result.name, result.location, result.crop) == ("Nueva", "Almuñécar", "mango")
+    assert (result.latitude, result.longitude, result.area_m2) == (36.7, -3.6, 987.6)
+    assert result.boundary == NEW_BOUNDARY
+    assert result.is_active is True
+
+
+def test_create_parcel_se_puede_leer_despues_y_sale_entre_las_activas(db):
+    created = repositorio.create_parcel(**_new())
+    assert repositorio.get_parcel(created.id) == created
+    assert created.id in [p.id for p in repositorio.list_parcels()]
+
+
+def test_create_parcel_sin_contorno_deja_contorno_y_superficie_vacios(db):
+    result = repositorio.create_parcel(**_new())
+    assert result.boundary is None and result.area_m2 is None
+
+
+def test_create_parcel_guarda_el_contorno_como_texto_geojson(db):
+    created = repositorio.create_parcel(**_new(boundary=NEW_BOUNDARY, area_m2=1.0))
+    with conexion.open_session() as session:
+        raw = session.get(Parcel, created.id).boundary
+    assert isinstance(raw, str) and s.Polygon.model_validate_json(raw) == NEW_BOUNDARY
+
+
+def test_create_parcel_recorta_los_espacios_de_los_textos(db):
+    result = repositorio.create_parcel(**_new(name="  Nueva  ", location=" Motril ", crop=" kiwi "))
+    assert (result.name, result.location, result.crop) == ("Nueva", "Motril", "kiwi")
+
+
+def test_create_parcel_no_crea_sensores_ni_depositos_ni_toca_otras_parcelas(db):
+    created = repositorio.create_parcel(**_new())
+    assert repositorio.parcel_sensors(created.id) == []
+    assert repositorio.tanks(created.id) == []
+    assert [p.id for p in repositorio.list_parcels(include_inactive=True)] == [1, 2, 3, 4]
+
+
+def test_create_parcel_propietario_inexistente_lanza_not_found(db):
+    with pytest.raises(repositorio.NotFoundError):
+        repositorio.create_parcel(**_new(owner_id=99))
+    assert [p.id for p in repositorio.list_parcels(include_inactive=True)] == [1, 2, 3]
+
+
+@pytest.mark.parametrize("name", ["Activa", "activa", "  ACTIVA  "])
+def test_create_parcel_nombre_repetido_entre_activas_lanza_already_exists(db, name):
+    with pytest.raises(repositorio.AlreadyExistsError):
+        repositorio.create_parcel(**_new(name=name))
+
+
+def test_create_parcel_el_nombre_repetido_ignora_mayusculas_acentos_y_espacios_internos(db):
+    repositorio.create_parcel(**_new(name="Finca  Ñandú del Sur"))
+    with pytest.raises(repositorio.AlreadyExistsError):
+        repositorio.create_parcel(**_new(name="finca ñandú DEL sur"))
+
+
+def test_create_parcel_una_parcela_de_baja_libera_su_nombre(db):
+    # La parcela 3 se llama «De baja» y está desactivada: su nombre se puede reutilizar.
+    assert repositorio.create_parcel(**_new(name="De baja")).is_active is True
+
+
+def test_create_parcel_el_mismo_nombre_vale_para_otro_propietario(db):
+    with conexion.open_session() as session:
+        session.add(User(username="otro", email="o@x.es", password_hash="x", role="tecnico"))
+        session.commit()
+    created = repositorio.create_parcel(**_new(owner_id=2, name="Activa"))
+    with conexion.open_session() as session:
+        assert session.get(Parcel, created.id).owner_id == 2
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"name": ""}, {"name": "   "}, {"name": "x" * 101},
+        {"location": ""}, {"crop": "  "},
+        {"latitude": 91}, {"latitude": float("nan")}, {"longitude": -181},
+        {"longitude": float("inf")},
+        {"boundary": NEW_BOUNDARY},            # contorno sin superficie
+        {"area_m2": 10.0},                      # superficie sin contorno
+        {"boundary": NEW_BOUNDARY, "area_m2": -1.0},
+        {"boundary": NEW_BOUNDARY, "area_m2": float("nan")},
+    ],
+)
+def test_create_parcel_datos_no_validos_lanzan_value_error_y_no_guardan_nada(db, changes):
+    with pytest.raises(ValueError):
+        repositorio.create_parcel(**_new(**changes))
+    assert [p.id for p in repositorio.list_parcels(include_inactive=True)] == [1, 2, 3]
+
+
+def test_create_parcel_acepta_el_limite_de_100_caracteres(db):
+    assert repositorio.create_parcel(**_new(name="x" * 100)).name == "x" * 100
+
+
+# ---------------------------------------------------------------------------------------
+# set_parcel_active: reactivar no puede repetir el nombre de otra parcela activa
+# ---------------------------------------------------------------------------------------
+
+
+def test_set_parcel_active_reactivar_con_el_nombre_ocupado_lanza_already_exists(db):
+    repositorio.create_parcel(**_new(name="De baja"))  # ocupa el nombre de la parcela 3
+    sensors_before = _active_sensors(3)
+    with pytest.raises(repositorio.AlreadyExistsError):
+        repositorio.set_parcel_active(3, True)
+    # No cambia nada: ni la parcela ni su sensor.
+    assert [p.id for p in repositorio.list_parcels()] == [1, 2, 4]
+    assert _active_sensors(3) == sensors_before
+    with conexion.open_session() as session:
+        assert session.get(Parcel, 3).is_active is False
+
+
+def test_set_parcel_active_reactivar_una_parcela_ya_activa_no_choca_consigo_misma(db):
+    assert repositorio.set_parcel_active(1, True).is_active is True
+
+
+def test_set_parcel_active_dar_de_baja_nunca_comprueba_nombres(db):
+    repositorio.create_parcel(**_new(name="Activa 2"))
+    assert repositorio.set_parcel_active(1, False).is_active is False
+
+
+# ---------------------------------------------------------------------------------------
 # set_parcel_active
 # ---------------------------------------------------------------------------------------
 
@@ -768,6 +902,28 @@ def test_list_alerts_filtra_activas_y_resueltas(db, alerts):
     assert n_activas == 4 and all(a.resolved_at is None for a in activas)
     resueltas, n_resueltas = repositorio.list_alerts(active=False)
     assert n_resueltas == 1 and resueltas[0].resolved_at is not None
+
+
+def test_list_alerts_opened_since_incluye_la_fecha_justa_y_deja_fuera_las_anteriores(db, alerts):
+    # abiertas en los minutos 1, 2, 3, 4 y 6: desde el 3 quedan 3, 4 y 6
+    page, total = repositorio.list_alerts(opened_since=at(3))
+    assert total == 3 and [a.timestamp for a in page] == [at(6), at(4), at(3)]
+    assert repositorio.list_alerts(opened_since=at(1))[1] == 5  # justo la más antigua: entra
+    assert repositorio.list_alerts(opened_since=at(7)) == ([], 0)
+
+
+def test_list_alerts_opened_since_acepta_fecha_sin_zona_y_con_otra_zona(db, alerts):
+    sin_zona = at(3).replace(tzinfo=None)  # sin zona = UTC
+    assert repositorio.list_alerts(opened_since=sin_zona)[1] == 3
+    otra_zona = at(3).astimezone(timezone(timedelta(hours=5)))  # mismo instante, otra zona
+    assert repositorio.list_alerts(opened_since=otra_zona)[1] == 3
+
+
+def test_list_alerts_opened_since_se_combina_y_el_total_no_cuenta_la_paginacion(db, alerts):
+    page, total = repositorio.list_alerts(opened_since=at(2), limit=1)
+    assert len(page) == 1 and total == 4  # minutos 2, 3, 4 y 6, de los que solo se devuelve 1
+    page, total = repositorio.list_alerts(opened_since=at(2), parcel_id=1, active=True)
+    assert total == 3 and {a.sensor_id for a in page} == {"h001", "t001", "a001"}
 
 
 def test_list_alerts_combina_filtros(db, alerts):

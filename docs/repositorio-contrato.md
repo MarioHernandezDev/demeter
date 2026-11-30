@@ -68,8 +68,9 @@ No todas las funciones son una sustitución directa:
 | `last_readings(parcel_id)` | `dict[str, s.Reading]` | La última lectura de cada sensor de la parcela, en una sola consulta. Sirve para el dashboard. Los sensores sin datos no aparecen |
 | `list_parcels(include_inactive=False)` | `list[s.Parcel]` | Por defecto, solo las parcelas **activas**. Con `include_inactive=True`, también las desactivadas (para que un admin pueda verlas y reactivarlas) |
 | `get_parcel(parcel_id)` | `s.ParcelDetail \| None` | Una parcela con su contorno (el texto GeoJSON ya convertido a `s.Polygon`) |
+| `create_parcel(owner_id, name, location, crop, latitude, longitude, boundary=None, area_m2=None)` | `s.ParcelDetail` | Crea una parcela **activa** del propietario y la devuelve con su contorno. El centro y la superficie los calcula la API y llegan hechos. `boundary` y `area_m2` van juntos (los dos o ninguno). Propietario inexistente: `NotFoundError`. Datos no válidos (nombre de 1 a 100 caracteres, textos vacíos, coordenadas fuera de rango, superficie negativa): `ValueError`. **Nombre repetido**: `AlreadyExistsError` si el propietario ya tiene una parcela **activa** con ese nombre, sin distinguir mayúsculas, acentos ni espacios de más; una parcela de baja libera su nombre. No crea sensores ni depósitos |
 | `set_boundary(parcel_id, boundary, area_m2)` | `s.ParcelDetail \| None` | Guarda el contorno dibujado y su superficie. La superficie la calcula la API (`geo.polygon_area_m2`) y el repositorio solo la guarda |
-| `set_parcel_active(parcel_id, active)` | `s.Parcel \| None` | Da de baja (`False`) o reactiva (`True`) una parcela **y todos sus sensores**, en una sola transacción: o cambia todo o no cambia nada. `None` si la parcela no existe |
+| `set_parcel_active(parcel_id, active)` | `s.Parcel \| None` | Da de baja (`False`) o reactiva (`True`) una parcela **y todos sus sensores**, en una sola transacción: o cambia todo o no cambia nada. `None` si la parcela no existe. **Reactivar** una parcela cuyo nombre ya usa otra parcela activa del mismo propietario lanza `AlreadyExistsError` y no cambia nada |
 | `parcel_sensors(parcel_id)` | `list[s.Sensor]` | Todos los sensores de la parcela, incluidos los desactivados (llevan `is_active=False`) |
 | `get_sensor(sensor_id)` | `s.Sensor \| None` | Un sensor por su código |
 | `update_sensor(sensor_id, changes)` | `s.Sensor \| None` | Cambia **solo los campos que vienen en el diccionario** `changes`: `threshold_low`, `threshold_high`, `latitude`, `longitude`, `is_active`. Un valor `None` explícito deja el campo vacío. Cualquier otra clave lanza `ValueError`. La API pasa `body.model_dump(exclude_unset=True)` |
@@ -83,7 +84,7 @@ repositorio ofrece lo que necesitan la pantalla de alertas y el estado de conexi
 
 | Función | Devuelve | Qué hace |
 |---|---|---|
-| `list_alerts(parcel_id=None, unread_only=False, alert_type=None, sensor_id=None, active=None, limit=20, offset=0)` | `tuple[list[s.Alert], int]` | Alertas, **las más recientes primero** (a igual hora, desempata el id), y el **total** que cumple los filtros sin contar la paginación (para `X-Total-Count`). `active=True` solo activas, `False` solo resueltas, `None` todas. Con `limit <= 0` la página va vacía y el total es el real. `offset` negativo: `ValueError` |
+| `list_alerts(parcel_id=None, unread_only=False, alert_type=None, sensor_id=None, active=None, limit=20, offset=0, opened_since=None)` | `tuple[list[s.Alert], int]` | Alertas, **las más recientes primero** (a igual hora, desempata el id), y el **total** que cumple los filtros sin contar la paginación (para `X-Total-Count`). `active=True` solo activas, `False` solo resueltas, `None` todas. `opened_since`: solo las abiertas en esa fecha **o después** (incluida; una fecha sin zona se toma como UTC), para «últimos 7 días». Con `limit <= 0` la página va vacía y el total es el real. `offset` negativo: `ValueError` |
 | `set_acknowledged(alert_id, acknowledged)` | `s.Alert \| None` | Marca una alerta como leída o no leída. No la resuelve. `None` si no existe |
 | `acknowledge_all(parcel_id)` | `int` | Marca como leídas todas las alertas sin leer de la parcela y devuelve cuántas ha marcado. Repetirla devuelve 0 |
 | `sensors_last_seen()` | `list[tuple[str, datetime \| None]]` | Solo lectura. Código y `last_seen_at` de los **sensores activos de parcelas activas**, por código. `None` = nunca ha enviado datos ("esperando", no caído). Para el estado conectado / esperando / sin señal |
@@ -113,7 +114,7 @@ repositorio ofrece lo que necesitan la pantalla de alertas y el estado de conexi
 Hay dos, y se importan de `demeter.db.repositorio`:
 
 - `NotFoundError`: una escritura apunta a algo que no existe.
-- `AlreadyExistsError`: se intenta crear algo único que ya existe (`username`, `email` o `google_sub`).
+- `AlreadyExistsError`: se intenta crear algo único que ya existe (`username`, `email` o `google_sub`) o repetir el nombre de una parcela activa del mismo propietario (`create_parcel` y reactivar con `set_parcel_active`).
 
 ## 6. Preguntas abiertas y decisiones
 
