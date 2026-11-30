@@ -67,7 +67,7 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | GET `/api/alerts` | lector | Alertas, las más recientes primero. Filtros: `parcel_id`, `unread_only`, `type` (`LOW`/`HIGH`/`OFFLINE`, otro valor da 422), `sensor_id`, `active` (true activas, false resueltas), `since` (solo las abiertas desde esa fecha ISO 8601; sin zona = UTC), `limit` (1–200, por defecto 20) y `offset`. Cabecera `X-Total-Count` con el total sin paginar |
 | PATCH `/api/alerts/{id}` | tecnico | Marcar vista (`{"acknowledged": true}`); no la resuelve, eso lo decide el motor |
 | POST `/api/alerts/ack-all?parcel_id=` | tecnico | Marca como leídas todas las de la parcela. Devuelve `{"updated": n}` (repetir da 0); 404 si la parcela no existe |
-| GET `/api/parcels/{id}/weather` | lector | Clima **real** de Open-Meteo: `current` y `forecast` de las próximas 24 h. Cuenta con la finca 3 y respeta las parcelas de baja. 503 si no hay internet ni datos guardados |
+| GET `/api/parcels/{id}/weather` | lector | Clima **real** de Open-Meteo: `current`, `forecast` (24 h, hora a hora, en UTC) y `daily` (**7 días**, día local de la parcela: máxima, mínima, probabilidad y mm de lluvia, `condition` para el icono). Cuenta con la finca 3 y respeta las parcelas de baja. 503 si no hay internet ni nada guardado |
 | GET `/api/parcels/{id}/water` | lector | Depósitos y agua disponible. El nivel es el último valor del sensor de cada depósito (`null` si aún no hay lecturas; no es lo mismo que vacío). `distribution` es una propuesta proporcional a los m² de cultivo; el reparto de verdad es `/irrigation` |
 | GET `/api/parcels/{id}/terrain` | lector | Todo para el editor 3D: parcela con contorno, zonas, elementos, sensores (un lector no ve los de baja) y depósitos |
 | POST `/api/parcels/{id}/zones` · `/elements` · DELETE `/api/elements/{id}` | tecnico | Editar terreno. La zona calcula sus m². En una parcela de baja, 409. Borrar un elemento es definitivo (lo único que se borra de verdad) |
@@ -115,11 +115,18 @@ sensor de tipo `nivel_deposito`, rol `lector`, y modelos nuevos de terreno, agua
 
 - Sale de Open-Meteo (gratis, sin clave) con las coordenadas de la parcela, redondeadas a 2
   decimales (~1 km). No sale ningún otro dato de la parcela.
-- Se guarda 10 min en memoria. Si falla la llamada y hay algo guardado de hace menos de 6 h, se
-  devuelve con `stale: true`. Tras un fallo no se reintenta durante 60 s.
-- Sin internet y sin nada guardado: `GET /weather` da **503** y el dashboard trae `weather: null`
-  (el resto del dashboard funciona). Nunca se inventa un clima: la interfaz debe mostrar
-  «clima no disponible» y, si `stale` es true, que no está actualizado.
+- **Qué devuelve.** `current` (ahora), `forecast` (próximas 24 h, hora a hora, en UTC) y `daily`
+  (7 días empezando hoy, **por día local de la parcela**). `condition` es el tipo de icono:
+  `sun`, `partly`, `cloud`, `fog`, `drizzle`, `rain`, `snow` o `storm` (nulo si no se conoce);
+  `description` es el texto en español.
+- **Caché.** 10 min en memoria. Cada respuesta buena se guarda también en disco
+  (`data/clima_cache.json`, o donde diga `DEMETER_WEATHER_CACHE`; está en `.gitignore`).
+- **Sin internet.** Se devuelve lo último guardado (también tras reiniciar el servidor) con
+  `stale: true` hasta **48 h** después, con `updated_at` de cuándo se descargó, y **solo con las
+  horas y los días que aún no han pasado**. La interfaz debe enseñar «actualizado hace…». Más viejo
+  que eso, o sin nada guardado, `GET /weather` da **503** y el dashboard trae `weather: null` (el
+  resto del dashboard funciona). Nunca se inventa un clima. Tras un fallo no se reintenta durante 60 s.
+- Para una demo sin wifi: abrir la app **una vez con internet** antes, para que quede guardado.
 - Cambiar de servidor (p. ej. para pruebas): variable `DEMETER_WEATHER_URL`.
 
 ## WebSocket por parcela (eventos)

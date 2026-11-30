@@ -336,6 +336,9 @@ class SensorSnapshot(BaseModel):
     recent: list[float] = Field(default_factory=list)  # últimos 20 valores, de antiguo a reciente
 
 
+WeatherCondition = Literal["sun", "partly", "cloud", "fog", "drizzle", "rain", "snow", "storm"]
+
+
 class WeatherNow(BaseModel):
     """Tiempo actual en la parcela."""
 
@@ -344,6 +347,7 @@ class WeatherNow(BaseModel):
     wind_kmh: float
     rain_mm: float
     description: str = ""
+    condition: Optional[WeatherCondition] = None  # para elegir el icono; nulo si no se conoce
 
 
 class WeatherHour(BaseModel):
@@ -355,15 +359,37 @@ class WeatherHour(BaseModel):
     rain_mm: float
 
 
+_Day = date  # ``date: date`` dentro de la clase taparía el tipo con el nombre del campo
+
+
+class WeatherDay(BaseModel):
+    """Previsión de un día entero (día **local** de la parcela, no UTC)."""
+
+    date: _Day
+    temperature_max_c: float
+    temperature_min_c: float
+    rain_probability_pct: float  # la máxima del día
+    rain_mm: float  # lo que se espera que caiga en el día
+    description: str = ""
+    condition: Optional[WeatherCondition] = None
+
+
 class Weather(BaseModel):
-    """Clima real de la parcela y previsión. ``GET /api/parcels/{id}/weather``."""
+    """Clima real de la parcela y previsión. ``GET /api/parcels/{id}/weather``.
+
+    ``forecast`` es hora a hora (24 h) y ``daily`` día a día (7 días, empezando hoy): la primera
+    sirve para el riego y las gráficas; la segunda, para la tarjeta «7 días» del panel.
+    """
 
     parcel_id: int
-    updated_at: datetime
+    updated_at: datetime  # cuándo se descargó de Open-Meteo
     current: WeatherNow
     forecast: list[WeatherHour] = Field(default_factory=list)
+    daily: list[WeatherDay] = Field(default_factory=list)
     source: str = "Open-Meteo"
-    stale: bool = False  # true: no se pudo actualizar y son los últimos datos que hubo (hasta 6 h)
+    # true: no se pudo actualizar y son los últimos datos que hubo (hasta 48 h). Se enseña con
+    # ``updated_at`` («actualizado hace…») y solo con las horas y días que aún no han pasado.
+    stale: bool = False
 
 
 class Tank(BaseModel):
