@@ -1,0 +1,49 @@
+{
+  "post": {
+    "umbral_prob": 0.4,
+    "blur_m": 2.0,
+    "nms_m": 3.5,
+    "min_len_m": 10.0,
+    "sep_min_m": 0.0,
+    "align_min": 0.75,
+    "ext_conf_min": 0.0
+  },
+  "f1_val_pseudo": 0.132,
+  "f1_tus_parcelas_actual": 0.37,
+  "f1_tus_parcelas_nuevo": 0.261,
+  "n_teselas": 78,
+  "rondas": 3,
+  "fecha": "2026-11-25 13:39",
+  "por_parcela": [
+    {
+      "id": "20261123-130537-57c555",
+      "split": "test",
+      "actual": 0.75,
+      "nuevo": 0.279
+    },
+    {
+      "id": "20261123-130948-7eb33e",
+      "split": "ajuste",
+      "actual": 0.297,
+      "nuevo": 0.081
+    },
+    {
+      "id": "20261123-131439-1d82d4",
+      "split": "ajuste",
+      "actual": 0.201,
+      "nuevo": 0.35
+    },
+    {
+      "id": "20261123-132243-e8261b",
+      "split": "ajuste",
+      "actual": 0.285,
+      "nuevo": 0.253
+    },
+    {
+      "id": "20261123-132901-271068",
+      "split": "ajuste",
+      "actual": 0.315,
+      "nuevo": 0.343
+    }
+  ]
+}

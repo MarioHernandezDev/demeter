@@ -1,2 +1,5 @@
 # modelos entrenados: binarios grandes, se regeneran con entrenar.py
 *.joblib
+
+# pseudoetiquetas: caché de características
+X.npy
