@@ -33,7 +33,8 @@ TIMEOUT_S = 8
 CAPAS = ("estado", "humedad", "depositos", "sin_senal")
 FONDOS = ("mapa", "satelite")
 FILTROS = ("todas", "avisos", "margen")
-VISTAS = ("mapa", "lista")
+VISTAS = ("mapa", "lista")  # heredado del selector Mapa/Lista del móvil; la hoja inferior lo sustituye
+HOJAS = ("asomada", "media", "completa")  # alturas de la hoja inferior del móvil, de menos a más
 
 
 async def _get(client: httpx.AsyncClient, url: str, headers: dict, **params) -> httpx.Response | None:
@@ -112,7 +113,16 @@ class ParcelasState(rx.State):
     fondo: str = "mapa"
     tresd: bool = False  # relieve en 3D con la cámara inclinada
     seleccionada: int = 0  # id de la finca con la tarjeta grande en el mapa (0 = la más urgente)
-    vista: str = "mapa"  # en el móvil se ve el mapa o la lista, no los dos a la vez
+    resaltada: int = 0  # id de la finca bajo el ratón o con el foco en la lista (0 = ninguna); solo resalta en el mapa
+    vista: str = "mapa"  # heredado: ya no hay selector Mapa/Lista, pero se conserva por compatibilidad
+
+    # Partes plegables de la interfaz «Atlas de campo» (solo estado de la UI, no vienen de la API).
+    paleta: bool = False  # desplegable de resultados del buscador
+    busca_movil: bool = False  # móvil: el buscador está desplegado en la barra de mando
+    tira_plegada: bool = False  # franja inferior «Las últimas 24 horas» plegada
+    cajon_hoy: bool = False  # cajón lateral «Hoy toca» abierto
+    capas_abiertas: bool = False  # móvil: menú de capas abierto tras el botón flotante
+    hoja: str = "asomada"  # móvil: altura de la hoja inferior (asomada | media | completa)
 
     puede_marcar: bool = False  # admin y técnico pueden marcar alertas como leídas; el resto, no
     marcando: int = 0  # id de la alerta que se está marcando (0 = ninguna)
@@ -259,10 +269,21 @@ class ParcelasState(rx.State):
         self.seleccionada = int(finca_id or 0)
 
     @rx.event
+    def resaltar(self, finca_id: int):
+        """Ratón o foco sobre una ficha de la lista: se resalta en el mapa sin mover la cámara."""
+        self.resaltada = int(finca_id or 0)
+
+    @rx.event
     def ver_en_mapa(self, finca_id: int):
-        """Botón de una tarjeta: la destaca en el mapa y, en el móvil, cambia a la vista de mapa."""
+        """Botón de una tarjeta o resultado del buscador: la destaca en el mapa.
+
+        En el móvil, además, baja la hoja inferior para que se vea el mapa.
+        """
         self.seleccionada = int(finca_id or 0)
         self.vista = "mapa"
+        self.hoja = "asomada"
+        self.paleta = False
+        self.busca_movil = False
 
     @rx.event
     async def marcar_tarea(self, alerta_id: int, hecha: bool):
@@ -293,3 +314,44 @@ class ParcelasState(rx.State):
     @rx.event
     def poner_vista(self, valor: str):
         self.vista = valor if valor in VISTAS else "mapa"
+
+    # ---------------------------------------------------------------- partes plegables de la UI
+    @rx.event
+    def abrir_paleta(self):
+        self.paleta = True
+
+    @rx.event
+    def cerrar_paleta(self):
+        """Al salir del buscador se cierra el desplegable; en el móvil, el buscador vacío se recoge."""
+        self.paleta = False
+        if not self.busqueda:
+            self.busca_movil = False
+
+    @rx.event
+    def abrir_busqueda_movil(self):
+        self.busca_movil = True
+
+    @rx.event
+    def alternar_tira(self):
+        self.tira_plegada = not self.tira_plegada
+
+    @rx.event
+    def abrir_cajon(self):
+        self.cajon_hoy = True
+
+    @rx.event
+    def cerrar_cajon(self):
+        self.cajon_hoy = False
+
+    @rx.event
+    def alternar_capas(self):
+        self.capas_abiertas = not self.capas_abiertas
+
+    @rx.event
+    def poner_hoja(self, valor: str):
+        self.hoja = valor if valor in HOJAS else "asomada"
+
+    @rx.event
+    def alternar_hoja(self):
+        """El asa de la hoja: asomada → media → completa → asomada (el arrastre llegará después)."""
+        self.hoja = HOJAS[(HOJAS.index(self.hoja) + 1) % len(HOJAS)] if self.hoja in HOJAS else "media"
