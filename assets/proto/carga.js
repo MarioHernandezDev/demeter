@@ -87,6 +87,13 @@
     retraso = setTimeout(mostrar, RETRASO_NAV);
     vigilar();
   }
+  // app.css va en el <head> apagada (media="not all", ver components/tema.py): se enciende en las pantallas con
+  // sesión (<body class="app …">), que son las que la usan. Así está ya descargada al cambiar de pestaña.
+  const appCss = () => document.getElementById("dm-app-css");
+  const encender = () => { const l = appCss(); if (l) l.media = document.body.classList.contains("app") ? "all" : "not all"; };
+  new MutationObserver(encender).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  encender();
+
   const pushState = history.pushState;
   history.pushState = function (...args) { const r = pushState.apply(this, args); alNavegar(); return r; };
   addEventListener("popstate", alNavegar);
