@@ -1,0 +1,153 @@
+/* Demeter · /parcelas · el mapa: marcadores, ficha flotante y controles (componente assets/parcelas/mapa.jsx).
+   Usa los tokens de .parc definidos en parcelas.css (colores, radios, sombras y movimiento): los marcadores
+   cuelgan de .maplibregl-map, que está dentro de .parc. */
+
+.pm, .pm__lienzo { position: absolute; inset: 0; }
+.pm__aviso { position: absolute; inset: auto var(--p-s4) var(--p-s4); margin: 0; padding: 12px 14px; border-radius: var(--p-r2); background: var(--p-panel-s); box-shadow: var(--p-sh-1); font-size: 14px; }
+.pm__aviso--arriba { inset: calc(var(--parc-arr) + var(--p-s4)) auto auto 50%; translate: -50% 0; font-size: 13px; }
+
+/* ---------------------------------------------------------------- controles: centrar y zoom */
+.pm__mandos { position: absolute; z-index: 2; right: calc(var(--parc-capas) + var(--p-s4) * 2); top: calc(var(--p-s4) + 124px); display: flex; align-items: center; gap: var(--p-s2); }
+.pm__boton, .pm__zoom button { display: grid; place-items: center; width: 44px; height: 44px; color: var(--p-tinta);
+  transition: transform var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out); }
+.pm__boton { border-radius: var(--p-r2); background: var(--p-panel-s); box-shadow: var(--p-sh-1); }
+.pm__zoom { display: flex; border-radius: var(--p-r2); background: var(--p-panel-s); box-shadow: var(--p-sh-1); overflow: hidden; }
+.pm__zoom button + button { box-shadow: -1px 0 0 var(--p-linea); }
+.pm__boton:active, .pm__zoom button:active { transform: scale(.96); }
+@media (hover: hover) and (pointer: fine) { .pm__boton:hover, .pm__zoom button:hover { background: var(--p-hover); } }
+.pm__mandos :focus-visible { outline: 2px solid var(--p-acento); outline-offset: 2px; }
+/* La atribución es obligatoria: se queda legible, pero discreta, abajo a la izquierda (libre bajo el panel). */
+.parc .maplibregl-ctrl-bottom-right { right: auto; left: var(--p-s3); bottom: 6px; }
+.parc .maplibregl-ctrl-attrib { font: 500 10px/1.4 var(--f-ui); color: var(--p-suave); background: var(--p-panel-s); border-radius: 999px; }
+.parc .maplibregl-ctrl-attrib a { color: inherit; }
+.parc .maplibregl-ctrl-attrib-button { background-color: transparent; }
+html.dark .parc .maplibregl-ctrl-attrib-button { filter: invert(1); }
+
+/* ---------------------------------------------------------------- marcadores: pastilla + tallo hasta el suelo */
+.pm-tag { position: relative; display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; background: none; cursor: pointer; color: var(--p-tinta); font: inherit;
+  transition: opacity var(--d3) var(--ease-out); transition-delay: calc(var(--k, 0) * 70ms); }
+.pm-tag.is-apagada { opacity: .3; }
+.pm-tag__pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 10px; border-radius: var(--p-pildora); background: var(--p-panel-s); box-shadow: var(--p-sh-2);
+  font: 600 13px/1 var(--f-ui); letter-spacing: -.005em; white-space: nowrap;
+  transition: transform var(--d3) var(--ease-out), box-shadow var(--d3) var(--ease-out); }
+.pm-tag__punto { position: relative; width: 9px; height: 9px; border-radius: 50%; background: var(--p-vacio); flex: none; transition: background-color var(--d3) var(--ease-out); }
+.pm-tag--ok .pm-tag__punto { background: var(--p-ok); }
+.pm-tag--alerta .pm-tag__punto { background: var(--p-acento); }
+.pm-tag--sin_senal .pm-tag__punto { background: var(--p-sin); }
+.pm-tag--cerca .pm-tag__punto { background: var(--p-aviso); } /* solo en el viaje en el tiempo: la franja distingue «cerca del límite» */
+/* capas con valor (humedad, depósitos, riego): el dato manda, se lee más fuerte */
+.pm-tag.is-valor .pm-tag__dato { color: var(--p-tinta); font-weight: 650; font-size: 12.5px; }
+.pm-tag__dato { padding-left: 8px; border-left: 1px solid var(--p-linea); font: 500 11.5px/1 var(--f-mono); color: var(--p-suave); }
+.pm-tag.is-cambia .pm-tag__dato { animation: pm-dato var(--d3) var(--ease-out) both; }
+@keyframes pm-dato { from { opacity: 0; transform: translateY(3px); filter: blur(3px); } }
+.pm-tag__tallo { width: 2px; height: 12px; background: linear-gradient(var(--p-tinta), transparent); opacity: .5; }
+.pm-tag:active .pm-tag__pill { transform: scale(.97); }
+.pm-tag.is-hl .pm-tag__pill, .pm-tag.is-open .pm-tag__pill { transform: translateY(-3px); }
+@media (hover: hover) and (pointer: fine) { .pm-tag:hover .pm-tag__pill { transform: translateY(-3px); } }
+.pm-tag:focus-visible { outline: none; }
+.pm-tag:focus-visible .pm-tag__pill { box-shadow: 0 0 0 2px var(--p-acento), var(--p-sh-2); }
+/* la finca fuera de margen: el halo respira despacio (y el punto lleva su anillo) */
+.pm-tag--alerta .pm-tag__pill::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: pm-halo 3.6s var(--ease-out) infinite; }
+@keyframes pm-halo { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--p-acento) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--p-acento) 0%, transparent); } }
+.pm-tag--alerta .pm-tag__punto::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--p-acento); animation: pm-anillo 1.9s var(--ease-out) infinite; }
+@keyframes pm-anillo { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(3.1); opacity: 0; } }
+
+/* ---------------------------------------------------------------- ficha flotante de la finca destacada */
+.pm-card { position: relative; width: 300px; padding: var(--p-s2); border-radius: var(--p-r3); background: var(--p-panel-s); color: var(--p-tinta); font-family: var(--f-ui);
+  box-shadow: var(--p-sh-2); cursor: default; animation: pm-ficha var(--d3) var(--ease-out) both; transform-origin: 50% 100%; }
+@keyframes pm-ficha { from { opacity: 0; transform: translateY(8px) scale(.965); } }
+.pm-card--alerta { box-shadow: 0 0 0 1.5px var(--p-acento), var(--p-sh-2); }
+.pm-card__foto { position: relative; height: 104px; border-radius: var(--p-r2); overflow: hidden; background: var(--p-verde-1); outline: 1px solid var(--p-contorno-img); outline-offset: -1px; }
+.pm-card__foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pm-card__foto::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, .5), transparent 62%); pointer-events: none; }
+.pm-card__chip { position: absolute; z-index: 1; left: 10px; top: 10px; background: rgba(255, 255, 255, .92); color: #12181a; }
+.pm-card__chip.parc-chip--alerta { background: var(--p-acento); color: var(--p-on-acento); }
+.pm-card__x { position: absolute; z-index: 2; right: 8px; top: 8px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; background: rgba(0, 0, 0, .32);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: transform var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out); }
+.pm-card__x::after { content: ""; position: absolute; inset: -6px; }
+.pm-card__x:active { transform: scale(.95); }
+@media (hover: hover) and (pointer: fine) { .pm-card__x:hover { background: rgba(0, 0, 0, .5); } }
+.pm-card__nombre { position: absolute; z-index: 1; left: 12px; right: 12px; bottom: 9px; margin: 0; color: #fff; font-size: 19px; font-weight: 620; letter-spacing: -.02em; text-shadow: 0 1px 8px rgba(0, 0, 0, .35); text-wrap: balance; }
+.pm-card__cuerpo { display: grid; gap: 10px; padding: 12px 6px 4px; }
+.pm-card__sub { margin: 0; font: 500 11.5px/1.3 var(--f-mono); color: var(--p-suave); letter-spacing: .01em; }
+.pm-card__fila { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--p-s3); }
+.pm-card__lbl { display: block; margin-bottom: 6px; font-size: 11.5px; color: var(--p-suave); }
+.pm-cifra { font: 500 30px/1 var(--f-mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.pm-cifra small { margin-left: 2px; font-size: 15px; color: var(--p-suave); letter-spacing: 0; font-weight: 450; }
+.pm-dc { display: inline-block; width: .36em; margin-left: -.12em; text-align: left; }
+.pm-dc[hidden] { display: none; }
+.pm-card--alerta .pm-cifra { color: var(--p-acento); }
+.pm-card__meta { margin: 0; font: 500 11.5px/1.4 var(--f-mono); color: var(--p-suave); text-align: right; white-space: pre-line; }
+.pm-act { display: grid; gap: 2px; margin: 0; padding: 9px var(--p-s3); border-radius: 12px; font-size: 13.5px; line-height: 1.25; }
+.pm-act__t { font-weight: 600; }
+.pm-act__x { font-size: 12.5px; color: var(--p-suave); }
+.pm-act--alerta { background: color-mix(in srgb, var(--p-acento) 11%, transparent); color: var(--p-acento); }
+.pm-act--ok { background: color-mix(in srgb, var(--p-ok) 11%, transparent); color: var(--p-ok-t); }
+.pm-act--sin_senal, .pm-act--sin_datos { background: color-mix(in srgb, var(--p-sin) 17%, transparent); color: var(--p-tinta); }
+.pm-card__go { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border-radius: var(--p-r2); background: var(--p-tinta); color: var(--p-papel); font-weight: 560; font-size: 13.5px; text-decoration: none;
+  transition: transform var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out); }
+.pm-card__go:active { transform: scale(.97); }
+.pm-card :focus-visible, .pm-tag:focus-visible { outline-offset: 2px; }
+.pm-card :focus-visible { outline: 2px solid var(--p-acento); border-radius: var(--p-r1); }
+
+/* Pantallas bajas (tableta, portátil pequeño): ficha más compacta para que quepa entre la barra y la franja de 24 h */
+@media (max-height: 860px) {
+  .pm-card__foto { height: 72px; }
+  .pm-card__cuerpo { gap: 8px; padding-top: 10px; }
+  .pm-cifra { font-size: 26px; }
+}
+@media (max-width: 760px) {
+  .pm__mandos { right: var(--p-s2); top: calc(var(--p-s2) + 52px + var(--p-s2) + 52px); }
+  .pm__zoom { display: none; } /* en el móvil se hace zoom con los dedos */
+  .pm-card { width: 240px; }
+  .pm-card__foto { height: 64px; }
+  .pm-card__meta { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-tag--alerta .pm-tag__pill::after, .pm-tag--alerta .pm-tag__punto::after, .pm-tag.is-cambia .pm-tag__dato, .pm-card { animation: none; }
+  .pm-tag, .pm-tag__pill, .pm-tag__punto, .pm__boton, .pm__zoom button, .pm-card__go { transition: none; }
+  .pm-tag:active .pm-tag__pill, .pm__boton:active, .pm__zoom button:active { transform: none; }
+}
+
+/* ---------------------------------------------------------------- viaje en el tiempo (parc:hora, ver parcelas.js)
+   Una viñeta ámbar muy suave y una etiqueta «Hace 9 h · 01:00» dicen que no es el presente; se desvanecen al volver a «Ahora». */
+.pm__vineta { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity var(--d4) var(--ease-out);
+  background: radial-gradient(ellipse at 50% 45%, transparent 52%, color-mix(in srgb, var(--p-tinta) 20%, transparent) 135%), color-mix(in srgb, var(--p-aviso) 5%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--p-aviso) 42%, transparent); }
+.pm--viaje .pm__vineta { opacity: 1; }
+.pm__viaje { position: absolute; z-index: 6; top: calc(var(--parc-arr) - 4px); left: calc(var(--parc-izq) + (100% - var(--parc-izq) - var(--parc-der)) / 2);
+  display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: var(--p-pildora); background: var(--p-panel-s); color: var(--p-tinta); box-shadow: var(--p-sh-2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25); backdrop-filter: blur(16px) saturate(1.25);
+  opacity: 0; visibility: hidden; translate: -50% -10px; filter: blur(6px); pointer-events: none;
+  transition: opacity var(--d3) var(--ease-out), translate var(--d3) var(--ease-out), filter var(--d3) var(--ease-out), visibility 0s linear var(--d3); }
+.pm__viaje.is-on { opacity: 1; visibility: visible; translate: -50% 0; filter: none; pointer-events: auto; transition-delay: 0s; }
+.pm__viaje-ic { flex: none; color: var(--p-aviso); }
+.pm__viaje-t { display: block; white-space: nowrap; font-size: 14px; line-height: 1.25; }
+.pm__viaje-t b { font-weight: 640; letter-spacing: -.01em; }
+.pm__viaje-t > span { margin-left: 2px; font: 500 12.5px var(--f-mono); color: var(--p-suave); }
+.pm__viaje-t small { display: block; font-size: 11.5px; line-height: 1.2; color: var(--p-suave); }
+.parc .pm__viaje-btn, .parc .pm__viaje-ahora { position: relative; display: inline-grid; place-items: center; height: 34px; border-radius: var(--p-pildora); font-weight: 600; font-size: 13px;
+  transition: transform var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out); }
+.parc .pm__viaje-btn { width: 34px; background: var(--p-tinta); color: var(--p-papel); }
+.pm__viaje-ahora { padding: 0 14px; box-shadow: 0 0 0 1px var(--p-linea); }
+.pm__viaje-btn::after, .pm__viaje-ahora::after { content: ""; position: absolute; inset: -5px -2px; }
+.pm__viaje-btn:active, .pm__viaje-ahora:active { transform: scale(.96); }
+.pm__viaje :focus-visible { outline: 2px solid var(--p-acento); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .pm__viaje-ahora:hover { background: var(--p-hover); } }
+/* La ficha de la finca habla del presente: mientras se viaja se aparta (vuelve al regresar) */
+.pm-ficha .pm-card { transition: opacity var(--d3) var(--ease-out), translate var(--d3) var(--ease-out); }
+.pm--viaje .pm-ficha .pm-card { opacity: 0; translate: 0 8px; pointer-events: none; }
+@media (max-width: 760px) {
+  .pm__viaje { top: calc(var(--p-s2) + 52px + var(--p-s2)); left: var(--p-s2); right: calc(var(--p-s2) + 44px + var(--p-s2)); gap: 8px; padding-left: 12px; translate: 0 -10px; width: auto; }
+  .pm__viaje.is-on { translate: 0 0; }
+  .pm__viaje-t { min-width: 0; font-size: 13px; }
+  .pm__viaje-t small { display: none; }
+  .pm__viaje-ahora { margin-left: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm__vineta, .pm__viaje, .pm__viaje.is-on { translate: -50% 0; filter: none; transition: opacity var(--d1) linear, visibility 0s linear var(--d1); }
+  .pm__viaje.is-on { transition-delay: 0s; }
+  .pm-ficha .pm-card, .pm__viaje-btn, .pm__viaje-ahora { transition: none; translate: none; }
+  .pm--viaje .pm-ficha .pm-card { translate: none; }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) { .pm__viaje, .pm__viaje.is-on { translate: 0 0; } }

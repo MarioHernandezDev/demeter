@@ -9,14 +9,16 @@ Una «finca» es la tarjeta de una parcela. Sale de:
 - ``GET /api/parcels/{id}``: el contorno (``boundary``), si alguien lo ha dibujado.
 - ``GET /api/dashboard?parcel_id=``: el último valor y el estado de cada sensor, sus últimas
   20 lecturas (``recent``), las alertas y el clima real.
-- ``GET /api/parcels/{id}/irrigation``: el consejo de riego. Hoy solo tiene datos de ejemplo
-  para algunas fincas; si falta, la frase de qué hacer se saca de los sensores.
+- ``GET /api/parcels/{id}/irrigation``: el consejo de riego (``irrigate``, ``skip`` o ``wait``),
+  calculado con la humedad, las zonas y la previsión. Solo se enseña cuando es una orden
+  (:func:`bloque_riego`); si no, la frase de qué hacer se saca de los sensores.
 
 Nada se inventa: si un dato no llega, la tarjeta no lo enseña (ver ``docs/arquitectura.md``).
 """
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -58,6 +60,11 @@ LLUVIA_PROB = 60
 
 # Tamaño de la mini gráfica de cada tarjeta (viewBox del SVG).
 SPARK_W, SPARK_H = 160, 40
+# Si el sensor está sin señal, la línea se corta aquí (fracción del ancho) y el resto va punteado y gris:
+# «aquí no hay datos». Las lecturas de la API no traen hora por punto, así que no es una escala de tiempo.
+SPARK_HUECO = 0.28
+# Minutos sin lecturas a partir de los que un sensor cuenta como callado aunque la API no lo diga aún.
+OBSOLETO_MIN = 30
 
 
 # ---------------------------------------------------------------------------------------- fechas
@@ -98,6 +105,19 @@ def _num(valor: float | None, unidad: str = "") -> str:
 
 
 # ---------------------------------------------------------------------------------------- piezas
+def partes_valor(texto: str) -> dict[str, str]:
+    """«41,3 %» → ``{"ent": "41", "dec": "3", "uni": "%"}``.
+
+    Las cifras grandes de las tarjetas pintan la coma en un hueco más estrecho (si no, en
+    una fuente de cifras tabulares queda un hueco raro). Un texto que no es número («—»)
+    se devuelve entero en ``ent``.
+    """
+    m = re.fullmatch(r"(-?\d+)(?:,(\d+))?\s*(.*)", (texto or "").strip())
+    if not m:
+        return {"ent": texto or "—", "dec": "", "uni": ""}
+    return {"ent": m.group(1), "dec": m.group(2) or "", "uni": m.group(3)}
+
+
 def foto_cultivo(cultivo: str | None) -> str:
     return FOTOS_CULTIVO.get((cultivo or "").strip().lower(), FOTO_GENERICA)
 
@@ -128,15 +148,17 @@ def _sensor_critico(snaps: list[dict]) -> dict | None:
     return next((s for s in snaps if s.get("last")), snaps[0])
 
 
-def spark(valores: list[float], bajo: float | None = None, alto: float | None = None) -> dict:
+def spark(valores: list[float], bajo: float | None = None, alto: float | None = None, hueco: bool = False) -> dict:
     """Puntos de la mini gráfica (``<polyline points>``) y la altura de la línea del umbral.
 
     La escala incluye el umbral para que se vea cuánto falta. Con menos de 2 valores no hay
-    gráfica (``puntos`` vacío).
+    gráfica (``puntos`` vacío). Con ``hueco`` (sensor sin señal) la línea ocupa solo el principio
+    y ``hueco`` devuelve los dos extremos de un trazo punteado hasta el final: no se pinta como
+    si el último valor siguiera vigente.
     """
     vals = [float(v) for v in valores if v is not None]
     if len(vals) < 2:
-        return {"puntos": "", "umbral_y": -1}
+        return {"puntos": "", "umbral_y": -1, "hueco": ""}
     umbrales = [u for u in (bajo, alto) if u is not None]
     lo, hi = min(vals + umbrales), max(vals + umbrales)
     if hi - lo < 1e-9:
@@ -146,7 +168,8 @@ def spark(valores: list[float], bajo: float | None = None, alto: float | None = 
     def y(v: float) -> float:
         return round(SPARK_H - margen - (v - lo) / (hi - lo) * (SPARK_H - 2 * margen), 1)
 
-    paso = SPARK_W / (len(vals) - 1)
+    ancho = SPARK_W * (1 - SPARK_HUECO) if hueco else SPARK_W
+    paso = ancho / (len(vals) - 1)
     puntos = " ".join(f"{round(i * paso, 1)},{y(v)}" for i, v in enumerate(vals))
     # La línea del umbral que se está incumpliendo (o el mínimo si no hay ninguno roto).
     umbral = None
@@ -156,7 +179,32 @@ def spark(valores: list[float], bajo: float | None = None, alto: float | None = 
         umbral = alto
     elif bajo is not None:
         umbral = bajo
-    return {"puntos": puntos, "umbral_y": y(umbral) if umbral is not None else -1}
+    trazo = f"{round(ancho, 1)},{y(vals[-1])} {SPARK_W},{y(vals[-1])}" if hueco else ""
+    return {"puntos": puntos, "umbral_y": y(umbral) if umbral is not None else -1, "hueco": trazo}
+
+
+def desde_txt(texto: str | None, ahora: datetime) -> str:
+    """Desde cuándo no hay datos, en hora de Madrid: «las 09:30», «ayer 21:40» o «el 28/11 21:40»."""
+    d = _fecha(texto)
+    if d is None:
+        return ""
+    local, hoy = d.astimezone(ZONA), ahora.astimezone(ZONA).date()
+    dias = (hoy - local.date()).days
+    if dias <= 0:
+        return f"las {local:%H:%M}"
+    if dias == 1:
+        return f"ayer {local:%H:%M}"
+    return f"el {local:%d/%m} {local:%H:%M}"
+
+
+def obsoleto(snap: dict | None, ahora: datetime) -> bool:
+    """¿El sensor lleva rato sin hablar? La API ya lo marca ``offline``; además, más de ``OBSOLETO_MIN`` min."""
+    if not snap:
+        return False
+    if snap.get("status") == "offline":
+        return True
+    t = _fecha((snap.get("last") or {}).get("timestamp"))
+    return t is not None and (ahora - t) > timedelta(minutes=OBSOLETO_MIN)
 
 
 def lluvia(weather: dict | None, ahora: datetime) -> str:
@@ -181,11 +229,63 @@ def lluvia(weather: dict | None, ahora: datetime) -> str:
     return f"Sin lluvia en {max(1, len(horas) // 24)} días" if len(horas) >= 48 else f"Sin lluvia en {len(horas)} h"
 
 
-def accion(snaps: list[dict], riego: dict | None, ahora: datetime) -> dict:
+def _litros(valor: float) -> str:
+    """1200 → «1.200», 86.5 → «87»: punto de millar, sin decimales (a esta escala sobran)."""
+    return f"{round(valor):,}".replace(",", ".")
+
+
+def _dia(d: datetime, ahora: datetime) -> str:
+    dias = (d.astimezone(ZONA).date() - ahora.astimezone(ZONA).date()).days
+    return "Hoy" if dias <= 0 else "Mañana" if dias == 1 else f"El {DIAS[d.astimezone(ZONA).weekday()]}"
+
+
+def bloque_riego(riego: dict | None, snaps: list[dict], lluvia_txt: str, ahora: datetime) -> dict | None:
+    """El bloque «Hoy: riega 1.200 L · bancal 3 · 10:35» o «No riegues: lluvia el jueves» de la ficha.
+
+    Sale solo del consejo real de ``GET /api/parcels/{id}/irrigation``, que se calcula con la humedad
+    de los sensores, las zonas dibujadas y la previsión. Se enseña únicamente cuando el consejo es
+    una orden (``irrigate`` o ``skip``): con ``wait`` («aún no hace falta», «sin previsión», «sin
+    zonas») no hay nada que decir y la ficha queda como estaba. Tampoco se enseña si algún sensor de
+    humedad del suelo está sin señal: el consejo se apoyaría en una lectura vieja y no se riega a ciegas.
+
+    Devuelve ``None`` o ``{"tipo": "regar"|"no_regar", "texto", "nota", "estimado"}`` (con ``litros`` si es «regar»). ``estimado`` es
+    siempre verdadero: es una recomendación calculada, no una orden programada. ``nota`` avisa de
+    depósitos justos.
+    """
+    if not riego or riego.get("action") not in ("irrigate", "skip"):
+        return None
+    if any(s["sensor"].get("type") == "humedad_suelo" and s.get("status") == "offline" for s in snaps):
+        return None
+    if riego["action"] == "skip":
+        if lluvia_txt.startswith("Lluvia"):
+            cuando = lluvia_txt[0].lower() + lluvia_txt[1:]
+        else:
+            f = riego.get("factors") or {}
+            datos = [t for t in (
+                f"{_num(f.get('rain_probability_pct'), '%')}" if f.get("rain_probability_pct") is not None else "",
+                f"{_num(f.get('rain_mm_24h'), 'mm')}" if f.get("rain_mm_24h") is not None else "",
+            ) if t]
+            cuando = "lluvia prevista" + (f" ({', '.join(datos)})" if datos else "")
+        return {"tipo": "no_regar", "texto": f"No riegues: {cuando}", "nota": "", "estimado": True}
+    zonas = riego.get("zones") or []
+    total = riego.get("total_liters") or sum(z.get("liters", 0) for z in zonas)
+    if not zonas or total <= 0:
+        return None
+    inicio = min((_fecha(z.get("start_at")) for z in zonas if _fecha(z.get("start_at"))), default=None)
+    partes = [f"{_dia(inicio, ahora) if inicio else 'Hoy'}: riega {_litros(total)} L"]
+    partes.append(zonas[0].get("zone_name") or "la zona" if len(zonas) == 1 else f"{len(zonas)} zonas")
+    if inicio:
+        partes.append(f"{inicio.astimezone(ZONA):%H:%M}")
+    nota = "" if riego.get("enough_water", True) else f"Depósitos justos: solo hay {_litros(riego.get('available_l') or 0)} L"
+    return {"tipo": "regar", "texto": " · ".join(partes), "nota": nota, "estimado": True, "litros": int(round(float(total)))}
+
+
+def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: bool = False) -> dict:
     """Qué hacer en la finca: título, frase y tono (``alerta``/``sin_senal``/``ok``/``sin_datos``).
 
     Si falta agua y la API de riego aconseja regar, se usa su frase (litros y hora); si no, la
-    frase se saca de los sensores.
+    frase se saca de los sensores. Con ``con_bloque`` la ficha ya enseña el bloque de riego aparte:
+    aquí solo queda el dato del suelo, sin repetir litros ni hora.
     """
     fuera = [s for s in snaps if s.get("status") in ("LOW", "HIGH")]
     sin_senal = [s for s in snaps if s.get("status") == "offline"]
@@ -199,8 +299,10 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime) -> dict:
         else:
             limite = f"máximo {_num(sensor.get('threshold_high'), unidad)}"
         if tipo == "humedad_suelo" and s["status"] == "LOW":
-            if riego and riego.get("action") == "irrigate" and riego.get("summary"):
+            if riego and riego.get("action") == "irrigate" and riego.get("summary") and not con_bloque:
                 return {"titulo": f"Regar {sitio}", "texto": riego["summary"], "tono": "alerta"}
+            if con_bloque:
+                return {"titulo": f"Regar {sitio}", "texto": f"El suelo está al {_num(valor, unidad)} ({limite}).", "tono": "alerta"}
             return {"titulo": f"Falta agua en {sitio}",
                     "texto": f"El suelo está al {_num(valor, unidad)} ({limite}). Revisa el riego.", "tono": "alerta"}
         nombre = NOMBRES_TIPO.get(tipo, tipo)
@@ -218,9 +320,35 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime) -> dict:
                 "tono": "sin_senal"}
     if not snaps or all(not s.get("last") for s in snaps):
         return {"titulo": "Esperando datos", "texto": "Los sensores aún no han enviado lecturas.", "tono": "sin_datos"}
-    # Con todo en margen no se usa la frase del riego: hoy sale de datos de ejemplo y podría
-    # contradecir a los sensores (p. ej. citar otra humedad).
+    # Con todo en margen no se usa la frase larga del riego (podría citar otra humedad que los sensores):
+    # el consejo, si es una orden, va aparte en su bloque (bloque_riego), con sus litros y su hora.
     return {"titulo": "Todo en margen.", "texto": "No hace falta hacer nada ahora.", "tono": "ok"}
+
+
+def marca_riego(riego: dict | None, snaps: list[dict], bloque: dict | None) -> dict:
+    """«Riego hoy» de la finca para la capa del mapa: ``estado`` (``regar``, ``no_regar`` o ``sin_dato``),
+    los litros y el texto corto del marcador.
+
+    No interpreta el consejo por su cuenta: parte del ``bloque`` que ya calculó :func:`bloque_riego` para
+    la ficha, así que mapa y ficha dicen lo mismo de la misma finca (incluida la regla de no aconsejar
+    con el sensor de suelo sin señal). Solo añade un caso que la ficha calla: ``wait`` («aún no hace
+    falta») con humedad del suelo y previsión de verdad es «no regar»; sin alguna de las dos la API
+    espera porque no puede decidir y eso es «sin dato», nunca «no regar».
+    """
+    sin = {"estado": "sin_dato", "litros": 0, "txt": "—"}
+    if bloque and bloque["tipo"] == "regar":
+        litros = bloque["litros"]
+        return {"estado": "regar", "litros": litros, "txt": f"{_litros(litros)} L"}
+    no_regar = {"estado": "no_regar", "litros": 0, "txt": "No regar"}
+    if bloque:  # «skip»: llueve
+        return no_regar
+    if not riego or riego.get("action") != "wait":
+        return sin
+    if any(s["sensor"].get("type") == "humedad_suelo" and s.get("status") == "offline" for s in snaps):
+        return sin
+    factores = riego.get("factors") or {}
+    hay_prevision = factores.get("rain_probability_pct") is not None or factores.get("rain_mm_24h") is not None
+    return no_regar if factores.get("soil_moisture_pct") is not None and hay_prevision else sin
 
 
 # ---------------------------------------------------------------------------------------- finca
@@ -245,14 +373,16 @@ def finca(
         valor = _num(last.get("value"), sen.get("unit", "")) if last else "sin datos"
         puntos.append({"estado": e, "titulo": f"{sen.get('id', '')} · {nombre} · {valor}"})
 
-    crit = {"nombre": "", "valor": "—", "alerta": False, "puntos": "", "umbral_y": -1}
+    crit = {"nombre": "", "valor": "—", "alerta": False, "puntos": "", "umbral_y": -1, "hueco": "", "desde": ""}
     if critico:
         sen, last = critico["sensor"], critico.get("last") or {}
+        callado = obsoleto(critico, ahora)
         crit = {
+            "desde": desde_txt(last.get("timestamp"), ahora) if callado else "",
             "nombre": NOMBRES_TIPO.get(sen.get("type", ""), sen.get("type", "")),
             "valor": _num(last.get("value"), sen.get("unit", "")) if last else "—",
             "alerta": critico.get("status") in ("LOW", "HIGH"),
-            **spark(critico.get("recent") or [], sen.get("threshold_low"), sen.get("threshold_high")),
+            **spark(critico.get("recent") or [], sen.get("threshold_low"), sen.get("threshold_high"), hueco=callado),
         }
 
     def ultimo(tipo: str) -> float | None:
@@ -275,7 +405,11 @@ def finca(
         }
         for s, e in zip(snaps, estados)
     ]
-    hacer = accion(snaps, riego, ahora)
+    lluvia_txt = lluvia((panel or {}).get("weather"), ahora)
+    bloque = bloque_riego(riego, snaps, lluvia_txt, ahora) if parcela.get("is_active", True) else None
+    hacer = accion(snaps, riego, ahora, con_bloque=bool(bloque and bloque["tipo"] == "regar"))
+    tira = tira_24h([s["sensor"] for s in snaps], lecturas, ahora) if lecturas is not None else []
+    hoy_riego = marca_riego(riego if parcela.get("is_active", True) else None, snaps, bloque)
     return {
         "id": int(parcela["id"]),
         "nombre": parcela.get("name", ""),
@@ -297,19 +431,34 @@ def finca(
         "puntos": puntos,
         "critico_nombre": crit["nombre"],
         "critico_valor": crit["valor"],
+        "critico_ent": partes_valor(crit["valor"])["ent"],
+        "critico_dec": partes_valor(crit["valor"])["dec"],
+        "critico_num": bool(re.fullmatch(r"-?\d+", partes_valor(crit["valor"])["ent"])),  # ¿hay cifra que contar?
+        "critico_uni": partes_valor(crit["valor"])["uni"],
         "critico_alerta": crit["alerta"],
         "spark": crit["puntos"],
         "spark_umbral_y": crit["umbral_y"],
+        "spark_hueco": crit["hueco"],
+        "sin_datos_desde": crit["desde"],  # «las 09:30»; vacío si el sensor del dato grande habla
         "accion_titulo": hacer["titulo"],
         "accion_texto": hacer["texto"],
         "accion_tono": hacer["tono"],
         "humedad": ultimo("humedad_suelo"),
         "deposito": deposito,
         "deposito_txt": f"Depósito · {_num(deposito, '%')}" if deposito is not None else "",
-        "lluvia_txt": lluvia((panel or {}).get("weather"), ahora),
+        "lluvia_txt": lluvia_txt,
+        "riego_tipo": bloque["tipo"] if bloque else "",  # «regar», «no_regar» o vacío (no se enseña)
+        "riego_txt": bloque["texto"] if bloque else "",
+        "riego_nota": bloque["nota"] if bloque else "",
         "hace_txt": hace(ultima, ahora),
+        "en_aviso": False,  # lo pone etiquetar_aviso() con todas las fincas a la vista
+        "sin_senal_txt": texto_sin_senal(estados.count("sin_senal"), len(snaps)),
         "sensores": sensores_mapa,
-        "tira": tira_24h([s["sensor"] for s in snaps], lecturas, ahora) if lecturas is not None else [],
+        "tira": tira,
+        "tira_vacia": all(t["estado"] == "sin_datos" for t in tira),  # ninguna lectura en 24 h (o aún sin pedir)
+        "riego_marca": hoy_riego["estado"],
+        "riego_marca_litros": hoy_riego["litros"],
+        "riego_marca_txt": hoy_riego["txt"],
         "tareas": tareas(parcela.get("name", ""), int(parcela["id"]), panel, riego),
     }
 
@@ -344,6 +493,25 @@ def filtrar(fincas: list[dict], estado: str = "todas", cultivo: str = "", texto:
     return out
 
 
+def opciones_cultivo(fincas: list[dict], estado: str = "todas", texto: str = "", cultivo: str = "") -> list[dict]:
+    """Las filas del selector de cultivo: «Todos» y cada cultivo con su número de fincas.
+
+    El recuento aplica el filtro de estado y la búsqueda pero **no** el de cultivo (si no, al elegir uno los demás
+    saldrían a cero y no se sabría qué hay). Cada fila: ``valor`` (lo que recibe ``poner_cultivo``), ``nombre``,
+    ``n`` y ``marcada``.
+    """
+    base = filtrar(fincas, estado, "", texto)
+    nombres = sorted({f["cultivo"] for f in fincas if f["cultivo"]}, key=str.lower)
+    filas = [{"valor": "todos", "nombre": "Todos", "n": len(base), "marcada": not cultivo}]
+    for c in nombres:
+        filas.append({
+            "valor": c, "nombre": c.capitalize(),
+            "n": sum(f["cultivo"].lower() == c.lower() for f in base),
+            "marcada": c.lower() == (cultivo or "").lower(),
+        })
+    return filas
+
+
 def resumen(fincas: list[dict]) -> dict[str, Any]:
     """Cifras de la cabecera: cuántas fincas, sensores y cuántos con avisos."""
     return {
@@ -354,6 +522,48 @@ def resumen(fincas: list[dict]) -> dict[str, Any]:
         "con_avisos": sum(f["estado"] in ("alerta", "sin_senal") for f in fincas),
         "en_margen": sum(f["estado"] == "ok" for f in fincas),
     }
+
+
+# ---------------------------------------------------------------------------------------- aviso de sin señal
+AVISO_MIN_SENSORES = 3  # una finca «apagada» tiene al menos 3 sensores sin señal…
+AVISO_MIN_FRACCION = 0.5  # …o la mitad de los suyos
+
+
+def finca_apagada(f: dict) -> bool:
+    """¿Tantos sensores callados que parece un fallo común (pasarela, baterías) y no un sensor suelto?"""
+    n, total = f.get("n_sin_senal", 0), f.get("n_sensores", 0)
+    return bool(f.get("activa", True)) and n > 0 and (n >= AVISO_MIN_SENSORES or n / total >= AVISO_MIN_FRACCION)
+
+
+def etiquetar_aviso(fincas: list[dict]) -> None:
+    """Marca ``en_aviso`` en las fincas cubiertas por el aviso único: su ficha no repite el mensaje largo."""
+    for f in fincas:
+        f["en_aviso"] = finca_apagada(f)
+
+
+def aviso_sin_senal(fincas: list[dict]) -> dict:
+    """El aviso único de arriba del panel: ``{"hay", "sensores", "fincas", "texto"}``.
+
+    Cuenta los sensores sin señal de las fincas «apagadas» (ver :func:`finca_apagada`). Sin ninguna
+    finca así, ``hay`` es falso y no se pinta nada.
+    """
+    afectadas = [f for f in fincas if finca_apagada(f)]
+    sensores = sum(f["n_sin_senal"] for f in afectadas)
+    if not afectadas:
+        return {"hay": False, "sensores": 0, "fincas": 0, "texto": ""}
+    uno, una = sensores == 1, len(afectadas) == 1
+    texto = (
+        f"{sensores} sensor{'' if uno else 'es'} sin señal en {len(afectadas)} finca{'' if una else 's'}: "
+        "revisa la pasarela o las baterías"
+    )
+    return {"hay": True, "sensores": sensores, "fincas": len(afectadas), "texto": texto}
+
+
+def texto_sin_senal(n: int, total: int) -> str:
+    """Línea discreta de una ficha cubierta por el aviso: «5 de 7 sensores sin señal»."""
+    if total <= 1:
+        return "Sensor sin señal"
+    return f"{n} de {total} sensores sin señal"
 
 
 # ---------------------------------------------------------------------------------------- 24 horas
@@ -389,10 +599,14 @@ def tira_24h(sensores: list[dict], lecturas: dict[str, list[dict]], ahora: datet
 
     Cada hora toma el peor estado de sus sensores. Si en esa hora no habla ninguno, «sin
     lecturas»; si hablan unos sí y otros no, «algún sensor callado».
+
+    Cada hora lleva además ``hm`` (la hora local en que empieza, «01:00») y ``dato`` (la media
+    de esa hora del sensor que peor estaba, «18 %»; vacío si no hubo lecturas): el viaje en el
+    tiempo del mapa los enseña en los marcadores.
     """
     inicio = ahora - timedelta(hours=HORAS_TIRA)
-    # hora → sensor → estados de sus lecturas en esa hora
-    cubos: list[dict[str, list[str]]] = [{} for _ in range(HORAS_TIRA)]
+    # hora → sensor → lecturas de esa hora (valor y estado)
+    cubos: list[dict[str, list[tuple[float, str]]]] = [{} for _ in range(HORAS_TIRA)]
     for sen in sensores:
         sid = sen.get("id", "")
         for r in lecturas.get(sid) or []:
@@ -400,22 +614,30 @@ def tira_24h(sensores: list[dict], lecturas: dict[str, list[dict]], ahora: datet
             if t is None or not (inicio <= t <= ahora) or r.get("value") is None:
                 continue
             i = min(HORAS_TIRA - 1, int((t - inicio).total_seconds() // 3600))
-            cubos[i].setdefault(sid, []).append(
-                _estado_valor(float(r["value"]), sen.get("threshold_low"), sen.get("threshold_high"))
-            )
+            v = float(r["value"])
+            cubos[i].setdefault(sid, []).append((v, _estado_valor(v, sen.get("threshold_low"), sen.get("threshold_high"))))
     peso = {"alerta": 0, "cerca": 1, "ok": 2}
+    por_id = {sen.get("id", ""): sen for sen in sensores}
     tira = []
     for i, cubo in enumerate(cubos):
+        dato = ""
         if not cubo:
             estado = "sin_datos"
         else:
-            peores = [min(e, key=peso.get) for e in cubo.values()]
-            estado = min(peores, key=peso.get)
+            peores = {sid: min((e for _, e in lecs), key=peso.get) for sid, lecs in cubo.items()}
+            estado = min(peores.values(), key=peso.get)
             if estado != "alerta" and len(cubo) < len(sensores):
                 estado = "sin_senal"
+            # El dato es el del primer sensor que está en el peor estado de la hora.
+            peor = min(peores.values(), key=peso.get)
+            sid = next(k for k, e in peores.items() if e == peor)
+            media = sum(v for v, _ in cubo[sid]) / len(cubo[sid])
+            dato = _num(media, por_id[sid].get("unit", ""))
         hace_h = HORAS_TIRA - 1 - i
         cuando = "La última hora" if hace_h == 0 else f"Hace {hace_h + 1} h"
-        tira.append({"estado": estado, "titulo": f"{cuando}: {TEXTO_HORA[estado]}"})
+        hm = (inicio + timedelta(hours=i)).astimezone(ZONA).strftime("%H:%M")
+        titulo = f"{cuando} ({hm}): {TEXTO_HORA[estado]}" + (f" · {dato}" if dato else "")
+        tira.append({"estado": estado, "titulo": titulo, "hm": hm, "dato": dato})
     return tira
 
 
@@ -438,26 +660,86 @@ def _tarea_texto(tipo_alerta: str, sensor: dict, riego: dict | None) -> tuple[st
     return f"Vigilar la {nombre} en {sitio}", "hoy: " + ("por debajo del mínimo" if tipo_alerta == "LOW" else "por encima del máximo")
 
 
+def _categoria(a: dict, sensor: dict) -> str:
+    """Qué agrupa a las alertas de una finca: todas las de sensores callados juntas y, de las demás, las del
+    mismo tipo de sensor (humedad del suelo, temperatura…)."""
+    return "sin_senal" if a.get("type") == "OFFLINE" else f"fuera:{sensor.get('type', '')}"
+
+
+def _plural(n: int, uno: str, varios: str) -> str:
+    return f"{n} {uno if n == 1 else varios}"
+
+
+def armar_tarea(t: dict) -> dict:
+    """Rellena lo que se deriva de las alertas de una tarea (``t["alertas"]``): recuento, ``hecha``, texto y detalle.
+
+    Una tarea con varias alertas se cuenta en bloque («5 sensores sin señal»); con una, lleva el texto concreto
+    de esa alerta. Está *hecha* cuando todas sus alertas están leídas. Se vuelve a llamar al marcarlas.
+    """
+    alertas = t["alertas"]
+    n = len(alertas)
+    pend = sum(not a["hecha"] for a in alertas)
+    t.update(n=n, pendientes=pend, hecha=pend == 0, alerta_id=min(a["id"] for a in alertas))
+    if n == 1:
+        t["texto"], t["cuando"] = f"{alertas[0]['texto']} · {t['finca']}", alertas[0]["cuando"]
+    elif t["tono"] == "sin_senal":
+        t["texto"] = f"{t['finca']} · {_plural(n, 'sensor sin señal', 'sensores sin señal')}"
+        t["cuando"] = "hoy: revisa la pasarela o las baterías"
+    else:
+        t["texto"] = f"{t['finca']} · {t['nombre_tipo']} fuera de margen ({n})"
+        t["cuando"] = f"hoy: {n} avisos sin leer" if pend == n else f"hoy: {_plural(pend, 'aviso', 'avisos')} sin leer de {n}"
+    return t
+
+
 def tareas(nombre_finca: str, finca_id: int, panel: dict | None, riego: dict | None) -> list[dict]:
-    """«Hoy toca»: una tarea por alerta activa de la finca. Hecha = alerta marcada como leída."""
+    """«Hoy toca»: las alertas activas de la finca, agrupadas por tipo (una tarea por grupo).
+
+    Una tarea agrupada se tacha de golpe: marca como leídas todas sus alertas (``alertas``: id, hecha…).
+    """
     snaps = {s["sensor"]["id"]: s["sensor"] for s in (panel or {}).get("sensors") or []}
-    out = []
+    grupos: dict[str, dict] = {}
     for a in (panel or {}).get("alerts") or []:
         if a.get("resolved_at"):
             continue
         sensor = snaps.get(a.get("sensor_id"), {"id": a.get("sensor_id", "")})
         texto, cuando = _tarea_texto(a.get("type", ""), sensor, riego)
-        out.append({
-            "alerta_id": int(a["id"]),
+        cat = _categoria(a, sensor)
+        g = grupos.setdefault(cat, {
+            "clave": f"{finca_id}:{cat}",
             "finca_id": finca_id,
-            "texto": f"{texto} · {nombre_finca}",
-            "cuando": cuando,
-            "hecha": bool(a.get("acknowledged")),
+            "finca": nombre_finca,
             "tono": "sin_senal" if a.get("type") == "OFFLINE" else "alerta",
+            "nombre_tipo": NOMBRES_TIPO.get(sensor.get("type", ""), sensor.get("type", "sensor")).lower(),
+            "alertas": [],
         })
-    return out
+        g["alertas"].append({"id": int(a["id"]), "hecha": bool(a.get("acknowledged")), "texto": texto, "cuando": cuando})
+    return [armar_tarea(g) for g in grupos.values()]
 
 
 def ordenar_tareas(lista: list[dict]) -> list[dict]:
-    """Pendientes primero; dentro, las de agua/umbral antes que las de sensores callados."""
-    return sorted(lista, key=lambda t: (t["hecha"], t["tono"] != "alerta", t["texto"].lower()))
+    """Pendientes primero; dentro, fuera de margen antes que sin señal, y las de más avisos antes."""
+    return sorted(lista, key=lambda t: (t["hecha"], t["tono"] != "alerta", -t["n"], t["texto"].lower()))
+
+
+def marcar_alertas(fincas: list[dict], ids: set[int], hecha: bool) -> None:
+    """Pone ``hecha`` a las alertas con esos ids en las tareas de todas las fincas y recalcula las tareas."""
+    for f in fincas:
+        for t in f.get("tareas", []):
+            if any(a["id"] in ids for a in t["alertas"]):
+                for a in t["alertas"]:
+                    if a["id"] in ids:
+                        a["hecha"] = hecha
+                armar_tarea(t)
+
+
+def texto_pastilla(tareas_: list[dict]) -> str:
+    """«3 tareas · 14 avisos»; con algo tachado, «2 de 3 por hacer · 9 avisos»; sin nada, «Nada pendiente»."""
+    if not tareas_:
+        return "Nada pendiente"
+    pendientes = [t for t in tareas_ if not t["hecha"]]
+    if not pendientes:
+        return "Todo hecho"
+    avisos = _plural(sum(t["pendientes"] for t in pendientes), "aviso", "avisos")
+    if len(pendientes) == len(tareas_):
+        return f"{_plural(len(tareas_), 'tarea', 'tareas')} · {avisos}"
+    return f"{len(pendientes)} de {len(tareas_)} por hacer · {avisos}"

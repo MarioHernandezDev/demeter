@@ -3,6 +3,9 @@
 El componente React está en ``assets/parcelas/mapa.jsx`` (librería local, como ``Cabina3D``) y
 usa MapLibre GL (BSD-3), instalado como dependencia npm. Recibe las tarjetas que arma
 :mod:`demeter.state.parcelas_vista` y avisa con ``on_seleccionar(id)`` cuando se pulsa una finca.
+
+Los marcadores y la ficha se actualizan por diferencia (no se recrean cada refresco) y el componente emite
+los eventos DOM ``parc:mapa-listo`` y ``parc:marcadores`` para el JS de animaciones de la página.
 """
 
 from __future__ import annotations
@@ -21,7 +24,9 @@ class MapaParcelas(rx.Component):
     lib_dependencies: list[str] = [MAPLIBRE]
 
     fincas: Var[list[dict]]
-    destacada: Var[int]
+    destacada: Var[int]  # finca con la ficha abierta (puede cambiar sola al reordenar); no mueve la cámara
+    seleccionada: Var[int]  # elección del usuario (0 = ninguna); solo al cambiar, la cámara vuela hasta ella
+    resaltada: Var[int]  # finca resaltada desde la lista (contorno más grueso y marcador elevado); no mueve la cámara
     capa: Var[str]
     fondo: Var[str]
     tresd: Var[bool]  # relieve levantado y cámara inclinada

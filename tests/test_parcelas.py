@@ -4,6 +4,7 @@ Lo que no se puede romper al retocar el diseño: que la página use el estado y 
 estén todas las capas y filtros, que no quede nada de la maqueta y que existan sus archivos.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -104,8 +105,149 @@ def test_relieve_3d_y_pnoa_por_wmts(html):
 def test_agenda_del_dia(html):
     assert "24 horas" in html and "Hoy " in html and "toca" in html
     assert "parc-hora" in html and "parc-tareas" in html
-    assert "marcar_tarea" in html.lower() or "marcar_tarea" in html
-    assert hasattr(estado.ParcelasState, "marcar_tarea")
+    assert "marcar_grupo" in html  # tachar una tarea agrupada marca todas sus alertas
+    assert hasattr(estado.ParcelasState, "marcar_tarea") and hasattr(estado.ParcelasState, "marcar_grupo")
     css = (ASSETS / "parcelas" / "parcelas.css").read_text(encoding="utf-8")
     for e in ("ok", "cerca", "alerta", "sin_senal", "sin_datos"):
         assert f".parc-hora--{e}" in css
+
+
+def test_atlas_de_campo_paneles_y_ganchos(html):
+    """La pantalla «Atlas de campo»: paneles flotantes, cajón, hoja del móvil y ganchos para el mapa."""
+    for clase in ("parc-cmd", "parc-side", "parc-capas", "parc-tira-panel", "parc-cajon", "parc-hoy", "parc-asa", "parc-seg__pulgar"):
+        assert clase in html, clase
+    assert "aria-expanded" in html  # cajón, hoja, paleta de búsqueda y franja plegable
+    assert "mascota.js" not in html  # pantalla completa: sin pie con Demetreo
+    css = (ASSETS / "parcelas" / "parcelas.css").read_text(encoding="utf-8")
+    assert "html.dark .parc" in css and "--d4: 520ms" in css and "--ease-out" in css
+    assert "Schibsted" not in css and "JetBrains" not in css
+
+
+def test_las_partes_plegables_del_estado():
+    s = estado.ParcelasState
+    for nombre in ("abrir_paleta", "cerrar_paleta", "alternar_tira", "abrir_cajon", "cerrar_cajon", "alternar_capas", "poner_hoja", "alternar_hoja"):
+        assert hasattr(s, nombre), nombre
+    assert set(estado.HOJAS) == {"asomada", "media", "completa"}
+
+
+def test_la_cifra_grande_separa_la_coma():
+    from demeter.state.parcelas_vista import partes_valor
+
+    assert partes_valor("41,3 %") == {"ent": "41", "dec": "3", "uni": "%"}
+    assert partes_valor("18 %") == {"ent": "18", "dec": "", "uni": "%"}
+    assert partes_valor("—") == {"ent": "—", "dec": "", "uni": ""}
+
+
+def test_el_mapa_actualiza_por_diferencia_y_deja_ganchos():
+    jsx = (ASSETS / "parcelas" / "mapa.jsx").read_text(encoding="utf-8")
+    # Marcadores y ficha por diferencia (no se recrean en cada refresco).
+    assert "marcas.current.get(f.id)" in jsx and "marcas.current.delete(id)" in jsx
+    # Cámara, resaltado, ola y 3D.
+    assert "flyTo" in jsx and "curve: 1.4" in jsx and "jumpTo" in jsx and "ResizeObserver" in jsx
+    assert "resaltada" in jsx and "setFeatureState" in jsx and "fill-pattern" in jsx
+    # Ganchos para el JS de animaciones.
+    assert "preserveDrawingBuffer: true" in jsx
+    assert "parc:mapa-listo" in jsx and "parc:marcadores" in jsx and "pm-tag" in jsx
+    # Los colores salen de los tokens CSS, no están escritos en el JS.
+    assert "--p-acento" in jsx and "COLOR." not in jsx
+    assert (ASSETS / "parcelas" / "mapa.css").is_file()
+    assert "prefers-reduced-motion" in (ASSETS / "parcelas" / "mapa.css").read_text(encoding="utf-8")
+
+
+def test_la_camara_solo_vuela_cuando_el_usuario_elige():
+    from demeter.components.mapa_parcelas import MapaParcelas
+
+    assert "seleccionada" in MapaParcelas.get_fields()
+    jsx = (ASSETS / "parcelas" / "mapa.jsx").read_text(encoding="utf-8")
+    # El efecto de la cámara depende de `seleccionada`, no de `destacada` (que cambia sola al reordenar).
+    assert "}, [seleccionada, listo]);" in jsx and "selAnterior.current === seleccionada" in jsx
+    assert "destAnterior" not in jsx
+
+
+def test_resaltado_cruzado_lista_y_mapa(html):
+    from demeter.components.mapa_parcelas import MapaParcelas
+
+    assert "resaltada" in MapaParcelas.get_props()
+    assert hasattr(estado.ParcelasState, "resaltar") and "resaltada" in estado.ParcelasState.__fields__
+    assert "is-hl" in html and "/parcelas/mapa.css" in html
+
+
+def test_el_movimiento_va_en_archivos_propios(html):
+    """Animaciones de /parcelas: un script y una hoja nuevos, sin tocar el texto ni las clases de los nodos de React."""
+    js = (ASSETS / "parcelas" / "parcelas.js").read_text(encoding="utf-8")
+    css = (ASSETS / "parcelas" / "movimiento.css").read_text(encoding="utf-8")
+    assert pagina.HOJA_MOV in html and "/parcelas/parcelas.js" in pagina.ARRANQUE_MOV  # la hoja se enlaza; el script se importa al montarse
+    assert "parc-go" in pagina.ARRANQUE_MOV and "destruir" in pagina.PARADA_MOV
+    assert "window.__parcMov" in js and "destruir" in js  # guardia de doble importación
+    assert "parc:mapa-listo" in js and "parc:marcadores" in js and "BAYER" in js  # revelado y brotes
+    assert "classList.add(\"parc-go\")" in js and "dm-listo" in js  # la entrada espera a la pantalla de carga
+    assert "html:not(.parc-go)" in css and "backwards" in css  # esperan pausadas: sin destello de paneles
+    assert css.count("prefers-reduced-motion") >= 3  # la entrada, las cifras y la paleta tienen su fundido corto
+    assert "html.parc-tecla" in css  # lo que se hace con el teclado no se anima
+    # No se escribe en el texto de los nodos de las fichas (React los repinta): solo WAAPI y nodos propios.
+    assert ".parc-card" in js and "textContent" not in js.replace("rot.textContent", "").replace("rotFijo.textContent", "")
+
+
+def test_cifras_que_cuentan_y_fichas_con_clave_estable(html):
+    from demeter.state import parcelas_vista as v
+
+    css = (ASSETS / "parcelas" / "movimiento.css").read_text(encoding="utf-8")
+    assert "@property --e" in css and "counter(ent)" in css and "parc-num" in html and "parc-sr" in html
+    assert "key:f_rx_state_" in html.replace(" ", "")  # nodo estable por finca: el FLIP la sigue al reordenar
+    assert re.fullmatch(r"-?\d+", v.partes_valor("41,3 %")["ent"]) and not re.fullmatch(r"-?\d+", v.partes_valor("—")["ent"])
+
+
+def test_la_hoja_del_movil_se_arrastra_y_avisa_a_reflex(html):
+    js = (ASSETS / "parcelas" / "parcelas.js").read_text(encoding="utf-8")
+    for h in ("asomada", "media", "completa"):
+        assert f"parc-hoja-{h}" in html, h  # botones ocultos que el script pulsa al soltar
+    assert "setPointerCapture" in js and "pointercancel" in js and "muelle" in js
+
+
+# ---------------------------------------------------------------- viaje en el tiempo, riego y móvil
+def test_la_capa_de_riego_hoy_esta_en_el_control_la_leyenda_y_el_mapa(html):
+    assert "riego" in estado.CAPAS and ("riego", "Riego hoy") in pagina.CAPAS
+    assert [t for _, t in pagina.LEYENDAS["riego"]] == ["Regar hoy", "No hace falta", "Sin dato"]
+    jsx = (ASSETS / "parcelas" / "mapa.jsx").read_text(encoding="utf-8")
+    assert '"riego"' in jsx and "riego_marca" in jsx and "riego_marca_txt" in jsx
+    # Las clases de color de la leyenda existen en el CSS.
+    css = (ASSETS / "parcelas" / "parcelas.css").read_text(encoding="utf-8")
+    for clase, _ in pagina.LEYENDAS["riego"]:
+        assert f".parc-ley--{clase}" in css
+
+
+def test_la_franja_es_un_deslizador_con_reproducir_y_ahora(html):
+    for texto in ("Reproducir", "Pausar", "Ahora", 'role:"slider"', "aria-valuetext", "aria-valuemax"):
+        assert texto in html, texto
+    assert 'data-viaje:"alternar"' in html.replace(" ", "") or "data-viaje" in html
+    assert "Sin lecturas en 24 h" in html and "parc-tira__nada" in html  # fila de una finca sin lecturas
+    assert "data-hm" in html  # la hora local de cada casilla, para la etiqueta del viaje
+
+
+def test_el_viaje_en_el_tiempo_es_del_cliente_y_el_mapa_lo_escucha():
+    from demeter.components.mapa_parcelas import MapaParcelas
+
+    js = (ASSETS / "parcelas" / "parcelas.js").read_text(encoding="utf-8")
+    jsx = (ASSETS / "parcelas" / "mapa.jsx").read_text(encoding="utf-8")
+    css = (ASSETS / "parcelas" / "movimiento.css").read_text(encoding="utf-8")
+    # parcelas.js emite la hora y atiende las órdenes; el mapa la escucha y repinta con `tira`, sin servidor.
+    assert 'new CustomEvent("parc:hora"' in js and "parc:viaje-orden" in js
+    assert '"parc:hora"' in jsx and "f.tira" in jsx and "feature-state" in jsx
+    assert "hora_vista" not in MapaParcelas.get_fields()  # ninguna prop del servidor: no hay ida y vuelta
+    # Accesibilidad y teclado del deslizador.
+    for tecla in ("ArrowLeft", "ArrowRight", '" "', "Escape", "aria-valuenow", "aria-valuetext"):
+        assert tecla in js, tecla
+    assert "prefers-reduced-motion" in css and "SALTO_QUIETO_MS" in js  # reducir movimiento: hora a hora cada 400 ms
+    # El refresco de 10 s no devuelve el mapa al presente: las etiquetas se pintan con la hora fijada.
+    assert "horaRef.current" in jsx
+    # Una regla de CSS por hora para apagar las horas futuras.
+    assert all(f'html[data-parc-h="{h}"]' in css for h in range(23))
+
+
+def test_la_hoja_del_movil_cuenta_desde_las_pestanas():
+    css = (ASSETS / "parcelas" / "parcelas.css").read_text(encoding="utf-8")
+    js = (ASSETS / "parcelas" / "parcelas.js").read_text(encoding="utf-8")
+    assert "--parc-tabs" in css and "--parc-asoma" in css
+    assert "calc(100% - var(--parc-tabs) - var(--parc-asoma))" in css  # «asomada» nunca queda tras las pestañas
+    assert "82px" not in css.split("@media (max-width: 760px)")[-1]
+    assert "--parc-asoma" in js and '".tabs"' in js  # los topes del arrastre usan las mismas medidas

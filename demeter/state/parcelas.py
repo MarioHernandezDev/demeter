@@ -26,14 +26,15 @@ from demeter.state.auth import AuthState
 
 REFRESCO_S = 10  # cada cuánto se vuelven a pedir los datos con la página abierta
 REFRESCO_TIRA_S = 300  # la tira de 24 h pide el histórico de cada sensor: basta cada 5 min
-MAX_TAREAS = 5  # tareas que enseña «Hoy toca»; el resto, en /alertas
+MAX_TAREAS = 5  # tareas (grupos de alertas) que enseña «Hoy toca»; el resto, en /alertas
 LECTURAS_TIRA = 1000  # máximo que da la API por sensor (con una lectura por minuto, ~16 h)
 TIMEOUT_S = 8
 
-CAPAS = ("estado", "humedad", "depositos", "sin_senal")
+CAPAS = ("estado", "humedad", "depositos", "riego", "sin_senal")
 FONDOS = ("mapa", "satelite")
 FILTROS = ("todas", "avisos", "margen")
-VISTAS = ("mapa", "lista")
+VISTAS = ("mapa", "lista")  # heredado del selector Mapa/Lista del móvil; la hoja inferior lo sustituye
+HOJAS = ("asomada", "media", "completa")  # alturas de la hoja inferior del móvil, de menos a más
 
 
 async def _get(client: httpx.AsyncClient, url: str, headers: dict, **params) -> httpx.Response | None:
@@ -90,7 +91,9 @@ async def cargar_fincas(
             return vista.finca(p, ok(det), panel, ok(rie), datetime.now(timezone.utc), lecturas)
 
         fincas = await asyncio.gather(*(una(p) for p in parcelas))
-    return vista.ordenar(list(fincas)), ""
+    fincas = vista.ordenar(list(fincas))
+    vista.etiquetar_aviso(fincas)
+    return fincas, ""
 
 
 class ParcelasState(rx.State):
@@ -106,13 +109,24 @@ class ParcelasState(rx.State):
     cultivo: str = ""
     busqueda: str = ""
     ver_bajas: bool = False
+    cultivo_abierto: bool = False  # popover del selector de cultivo desplegado
+    modo_lista: bool = False  # «Por urgencia» en filas compactas (Lista) en vez de fichas completas
 
     # Mapa.
     capa: str = "estado"
     fondo: str = "mapa"
     tresd: bool = False  # relieve en 3D con la cámara inclinada
     seleccionada: int = 0  # id de la finca con la tarjeta grande en el mapa (0 = la más urgente)
-    vista: str = "mapa"  # en el móvil se ve el mapa o la lista, no los dos a la vez
+    resaltada: int = 0  # id de la finca bajo el ratón o con el foco en la lista (0 = ninguna); solo resalta en el mapa
+    vista: str = "mapa"  # heredado: ya no hay selector Mapa/Lista, pero se conserva por compatibilidad
+
+    # Partes plegables de la interfaz «Atlas de campo» (solo estado de la UI, no vienen de la API).
+    paleta: bool = False  # desplegable de resultados del buscador
+    busca_movil: bool = False  # móvil: el buscador está desplegado en la barra de mando
+    tira_plegada: bool = False  # franja inferior «Las últimas 24 horas» plegada
+    cajon_hoy: bool = False  # cajón lateral «Hoy toca» abierto
+    capas_abiertas: bool = False  # móvil: menú de capas abierto tras el botón flotante
+    hoja: str = "asomada"  # móvil: altura de la hoja inferior (asomada | media | completa)
 
     puede_marcar: bool = False  # admin y técnico pueden marcar alertas como leídas; el resto, no
     marcando: int = 0  # id de la alerta que se está marcando (0 = ninguna)
@@ -126,12 +140,24 @@ class ParcelasState(rx.State):
         return vista.filtrar(self.fincas, self.filtro, self.cultivo, self.busqueda)
 
     @rx.var
+    def modo_panel(self) -> str:
+        return "lista" if self.modo_lista else "fichas"
+
+    @rx.var
     def cifras(self) -> dict[str, int]:
         return vista.resumen([f for f in self.fincas if f["activa"]])
 
     @rx.var
     def cultivos(self) -> list[str]:
         return sorted({f["cultivo"] for f in self.fincas if f["cultivo"]})
+
+    @rx.var
+    def cultivo_opciones(self) -> list[dict]:
+        return vista.opciones_cultivo(self.fincas, self.filtro, self.busqueda, self.cultivo)
+
+    @rx.var
+    def cultivo_nombre(self) -> str:
+        return self.cultivo.capitalize() if self.cultivo else "Todos"
 
     @rx.var
     def destacada(self) -> int:
@@ -160,15 +186,17 @@ class ParcelasState(rx.State):
 
     @rx.var
     def texto_tareas(self) -> str:
-        total = len(self.tareas)
-        if not total:
-            return "Nada pendiente"
-        pendientes = sum(not t["hecha"] for t in self.tareas)
-        return f"{pendientes} de {total} por hacer"
+        return vista.texto_pastilla(self.tareas)
+
+    @rx.var
+    def aviso(self) -> dict:
+        """Aviso único de «sin señal» (de todas las fincas activas, vean o no el filtro): ver ``vista.aviso_sin_senal``."""
+        return vista.aviso_sin_senal([f for f in self.fincas if f["activa"]])
 
     @rx.var
     def hay_tiras(self) -> bool:
-        return any(f.get("tira") for f in self.visibles)
+        """¿Alguna finca de las que se ven tiene lecturas en las últimas 24 h? Si no, la franja dice que no hay."""
+        return any(f.get("tira") and not f.get("tira_vacia") for f in self.visibles)
 
     @rx.var
     def hay_fincas(self) -> bool:
@@ -188,9 +216,9 @@ class ParcelasState(rx.State):
         if con_tira and not error:
             self._tira_hace = time.monotonic()
         elif not con_tira:  # entre una carga del histórico y otra se conserva la tira anterior
-            antes = {f["id"]: f.get("tira", []) for f in self.fincas}
+            antes = {f["id"]: (f.get("tira", []), f.get("tira_vacia", True)) for f in self.fincas}
             for f in fincas:
-                f["tira"] = antes.get(f["id"], [])
+                f["tira"], f["tira_vacia"] = antes.get(f["id"], ([], True))
         self.error = error
         if not error or not self.fincas:  # un fallo puntual no borra lo que ya se veía
             self.fincas = fincas
@@ -230,8 +258,26 @@ class ParcelasState(rx.State):
         self.filtro = valor if valor in FILTROS else "todas"
 
     @rx.event
+    def poner_modo(self, valor: str):
+        """Fichas | Lista del panel «Por urgencia» (solo cambia cómo se pintan las mismas fincas)."""
+        self.modo_lista = valor == "lista"
+
+    @rx.event
+    def ver_sin_senal(self):
+        """«Ver cuáles» del aviso de sin señal: deja solo las fincas con avisos. Con el filtro ya puesto, lo quita."""
+        self.filtro = "todas" if self.filtro == "avisos" else "avisos"
+
+    @rx.event
     def poner_cultivo(self, valor: str):
         self.cultivo = "" if valor in ("", "todos") else valor
+
+    @rx.event
+    def alternar_cultivo(self):
+        self.cultivo_abierto = not self.cultivo_abierto
+
+    @rx.event
+    def cerrar_cultivo(self):
+        self.cultivo_abierto = False
 
     @rx.event
     def poner_busqueda(self, valor: str):
@@ -259,37 +305,116 @@ class ParcelasState(rx.State):
         self.seleccionada = int(finca_id or 0)
 
     @rx.event
+    def resaltar(self, finca_id: int):
+        """Ratón o foco sobre una ficha de la lista: se resalta en el mapa sin mover la cámara."""
+        self.resaltada = int(finca_id or 0)
+
+    @rx.event
     def ver_en_mapa(self, finca_id: int):
-        """Botón de una tarjeta: la destaca en el mapa y, en el móvil, cambia a la vista de mapa."""
+        """Botón de una tarjeta o resultado del buscador: la destaca en el mapa.
+
+        En el móvil, además, baja la hoja inferior para que se vea el mapa.
+        """
         self.seleccionada = int(finca_id or 0)
         self.vista = "mapa"
+        self.hoja = "asomada"
+        self.paleta = False
+        self.busca_movil = False
+
+    async def _marcar(self, ids: list[int], hecha: bool) -> set[int]:
+        """PATCH ``/api/alerts/{id}`` de cada alerta (una tras otra) y devuelve las que la API aceptó."""
+        auth = await self.get_state(AuthState)
+        base = rx.config.get_config().api_url
+        hechas: set[int] = set()
+        try:
+            async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+                for i in ids:
+                    r = await client.patch(f"{base}/api/alerts/{int(i)}", json={"acknowledged": bool(hecha)}, headers=auth.headers)
+                    if r.status_code != 200:
+                        break
+                    hechas.add(int(i))
+        except httpx.HTTPError:
+            pass
+        return hechas
+
+    def _tras_marcar(self, pedidas: list[int], hechas: set[int], hecha: bool) -> None:
+        vista.marcar_alertas(self.fincas, hechas, hecha)
+        self.fincas = list(self.fincas)
+        self.error = "" if len(hechas) == len(pedidas) else "No se ha podido marcar la tarea. Vuelve a intentarlo."
 
     @rx.event
     async def marcar_tarea(self, alerta_id: int, hecha: bool):
-        """Tachar (o destachar) una tarea de «Hoy toca»: marca su alerta como leída en la API."""
+        """Tachar (o destachar) una alerta suelta: la marca como leída en la API."""
         if not self.puede_marcar:
             return
         self.marcando = int(alerta_id)
         yield
-        auth = await self.get_state(AuthState)
-        base = rx.config.get_config().api_url
-        try:
-            async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
-                r = await client.patch(f"{base}/api/alerts/{int(alerta_id)}", json={"acknowledged": bool(hecha)}, headers=auth.headers)
-            ok = r.status_code == 200
-        except httpx.HTTPError:
-            ok = False
-        if ok:
-            for f in self.fincas:
-                for t in f.get("tareas", []):
-                    if t["alerta_id"] == int(alerta_id):
-                        t["hecha"] = bool(hecha)
-            self.fincas = list(self.fincas)
-            self.error = ""
-        else:
-            self.error = "No se ha podido marcar la tarea. Vuelve a intentarlo."
+        hechas = await self._marcar([int(alerta_id)], hecha)
+        self._tras_marcar([int(alerta_id)], hechas, hecha)
+        self.marcando = 0
+
+    @rx.event
+    async def marcar_grupo(self, clave: str, hecha: bool):
+        """Tachar (o destachar) una tarea agrupada de «Hoy toca»: marca como leídas TODAS sus alertas.
+
+        Usa la misma llamada que ``marcar_tarea`` (PATCH de cada alerta, sin cambiar la API). Solo manda las
+        que aún no están en el estado pedido.
+        """
+        if not self.puede_marcar:
+            return
+        tarea = next((t for f in self.fincas for t in f.get("tareas", []) if t["clave"] == clave), None)
+        if tarea is None:
+            return
+        ids = [a["id"] for a in tarea["alertas"] if a["hecha"] != bool(hecha)]
+        if not ids:
+            return
+        self.marcando = int(tarea["alerta_id"])
+        yield
+        hechas = await self._marcar(ids, hecha)
+        self._tras_marcar(ids, hechas, hecha)
         self.marcando = 0
 
     @rx.event
     def poner_vista(self, valor: str):
         self.vista = valor if valor in VISTAS else "mapa"
+
+    # ---------------------------------------------------------------- partes plegables de la UI
+    @rx.event
+    def abrir_paleta(self):
+        self.paleta = True
+
+    @rx.event
+    def cerrar_paleta(self):
+        """Al salir del buscador se cierra el desplegable; en el móvil, el buscador vacío se recoge."""
+        self.paleta = False
+        if not self.busqueda:
+            self.busca_movil = False
+
+    @rx.event
+    def abrir_busqueda_movil(self):
+        self.busca_movil = True
+
+    @rx.event
+    def alternar_tira(self):
+        self.tira_plegada = not self.tira_plegada
+
+    @rx.event
+    def abrir_cajon(self):
+        self.cajon_hoy = True
+
+    @rx.event
+    def cerrar_cajon(self):
+        self.cajon_hoy = False
+
+    @rx.event
+    def alternar_capas(self):
+        self.capas_abiertas = not self.capas_abiertas
+
+    @rx.event
+    def poner_hoja(self, valor: str):
+        self.hoja = valor if valor in HOJAS else "asomada"
+
+    @rx.event
+    def alternar_hoja(self):
+        """El asa de la hoja: asomada → media → completa → asomada (el arrastre llegará después)."""
+        self.hoja = HOJAS[(HOJAS.index(self.hoja) + 1) % len(HOJAS)] if self.hoja in HOJAS else "media"
