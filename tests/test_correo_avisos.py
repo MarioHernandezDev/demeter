@@ -207,13 +207,35 @@ def test_sensor_desconocido_se_ignora_y_un_fallo_no_lanza(smtp, monkeypatch):
 # ---------------------------------------------------------------- de punta a punta
 
 def test_una_lectura_fuera_de_umbral_avisa_por_correo(smtp, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
     monkeypatch.setenv("DEMETER_ALERT_EMAILS", "a@x.es")
     cabecera = {"X-API-Key": routes.INGEST_KEY}
-    ok = client.post("/api/sensors/h001/data", json={"value": 40}, headers=cabecera)  # en rango
+    ahora = datetime.now(timezone.utc).replace(microsecond=0)
+
+    def mandar(valor, segundos_antes):
+        # La API guarda la hora al segundo y una lectura repetida (mismo sensor y segundo) se ignora: cada una
+        # lleva su propio segundo, como las de un sensor de verdad.
+        hora = (ahora - timedelta(seconds=segundos_antes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return client.post("/api/sensors/h001/data", json={"value": valor, "timestamp": hora}, headers=cabecera)
+
+    ok = mandar(40, 6)  # en rango
     assert ok.status_code == 200 and smtp == []
-    r = client.post("/api/sensors/h001/data", json={"value": 5}, headers=cabecera)  # por debajo de 25
-    assert r.status_code == 200
+    r = mandar(5, 4)  # por debajo de 25
+    assert r.status_code == 200 and r.json()["stored"] is True
     assert len(smtp) == 1 and smtp[0][0] == "a@x.es" and "Bancal 3" in smtp[0][3]
     # otra lectura mala no vuelve a avisar (la alerta ya estaba abierta, y además hay cooldown)
-    client.post("/api/sensors/h001/data", json={"value": 4}, headers=cabecera)
+    mandar(4, 2)
     assert len(smtp) == 1
+
+
+def test_dos_lecturas_en_el_mismo_segundo_cuentan_como_repetida():
+    """Quien mande lecturas (como el móvil del simulador) debe dejar al menos un segundo entre dos del mismo sensor."""
+    from datetime import datetime, timezone
+
+    cabecera = {"X-API-Key": routes.INGEST_KEY}
+    hora = datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+    primera = client.post("/api/sensors/h001/data", json={"value": 40, "timestamp": hora}, headers=cabecera).json()
+    segunda = client.post("/api/sensors/h001/data", json={"value": 41, "timestamp": hora}, headers=cabecera).json()
+    assert primera["stored"] is True
+    assert segunda["stored"] is False and segunda["duplicate"] is True
