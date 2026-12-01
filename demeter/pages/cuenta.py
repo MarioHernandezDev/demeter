@@ -215,8 +215,8 @@ def confirmar_correo() -> rx.Component:
 
 ROLES = {"admin": "Administrador", "tecnico": "Técnico", "lector": "Lector"}
 ROL_AYUDA = {
-    "admin": "Puedes todo: cambiar umbrales, crear parcelas y gestionar usuarios.",
-    "tecnico": "Puedes editar el terreno, marcar alertas y programar riegos.",
+    "admin": "Puedes todo: crear parcelas, cambiar umbrales y gestionar usuarios.",
+    "tecnico": "Puedes editar el terreno y los umbrales, marcar alertas y programar riegos.",
     "lector": "Solo puedes ver. Pide a un administrador que te dé más permisos si los necesitas.",
 }
 

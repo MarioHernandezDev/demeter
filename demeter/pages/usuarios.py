@@ -14,8 +14,8 @@ from demeter.state.cuenta import PASSWORD_MAX, PASSWORD_MIN
 from demeter.state.usuarios import ROL_ETIQUETA, ROLES, UsuariosState as S
 
 AYUDA_ROLES = (
-    ("Administrador", "todo: umbrales, parcelas y usuarios"),
-    ("Técnico", "edita el terreno, marca alertas y programa riegos"),
+    ("Administrador", "todo, incluida la gestión de usuarios"),
+    ("Técnico", "edita el terreno y los umbrales, marca alertas y programa riegos"),
     ("Lector", "solo ve; es el rol de toda cuenta nueva"),
 )
 

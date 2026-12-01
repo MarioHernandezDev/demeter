@@ -134,10 +134,10 @@ def test_baja_con_token_ya_emitido_corta_el_acceso_al_instante(store):
 
 
 def test_cambio_de_rol_vale_con_el_token_anterior(store):
-    token = login("tecnico").json()["access_token"]
+    token = login("lector").json()["access_token"]
     body = {"threshold_low": 5, "threshold_high": 40}
     assert client.patch("/api/sensors/t001", json=body, headers=bearer(token)).status_code == 403
-    store.get_by_username("tecnico").user.role = "admin"
+    store.get_by_username("lector").user.role = "tecnico"
     assert client.patch("/api/sensors/t001", json=body, headers=bearer(token)).status_code == 200
 
 
