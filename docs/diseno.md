@@ -84,7 +84,8 @@ Se cargan desde Google Fonts (`theme.GOOGLE_FONTS`); si no hay red, caen a las f
 
 ## Parcelas (C4, #31)
 
-Diseño «Parcelas v2» del lienzo del equipo: el mapa manda y debajo van las fincas por urgencia.
+Diseño «Atlas de campo»: el mapa ocupa toda la pantalla y los paneles flotan encima (barra de mando arriba,
+fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo).
 
 - **Datos.** Por cada parcela se pide a la vez `GET /api/parcels/{id}` (contorno), `GET /api/dashboard?parcel_id=`
   (sensores, sus 20 últimas lecturas, alertas y clima) y `GET /api/parcels/{id}/irrigation`. Las tarjetas las arma
@@ -96,22 +97,80 @@ Diseño «Parcelas v2» del lienzo del equipo: el mapa manda y debajo van las fi
 - **Mapa** (`assets/parcelas/mapa.jsx`, MapLibre GL, BSD-3): fondo OpenStreetMap o ortofoto PNOA del IGN por WMTS
   (CC BY 4.0 scne.es). Relieve con las teselas Terrarium de AWS Open Data: sombreado siempre y, con «3D», terreno
   levantado y cámara inclinada; si no llegan, se quita el relieve y avisa. Todo cita su fuente y necesita internet.
-  Para la demo se puede cambiar el relieve por el MDT del IGN recortado a la Costa Tropical y guardado en el repo. Capas Estado, Humedad del suelo, Depósitos y Sin señal. Cada
+  Para la demo se puede cambiar el relieve por el MDT del IGN recortado a la Costa Tropical y guardado en el repo. Capas Estado, Humedad del suelo, Depósitos, Riego hoy y Sin señal (las dos primeras y «Riego hoy» enseñan el valor en el marcador: «18 %», «69 %», «1.200 L» o «No regar»). Cada
   finca es su contorno si lo tiene o un círculo en su centro. La destacada lleva tarjeta con «Abrir panel»
   (`/dashboard?parcela=<id>`; el panel aún no lee el parámetro) y late si está fuera de margen.
-- **Agenda del día**, entre el mapa y la lista:
+  **Un solo criterio de riego.** `bloque_riego` (`state/parcelas_vista.py`) interpreta el consejo de la API para la
+  ficha y `marca_riego` lo reutiliza para la capa «Riego hoy» (`riego_marca`, `riego_marca_litros`, `riego_marca_txt`):
+  «regar» y «no regar» salen del mismo bloque y con el sensor de suelo sin señal ambos callan («sin dato»). Lo único
+  que la capa añade es «No hace falta» cuando la API espera con humedad del suelo y previsión reales; la ficha, que
+  solo enseña órdenes, ahí no dice nada.
+- **Mapa, detalle.** Los marcadores (nombre, estado y dato corto) y la ficha se actualizan por diferencia: un refresco
+  no los recrea. Cada finca se pinta con relleno y borde según su estado; las «sin señal» van rayadas y con borde
+  discontinuo. Los colores salen de los tokens `--p-*` de `parcelas.css` (igual que la leyenda) y se repintan al
+  cambiar el tema. Pasar el ratón por una ficha de la lista la resalta en el mapa sin mover la cámara. La cámara
+  vuela solo cuando el usuario elige una finca («Ver en el mapa», marcador o buscador), dejándola fuera del panel
+  izquierdo. El 3D inclina la cámara con suavidad, el cambio de capa se hace «en ola» de oeste a este y con
+  «reducir movimiento» todo es directo. Ganchos para animaciones: `.maplibregl-canvas` y los eventos de `window`
+  `parc:mapa-listo` y `parc:marcadores`.
+- **Paneles.** Buscador tipo paleta (tecla `/`) en la barra de mando, «Por urgencia» con filtros y fichas, control
+  de capas vertical con leyenda y 3D, franja plegable de *Las últimas 24 horas* y «Hoy toca» como cajón lateral.
   - *Las últimas 24 horas*: una fila por finca y una casilla por hora con su peor estado (en margen, cerca del
     límite —a menos de un 10 % del umbral—, fuera de margen, algún sensor callado o sin lecturas). Sale de
     `GET /api/sensors/{id}/data?since=` de cada sensor, pedido cada 5 min. La API da como mucho 1000 lecturas
-    por sensor: con una por minuto, la tira cubre unas 16 h.
+    por sensor: con una por minuto, la tira cubre unas 16 h. Las casillas sin lecturas son un tono casi igual al
+    fondo (sin recuadro) y una finca sin ninguna lectura en 24 h muestra «Sin lecturas en 24 h» en su fila.
   - *Hoy toca*: una tarea por alerta activa (regar, revisar un sensor callado, rellenar el depósito…). Tacharla
     hace `PATCH /api/alerts/{id}` (alerta leída para todo el equipo); solo admin y técnico. Se ven cinco y el
     resto enlaza a Alertas.
-- **Demetreo** asoma en el mapa cuando hay una finca fuera de margen (no en el móvil).
-- **Móvil:** se elige ver el mapa o la lista; capas en una fila que se desliza; zoom con los dedos.
-- **Tipografía de prueba**, solo en esta pantalla: Schibsted Grotesk (texto) + JetBrains Mono (cifras), cifras
-  tabulares. Si el equipo la aprueba, se pasa a `theme.FUENTES` para toda la app.
-- **Pendiente:** «Añadir parcela» (la API ya está: `POST /api/parcels`; falta la pantalla, C7), escuchar el WebSocket en vez de refrescar,
+- **Movimiento** (`assets/parcelas/parcelas.js` + `movimiento.css`, sin tocar el texto ni las clases de los nodos de React).
+  La entrada empieza cuando se va la pantalla de carga (`html.dm-listo`): los paneles entran en cascada (barra de mando →
+  «Por urgencia» → fichas → capas → franja de 24 h con las casillas en barrido → «Hoy toca» → Demetreo → ficha del mapa;
+  fundido + desplazamiento + blur, ≲ 1,8 s). Son animaciones CSS pausadas hasta `html.parc-go`, así que no hay destello.
+  Sobre el mapa, un canvas lo revela en semitono (dithering Bayer 8×8 a tinta y papel, celda 16 → 2 px); sin mapa
+  listo o sin poder leer su canvas, usa un semitono procedural. Luego se dibujan los contornos (capa SVG temporal) y los
+  marcadores brotan. Las cifras cuentan con `@property`, los sparklines se dibujan y las fichas se reordenan con FLIP
+  (clave estable por finca). El refresco de 10 s no vuelve a animar nada. En el móvil la hoja se arrastra con
+  pointer events y un muelle y avisa a Reflex pulsando un botón oculto (`poner_hoja`). Lo que se hace con el teclado
+  no se anima y con «reducir movimiento» solo quedan fundidos de ≤ 160 ms.
+- **Fichas | Lista:** un control pequeño en la cabecera de «Por urgencia» (`modo_lista`). En Lista cada finca es una
+  fila de 50 px (punto, nombre y cultivo, acción, cifra del sensor crítico y chevron); pulsarla es «Ver en el mapa»
+  y la ficha del mapa lleva «Abrir panel», así que no hay acordeón que duplique la ficha. La fila comparte clase,
+  `key` y `data-id` con la ficha: orden, filtros, FLIP y resaltado cruzado siguen igual.
+- **Riego en la ficha:** el bloque con gota sale solo con una orden real de `GET /api/parcels/{id}/irrigation`
+  (`irrigate` → «Hoy: riega 1.200 L · Bancal 3 · 10:35»; `skip` → «No riegues: lluvia el jueves»). Con `wait` no se
+  pinta nada, y tampoco si la humedad del suelo está sin señal (no se riega a ciegas). Siempre dice que es una
+  estimación. Sin enlace «Ver riego»: la página de insights aún no tiene ruta.
+- **Sin señal:** con 3 o más sensores callados (o la mitad) en una finca, un aviso único arriba del panel con
+  «Ver cuáles»; las fichas cubiertas lo resumen en una línea gris. La mini gráfica se corta donde se perdió la señal
+  (resto punteado) y dice «sin datos desde las HH:MM» en hora de Madrid.
+- **«Hoy toca» agrupado:** una tarea por finca y tipo («5 sensores sin señal», «humedad del suelo fuera de margen (2)»);
+  tacharla marca como leídas todas sus alertas (`marcar_grupo`, mismo PATCH en bucle). Pastilla: «3 tareas · 14 avisos».
+- **Selector de cultivo** propio (botón + popover `role="listbox"`, teclado, clic fuera); los recuentos salen de las
+  fincas sin aplicar el filtro de cultivo.
+
+- **Viaje en el tiempo** (momento de la demo). Arrastrar o pulsar sobre la franja de *Las últimas 24 horas* fija una hora y el
+  mapa pinta cada finca con el estado que tenía entonces (`tira[h].estado`, mismos colores que la capa Estado; «cerca del
+  límite» en ámbar), con el punto y el dato de esa hora en los marcadores. Una etiqueta «Hace 9 h · 01:00», una viñeta ámbar
+  muy suave y la ficha apartada dicen que no es el presente; «Ahora» (en la franja y en la etiqueta) vuelve con un
+  fundido. «Reproducir» recorre las 24 horas en 7 s con el cabezal moviéndose y al final vuelve al presente.
+  **Decisión: va todo en el cliente**, sin prop ni evento de Reflex. `parcelas.js` lleva la hora fijada y emite
+  `parc:hora` (`{hora, texto, hm, reproduce}`; `-1` = presente); `mapa.jsx` repinta con los datos `tira` que ya tiene en
+  `fincas`. Así la reproducción va a 60 fps sin ida y vuelta al servidor y el refresco de 10 s no la interrumpe (solo
+  pone al día los datos). Los colores se mezclan en JS (≈ 200 ms) y se pasan a MapLibre por feature-state, porque sus
+  cambios no se animan solos. El estado vive en `<html>` (`parc-viaje`, `parc-reproduce`, `data-parc-h`) para que el CSS
+  cambie botones y apague las horas futuras sin tocar nodos de React. Accesible: la escala de la franja es un
+  `slider` (← → hora a hora, Inicio/Fin, espacio reproduce y pausa, Escape vuelve a Ahora; `aria-valuetext` «hace 9
+  horas»). Con «reducir movimiento» la reproducción salta cada 400 ms y no hay mezcla de colores. En el móvil, al fijar
+  una hora o reproducir la hoja baja a «asomada» para ver el mapa.
+- **Demetreo** (`mascota.js`) avisa en el mapa cuando hay una finca fuera de margen; en esta pantalla solo se oculta su pie.
+- **Móvil:** el mapa llena la pantalla y la lista va en una hoja inferior (asomada, media, completa) en lugar del
+  selector Mapa/Lista; capas tras un botón flotante; zoom con los dedos. Las tres alturas de la hoja cuentan desde el
+  borde de arriba de las pestañas de la app (`--parc-tabs`) y «asomada» (`--parc-asoma`) deja ver el asa, el título y
+  el resumen: nunca queda contenido útil detrás de las pestañas.
+- **Tipografía:** la de la app (`theme.FUENTES`), con cifras tabulares; la coma decimal de las cifras grandes se
+  pinta aparte (`partes_valor`) para que no deje un hueco.
+- **Pendiente:** escuchar el WebSocket en vez de refrescar,
   y que el panel abra la finca pedida.
 
 ## Rutas
