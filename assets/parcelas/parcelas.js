@@ -20,9 +20,11 @@
   const esperar = (ms) => new Promise((res) => { const t = setTimeout(() => { plazos.delete(t); res(); }, ms); plazos.add(t); });
   const on = (obj, ev, fn, opc) => { obj.addEventListener(ev, fn, opc); limpiar.push(() => obj.removeEventListener(ev, fn, opc)); };
   const observar = (nodo, opc, fn) => { const o = new MutationObserver(fn); o.observe(nodo, opc); limpiar.push(() => o.disconnect()); return o; };
+  const soltables = new Set(); // animaciones que esperan turno: al desmontar se sueltan, nunca quedan algo escondido
   window.__parcMov = {
     destruir() {
       vivo = false;
+      soltables.forEach((f) => f(true));
       limpiar.splice(0).forEach((f) => { try { f(); } catch (e) { /* nada */ } });
       plazos.forEach(clearTimeout);
       plazos.clear();
@@ -76,17 +78,29 @@
       return a;
     };
     const pasos = nodos.map(pieza);
+    // Soltar el brote: con `rapido` (módulo desmontado) salta al estado final. Pase lo que pase (pantalla de carga
+    // que no se va, mapa sin teselas, módulo destruido) hay un plazo y los marcadores acaban visibles.
+    let soltado = false;
+    const soltar = (rapido) => {
+      if (soltado) return;
+      soltado = true;
+      soltables.delete(soltar);
+      pasos.forEach((as, k) => as.forEach((x) => {
+        x.onfinish = () => x.cancel(); // sin fill: el CSS (hover, elevación) recupera el transform
+        if (rapido) { x.finish(); return; }
+        try { x.effect.updateTiming({ delay: corto ? 0 : k * 90 }); } catch (e) { /* sin retraso */ }
+        x.play();
+      }));
+    };
+    soltables.add(soltar);
+    setTimeout(() => soltar(false), 8000); // sin depender de plazos: sobrevive a destruir()
     if (primera && !quieto()) {
       await arranque;
+      setTimeout(() => soltar(false), 2200); // desde que se va la pantalla de carga, como mucho 2,2 s
       await Promise.race([mapaListo, esperar(1400)]);
       await esperar(650); // el semitono ya está afinando y los contornos empiezan a dibujarse
     }
-    if (!vivo) return;
-    pasos.forEach((as, k) => as.forEach((x) => {
-      x.updateTiming({ delay: corto ? 0 : k * 90 });
-      x.onfinish = () => x.cancel(); // sin fill: el CSS (hover, elevación) recupera el transform
-      x.play();
-    }));
+    soltar(!vivo);
   });
 
   // ------------------------------------------------------------------ revelado en semitono (Bayer 8×8)
