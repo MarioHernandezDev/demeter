@@ -10,9 +10,10 @@ app y encima flotan los paneles (``assets/parcelas/parcelas.css``):
 - Izquierda: «Por *urgencia*», las fincas ordenadas con sus filtros (estado, cultivo y, para el
   admin, las dadas de baja). Cada ficha: foto del cultivo, un punto por sensor, el sensor crítico con
   su mini gráfica, qué hacer, el depósito y la próxima lluvia.
-- Derecha: las capas (Estado, Humedad del suelo, Depósitos, Sin señal), el relieve 3D, el fondo
+- Derecha: las capas (Estado, Humedad del suelo, Depósitos, Riego hoy, Sin señal), el relieve 3D, el fondo
   de mapa o de satélite y la leyenda de la capa activa.
-- Abajo: «Las últimas *24 horas*», una casilla por hora y finca con su peor estado (se pliega).
+- Abajo: «Las últimas *24 horas*», una casilla por hora y finca con su peor estado (se pliega). También es el mando
+  del viaje en el tiempo: fijar una hora (o «Reproducir») hace que el mapa pinte cada finca como estaba entonces.
 - «Hoy *toca*»: una pastilla arriba a la derecha que abre un cajón con una tarea por alerta activa;
   se tacha marcando la alerta como leída (solo admin y técnico). Si hay fincas fuera de margen,
   Demetreo lo avisa sobre la franja de 24 h.
