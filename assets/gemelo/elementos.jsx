@@ -11,10 +11,17 @@
 //  · Arranca de (por orden) los elementos actuales del estado, el borrador del navegador si no está vacío
 //    o lo último que mandó el estado; cada cambio vuelve a Reflex con onElementos.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { fila, poligonoQueContiene, rellenar } from "./plantacion.js";
 
+// herramientas: revisar, poner y borrar las tiene toda capa; «fila» y «rellenar» son de los árboles (fase 7)
 export const CAPAS = {
-  arboles: { tipo: "tree", geom: "Point", nombre: "árbol", plural: "árboles", color: "#6fcf5a" },
+  arboles: {
+    tipo: "tree", geom: "Point", nombre: "árbol", plural: "árboles", color: "#6fcf5a",
+    herramientas: ["revisar", "poner", "fila", "rellenar", "borrar"],
+  },
 };
+const NOMBRE_HERRAMIENTA = { revisar: ["Revisar", "V"], poner: ["Poner", "P"], fila: ["Fila", "F"], rellenar: ["Rellenar", "R"], borrar: ["Borrar", "B"] };
+const SEPARACION_MIN_M = 1.5; // al rellenar, no se pone un árbol a menos de esto de otro que ya hay
 
 const fc = (features) => ({ type: "FeatureCollection", features });
 const clave = (parcela) => `demeter_elementos_${parcela}`;
@@ -42,16 +49,22 @@ const I = {
   revisar: ["M4 4l7 17 2.5-7.5L21 11z"],
   poner: ["M12 5v14", "M5 12h14"],
   borrar: ["M3 6h18", "M8 6V4h8v2", "M19 6l-1 14H6L5 6"],
+  fila: ["M4 12h16", "M6 9v6", "M12 9v6", "M18 9v6"],
+  rellenar: ["M4 4h16v16H4z", "M8 8h.01", "M12 8h.01", "M16 8h.01", "M8 12h.01", "M12 12h.01", "M16 12h.01", "M8 16h.01", "M12 16h.01", "M16 16h.01"],
   deshacer: ["M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"],
   rehacer: ["m15 14 5-5-5-5", "M20 9H9.5a5.5 5.5 0 0 0 0 11H13"],
 };
 
-const CAPAS_MAPA = ["elem-relleno", "elem-borde", "elem-linea", "elem-punto", "elem-nuevo-linea", "elem-nuevo-punto"];
+const CAPAS_MAPA = ["elem-zona", "elem-zona-borde", "elem-relleno", "elem-borde", "elem-linea", "elem-punto", "elem-nuevo-linea", "elem-nuevo-punto"];
 
 function prepararCapas(map) {
   if (map.getSource("elementos")) return;
   map.addSource("elementos", { type: "geojson", data: fc([]) });
   map.addSource("elem-nuevo", { type: "geojson", data: fc([]) });
+  map.addSource("elem-zona", { type: "geojson", data: fc([]) });
+  // zona que se va a rellenar (bajo el ratón, herramienta Rellenar)
+  map.addLayer({ id: "elem-zona", type: "fill", source: "elem-zona", paint: { "fill-color": "#6fcf5a", "fill-opacity": 0.18 } });
+  map.addLayer({ id: "elem-zona-borde", type: "line", source: "elem-zona", paint: { "line-color": "#6fcf5a", "line-width": 2, "line-dasharray": [2, 1] } });
   const color = ["match", ["get", "tipo"], "tree", COLORES.tree, "greenhouse", COLORES.greenhouse, "pipe", COLORES.pipe, "#ffffff"];
   const atenuado = ["case", ["==", ["get", "activa"], true], 1, 0.45];
   map.addLayer({ id: "elem-relleno", type: "fill", source: "elementos", filter: ["==", ["geometry-type"], "Polygon"],
@@ -76,6 +89,8 @@ function prepararCapas(map) {
 export function CapaElementos({
   mapa, capa = "", activo = false, visible = false, parcela = 0, actuales = [], entrada = [], version = 0,
   defecto = {}, ocupado = false, onElementos,
+  // fase 7: marco de plantación {entre, calle} (m), bancales [[lon, lat]...] y contorno de la finca
+  marco = { entre: 4, calle: 6 }, zonas = [], contorno = [],
 }) {
   const conf = CAPAS[capa] || null;
   const inicial = useRef(null);
@@ -95,7 +110,8 @@ export function CapaElementos({
   const cb = useRef({});
   cb.current = { onElementos };
   const est = useRef({});
-  est.current = { lista, herramienta, sel, nuevo, conf, defecto, ocupado };
+  est.current = { lista, herramienta, sel, nuevo, conf, defecto, ocupado, marco, zonas, contorno };
+  const [zona, setZona] = useState(null); // anillo bajo el ratón con «Rellenar»
   const [, forzar] = useState(0);
 
   const fijar = useCallback((siguiente, conHistorial = true) => {
@@ -149,6 +165,10 @@ export function CapaElementos({
     }))));
   }, [mapa, lista, sel, activo, conf]);
   useEffect(() => {
+    if (!mapa || !mapa.getSource("elem-zona")) return;
+    mapa.getSource("elem-zona").setData(fc(zona && activo ? [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [zona] } }] : []));
+  }, [mapa, zona, activo]);
+  useEffect(() => {
     if (!mapa || !mapa.getSource("elem-nuevo")) return;
     const linea = cursor && nuevo.length ? [...nuevo, cursor] : nuevo;
     if (conf?.geom === "Polygon" && linea.length >= 3) linea.push(linea[0]);
@@ -165,21 +185,62 @@ export function CapaElementos({
     const e = { type: c.tipo, subtype: d.subtype || null, height_m: d.height_m ?? null, geometry };
     fijar([...est.current.lista, e]);
   }, [fijar]);
+  // varios elementos de golpe (una fila, un relleno): un solo paso de deshacer
+  const crearVarios = useCallback((puntos) => {
+    const { conf: c, defecto: d, lista: l } = est.current;
+    if (!c || !puntos.length) return 0;
+    const nuevos = puntos.map((pt) => ({ type: c.tipo, subtype: d.subtype || null, height_m: d.height_m ?? null, geometry: { type: "Point", coordinates: pt } }));
+    fijar([...l, ...nuevos]);
+    return nuevos.length;
+  }, [fijar]);
+  const rellenarEn = useCallback((punto) => {
+    const { zonas: zs, contorno: cont, marco: mc, lista: l, conf: c } = est.current;
+    const anillo = poligonoQueContiene(punto, zs) || (cont && cont.length >= 3 ? cont : null);
+    if (!anillo) return;
+    // sin repetir árboles: fuera los que caen a menos de SEPARACION_MIN_M de uno que ya hay
+    const k = Math.cos((punto[1] * Math.PI) / 180), aM = ([lon, lat]) => [lon * 111320 * k, lat * 110540];
+    const celda = (x, y) => `${Math.floor(x / SEPARACION_MIN_M)},${Math.floor(y / SEPARACION_MIN_M)}`;
+    const ocupadas = new Map();
+    for (const e of l) {
+      if (e.type !== c.tipo || e.geometry?.type !== "Point") continue;
+      const [x, y] = aM(e.geometry.coordinates);
+      ocupadas.set(celda(x, y), [x, y]);
+    }
+    const libre = (pt) => {
+      const [x, y] = aM(pt);
+      const cx = Math.floor(x / SEPARACION_MIN_M), cy = Math.floor(y / SEPARACION_MIN_M);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        const o = ocupadas.get(`${cx + dx},${cy + dy}`);
+        if (o && Math.hypot(o[0] - x, o[1] - y) < SEPARACION_MIN_M) return false;
+      }
+      return true;
+    };
+    crearVarios(rellenar(anillo, mc.entre, mc.calle).filter(libre));
+  }, [crearVarios]);
+
   const terminar = useCallback(() => {
-    const { conf: c } = est.current;
+    const { conf: c, herramienta: h, marco: mc } = est.current;
     let p = est.current.nuevo;
     const n = p.length;
     if (n >= 2 && Math.abs(p[n - 1][0] - p[n - 2][0]) < 3e-6 && Math.abs(p[n - 1][1] - p[n - 2][1]) < 3e-6) p = p.slice(0, -1);
+    if (h === "fila") {
+      if (p.length >= 2) crearVarios(fila(p, mc.entre));
+      setNuevo([]); setCursor(null);
+      return;
+    }
     if (c?.geom === "LineString" && p.length >= 2) crear({ type: "LineString", coordinates: p });
     if (c?.geom === "Polygon" && p.length >= 3) crear({ type: "Polygon", coordinates: [[...p, p[0]]] });
     setNuevo([]); setCursor(null);
-  }, [crear]);
+  }, [crear, crearVarios]);
   const borrar = useCallback((i) => {
     if (i < 0) return;
     fijar(est.current.lista.filter((_, k) => k !== i));
     setSel(-1);
   }, [fijar]);
-  const elegir = useCallback((h) => { setHerramienta(h); setNuevo([]); setCursor(null); if (h !== "revisar") setSel(-1); }, []);
+  const elegir = useCallback((h) => {
+    if (!est.current.conf?.herramientas?.includes(h)) return;
+    setHerramienta(h); setNuevo([]); setCursor(null); setZona(null); if (h !== "revisar") setSel(-1);
+  }, []);
 
   // ---- ratón
   useEffect(() => {
@@ -200,11 +261,16 @@ export function CapaElementos({
         else setNuevo((p) => [...p, ll]);
         return;
       }
+      if (h === "fila") { setNuevo((p) => [...p, ll]); return; }
+      if (h === "rellenar") { rellenarEn(ll); return; }
       const i = tocado(e);
       if (h === "borrar") borrar(i);
       else setSel(i);
     };
-    const doble = (e) => { if (est.current.herramienta === "poner" && est.current.conf?.geom !== "Point") { e.preventDefault(); terminar(); } };
+    const doble = (e) => {
+      const { herramienta: h, conf: c } = est.current;
+      if (h === "fila" || (h === "poner" && c?.geom !== "Point")) { e.preventDefault(); terminar(); }
+    };
     const mover = (e) => {
       const a = arrastre.current;
       if (a) {
@@ -213,10 +279,17 @@ export function CapaElementos({
         setLista((l) => l.map((x, k) => (k === a.i ? { ...x, geometry: { type: "Point", coordinates: ll } } : x)));
         return;
       }
-      const { herramienta: h, conf: c } = est.current;
-      if (h === "poner") {
+      const { herramienta: h, conf: c, zonas: zs, contorno: cont } = est.current;
+      if (h === "poner" || h === "fila") {
         mapa.getCanvas().style.cursor = "crosshair";
-        if (c?.geom !== "Point") setCursor([e.lngLat.lng, e.lngLat.lat]);
+        if (h === "fila" || c?.geom !== "Point") setCursor([e.lngLat.lng, e.lngLat.lat]);
+        return;
+      }
+      if (h === "rellenar") {
+        const pt = [e.lngLat.lng, e.lngLat.lat];
+        const z = poligonoQueContiene(pt, zs) || (cont && cont.length >= 3 && poligonoQueContiene(pt, [cont]) ? cont : null);
+        setZona((antes) => (antes === z ? antes : z));
+        mapa.getCanvas().style.cursor = z ? "copy" : "not-allowed";
         return;
       }
       mapa.getCanvas().style.cursor = tocado(e) >= 0 ? (h === "borrar" ? "not-allowed" : "grab") : "";
@@ -246,7 +319,7 @@ export function CapaElementos({
       mapa.off("mousedown", abajo); mapa.off("mouseup", arriba);
       mapa.getCanvas().style.cursor = "";
     };
-  }, [mapa, activo, crear, borrar, terminar]);
+  }, [mapa, activo, crear, borrar, terminar, rellenarEn]);
 
   // ---- teclado
   useEffect(() => {
@@ -262,8 +335,10 @@ export function CapaElementos({
       else if (mod) return;
       else if (k === "v") elegir("revisar");
       else if (k === "p") elegir("poner");
+      else if (k === "f") elegir("fila");
+      else if (k === "r") elegir("rellenar");
       else if (k === "b") elegir("borrar");
-      else if (k === "enter" && h === "poner") { e.preventDefault(); terminar(); }
+      else if (k === "enter" && (h === "poner" || h === "fila")) { e.preventDefault(); terminar(); }
       else if (k === "escape") { setNuevo([]); setCursor(null); setSel(-1); }
       else if ((k === "delete" || k === "backspace") && n.length) { e.preventDefault(); setNuevo(n.slice(0, -1)); }
       else if ((k === "delete" || k === "backspace") && s >= 0) { e.preventDefault(); borrar(s); }
@@ -274,7 +349,11 @@ export function CapaElementos({
 
   if (!activo || !conf) return null;
   const n = lista.filter((e) => e.type === conf.tipo).length;
-  const ayuda = herramienta === "poner"
+  const ayuda = herramienta === "fila"
+    ? (nuevo.length ? `Sigue la fila. Doble clic o Intro para terminar: un ${conf.nombre} cada ${marco.entre} m` : `Toca donde empieza la fila de ${conf.plural}`)
+    : herramienta === "rellenar"
+      ? `Toca un bancal (o la finca) para llenarlo con un marco de ${marco.calle} × ${marco.entre} m`
+      : herramienta === "poner"
     ? (conf.geom === "Point" ? `Toca el mapa para poner un ${conf.nombre}` : nuevo.length ? "Sigue con más puntos. Doble clic o Intro para terminar · Esc cancela" : `Toca el mapa para empezar el ${conf.nombre}`)
     : herramienta === "borrar" ? `Toca un ${conf.nombre} para quitarlo` : conf.geom === "Point" ? `Toca un ${conf.nombre} para elegirlo o arrástralo para moverlo` : `Toca un ${conf.nombre} para elegirlo`;
 
@@ -282,7 +361,7 @@ export function CapaElementos({
     <div className="em-dock-zona">
       {!ocupado ? <p className="em-ayuda" role="status">{ayuda}</p> : null}
       <div className="em-dock" role="toolbar" aria-label={`Herramientas de ${conf.plural}`}>
-        {[["revisar", "Revisar", "V"], ["poner", "Poner", "P"], ["borrar", "Borrar", "B"]].map(([h, txt, k]) => (
+        {(conf.herramientas || ["revisar", "poner", "borrar"]).map((h) => [h, ...NOMBRE_HERRAMIENTA[h]]).map(([h, txt, k]) => (
           <button key={h} type="button" className="em-dock__btn" aria-pressed={herramienta === h} onClick={() => elegir(h)} title={`${txt} (${k})`} disabled={ocupado}>
             <Icono d={I[h]} /><span>{txt}</span>
           </button>

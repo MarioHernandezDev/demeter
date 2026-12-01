@@ -105,6 +105,40 @@ def cuerpo_elementos(elementos: list[dict]) -> dict:
     }
 
 
+MARCO_MIN_M, MARCO_MAX_M = 1.0, 20.0  # marco de plantación razonable (m)
+
+
+def metros(valor, defecto: float) -> float:
+    """Un número de metros del formulario del marco, acotado (coma o punto decimal)."""
+    try:
+        v = float(str(valor).replace(",", "."))
+    except (TypeError, ValueError):
+        return defecto
+    return round(min(MARCO_MAX_M, max(MARCO_MIN_M, v)), 1)
+
+
+def anillos_bancales(gemelo: dict) -> list[list[list[float]]]:
+    """Los contornos ``[[lon, lat], ...]`` de los bancales de un gemelo (para «Rellenar»)."""
+    salida = []
+    for b in gemelo.get("bancales") or []:
+        c = (b.get("contorno") or {}).get("coordinates") or []
+        if c and len(c[0]) >= 4:
+            salida.append(c[0])
+    return salida
+
+
+def densidad_txt(n_arboles: int, area_m2: float) -> str:
+    """Árboles por hectárea, para el panel (``—`` si no se sabe)."""
+    if not area_m2 or not n_arboles:
+        return "—"
+    return f"{round(n_arboles / (area_m2 / 10_000))}".replace(",", ".") + " /ha"
+
+
+def con_cultivo(elementos: list[dict], cultivo: str) -> list[dict]:
+    """Todos los árboles pasan a ``cultivo`` (el resto de elementos no cambia)."""
+    return [{**e, "subtype": cultivo} if e.get("type") == "tree" else e for e in elementos]
+
+
 def muros_guardados(gemelo: dict) -> list[dict]:
     """Los muros de ``GET /api/parcels/{id}/gemelo`` en el formato del editor (ya revisados)."""
     return [
@@ -247,6 +281,10 @@ class ParcelaNuevaState(rx.State):
     version_elementos: int = 0
     cultivo_parcela: str = ""  # cultivo por defecto de los árboles nuevos
     previa3d: bool = False  # vista previa 3D desde el editor
+    # Árboles (fase 7)
+    marco_entre: float = 4.0  # m entre árboles de una fila
+    marco_calle: float = 6.0  # m entre filas
+    bancales_anillos: list[list[list[float]]] = []  # bancales guardados: lo que «Rellenar» llena
 
     # ---------------------------------------------------------------- derivados
     @rx.var
@@ -301,6 +339,14 @@ class ParcelaNuevaState(rx.State):
     @rx.var
     def defecto_elemento(self) -> dict[str, str]:
         return {"subtype": self.cultivo_parcela} if self.capa == "arboles" and self.cultivo_parcela else {}
+
+    @rx.var
+    def marco_plantacion(self) -> dict[str, float]:
+        return {"entre": self.marco_entre, "calle": self.marco_calle}
+
+    @rx.var
+    def densidad(self) -> str:
+        return densidad_txt(sum(1 for e in self.elementos if e.get("type") == "tree"), self.creada_area)
 
     @rx.var
     def desnivel_txt(self) -> str:
@@ -363,6 +409,7 @@ class ParcelaNuevaState(rx.State):
         self.version_elementos += 1
         self.contorno_valido = True
         muros = muros_guardados(gem) if isinstance(gem, dict) else []
+        self.bancales_anillos = anillos_bancales(gem) if isinstance(gem, dict) else []
         self._mandar(muros)
         self.detectado = bool(muros)
         self.guardado = bool(muros)
@@ -621,6 +668,29 @@ class ParcelaNuevaState(rx.State):
         self.elementos = nuevos
 
     @rx.event
+    def poner_marco_entre(self, valor: str):
+        self.marco_entre = metros(valor, self.marco_entre)
+
+    @rx.event
+    def poner_marco_calle(self, valor: str):
+        self.marco_calle = metros(valor, self.marco_calle)
+
+    @rx.event
+    def elegir_cultivo_arboles(self, cultivo: str):
+        """Cultivo de los árboles nuevos."""
+        self.cultivo_parcela = cultivo
+
+    @rx.event
+    def cultivo_a_todos(self):
+        """Todos los árboles ya puestos pasan al cultivo elegido."""
+        if self.ocupado or not self.cultivo_parcela:
+            return
+        self.elementos = con_cultivo(self.elementos, self.cultivo_parcela)
+        self.elementos_entrada = self.elementos
+        self.version_elementos += 1
+        self.guardado = False
+
+    @rx.event
     def alternar_previa3d(self):
         """2D ↔ 3D en el editor: el 3D enseña el terreno guardado con los elementos de ahora."""
         if not self.ocupado:
@@ -659,6 +729,7 @@ class ParcelaNuevaState(rx.State):
         self.guardado = True
         self.cambios_alturas = 0
         self.n_bancales = len(r.get("bancales") or [])
+        self.bancales_anillos = anillos_bancales(r)
         self.desnivel_m = float(r.get("desnivel_m") or 0)
         self.alturas = [{"punto": b["punto"], "cota_m": b["cota_m"]} for b in r.get("bancales") or [] if b.get("manual") and b.get("punto")]
         self.version3d += 1

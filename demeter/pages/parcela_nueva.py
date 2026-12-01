@@ -290,23 +290,72 @@ def _barra_capas() -> rx.Component:
     )
 
 
+def _marco(etiqueta: str, valor, al_cambiar) -> rx.Component:
+    return rx.el.label(
+        rx.el.span(etiqueta),
+        rx.el.div(
+            rx.el.input(
+                type="number", min="1", max="20", step="0.5", value=valor, on_change=al_cambiar.debounce(300),
+                aria_label=etiqueta, inputmode="decimal",
+            ),
+            rx.el.small("m"),
+            class_name="pn-metros",
+        ),
+        class_name="pn-campo pn-campo--mini",
+    )
+
+
+def _chip_arbol(valor: str, texto: str) -> rx.Component:
+    return rx.el.button(
+        texto, type="button", on_click=S.elegir_cultivo_arboles(valor),
+        aria_pressed=rx.cond(S.cultivo_parcela == valor, "true", "false"), class_name="pn-chip",
+    )
+
+
 def _cuerpo_arboles() -> rx.Component:
     return rx.fragment(
         rx.el.h2("Pon los árboles"),
         rx.el.p(
-            "Toca el mapa para poner cada árbol sobre la ortofoto. Con «Revisar» puedes arrastrarlos para "
-            "colocarlos mejor y con «Borrar» quitarlos.",
+            "Pon árboles sueltos, en «Fila» (traza la línea y se pone uno cada tantos metros) o «Rellenar» un "
+            "bancal entero con el marco de plantación. Con «Revisar» los arrastras y con «Borrar» los quitas.",
             class_name="pn-texto",
         ),
         rx.el.div(
             rx.el.div(rx.el.small("Árboles"), rx.el.b(S.n_arboles), class_name="pn-dato"),
-            rx.el.div(rx.el.small("Cultivo"), rx.el.b(rx.cond(S.cultivo_parcela != "", S.cultivo_parcela, "—")), class_name="pn-dato"),
+            rx.el.div(rx.el.small("Densidad"), rx.el.b(S.densidad), class_name="pn-dato"),
             class_name="pn-datos",
+        ),
+        rx.el.fieldset(
+            rx.el.legend("Marco de plantación"),
+            rx.el.div(
+                _marco("Entre árboles", S.marco_entre, S.poner_marco_entre),
+                _marco("Entre filas (calle)", S.marco_calle, S.poner_marco_calle),
+                class_name="pn-dos",
+            ),
+            class_name="pn-campo pn-campo--grupo",
+        ),
+        rx.el.fieldset(
+            rx.el.legend("Cultivo de los árboles nuevos"),
+            rx.el.div(*[_chip_arbol(c, c.capitalize()) for c in CULTIVOS], class_name="pn-chips"),
+            rx.cond(
+                S.n_arboles > 0,
+                rx.el.button(
+                    "Poner este cultivo a todos los árboles", type="button", on_click=S.cultivo_a_todos, disabled=S.ocupado,
+                    class_name="pn-btn pn-btn--linea pn-btn--mini",
+                ),
+            ),
+            class_name="pn-campo pn-campo--grupo",
+        ),
+        rx.cond(
+            S.bancales_anillos.length() == 0,
+            rx.el.p("Sin bancales guardados, «Rellenar» llena la finca entera. Guarda los muros para rellenar bancal a bancal.",
+                    class_name="pn-nota"),
         ),
         rx.el.details(
             rx.el.summary("Atajos de teclado"),
             rx.el.ul(
-                _kbd("V · P · B", "revisar · poner · borrar"),
+                _kbd("V · P · F · R · B", "revisar · poner · fila · rellenar · borrar"),
+                _kbd("Intro", "terminar la fila"),
                 _kbd("Supr", "quitar el árbol elegido"),
                 _kbd("Ctrl Z", "deshacer · Ctrl Y rehacer"),
                 class_name="pn-atajos",
@@ -542,6 +591,8 @@ def parcela_nueva() -> rx.Component:
                     version_elementos=S.version_elementos,
                     defecto_elemento=S.defecto_elemento,
                     on_elementos=S.poner_elementos,
+                    marco_plantacion=S.marco_plantacion,
+                    zonas=S.bancales_anillos,
                     on_muros=S.poner_muros,
                     on_iman=S.iman,
                 ),

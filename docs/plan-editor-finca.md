@@ -132,12 +132,17 @@ Commits:
 4. `feat(gemelo): el visor 3D coloca objetos sobre el terreno y conmutador 2D/3D en el editor`
 5. `test(gemelo): elementos por tipo, validación de geometrías y permisos`
 
-### Fase 7 · Árboles
+### Fase 7 · Árboles ✅
 - Herramientas: **Árbol** (un clic, un árbol), **Fila** (una línea + separación → árboles cada N m) y
   **Rellenar bancal** (marco de plantación, p. ej. 6 × 4 m, dentro del bancal elegido).
 - Cultivo y altura por defecto según la parcela; cambiar el cultivo de una selección.
 - Contador de árboles y densidad (árboles/ha) en el panel.
 - 3D con `InstancedMesh` (miles de árboles sin perder fluidez).
+
+Hecho: herramientas Poner, Fila (un árbol cada «entre árboles» m a lo largo de la línea) y Rellenar (marco
+calle × entre árboles, con las filas paralelas al lado largo del bancal guardado, o de la finca si no hay bancales,
+y sin repetir árboles a menos de 1,5 m). Cultivo de los nuevos, «Poner este cultivo a todos» y densidad. La
+geometría está en `assets/gemelo/plantacion.js` y se prueba con `node tests/js/test_plantacion.mjs`.
 
 Commits:
 1. `feat(gemelo): capa Árboles (árbol suelto, fila y relleno por marco de plantación)`
