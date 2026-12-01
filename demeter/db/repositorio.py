@@ -622,13 +622,19 @@ def sensors_last_seen() -> list[tuple[str, datetime | None]]:
 # ---------------------------------------------------------------------------------------
 
 _ROLES = {"admin", "tecnico", "lector"}
-_USER_EDITABLE = {"role", "is_active", "email_verified", "password_hash", "google_sub"}
+_USER_EDITABLE = {"role", "is_active", "email_verified", "password_hash", "google_sub", "requested_role"}
 _USER_NOT_NULL = {"role", "is_active", "email_verified"}  # no admiten ``None``
+
+# Único rol que se puede PEDIR al registrarse. Pedir ser admin no tiene sentido: aunque lo decida
+# un administrador, la solicitud no puede ser una vía para llegar ahí (``ck_users_solicitud_rol``
+# repite esta regla en la base de datos).
+_REQUESTABLE_ROLE = "tecnico"
 
 
 def _user(row: User) -> s.User:
-    # ``email`` y ``email_verified`` se pasan aunque ``s.User`` aún no los tenga: Pydantic ignora
-    # los campos que el esquema no declara, y en cuanto Alex los añada saldrán sin tocar nada aquí.
+    # ``email``, ``email_verified`` y ``requested_role`` se pasan aunque ``s.User`` aún no los
+    # tenga: Pydantic ignora los campos que el esquema no declara, y en cuanto Alex los añada
+    # saldrán sin tocar nada aquí.
     return s.User(
         id=row.id,
         username=row.username,
@@ -636,6 +642,7 @@ def _user(row: User) -> s.User:
         is_active=row.is_active,
         email=row.email,
         email_verified=row.email_verified,
+        requested_role=row.requested_role,
     )
 
 
@@ -708,11 +715,15 @@ def create_user(
     password_hash: str | None = None,
     google_sub: str | None = None,
     email_verified: bool = False,
+    requested_role: str | None = None,
 ) -> s.User:
     """Crea un usuario y lo devuelve sin contraseña.
 
     - Necesita ``password_hash`` o ``google_sub`` (o los dos): si no, nadie podría entrar con él
       (``ValueError``; la base de datos también lo impide).
+    - ``requested_role`` es la solicitud «quiero ser técnico» del registro: solo vale ``None`` o
+      ``tecnico``, y solo para un ``lector`` (``ValueError``). Es un aviso para el admin: no
+      cambia el ``role`` del usuario.
     - El ``username`` no puede llevar ``@``: así un texto con ``@`` en el login es siempre un
       correo y nunca se confunde con un nombre de usuario (``ValueError``).
     - ``role`` debe ser ``admin``, ``tecnico`` o ``lector`` (``ValueError``).
@@ -731,12 +742,17 @@ def create_user(
         raise ValueError(f"Rol no válido: {role!r}")
     if password_hash is None and google_sub is None:
         raise ValueError("Hace falta password_hash o google_sub para poder entrar")
+    if requested_role is not None:
+        if requested_role != _REQUESTABLE_ROLE:
+            raise ValueError(f"Solo se puede pedir el rol {_REQUESTABLE_ROLE!r}, no {requested_role!r}")
+        if role != "lector":
+            raise ValueError("Solo un lector puede tener una solicitud de rol pendiente")
 
     with conexion.open_session() as session:
         _check_unique(session, None, username=username, email=email, google_sub=google_sub)
         row = User(
             username=username, email=email, role=role, password_hash=password_hash,
-            google_sub=google_sub, email_verified=email_verified,
+            google_sub=google_sub, email_verified=email_verified, requested_role=requested_role,
         )
         session.add(row)
         try:
@@ -752,13 +768,18 @@ def update_user(user_id: int, changes: dict) -> s.User | None:
     """Cambia SOLO los campos que vienen en ``changes``, como ``update_sensor``.
 
     Editables: ``role``, ``is_active`` (cuenta habilitada), ``email_verified`` (correo
-    confirmado), ``password_hash`` y ``google_sub``. ``is_active`` y ``email_verified`` son cosas
-    distintas: una cuenta puede estar confirmada y deshabilitada.
+    confirmado), ``password_hash``, ``google_sub`` y ``requested_role``. ``is_active`` y
+    ``email_verified`` son cosas distintas: una cuenta puede estar confirmada y deshabilitada.
 
     - Otra clave: ``ValueError``, sin cambiar nada. ``username`` y ``email`` no se editan aquí.
     - ``None`` en ``role``, ``is_active`` o ``email_verified``: ``ValueError``.
     - ``None`` en ``password_hash`` o ``google_sub`` lo deja vacío (p. ej. desenlazar Google),
       pero no se pueden quedar los DOS vacíos: ``ValueError``.
+    - ``requested_role`` solo admite ``None`` (descartar la solicitud). Pedir un rol se hace al
+      registrarse (``create_user``): cualquier otro valor es ``ValueError``.
+    - La solicitud de rol pendiente se cierra SOLA (``requested_role`` pasa a ``None``) cuando el
+      cambio sube el ``role`` a ``tecnico`` o ``admin`` o da de baja al usuario (``is_active`` a
+      ``False``). Dejarlo como ``lector`` NO la cierra: sigue pendiente hasta que se descarte.
     - ``google_sub`` de otro usuario: ``AlreadyExistsError``. Usuario inexistente: ``None``.
     """
     unknown = set(changes) - _USER_EDITABLE
@@ -769,6 +790,8 @@ def update_user(user_id: int, changes: dict) -> s.User | None:
             raise ValueError(f"{field} no puede ser None")
     if "role" in changes and changes["role"] not in _ROLES:
         raise ValueError(f"Rol no válido: {changes['role']!r}")
+    if changes.get("requested_role") is not None:
+        raise ValueError("requested_role solo se puede quitar (None); se pide al registrarse")
 
     with conexion.open_session() as session:
         row = session.get(User, user_id)
@@ -781,6 +804,12 @@ def update_user(user_id: int, changes: dict) -> s.User | None:
             raise ValueError("El usuario se quedaría sin forma de entrar")
         if "google_sub" in changes:
             _check_unique(session, user_id, google_sub=google_sub)
+        # Cierre automático de la solicitud. Se decide aquí, y no en la API, para que ninguna
+        # pantalla pueda olvidarlo; además la base de datos (``ck_users_solicitud_rol``) fallaría
+        # si un usuario que ya no es lector conservara la solicitud. Se copia ``changes`` para no
+        # modificar el diccionario de quien llama.
+        if changes.get("role", row.role) != "lector" or not changes.get("is_active", row.is_active):
+            changes = {**changes, "requested_role": None}
         for field, value in changes.items():
             setattr(row, field, value)
         try:
