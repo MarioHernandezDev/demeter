@@ -43,6 +43,10 @@ html.dark {
   --off: #7d8b91; --off-soft: rgba(255,255,255,.05); --dm-sin-senal: #7d8b91; --dm-sin-senal-fondo: rgba(255,255,255,.05);
 }
 html.dark body { background: var(--paper); color: var(--ink); }
+/* los controles del navegador (desplegables, barras de desplazamiento, casillas) se pintan como el tema:
+   sin esto, la lista de un <select> sale blanca con letras claras y no se lee */
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
 
 /* texto oscuro sobre botones y etiquetas que ahora son claros */
 html.dark :is(.pill--ink, .pill[aria-pressed="true"], .chip[aria-pressed="true"], .layers button[aria-pressed="true"], .login__btn, .act2__cta, .toast,

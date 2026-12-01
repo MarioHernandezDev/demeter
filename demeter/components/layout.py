@@ -112,6 +112,11 @@ def _barra_acceso() -> list[rx.Component]:
     return [_marca(), boton_tema(), rx.el.a("Volver al inicio", href="/", class_name="bar__cta bar__cta--ghost")]
 
 
+# Pantallas que no tienen pestaña propia y cuelgan de otra sección: en las pestañas de móvil (que solo
+# tienen cuatro) se marca esa. «Usuarios» y «Mi cuenta» salen de Ajustes.
+PESTANA_DE = {"/usuarios": "/ajustes", "/cuenta": "/ajustes"}
+
+
 def layout(*contenido: rx.Component, activa: str = "", barra: Barra = "app") -> rx.Component:
     """Barra superior + contenido (+ pestañas en móvil en las páginas con sesión).
 
@@ -124,6 +129,7 @@ def layout(*contenido: rx.Component, activa: str = "", barra: Barra = "app") -> 
     partes = [rx.el.header(*piezas, class_name="bar"), *contenido]
     if barra == "app":
         partes.append(
-            rx.el.nav(*[_enlace(s, activa) for s in SECCIONES], class_name="tabs", aria_label="Secciones")
+            rx.el.nav(*[_enlace(s, PESTANA_DE.get(activa, activa)) for s in SECCIONES], class_name="tabs",
+                      aria_label="Secciones")
         )
     return rx.el.div(*partes, class_name=f"dm-shell dm-shell--{barra}")

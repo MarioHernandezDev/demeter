@@ -260,3 +260,12 @@ def test_la_pantalla_tiene_los_controles_que_usa_el_estado():
     for campo in ("username", "email", "password", "role"):
         assert f'name:"{campo}"' in html, campo
     assert "alertdialog" in html  # la confirmación se anuncia a lectores de pantalla
+
+
+def test_en_movil_la_pestana_de_usuarios_y_cuenta_es_ajustes():
+    from demeter.components.layout import PESTANA_DE, layout
+
+    assert PESTANA_DE["/usuarios"] == "/ajustes" and PESTANA_DE["/cuenta"] == "/ajustes"
+    # con «/usuarios» activa, la pestaña marcada es Ajustes y en la barra de escritorio, el enlace «Usuarios»
+    html = str(layout(barra="app", activa="/usuarios"))
+    assert html.count('"aria-current":"page"') == 2
