@@ -76,8 +76,10 @@ def test_el_aguacate_y_su_carrera_escalan_con_la_altura_de_la_ventana():
     """La carrera del aguacate salta por encima de su sitio: si la caja crece (botones nuevos) o la ventana es baja,
     subía por detrás de la barra fija y salía cortada. Todo sale de --av y deja hueco arriba para la barra."""
     css = (ASSETS / "login" / "login.css").read_text(encoding="utf-8")
-    # el aguacate sale de la altura de la ventana: grande donde cabe (hasta 250 px) y más pequeño donde no (mínimo 110 px)
-    assert ".pl-login { --av: clamp(110px, calc((100svh - 560px) / 1.25), 250px);" in css
+    # el aguacate sale de la altura de la ventana y del alto de la caja: grande donde cabe (hasta 225 px) y más pequeño
+    # donde no (mínimo 110 px)
+    assert "--av: clamp(110px, calc((100svh - 136px - var(--caja, 460px)) / 1.3), 225px);" in css
+    assert "--sube: clamp(0px, calc(var(--holgura) * .6), 42px);" in css  # el panel sube solo si sobra altura
     assert ".pl-login .pl4__runway { width: calc(var(--av) * 1.232); height: calc(var(--av) * 1.452);" in css
     assert "padding-top: calc(var(--barra) + 40px - var(--sube) + var(--av) * .68);" in css  # hueco: barra + salto
 
