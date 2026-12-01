@@ -617,6 +617,9 @@ input:disabled + .parc-cb { opacity: .55; }
    de paso (el texto entra del lado hacia el que se avanza) y la salida; mascota.js le pone la cara de cada aviso.
    ========================================================================== */
 .parc-demetreo { max-width: 460px; }
+/* La burbuja se queda a la izquierda de la columna de Capas: si la pantalla es baja, la leyenda de Capas llega casi
+   a la franja y la burbuja la taparía. En el móvil (sin esa columna) ocupa todo el ancho. */
+@media (min-width: 761px) { .parc-demetreo { margin-right: calc(var(--parc-capas) + var(--p-s3)); } }
 .parc-demetreo p { flex: 1 1 auto; min-width: 0; }
 .parc-demetreo__ir { flex: none; position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 12px; border-radius: var(--p-pildora);
   background: var(--p-acento); color: var(--p-on-acento); font-weight: 600; font-size: 12.5px; white-space: nowrap;
