@@ -77,6 +77,11 @@ sirve para probar los avisos). Los umbrales los cambia un administrador por sens
 | 422 | Valor fuera del rango físico, hora fuera de ventana o cuerpo mal formado. El `detail` dice por qué. | Corregir el dato. |
 | otro / sin respuesta | El servidor está caído o hay un fallo. | Reintentar con espera creciente. |
 
+**Un segundo por sensor.** La API guarda la hora **al segundo** (`2026-12-01T12:34:56Z`) y una lectura del mismo
+sensor en el mismo segundo se toma por repetida: responde 200 con `"stored": false, "duplicate": true` y **no se
+guarda** (ni abre alertas). Si la app mueve un valor muy deprisa (un deslizador, por ejemplo), debe mandar como mucho
+una lectura por segundo y sensor; lo ideal es mandar la última cuando el usuario suelte o cada ~1 s.
+
 **La hora (`timestamp`).** Si no se manda, se usa la hora de llegada, y es lo más simple. Si se manda: con zona
 horaria (UTC es lo más seguro; sin zona se entiende UTC) y entre **24 h atrás y 5 min por delante** de la hora
 del servidor. Una lectura *más antigua que la última ya guardada* de ese sensor se guarda pero **no genera
