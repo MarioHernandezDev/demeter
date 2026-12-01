@@ -209,6 +209,26 @@ fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo)
 - **Pendiente:** escuchar el WebSocket en vez de refrescar,
   y que el panel abra la finca pedida.
 
+## Vista desde el sensor (Parcelas, #31)
+
+Con una finca elegida el mapa enseña sus sensores y se puede «entrar» en uno (`assets/parcelas/mapa.jsx` y `mapa.css`,
+con los datos que ya trae `sensor_mapa`; sin API nueva).
+
+- **Qué ve el usuario.** La finca con sus sensores como puntos (verde en margen, acento y latiendo fuera de margen, gris sin
+  señal). Al tocar uno, o «Ver desde dentro» en la ficha, los paneles se apartan, el fondo pasa a ortofoto con relieve y
+  la cámara baja inclinada hasta el sensor mirando al centro de la finca; los sensores se levantan como postes con su
+  lectura. Abajo, la ficha del sensor: estado, tres cifras (ahora, margen, desde cuándo), gráfica de 24 h y minimapa con
+  el cono de visión; arriba, la miga «← Finca» y «Girar». La cámara gira despacio; arrastrar (ratón o dedo) mira
+  alrededor sin mover el mapa. ← → cambian de sensor, Escape (o la miga, o la ×) vuelve a la cámara de antes.
+- **Decisiones.** Los sensores sin coordenadas se reparten en corro dentro de la finca, con un sitio fijo según su id.
+  Los paneles de la página (de React) se apartan con WAAPI y vuelven con `cancel()`, nunca con clases ni estilos.
+  Ortofoto y relieve solo existen en la vista (el terreno se queda si estaba el 3D). El cielo sale de la paleta del
+  tema. Al entrar se apagan el arrastre y el teclado del mapa y el zoom va al centro; al salir se restauran.
+  Con «reducir movimiento» (`quieto()`) la cámara salta, no hay giro ni transiciones. Con una finca elegida
+  Demetreo no pinta su bocadillo (`seleccionada != 0`). En móvil (≤ 760 px) la hoja va a ancho completo y sin minimapa.
+- **Tiempos.** Bajar 2,3 s (arranca a los 120 ms); ortofoto en 1,2 s; miga a los 0,55 s y hoja a los 1,25 s;
+  postes desde los 0,9 s; giro de 2,2 °/s; cambiar de sensor 1,5 s; volver 1,7 s.
+
 ## Ajustes: márgenes de los sensores (C5, #32)
 
 `/ajustes` es la pantalla para decidir **cuándo avisa cada sensor**. En la interfaz se dice siempre «margen» (en la API
