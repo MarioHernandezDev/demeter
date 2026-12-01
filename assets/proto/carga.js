@@ -5,8 +5,10 @@
 //  · Al abrir la web: cuando React ha pintado la página (.dm-shell), los scripts del prototipo han
 //    terminado (prototipo.py marca <html data-dm-scripts> mientras cargan), las fuentes están y el
 //    documento ha cargado. Como mínimo se ve MINIMO ms (que dé una vuelta y no sea un destello).
-//  · Al navegar dentro de la app: la pantalla solo aparece si la página nueva tarda más de
-//    RETRASO_NAV ms; si llega antes, no se ve nada.
+//  · Al navegar dentro de la app ya NO sale la pantalla del aguacate (tapaba la página nueva, que ya estaba
+//    pintada, y luego la destapaba: un parpadeo en cada cambio de pestaña). En su lugar, una barra fina arriba
+//    (`dm-navegando`, solo se ve si tarda más de un cuarto de segundo) y la página nueva entra con un fundido
+//    corto (`dm-entra`).
 // Por seguridad, nunca se queda más de MAXIMO ms.
 (() => {
   if (window.__dmCarga) return;
@@ -56,15 +58,42 @@
 
   // ---- al navegar (react-router usa history.pushState; atrás/adelante, popstate)
   let ruta = location.pathname;
+  let entra = 0, espera = 0;
   function alNavegar() {
     if (location.pathname === ruta) return;
     ruta = location.pathname;
     navegando = true;
-    shellAnterior = document.querySelector(".dm-shell"); // la página vieja: hay que esperar a otra
+    const vieja = document.querySelector(".dm-shell"); // la página vieja: hay que esperar a otra
+    if (!visible()) {
+      // ya se había abierto la web: nada de pantalla completa, solo la barra fina hasta que llegue la nueva
+      raiz.classList.add("dm-navegando");
+      clearInterval(espera);
+      const t0 = performance.now();
+      espera = setInterval(() => {
+        const nueva = document.querySelector(".dm-shell");
+        if ((nueva && nueva !== vieja) || performance.now() - t0 > MAXIMO) {
+          clearInterval(espera);
+          raiz.classList.remove("dm-navegando");
+          raiz.classList.remove("dm-entra"); void raiz.offsetWidth; raiz.classList.add("dm-entra");
+          clearTimeout(entra);
+          entra = setTimeout(() => raiz.classList.remove("dm-entra"), 400);
+        }
+      }, 30);
+      return;
+    }
+    // la web aún estaba cargando (se navegó antes de que terminara): se sigue esperando como al abrir
+    shellAnterior = vieja;
     clearTimeout(retraso);
     retraso = setTimeout(mostrar, RETRASO_NAV);
     vigilar();
   }
+  // app.css va en el <head> apagada (media="not all", ver components/tema.py): se enciende en las pantallas con
+  // sesión (<body class="app …">), que son las que la usan. Así está ya descargada al cambiar de pestaña.
+  const appCss = () => document.getElementById("dm-app-css");
+  const encender = () => { const l = appCss(); if (l) l.media = document.body.classList.contains("app") ? "all" : "not all"; };
+  new MutationObserver(encender).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  encender();
+
   const pushState = history.pushState;
   history.pushState = function (...args) { const r = pushState.apply(this, args); alNavegar(); return r; };
   addEventListener("popstate", alNavegar);

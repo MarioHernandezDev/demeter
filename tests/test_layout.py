@@ -197,3 +197,18 @@ def test_en_tableta_la_barra_con_sesion_cabe_aunque_salga_usuarios():
     bloque = css.split("@media (min-width: 761px) and (max-width: 1000px)", 1)[1].split("\n}\n", 1)[0]
     assert "body.app .bar__user { font-size: 0" in bloque
     assert "body.app .bar__nav a { padding: 0 11px" in bloque
+
+
+def test_al_cambiar_de_pestana_las_hojas_ya_estan_y_no_sale_la_pantalla_de_carga():
+    """Todas las hojas de las pantallas van en el <head> (app.css apagada hasta entrar en la app) y carga.js, al
+    navegar, usa la barra fina (dm-navegando) en vez de la pantalla completa del aguacate."""
+    from pathlib import Path
+
+    from demeter.components import tema
+
+    cabeza = " ".join(str(c) for c in tema.cabeza())
+    for hoja in ("/parcelas/parcelas.css", "/app/cuenta.css", "/login/login.css", "/proto/mascota.css"):
+        assert hoja in tema.HOJAS_PANTALLAS and hoja in cabeza
+    assert 'media:"not all"' in cabeza and "dm-app-css" in cabeza
+    js = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "carga.js").read_text(encoding="utf-8")
+    assert "dm-navegando" in js and "dm-entra" in js and "dm-app-css" in js
