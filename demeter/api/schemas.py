@@ -33,7 +33,9 @@ SensorStatus = Literal["ok", "LOW", "HIGH", "offline", "sin_datos"]
 ZoneType = Literal["crop", "no_crop"]
 # ``wall``: muro de bancal (LineString, ``height_m`` = su altura). Lo guarda el gemelo digital junto con
 # los ``terrace`` (Polygon, ``height_m`` = cota de la plataforma sobre el bancal más bajo).
-ElementType = Literal["tree", "terrace", "path", "wall"]
+# ``greenhouse``: invernadero (Polygon, ``height_m`` = altura a la cumbrera, ``subtype`` = su tipo) y
+# ``pipe``: tubería de riego (LineString, ``subtype`` = principal | lateral). Editor de la finca, fase 6.
+ElementType = Literal["tree", "terrace", "path", "wall", "greenhouse", "pipe"]
 TransactionKind = Literal["income", "expense"]
 
 
