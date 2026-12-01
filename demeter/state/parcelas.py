@@ -30,7 +30,7 @@ MAX_TAREAS = 5  # tareas (grupos de alertas) que enseña «Hoy toca»; el resto,
 LECTURAS_TIRA = 1000  # máximo que da la API por sensor (con una lectura por minuto, ~16 h)
 TIMEOUT_S = 8
 
-CAPAS = ("estado", "humedad", "depositos", "sin_senal")
+CAPAS = ("estado", "humedad", "depositos", "riego", "sin_senal")
 FONDOS = ("mapa", "satelite")
 FILTROS = ("todas", "avisos", "margen")
 VISTAS = ("mapa", "lista")  # heredado del selector Mapa/Lista del móvil; la hoja inferior lo sustituye
@@ -195,7 +195,8 @@ class ParcelasState(rx.State):
 
     @rx.var
     def hay_tiras(self) -> bool:
-        return any(f.get("tira") for f in self.visibles)
+        """¿Alguna finca de las que se ven tiene lecturas en las últimas 24 h? Si no, la franja dice que no hay."""
+        return any(f.get("tira") and not f.get("tira_vacia") for f in self.visibles)
 
     @rx.var
     def hay_fincas(self) -> bool:
@@ -215,9 +216,9 @@ class ParcelasState(rx.State):
         if con_tira and not error:
             self._tira_hace = time.monotonic()
         elif not con_tira:  # entre una carga del histórico y otra se conserva la tira anterior
-            antes = {f["id"]: f.get("tira", []) for f in self.fincas}
+            antes = {f["id"]: (f.get("tira", []), f.get("tira_vacia", True)) for f in self.fincas}
             for f in fincas:
-                f["tira"] = antes.get(f["id"], [])
+                f["tira"], f["tira_vacia"] = antes.get(f["id"], ([], True))
         self.error = error
         if not error or not self.fincas:  # un fallo puntual no borra lo que ya se veía
             self.fincas = fincas

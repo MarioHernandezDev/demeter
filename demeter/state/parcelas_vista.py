@@ -325,6 +325,30 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: b
     return {"titulo": "Todo en margen.", "texto": "No hace falta hacer nada ahora.", "tono": "ok"}
 
 
+def riego_hoy(riego: dict | None) -> dict:
+    """«Riego hoy» de la finca para la capa del mapa: ``estado`` (``regar``, ``no_regar`` o ``sin_dato``),
+    los litros y el texto corto del marcador.
+
+    Solo se habla de riego cuando el consejo se apoya en datos de verdad (humedad del suelo y
+    previsión): sin ellos la API dice «esperar» porque no sabe, no porque no haga falta, y eso no
+    se presenta como «no regar» (igual que ``accion`` no usa la frase del riego cuando los
+    sensores no la respaldan).
+    """
+    sin = {"estado": "sin_dato", "litros": 0, "txt": "—"}
+    if not riego:
+        return sin
+    factores = riego.get("factors") or {}
+    if riego.get("action") == "irrigate" and (riego.get("total_liters") or 0) > 0:
+        litros = int(round(float(riego["total_liters"])))
+        return {"estado": "regar", "litros": litros, "txt": f"{litros:,} L".replace(",", ".")}
+    # «Esperar» solo vale como «no hace falta» si hay humedad del suelo y previsión del tiempo: sin alguna de
+    # las dos la API espera porque no puede decidir (no se riega a ciegas), y eso es «sin dato».
+    hay_prevision = factores.get("rain_probability_pct") is not None or factores.get("rain_mm_24h") is not None
+    if factores.get("soil_moisture_pct") is None or not hay_prevision:
+        return sin
+    return {"estado": "no_regar", "litros": 0, "txt": "No regar"}
+
+
 # ---------------------------------------------------------------------------------------- finca
 def finca(
     parcela: dict, detalle: dict | None, panel: dict | None, riego: dict | None, ahora: datetime,
@@ -382,6 +406,8 @@ def finca(
     lluvia_txt = lluvia((panel or {}).get("weather"), ahora)
     bloque = bloque_riego(riego, snaps, lluvia_txt, ahora) if parcela.get("is_active", True) else None
     hacer = accion(snaps, riego, ahora, con_bloque=bool(bloque and bloque["tipo"] == "regar"))
+    tira = tira_24h([s["sensor"] for s in snaps], lecturas, ahora) if lecturas is not None else []
+    hoy_riego = riego_hoy(riego)
     return {
         "id": int(parcela["id"]),
         "nombre": parcela.get("name", ""),
@@ -426,7 +452,11 @@ def finca(
         "en_aviso": False,  # lo pone etiquetar_aviso() con todas las fincas a la vista
         "sin_senal_txt": texto_sin_senal(estados.count("sin_senal"), len(snaps)),
         "sensores": sensores_mapa,
-        "tira": tira_24h([s["sensor"] for s in snaps], lecturas, ahora) if lecturas is not None else [],
+        "tira": tira,
+        "tira_vacia": all(t["estado"] == "sin_datos" for t in tira),  # ninguna lectura en 24 h (o aún sin pedir)
+        "riego_marca": hoy_riego["estado"],
+        "riego_marca_litros": hoy_riego["litros"],
+        "riego_marca_txt": hoy_riego["txt"],
         "tareas": tareas(parcela.get("name", ""), int(parcela["id"]), panel, riego),
     }
 
@@ -567,10 +597,14 @@ def tira_24h(sensores: list[dict], lecturas: dict[str, list[dict]], ahora: datet
 
     Cada hora toma el peor estado de sus sensores. Si en esa hora no habla ninguno, «sin
     lecturas»; si hablan unos sí y otros no, «algún sensor callado».
+
+    Cada hora lleva además ``hm`` (la hora local en que empieza, «01:00») y ``dato`` (la media
+    de esa hora del sensor que peor estaba, «18 %»; vacío si no hubo lecturas): el viaje en el
+    tiempo del mapa los enseña en los marcadores.
     """
     inicio = ahora - timedelta(hours=HORAS_TIRA)
-    # hora → sensor → estados de sus lecturas en esa hora
-    cubos: list[dict[str, list[str]]] = [{} for _ in range(HORAS_TIRA)]
+    # hora → sensor → lecturas de esa hora (valor y estado)
+    cubos: list[dict[str, list[tuple[float, str]]]] = [{} for _ in range(HORAS_TIRA)]
     for sen in sensores:
         sid = sen.get("id", "")
         for r in lecturas.get(sid) or []:
@@ -578,22 +612,30 @@ def tira_24h(sensores: list[dict], lecturas: dict[str, list[dict]], ahora: datet
             if t is None or not (inicio <= t <= ahora) or r.get("value") is None:
                 continue
             i = min(HORAS_TIRA - 1, int((t - inicio).total_seconds() // 3600))
-            cubos[i].setdefault(sid, []).append(
-                _estado_valor(float(r["value"]), sen.get("threshold_low"), sen.get("threshold_high"))
-            )
+            v = float(r["value"])
+            cubos[i].setdefault(sid, []).append((v, _estado_valor(v, sen.get("threshold_low"), sen.get("threshold_high"))))
     peso = {"alerta": 0, "cerca": 1, "ok": 2}
+    por_id = {sen.get("id", ""): sen for sen in sensores}
     tira = []
     for i, cubo in enumerate(cubos):
+        dato = ""
         if not cubo:
             estado = "sin_datos"
         else:
-            peores = [min(e, key=peso.get) for e in cubo.values()]
-            estado = min(peores, key=peso.get)
+            peores = {sid: min((e for _, e in lecs), key=peso.get) for sid, lecs in cubo.items()}
+            estado = min(peores.values(), key=peso.get)
             if estado != "alerta" and len(cubo) < len(sensores):
                 estado = "sin_senal"
+            # El dato es el del primer sensor que está en el peor estado de la hora.
+            peor = min(peores.values(), key=peso.get)
+            sid = next(k for k, e in peores.items() if e == peor)
+            media = sum(v for v, _ in cubo[sid]) / len(cubo[sid])
+            dato = _num(media, por_id[sid].get("unit", ""))
         hace_h = HORAS_TIRA - 1 - i
         cuando = "La última hora" if hace_h == 0 else f"Hace {hace_h + 1} h"
-        tira.append({"estado": estado, "titulo": f"{cuando}: {TEXTO_HORA[estado]}"})
+        hm = (inicio + timedelta(hours=i)).astimezone(ZONA).strftime("%H:%M")
+        titulo = f"{cuando} ({hm}): {TEXTO_HORA[estado]}" + (f" · {dato}" if dato else "")
+        tira.append({"estado": estado, "titulo": titulo, "hm": hm, "dato": dato})
     return tira
 
 
