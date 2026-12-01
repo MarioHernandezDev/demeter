@@ -1,5 +1,6 @@
 // Demeter · Demetreo, la mascota (aguacate vestido de griego).
-// Sale solo en tres sitios: el pie de página, la página 404 y el aviso cuando entra una alerta nueva.
+// Sale en cuatro sitios: el pie de página, la página 404, el aviso cuando entra una alerta nueva y la guía de
+// /parcelas («Demetreo, enséñame los avisos»), donde parcelas.js lo dibuja con window.demeterMascota.
 // Estados (data-mood): "ok" (adormilado), "alerta" (ojos abiertos, sudando) y "perdido" (404, mira a todos lados).
 // Los ojos siguen al puntero en el navegador; el estado de ánimo sale de los datos (avisos sin leer).
 (() => {
@@ -182,6 +183,14 @@ function wander(svg) {
 
 function setMood(svg, mood) { svg.dataset.mood = mood; svg.style.setProperty("--lid", lidFor(svg)); }
 
+// Para otras pantallas: la guía de /parcelas pinta a Demetreo en su [data-mascot-guia] (un hueco vacío que React no
+// rellena) y le cambia la cara en cada paso. `dibujar` devuelve el <svg> ya con los ojos siguiendo al puntero.
+window.demeterMascota = {
+  dibujar(host, mood = "ok", pose = "senal") { host.innerHTML = aguacate(mood, `ag--guia`, pose); const svg = $(".ag", host); track(svg); return svg; },
+  animo: setMood,
+  soltar(svg) { live.delete(svg); io && io.unobserve(svg); },
+};
+
 /* ---------------------------------------------------------------- avisos sin leer (de la página) */
 const unread = () => { const b = $("[data-unread]"); return b ? parseInt(b.textContent, 10) || 0 : 0; };
 const isApp = document.body.classList.contains("has-tabs"); // páginas con sesión iniciada
@@ -266,7 +275,10 @@ function hide() {
 }
 function arm() { clearTimeout(timer); timer = setTimeout(hide, SHOW); }
 
+// Mientras Demetreo hace la guía de /parcelas (<main data-guia="1">) no sale otro Demetreo con una alerta: espera.
+const guiaAbierta = () => !!document.querySelector('[data-guia="1"]');
 function newAlert(force = false) {
+  if (guiaAbierta()) { setTimeout(() => newAlert(force), 1500); return; }
   const a = NEW[i++ % NEW.length];
   $$("[data-unread]").forEach((b) => (b.textContent = (parseInt(b.textContent, 10) || 0) + 1));
   if (peek.classList.contains("is-in")) {      // ya está a la vista: agrupa
