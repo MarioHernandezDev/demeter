@@ -117,6 +117,16 @@ fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo)
   - *Hoy toca*: una tarea por alerta activa (regar, revisar un sensor callado, rellenar el depósito…). Tacharla
     hace `PATCH /api/alerts/{id}` (alerta leída para todo el equipo); solo admin y técnico. Se ven cinco y el
     resto enlaza a Alertas.
+- **Movimiento** (`assets/parcelas/parcelas.js` + `movimiento.css`, sin tocar el texto ni las clases de los nodos de React).
+  La entrada empieza cuando se va la pantalla de carga (`html.dm-listo`): los paneles entran en cascada (barra de mando →
+  «Por urgencia» → fichas → capas → franja de 24 h con las casillas en barrido → «Hoy toca» → Demetreo → ficha del mapa;
+  fundido + desplazamiento + blur, ≲ 1,8 s). Son animaciones CSS pausadas hasta `html.parc-go`, así que no hay destello.
+  Sobre el mapa, un canvas lo revela en semitono (dithering Bayer 8×8 a tinta y papel, celda 16 → 2 px); sin mapa
+  listo o sin poder leer su canvas, usa un semitono procedural. Luego se dibujan los contornos (capa SVG temporal) y los
+  marcadores brotan. Las cifras cuentan con `@property`, los sparklines se dibujan y las fichas se reordenan con FLIP
+  (clave estable por finca). El refresco de 10 s no vuelve a animar nada. En el móvil la hoja se arrastra con
+  pointer events y un muelle y avisa a Reflex pulsando un botón oculto (`poner_hoja`). Lo que se hace con el teclado
+  no se anima y con «reducir movimiento» solo quedan fundidos de ≤ 160 ms.
 - **Demetreo** (`mascota.js`) avisa en el mapa cuando hay una finca fuera de margen; en esta pantalla solo se oculta su pie.
 - **Móvil:** el mapa llena la pantalla y la lista va en una hoja inferior (asomada, media, completa) en lugar del
   selector Mapa/Lista; capas tras un botón flotante; zoom con los dedos.
