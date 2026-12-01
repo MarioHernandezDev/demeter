@@ -59,8 +59,9 @@ def test_hay_una_ruta_para_cerrar_sesion_desde_las_plantillas():
 
     paginas = {kw.get("route"): kw for _, kw in RegistrationContext.ensure_context().decorated_pages}
     assert "/salir" in paginas
-    ajustes = (pagina.SVG_DEMETREO.parent.parent / "pages" / "plantillas" / "ajustes.html").read_text(encoding="utf-8")
-    assert 'href="/salir"' in ajustes
+    # «Mi cuenta» enlaza a /salir (la maqueta de Ajustes que lo hacía ya no existe).
+    cuenta = (pagina.SVG_DEMETREO.parent.parent / "pages" / "cuenta.py").read_text(encoding="utf-8")
+    assert 'href="/salir"' in cuenta
 
 
 def test_la_barra_de_la_portada_no_tiene_anclas_rotas():
