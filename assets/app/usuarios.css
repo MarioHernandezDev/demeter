@@ -1,0 +1,39 @@
+/* Usuarios (/usuarios, solo admin). Se apoya en cuenta.css (tarjetas, campos, mensajes) y parcela.css (cabecera). */
+
+.us-filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.us-buscar { flex: 1 1 220px; min-width: 0; }
+.us-buscar input, .us-rol, .cu-field select { width: 100%; height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--dm-linea);
+  background: transparent; color: var(--dm-tinta); font: 15px var(--dm-fuente-sans); }
+.us-filtros .us-rol { width: auto; }
+.us-buscar input:focus-visible, .us-rol:focus-visible, .cu-field select:focus-visible { outline: 2px solid var(--dm-tinta); outline-offset: 1px; }
+.us-rol:disabled { opacity: .55; cursor: not-allowed; }
+
+.us-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.us-fila { display: grid; grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1.6fr); gap: 12px 18px; align-items: center;
+  padding: 14px 16px; border-radius: 14px; background: var(--dm-papel); border: 1px solid var(--dm-linea); }
+.us-info { display: grid; gap: 4px; min-width: 0; }
+.us-nombre { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 16px; }
+.us-correo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--dm-tinta-suave); overflow-wrap: anywhere; }
+.us-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 99px; background: var(--dm-papel-2);
+  font: 500 11px var(--dm-fuente-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--dm-tinta-suave); }
+.us-chip--baja { background: var(--dm-acento-suave); color: var(--dm-acento); }
+.us-chip--aviso { color: var(--dm-acento); }
+.us-acc { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.us-eliminar { color: var(--dm-acento); border-color: var(--dm-acento); }
+.us-eliminar:hover { background: var(--dm-acento-suave); }
+.pill[disabled] { opacity: .55; cursor: default; }
+
+.us-conf { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px;
+  background: var(--dm-acento-suave); }
+.us-conf__t { margin-right: auto; font-size: 14px; font-weight: 500; }
+
+.us-botones { display: flex; flex-wrap: wrap; gap: 10px; }
+.us-roles { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; margin: 0; }
+.us-roles dt { font-weight: 600; }
+.us-roles dd { margin: 0; color: var(--dm-tinta-suave); }
+
+@media (max-width: 860px) {
+  .us-fila { grid-template-columns: 1fr; }
+  .us-acc { justify-content: flex-start; }
+  .us-rolbox { max-width: 260px; }
+}

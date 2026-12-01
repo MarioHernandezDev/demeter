@@ -368,3 +368,22 @@ def test_la_ip_reenviada_solo_vale_si_viene_de_la_propia_maquina():
     for n in range(5):  # y el mismo visitante sí se queda sin margen
         interfaz.post("/api/auth/register", json=cuerpo(200 + n), headers={"X-Forwarded-For": "4.4.4.4"})
     assert interfaz.post("/api/auth/register", json=cuerpo(300), headers={"X-Forwarded-For": "4.4.4.4"}).status_code == 429
+
+
+def test_mi_cuenta_no_deja_que_el_navegador_rellene_los_datos():
+    """Chrome rellenaba «Usuario» con el nombre guardado del login y «Correo» con el del perfil del navegador."""
+    from demeter.pages import cuenta as paginas, usuarios
+
+    html = str(paginas.cuenta())
+    assert html.count("data-lpignore") >= 5 and 'autoComplete:"off"' in html and 'autoComplete:"username"' not in html
+    assert "data-lpignore" in str(usuarios.usuarios())  # también el formulario de «Nuevo usuario»
+
+
+def test_abrir_cuenta_vacia_los_datos_de_la_cuenta_anterior(estado):
+    """Tras cerrar sesión y entrar con otra cuenta, no debe verse ni un instante lo de la primera."""
+    estado.perfil_usuario, estado.perfil_correo, estado.perfil_rol = "tecnico", "t@x.es", "tecnico"
+    estado.perfil_verificado = estado.correo_pendiente = True
+    estado.respuestas["/api/auth/me"] = cliente_api.ApiError(500, "caído")  # la nueva carga falla
+    correr(CuentaState.abrir_cuenta, estado)
+    assert (estado.perfil_usuario, estado.perfil_correo, estado.perfil_rol) == ("", "", "")
+    assert not estado.perfil_verificado and not estado.correo_pendiente

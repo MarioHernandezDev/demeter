@@ -43,6 +43,10 @@ html.dark {
   --off: #7d8b91; --off-soft: rgba(255,255,255,.05); --dm-sin-senal: #7d8b91; --dm-sin-senal-fondo: rgba(255,255,255,.05);
 }
 html.dark body { background: var(--paper); color: var(--ink); }
+/* los controles del navegador (desplegables, barras de desplazamiento, casillas) se pintan como el tema:
+   sin esto, la lista de un <select> sale blanca con letras claras y no se lee */
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
 
 /* texto oscuro sobre botones y etiquetas que ahora son claros */
 html.dark :is(.pill--ink, .pill[aria-pressed="true"], .chip[aria-pressed="true"], .layers button[aria-pressed="true"], .login__btn, .act2__cta, .toast,
@@ -65,6 +69,21 @@ html.dark .wl.is-alert b { color: var(--warn); }
 html.dark.is-fog .bar__nav a, html.dark.is-fog .bar__tema, html.dark body.app .bar__tema { border-color: rgba(230,235,233,.3); background: rgba(255,255,255,.06); }
 html.dark.is-fog .bar__cta--ghost { border-color: rgba(230,235,233,.3); }
 html.dark body.app.has-tabs .bar { background: rgba(14,19,21,.72); box-shadow: 0 1px 0 rgba(255,255,255,.06); }
+
+/* barra de las páginas de la app (las que llevan pestañas): su fondo es siempre un velo claro (modo claro) u oscuro
+   (modo oscuro), así que el texto va en tinta pase lo que pase. Antes dependía de que la clase `is-fog` estuviera
+   puesta: mientras no lo estaba (al entrar en la página, o si el script de arranque tardaba) el menú salía en blanco
+   sobre gris claro y no se leía. */
+body.app.has-tabs .bar { color: var(--ink); }
+body.app.has-tabs .bar__nav a { color: var(--ink); border-color: rgba(18,24,26,.35); background: rgba(255,255,255,.25); }
+body.app.has-tabs .bar__nav a:hover { background: rgba(255,255,255,.55); }
+body.app.has-tabs .bar__nav a[aria-current="page"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+body.app.has-tabs .bar__cta--ghost { background: transparent; color: var(--ink); border-color: rgba(18,24,26,.35); }
+body.app.has-tabs .bar__tema { border-color: rgba(18,24,26,.35); background: rgba(255,255,255,.25); }
+html.dark body.app.has-tabs .bar__nav a, html.dark body.app.has-tabs .bar__tema, html.dark body.app.has-tabs .bar__cta--ghost { border-color: rgba(230,235,233,.3); background: rgba(255,255,255,.06); }
+html.dark body.app.has-tabs .bar__nav a:hover { background: rgba(255,255,255,.14); }
+html.dark body.app.has-tabs .bar__nav a[aria-current="page"] { background: var(--ink); color: #12181a; border-color: var(--ink); }
+html.dark body.app.has-tabs .bar__cta--ghost { background: transparent; }
 
 /* portada: la foto pasa a ser de noche (el nombre sigue blanco) */
 html.dark :is(.scene__bg, .scene__fg) { filter: brightness(.52) saturate(.7) contrast(1.08); }
