@@ -212,3 +212,19 @@ def test_al_cambiar_de_pestana_las_hojas_ya_estan_y_no_sale_la_pantalla_de_carga
     assert 'media:"not all"' in cabeza and "dm-app-css" in cabeza
     js = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "carga.js").read_text(encoding="utf-8")
     assert "dm-navegando" in js and "dm-entra" in js and "dm-app-css" in js
+
+
+def test_las_secciones_cambian_con_view_transition_y_la_pastilla_se_desliza():
+    """Los enlaces de la barra y de las pestañas cambian de página dentro de una View Transition (React Router) y
+    carga.css la coreografía: pastilla activa que viaja, barra quieta y página nueva que entra nítida."""
+    from pathlib import Path
+
+    import reflex as rx
+
+    from demeter.components.layout import layout
+
+    html = str(layout(rx.el.p("x"), activa="/parcelas"))
+    assert html.count("viewTransition:true") >= 8  # 4 secciones en la barra + 4 en las pestañas
+    css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "carga.css").read_text(encoding="utf-8")
+    assert "view-transition-name: dm-activa" in css and "html.dm-vt::view-transition-new(root)" in css
+    assert "prefers-reduced-motion" in css

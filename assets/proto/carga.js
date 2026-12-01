@@ -74,6 +74,7 @@
         if ((nueva && nueva !== vieja) || performance.now() - t0 > MAXIMO) {
           clearInterval(espera);
           raiz.classList.remove("dm-navegando");
+          if (performance.now() < vtHasta) return; // ya lo anima la View Transition
           raiz.classList.remove("dm-entra"); void raiz.offsetWidth; raiz.classList.add("dm-entra");
           clearTimeout(entra);
           entra = setTimeout(() => raiz.classList.remove("dm-entra"), 400);
@@ -93,6 +94,21 @@
   const encender = () => { const l = appCss(); if (l) l.media = document.body.classList.contains("app") ? "all" : "not all"; };
   new MutationObserver(encender).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   encender();
+
+  // Cambio de sección desde la barra o las pestañas (enlaces con data-dm-vt, que React Router lleva dentro de una
+  // View Transition): `dm-vt` en <html> activa la coreografía de carga.css solo para esa transición (así no se
+  // mezcla con la del cambio de tema). Sin View Transitions, o con «reducir movimiento», queda el fundido dm-entra.
+  const quieto = matchMedia("(prefers-reduced-motion: reduce)");
+  let vtHasta = 0, vtQuita = 0;
+  addEventListener("click", (e) => {
+    const a = e.target.closest?.("a[data-dm-vt]");
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (!document.startViewTransition || quieto.matches || a.getAttribute("aria-current") === "page") return;
+    raiz.classList.add("dm-vt");
+    vtHasta = performance.now() + 700;
+    clearTimeout(vtQuita);
+    vtQuita = setTimeout(() => raiz.classList.remove("dm-vt"), 700);
+  }, true);
 
   const pushState = history.pushState;
   history.pushState = function (...args) { const r = pushState.apply(this, args); alNavegar(); return r; };
