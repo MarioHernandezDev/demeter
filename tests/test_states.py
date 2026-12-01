@@ -18,16 +18,13 @@ RAIZ = Path(__file__).resolve().parent.parent
 
 def _cargar(manejador) -> tuple[list[dict], str]:
     """Llama a ``cargar_fincas`` con una API falsa que responde con ``manejador(request)``."""
-    real = httpx.AsyncClient
-
-    def cliente(*a, **k):
-        return real(transport=httpx.MockTransport(manejador), timeout=k.get("timeout"))
-
-    estado.httpx.AsyncClient = cliente
+    real = estado.api._cliente
+    falso = httpx.AsyncClient(transport=httpx.MockTransport(manejador))
+    estado.api._cliente = lambda: falso
     try:
         return asyncio.run(estado.cargar_fincas("http://api", {}, con_tira=False))
     finally:
-        estado.httpx.AsyncClient = real
+        estado.api._cliente = real
 
 
 # ---------------------------------------------------------------- errores de la API, en palabras

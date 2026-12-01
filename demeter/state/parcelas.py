@@ -15,12 +15,14 @@ cada pocos segundos, cuando haya una forma cómoda de abrir uno por parcela desd
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
 import reflex as rx
 
+from demeter.state import api
 from demeter.state import parcelas_vista as vista
 from demeter.state.auth import AuthState
 
@@ -35,6 +37,16 @@ FONDOS = ("mapa", "satelite")
 FILTROS = ("todas", "avisos", "margen")
 VISTAS = ("mapa", "lista")  # heredado del selector Mapa/Lista del móvil; la hoja inferior lo sustituye
 HOJAS = ("asomada", "media", "completa")  # alturas de la hoja inferior del móvil, de menos a más
+
+
+@contextlib.asynccontextmanager
+async def _cliente():
+    """El cliente HTTP compartido de ``state/api.py`` (sin cerrarlo al salir).
+
+    Crear un ``httpx.AsyncClient`` en cada refresco carga los certificados SSL de golpe (0,3-0,4 s en Windows) y
+    bloquea todo el servidor: Reflex avisaba con «is blocking the event loop» cada pocos segundos.
+    """
+    yield api._cliente()
 
 
 async def _get(client: httpx.AsyncClient, url: str, headers: dict, **params) -> httpx.Response | None:
@@ -63,7 +75,7 @@ async def cargar_fincas(
     falla sale igualmente, con sus sensores «esperando datos». Con ``con_tira`` también pide el
     histórico de 24 h de cada sensor para la tira de la agenda; sin él, la tira sale vacía.
     """
-    async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+    async with _cliente() as client:
         r = await _get(client, f"{base}/api/parcels", headers, **({"include_inactive": "true"} if con_bajas else {}))
         if r is None:
             return [], "No se puede conectar con el servidor. Se reintentará en unos segundos."
@@ -451,7 +463,7 @@ class ParcelasState(rx.State):
         base = rx.config.get_config().api_url
         hechas: set[int] = set()
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+            async with _cliente() as client:
                 for i in ids:
                     r = await client.patch(f"{base}/api/alerts/{int(i)}", json={"acknowledged": bool(hecha)}, headers=auth.headers)
                     if r.status_code != 200:
