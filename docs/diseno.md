@@ -183,6 +183,11 @@ fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo)
   - **«Hecho, siguiente»** (admin y técnico): tacha en «Hoy toca» las tareas de esa finca (marca sus alertas como
     leídas, como el check de la agenda) y pasa a la siguiente; «Saltar» pasa sin tachar. El cierre cuenta lo
     resuelto («Has resuelto 2 de 3 avisos de hoy») y los puntos de lo hecho se pintan en verde.
+  - **Voz:** el altavoz del bocadillo hace que Demetreo lea cada paso en voz alta con la voz del navegador (Web
+    Speech, en español, sin servicios externos), para quien está en el campo con las manos ocupadas. Se recuerda
+    (`LocalStorage`); sin voz en el navegador el botón no sale.
+  - **Desde el aviso de alerta:** el botón «¿Qué hago?» del aviso de Demetreo abre `/parcelas?guia=<finca>` (sin
+    recargar) y la guía empieza por esa finca.
   - **Datos:** solo interfaz, sin API nueva. `vista.fincas_guia` / `paso_guia` / `burbuja_guia` salen de las
     tarjetas, y el estado guarda `guia_ids` (fijados al empezar, para que un refresco que reordene no cambie el
     orden) y `guia_paso` (-1 = cerrada). Si un filtro esconde alguna finca con avisos, se quitan los filtros al empezar.
