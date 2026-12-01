@@ -79,3 +79,9 @@ def test_el_aguacate_y_su_carrera_escalan_con_la_altura_de_la_ventana():
     assert ".pl-login { --av: clamp(" in css and "svh" in css  # el aguacate depende de la altura de la ventana
     assert ".pl-login .pl4__runway { width: calc(var(--av) * 1.232); height: calc(var(--av) * 1.452);" in css
     assert ".pl-login .pl4 { padding-top: calc(var(--barra) + var(--av) *" in css  # el hueco de arriba cuenta la barra
+
+
+def test_las_salidas_del_login_van_en_una_fila():
+    """«Crear cuenta» y «¿Has olvidado tu contraseña?» comparten fila para no alargar la caja (y dejar el aguacate grande)."""
+    html = str(pagina.login())
+    assert "pl4__alt" in html and 'to:"/registro"' in html and 'to:"/recuperar"' in html
