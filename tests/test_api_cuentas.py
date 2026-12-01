@@ -267,7 +267,7 @@ def test_una_cuenta_nueva_solo_lee_y_un_admin_la_sube_de_rol_al_instante():
     client.patch(f"/api/users/{uid}", json={"role": "tecnico"}, headers=auth())
     assert client.post("/api/parcels/1/zones", headers=h, json={"name": "Z", "type": "crop", "boundary": {
         "type": "Polygon", "coordinates": [[[0, 0], [0, 0.001], [0.001, 0.001], [0, 0]]]}}).status_code == 201
-    assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code == 403  # umbrales: solo admin
+    assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code == 200  # técnico: ya puede con los umbrales
 
 
 def test_nadie_se_registra_como_admin():
