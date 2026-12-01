@@ -30,11 +30,8 @@ class MapaParcelas(rx.Component):
     capa: Var[str]
     fondo: Var[str]
     tresd: Var[bool]  # relieve levantado y cámara inclinada
-    colocando: Var[bool]  # modo «colocar» del alta: mira, aviso flotante y un clic fija la chincheta (las fincas no se eligen)
-    pin: Var[list[float]]  # [lat, lon] de la chincheta del alta (vacío = sin chincheta); se mueve si se editan las coordenadas
 
     on_seleccionar: rx.EventHandler[lambda finca_id: [finca_id]]
-    on_colocar: rx.EventHandler[lambda lat, lon: [lat, lon]]  # clic en modo colocar (6 decimales)
 
 
 mapa_parcelas = MapaParcelas.create

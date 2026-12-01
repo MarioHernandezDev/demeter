@@ -6,8 +6,7 @@ El mapa (:mod:`demeter.components.mapa_parcelas`) ocupa el viewport entero bajo 
 app y encima flotan los paneles (``assets/parcelas/parcelas.css``):
 
 - Barra de mando, arriba: «Tus *parcelas*», «En vivo», el resumen en cifras, el buscador (con un
-  desplegable de resultados que lleva a la finca en el mapa) y «Añadir parcela» (técnico y admin: abre el
-  panel «Nueva parcela» y el modo colocar del mapa; ver ``demeter/components/alta_parcela.py``).
+  desplegable de resultados que lleva a la finca en el mapa) y «Añadir parcela».
 - Izquierda: «Por *urgencia*», las fincas ordenadas con sus filtros (estado, cultivo y, para el
   admin, las dadas de baja). Cada ficha: foto del cultivo, un punto por sensor, el sensor crítico con
   su mini gráfica, qué hacer, el depósito y la próxima lluvia.
@@ -29,7 +28,6 @@ from __future__ import annotations
 import reflex as rx
 
 from demeter.components import prototipo
-from demeter.components.alta_parcela import HOJA_ALTA, alta_panel, aviso_alta, boton_anadir
 from demeter.components.layout import layout
 from demeter.components.mapa_parcelas import mapa_parcelas
 from demeter.state.auth import AuthState
@@ -107,8 +105,6 @@ TECLAS = """(() => {
     if (e.key === '/' && !escribiendo) { e.preventDefault(); document.getElementById('parc-q')?.focus(); }
     else if (e.key === 'Escape') {
       if (t.id === 'parc-q') { t.blur(); return; }
-      const alta = document.querySelector('.parc-alta.is-abierto .parc-alta__x');
-      if (alta) { alta.click(); return; }
       document.querySelector('.parc-cajon.is-abierto .parc-cajon__x')?.click();
     }
   });
@@ -260,7 +256,16 @@ def _barra_mando() -> rx.Component:
         _resumen(),
         rx.el.span(class_name="parc-hueco"),
         _buscador(),
-        boton_anadir(),  # «Añadir parcela» (C7): demeter/components/alta_parcela.py
+        # Dar de alta una parcela necesita POST /api/parcels y dibujar el contorno (C7).
+        rx.el.button(
+            _ic("mas"),
+            rx.el.span("Añadir parcela", class_name="parc-btn__t"),
+            type="button",
+            disabled=True,
+            aria_label="Añadir parcela",
+            title="Llegará con el mapa de la C7: falta el endpoint POST /api/parcels",
+            class_name="parc-btn parc-btn--acento parc-btn--anadir",
+        ),
         class_name=rx.cond(S.busca_movil, "parc-cmd parc-surf is-buscando", "parc-cmd parc-surf"),
     )
 
@@ -276,10 +281,7 @@ def _mapa() -> rx.Component:
             capa=S.capa,
             fondo=S.fondo,
             tresd=S.tresd,
-            colocando=S.alta_colocando,
-            pin=S.alta_pin,
             on_seleccionar=S.seleccionar,
-            on_colocar=S.colocar_en_mapa,
         ),
         rx.el.div(class_name="parc-velo", aria_hidden="true"),
         class_name="parc-mapa",
@@ -713,7 +715,6 @@ def parcelas() -> rx.Component:
         rx.el.link(rel="stylesheet", href=HOJA),
         rx.el.link(rel="stylesheet", href=HOJA_MAPA),
         rx.el.link(rel="stylesheet", href=HOJA_MOV),
-        rx.el.link(rel="stylesheet", href=HOJA_ALTA),
         rx.el.main(
             _mapa(),
             _barra_mando(),
@@ -722,8 +723,6 @@ def parcelas() -> rx.Component:
             _capas(),
             _boton_hoy(),
             _cajon_hoy(),
-            alta_panel(),
-            aviso_alta(),
             rx.el.div(_demetreo(), _tira_panel(), class_name="parc-pie"),
             rx.el.div(hidden=True, on_mount=rx.call_script(TECLAS)),
             rx.el.div(hidden=True, on_mount=rx.call_script(ARRANQUE_MOV), on_unmount=rx.call_script(PARADA_MOV)),

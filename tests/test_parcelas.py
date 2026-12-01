@@ -54,24 +54,12 @@ def test_los_botones_de_opcion_dicen_cual_esta_pulsado(html):
     assert 'role:"group"' in html
 
 
-def test_anadir_parcela_se_activa_con_el_rol_y_explica_por_que_no(html):
-    """Ya no hay botón muerto: depende de ``puede_crear`` y, sin permiso, dice por qué (title y texto accesible)."""
-    assert "Añadir parcela" in html and "POST /api/parcels" not in html
-    assert "abrir_alta" in html
-    assert "Solo un técnico o un administrador puede añadir parcelas." in html
-    assert "parc-anadir-nota" in html  # texto accesible enlazado con aria-describedby
-
-
-def test_el_alta_tiene_panel_formulario_y_modo_colocar_en_el_mapa(html):
-    for texto in ("Nueva ", "Situar en el mapa", "Crear parcela", "alta-nombre", "alta-lat", "alta-lon", "alta-cultivos"):
-        assert texto in html, texto
-    assert "colocando" in html and "colocar_en_mapa" in html
-    for evento in ("abrir_alta", "cerrar_alta", "colocar_en_mapa", "crear_parcela", "alternar_colocar"):
-        assert hasattr(estado.ParcelasState, evento), evento
+def test_anadir_parcela_esta_desactivado_hasta_la_c7(html):
+    assert "Añadir parcela" in html and "POST /api/parcels" in html
 
 
 def test_existen_sus_archivos():
-    for ruta in ("parcelas/parcelas.css", "parcelas/alta.css", "parcelas/mapa.jsx", pagina.DEMETREO.lstrip("/")):
+    for ruta in ("parcelas/parcelas.css", "parcelas/mapa.jsx", pagina.DEMETREO.lstrip("/")):
         assert (ASSETS / ruta).is_file(), ruta
 
 

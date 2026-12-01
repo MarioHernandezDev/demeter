@@ -14,9 +14,6 @@
 //    hasta ella dejándola en el hueco libre entre los paneles (--parc-izq/der/arr/abajo del CSS).
 //    `resaltada` (ratón o foco en la lista) solo resalta: no mueve la cámara.
 //  · Relieve: sombreado suave siempre y, con «3D», el terreno levantado y la cámara inclinada.
-//  · Modo colocar («Añadir parcela», C7): con `colocando` el cursor es una mira, sale un aviso flotante, las fincas y los
-//    marcadores no se eligen y un clic emite onColocar(lat, lon) con 6 decimales. `pin` ([lat, lon]) pinta la chincheta
-//    (cae con rebote corto y onda al colocarla con el clic; si se editan las coordenadas a mano, solo se mueve).
 //  · Ganchos para el JS de animaciones: el canvas (.maplibregl-canvas, preserveDrawingBuffer), el evento
 //    window «parc:mapa-listo» (primer idle) y «parc:marcadores» (detail.nodos: los .pm-tag recién creados).
 //
@@ -310,18 +307,7 @@ function actualizarFicha(el, f) {
 }
 
 // ------------------------------------------------------------------------------------------ componente
-// Chincheta del alta: un contenedor (el elemento del marcador, con el transform de MapLibre) y dentro la chincheta y la onda,
-// que son las que se animan (CSS en alta.css).
-const SVG_PIN = '<svg viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39C15 39 2 25 2 14.5a13 13 0 0126 0C28 25 15 39 15 39z"/><circle cx="15" cy="14.5" r="5"/></svg>';
-function crearChincheta() {
-  const el = document.createElement("div");
-  el.className = "pm-pin";
-  el.innerHTML = `<span class="pm-pin__cuerpo">${SVG_PIN}</span><i class="pm-pin__onda" aria-hidden="true"></i>`;
-  return el;
-}
-const redondear6 = (n) => Math.round(n * 1e6) / 1e6;
-
-export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, resaltada = 0, capa = "estado", fondo = "mapa", tresd = false, colocando = false, pin = [], onSeleccionar, onColocar }) {
+export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, resaltada = 0, capa = "estado", fondo = "mapa", tresd = false, onSeleccionar }) {
   const caja = useRef(null);
   const mapa = useRef(null);
   const marcas = useRef(new Map()); // id → { marker, el }
@@ -331,8 +317,6 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
   const estadosPuestos = useRef(new Set()); // ids con feature-state de capa
   const estadosMarcados = useRef({ dest: 0, hl: 0 });
   const olas = useRef([]);
-  const chincheta = useRef(null); // marcador de la chincheta del alta
-  const clicColocar = useRef(""); // «lat,lon» del último clic en modo colocar (para animar la caída solo entonces)
   const avisadoListo = useRef(false);
   const [listo, setListo] = useState(false);
   const [sinWebgl, setSinWebgl] = useState(false);
@@ -340,7 +324,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
   const [cerrada, setCerrada] = useState(false); // ficha cerrada con su botón (hasta elegir otra finca)
   // Últimos valores para los manejadores que se crean una sola vez.
   const vivo = useRef({});
-  vivo.current = { fincas, destacada, seleccionada, resaltada, capa, fondo, tresd, elegir: onSeleccionar, cerrada, colocando, colocar: onColocar };
+  vivo.current = { fincas, destacada, seleccionada, resaltada, capa, fondo, tresd, elegir: onSeleccionar, cerrada };
 
   const ordenOeste = (lista) => [...lista].filter(conCoords).sort((a, b) => a.lon - b.lon);
 
@@ -401,18 +385,11 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
       if (map.getTerrain()) map.setTerrain(null);
       if (map.getLayer("sombras")) map.setLayoutProperty("sombras", "visibility", "none");
     });
-    const elegir = (id) => { if (vivo.current.colocando) return; setCerrada(false); vivo.current.elegir?.(id); };
-    // Modo colocar: un clic en cualquier sitio del mapa fija la chincheta.
-    map.on("click", (e) => {
-      if (!vivo.current.colocando) return;
-      const lat = redondear6(e.lngLat.lat), lon = redondear6(e.lngLat.lng);
-      clicColocar.current = `${lat},${lon}`;
-      vivo.current.colocar?.(lat, lon);
-    });
+    const elegir = (id) => { setCerrada(false); vivo.current.elegir?.(id); };
     map.on("click", "fincas-punto", (e) => elegir(e.features[0].properties.id));
     map.on("click", "fincas-relleno", (e) => elegir(e.features[0].properties.id));
     for (const id of ["fincas-punto", "fincas-relleno"]) {
-      map.on("mouseenter", id, () => { if (!vivo.current.colocando) map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
       map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
     }
     // Tema claro/oscuro: se vuelven a leer los tokens y se repinta todo.
@@ -426,7 +403,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
     return () => {
       tema.disconnect(); medida.disconnect();
       olas.current.forEach(clearTimeout);
-      marcasMapa.clear(); ficha.current = null; chincheta.current = null;
+      marcasMapa.clear(); ficha.current = null;
       map.remove(); mapa.current = null;
     };
   }, []);
@@ -457,7 +434,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
       let m = marcas.current.get(f.id);
       if (!m) {
         const el = crearEtiqueta(f);
-        el.addEventListener("click", () => { if (vivo.current.colocando) return; setCerrada(false); vivo.current.elegir?.(f.id); });
+        el.addEventListener("click", () => { setCerrada(false); vivo.current.elegir?.(f.id); });
         m = { el, marker: new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([f.lon, f.lat]).addTo(map) };
         marcas.current.set(f.id, m);
         nuevos.push(el);
@@ -594,31 +571,6 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
     aplicarPaleta(map, caja.current, fondo); // el tono de los rasters depende del fondo
   }, [fondo, listo]);
 
-  // Chincheta del alta: aparece con las coordenadas del formulario, se mueve si se editan y se quita al salir del modo.
-  useEffect(() => {
-    const map = mapa.current;
-    if (!map || !listo) return;
-    if (pin.length !== 2) {
-      if (chincheta.current) { chincheta.current.remove(); chincheta.current = null; }
-      return;
-    }
-    const [lat, lon] = pin;
-    const dePulsacion = clicColocar.current === `${redondear6(lat)},${redondear6(lon)}`;
-    if (!chincheta.current) {
-      chincheta.current = new maplibregl.Marker({ element: crearChincheta(), anchor: "bottom" }).setLngLat([lon, lat]).addTo(map);
-      chincheta.current.getElement().style.zIndex = "5";
-    } else {
-      chincheta.current.setLngLat([lon, lat]);
-    }
-    if (dePulsacion) {
-      clicColocar.current = "";
-      const el = chincheta.current.getElement();
-      el.classList.remove("is-cae");
-      void el.offsetWidth; // reinicia la animación de caída y de onda
-      el.classList.add("is-cae");
-    }
-  }, [pin[0], pin[1], listo]);
-
   // Vista 3D: el relieve se levanta y la cámara se inclina (y al revés, suave). Con «reducir movimiento», sin animación.
   useEffect(() => {
     const map = mapa.current;
@@ -648,14 +600,8 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
   );
 
   return (
-    <div className={colocando ? "pm pm--colocando" : "pm"}>
+    <div className="pm">
       <div ref={caja} className="pm__lienzo" role="region" aria-label="Mapa de las fincas" />
-      <p className={colocando ? "pm__colocar is-abierto" : "pm__colocar"} role="status" aria-hidden={!colocando}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="6.5" /><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5" />
-        </svg>
-        Haz clic en el mapa para situar la finca
-      </p>
       {tresd && sinRelieve && !sinWebgl ? (
         <p className="pm__aviso pm__aviso--arriba">No se ha podido cargar el relieve: el mapa solo se inclina.</p>
       ) : null}
