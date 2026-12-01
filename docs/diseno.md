@@ -164,6 +164,12 @@ fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo)
   horas»). Con «reducir movimiento» la reproducción salta cada 400 ms y no hay mezcla de colores. En el móvil, al fijar
   una hora o reproducir la hoja baja a «asomada» para ver el mapa.
 - **Demetreo** (`mascota.js`) avisa en el mapa cuando hay una finca fuera de margen; en esta pantalla solo se oculta su pie.
+- **Aviso de alerta nueva** (todas las pantallas con sesión). `state/avisos.py` mira `GET /api/alerts` cada 10 s
+  desde el layout y, cuando el motor abre una alerta nueva, Demetreo se asoma por abajo (`mascota.js`) con la
+  misma frase que la tarjeta de la finca («Falta agua en Bancal 3 · El suelo está al 18 % (mínimo 25 %). Revisa el
+  riego.») y «Ver en el panel» de esa finca. Usa el margen que había cuando saltó. Si entran varias, «3 alertas
+  nuevas». Lo que ya había al entrar no se avisa. De paso pone el contador real de la barra en todas las pantallas.
+  Las alertas de ejemplo del prototipo solo salen en las pantallas sin datos de la API (botón «Simular alerta»).
 - **Guía de Demetreo** («enséñame los avisos», momento de la demo). Si alguna finca está fuera de margen o sin señal, la
   burbuja de encima de la franja dice cuál es la más urgente y ofrece «Enséñame las N». Al pulsarla, en su sitio sale
   un bocadillo con Demetreo de pie encima (pose «señal», apuntando al mapa con el cetro). Recorre una a una las fincas
