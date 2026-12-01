@@ -175,6 +175,10 @@ class ParcelaState(rx.State):
         return bool(self.tarjetas)
 
     @rx.var
+    def tareas_pendientes(self) -> int:
+        return sum(1 for t in self.tareas if not t.get("hecha"))
+
+    @rx.var
     def api_url(self) -> str:
         return api.base_url()
 

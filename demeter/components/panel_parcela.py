@@ -42,7 +42,17 @@ from demeter.state.parcela_vista import TarjetaSensor
 S = ParcelaState
 
 
-# ---------------------------------------------------------------- 2 · lo que pide atención
+# ---------------------------------------------------------------- detalle (debajo del centro de mando)
+# Mismo lenguaje que el resto de la web (assets/proto/app.css): secciones con cabecera mono y raya de
+# tinta (.sec, .sec__h), tarjetas de cristal (.glass), cifras grandes en Mona Sans estrecha, pastillas
+# (.pill) y la tabla .tbl. Las clases propias empiezan por «dt-» (assets/app/parcela.css).
+
+
+def _cabecera_sec(titulo, *derecha: rx.Component) -> rx.Component:
+    return rx.el.div(rx.el.h3(titulo), *derecha, class_name="sec__h")
+
+
+# ---------------------------------------------------------------- 2 · hoy: lo que pide atención y tareas
 def _tarea(t: rx.Var) -> rx.Component:
     return rx.el.li(
         rx.el.label(
@@ -51,75 +61,110 @@ def _tarea(t: rx.Var) -> rx.Component:
                 checked=t["hecha"].to(bool),
                 disabled=~S.puede_marcar | (S.marcando != 0),
                 on_change=lambda v: S.marcar_tarea(t["alerta_id"].to(int), v),
+                class_name="dt-tarea__in",
             ),
-            rx.el.span(rx.el.b(t["texto"]), rx.el.small(t["cuando"])),
+            rx.el.span(class_name="dt-tarea__caja", aria_hidden="true"),
+            rx.el.span(rx.el.b(t["texto"]), rx.el.small(t["cuando"]), class_name="dt-tarea__txt"),
         ),
-        class_name=rx.cond(t["hecha"].to(bool), "pd-tarea hecha", "pd-tarea " + t["tono"].to(str)),
+        class_name=rx.cond(t["hecha"].to(bool), "dt-tarea is-hecha", "dt-tarea is-" + t["tono"].to(str)),
     )
 
 
-def _atencion() -> rx.Component:
+def _hoy() -> rx.Component:
     return rx.el.section(
+        _cabecera_sec(
+            rx.fragment("Hoy en ", S.nombre),
+            rx.el.span(rx.el.i(), S.estado_texto, class_name="pd-estado " + S.estado_clase),
+        ),
         rx.el.div(
-            rx.el.p(S.atencion_titulo, class_name="pd-at__t"),
-            rx.el.p(S.atencion_texto),
-            class_name="pd-at__principal " + S.atencion_tono,
-        ),
-        rx.cond(
-            S.avisos.length() > 0,
-            rx.el.ul(
-                rx.foreach(S.avisos, lambda a: rx.el.li(a["texto"], class_name=a["tono"])),
-                class_name="pd-at__avisos",
+            rx.el.article(
+                rx.el.p("Lo que pide atención", class_name="kick"),
+                rx.el.h2(S.atencion_titulo, class_name="dt-foco__t"),
+                rx.el.p(S.atencion_texto, class_name="dt-foco__txt"),
+                rx.cond(
+                    S.avisos.length() > 0,
+                    rx.el.ul(
+                        rx.foreach(S.avisos, lambda a: rx.el.li(rx.el.i(), a["texto"], class_name="is-" + a["tono"].to(str))),
+                        class_name="dt-avisos",
+                    ),
+                ),
+                class_name="dt-foco glass is-" + S.atencion_tono,
+                aria_live="polite",
             ),
-        ),
-        rx.cond(
-            S.tareas.length() > 0,
-            rx.el.div(
-                rx.el.h2("Tareas de hoy", class_name="pd-sub"),
-                rx.el.ul(rx.foreach(S.tareas, _tarea), class_name="pd-tareas"),
-                rx.cond(~S.puede_marcar, rx.el.small("Solo un técnico o un administrador puede tacharlas.")),
+            rx.el.article(
+                rx.el.div(
+                    rx.el.p("Tareas de hoy", class_name="kick"),
+                    rx.el.span(S.tareas_pendientes, rx.el.small(" pendientes"), class_name="dt-tareas__n"),
+                    class_name="dt-tareas__h",
+                ),
+                rx.cond(
+                    S.tareas.length() > 0,
+                    rx.el.ul(rx.foreach(S.tareas, _tarea), class_name="dt-tareas__l"),
+                    rx.el.p("Nada que hacer hoy en esta parcela.", class_name="dt-vacio__txt"),
+                ),
+                rx.cond(~S.puede_marcar, rx.el.small("Solo un técnico o un administrador puede tacharlas.", class_name="dt-nota")),
+                class_name="dt-tareas glass",
             ),
+            class_name="dt-hoy",
         ),
-        class_name="pd-at",
-        aria_label="Lo que pide atención",
-        aria_live="polite",
+        class_name="sec",
+        aria_label="Lo que pide atención hoy",
     )
 
 
 # ---------------------------------------------------------------- 6 · agua
 def _deposito(d: rx.Var) -> rx.Component:
     return rx.el.div(
-        rx.el.div(rx.el.span(d["nombre"]), rx.el.b(d["pct"])),
-        rx.el.div(rx.el.i(style={"width": d["ancho"]}), class_name="pd-agua__bar"),
-        rx.el.small(d["litros"]),
-        class_name="pd-agua__dep " + d["clase"].to(str),
+        rx.el.div(rx.el.span(d["nombre"]), rx.el.b(d["pct"]), class_name="dt-dep__h"),
+        rx.el.div(rx.el.i(style={"width": d["ancho"]}), class_name="dt-dep__bar"),
+        rx.el.small(d["litros"], class_name="mono"),
+        class_name="dt-dep " + d["clase"].to(str),
     )
 
 
 def _agua() -> rx.Component:
     return rx.el.section(
-        rx.el.h2("Agua", class_name="pd-sub"),
+        _cabecera_sec("Agua", rx.cond(S.agua_hay, rx.el.span(S.agua_pct, " de capacidad", class_name="dt-sec__dato"))),
         rx.cond(
             S.agua_hay,
-            rx.fragment(
-                rx.el.p(rx.el.b(S.agua_total), " disponibles · ", S.agua_pct, class_name="pd-agua__total"),
-                rx.cond(S.agua_autonomia != "", rx.el.p(S.agua_autonomia, class_name="pd-agua__aut")),
-                rx.foreach(S.depositos, _deposito),
-                rx.cond(
-                    S.reparto.length() > 0,
-                    rx.el.div(
-                        rx.el.small("Reparto propuesto hoy", class_name="pd-agua__k"),
-                        rx.foreach(
-                            S.reparto,
-                            lambda r: rx.el.p(rx.el.span(r["zona"]), rx.el.b(r["litros"]), rx.el.small(r["pct"]), title=r["motivo"]),
-                        ),
-                        class_name="pd-agua__reparto",
-                    ),
+            rx.el.div(
+                rx.el.article(
+                    rx.el.p("Disponible ahora", class_name="kick"),
+                    rx.el.p(S.agua_total, class_name="dt-cifra"),
+                    rx.cond(S.agua_autonomia != "", rx.el.p(S.agua_autonomia, class_name="dt-agua__aut")),
+                    rx.el.div(rx.foreach(S.depositos, _deposito), class_name="dt-deps"),
+                    class_name="dt-agua__total glass",
                 ),
+                rx.el.article(
+                    rx.el.p("Reparto propuesto hoy", class_name="kick"),
+                    rx.cond(
+                        S.reparto.length() > 0,
+                        rx.el.ul(
+                            rx.foreach(
+                                S.reparto,
+                                lambda r: rx.el.li(
+                                    rx.el.b(r["pct"]),
+                                    rx.el.span(r["zona"], rx.el.small(r["motivo"])),
+                                    rx.el.em(r["litros"], class_name="mono"),
+                                    title=r["motivo"],
+                                ),
+                            ),
+                            class_name="dt-reparto",
+                        ),
+                        rx.el.p("Hoy no hay reparto: no toca regar.", class_name="dt-vacio__txt"),
+                    ),
+                    class_name="dt-agua__rep glass",
+                ),
+                class_name="dt-agua",
             ),
-            rx.el.p("Esta parcela no tiene depósitos con datos.", class_name="pd-aviso"),
+            rx.el.div(
+                rx.el.p("Sin depósitos", class_name="kick"),
+                rx.el.p("Esta parcela no tiene depósitos con datos.", class_name="dt-vacio__txt"),
+                class_name="dt-vacio glass",
+            ),
         ),
-        class_name="pd-agua",
+        class_name="sec",
+        aria_label="Agua",
     )
 
 
@@ -127,22 +172,18 @@ def _agua() -> rx.Component:
 def _tarjeta(t: TarjetaSensor) -> rx.Component:
     return rx.el.button(
         rx.el.div(
-            rx.el.span(rx.el.b(t.nombre), rx.el.small(t.descripcion, " · ", t.id)),
-            rx.el.span(rx.el.i(), t.etiqueta, class_name="pd-sen__st"),
-            class_name="pd-sen__h",
+            rx.el.span(t.nombre, class_name="kick"),
+            rx.el.span(rx.el.i(), t.etiqueta, class_name="dt-sen__st"),
+            class_name="dt-sen__h",
         ),
-        rx.el.p(t.valor, rx.el.small(t.unidad), class_name="pd-sen__v"),
+        rx.el.p(t.valor, rx.el.small(t.unidad), class_name="dt-sen__v"),
         rx.el.div(
-            rx.el.span(style={"left": t.banda_ini.to_string() + "%", "width": t.banda_ancho.to_string() + "%"}),
-            rx.cond(t.pos_valor >= 0, rx.el.i(style={"left": t.pos_valor.to_string() + "%"})),
-            class_name="pd-sen__bar",
+            rx.el.span(class_name="dt-sen__band", style={"left": t.banda_ini.to_string() + "%", "width": t.banda_ancho.to_string() + "%"}),
+            rx.cond(t.pos_valor >= 0, rx.el.span(class_name="dt-sen__dot", style={"left": t.pos_valor.to_string() + "%"})),
+            class_name="dt-sen__bar",
             title="Margen " + t.margen,
         ),
-        rx.el.div(
-            rx.el.span("margen ", t.margen),
-            rx.cond(t.hora != "", rx.el.span(t.hora)),
-            class_name="pd-sen__pie",
-        ),
+        rx.el.div(rx.el.span("margen ", t.margen), rx.cond(t.hora != "", rx.el.span(t.hora)), class_name="dt-sen__pie mono"),
         rx.cond(
             t.sparkline != "",
             rx.el.svg(
@@ -150,6 +191,7 @@ def _tarjeta(t: TarjetaSensor) -> rx.Component:
                 view_box="0 0 100 30",
                 preserve_aspect_ratio="none",
                 aria_hidden="true",
+                class_name="dt-sen__spark",
             ),
         ),
         rx.cond(
@@ -157,21 +199,35 @@ def _tarjeta(t: TarjetaSensor) -> rx.Component:
             rx.el.p(
                 t.texto_tendencia,
                 rx.cond(t.prevision != "", rx.el.span(" · ", rx.el.em(t.prevision))),
-                class_name="pd-sen__prev",
+                class_name="dt-sen__prev",
             ),
         ),
+        rx.el.small(t.descripcion, " · ", t.id, class_name="dt-sen__id mono"),
         type="button",
         on_click=S.elegir_sensor(t.id),
         aria_pressed=rx.cond(S.sensor_sel == t.id, "true", "false"),
-        class_name="pd-sen " + t.clase,
+        class_name="dt-sen glass " + t.clase,
     )
 
 
 def _tarjetas() -> rx.Component:
-    return rx.cond(
-        S.hay_sensores,
-        rx.el.section(rx.foreach(S.tarjetas, _tarjeta), class_name="pd-sens", aria_label="Sensores"),
-        rx.el.p("Esta parcela todavía no tiene sensores.", class_name="pd-aviso"),
+    return rx.el.section(
+        _cabecera_sec(
+            rx.fragment("Sensores · ", S.tarjetas.length()),
+            rx.el.span(S.resumen, class_name="dt-sec__dato"),
+            rx.cond(S.en_vivo, rx.el.span(rx.el.i(), "En directo", class_name="pd-vivo")),
+        ),
+        rx.cond(
+            S.hay_sensores,
+            rx.el.div(rx.foreach(S.tarjetas, _tarjeta), class_name="dt-sens"),
+            rx.el.div(
+                rx.el.p("Sin sensores", class_name="kick"),
+                rx.el.p("Esta parcela todavía no tiene sensores.", class_name="dt-vacio__txt"),
+                class_name="dt-vacio glass",
+            ),
+        ),
+        class_name="sec",
+        aria_label="Sensores",
     )
 
 
@@ -225,61 +281,86 @@ def _grafica() -> rx.Component:
         aria_pressed=rx.cond(S.rango == r["id"], "true", "false"),
         on_click=S.elegir_rango(r["id"]),
     )
+    vacio = rx.el.div(
+        rx.el.p("Sin lecturas", class_name="kick"),
+        rx.el.p(S.aviso_grafica, class_name="dt-vacio__txt"),
+        rx.cond(
+            S.rango != "30d",
+            rx.el.button(
+                "Ver un rango más largo →",
+                type="button",
+                class_name="pill pill--s",
+                on_click=S.elegir_rango(rx.cond(S.rango == "24h", "7d", "30d")),
+            ),
+        ),
+        class_name="dt-vacio dt-vacio--graf",
+    )
     return rx.el.section(
         rx.el.div(
-            rx.el.h2(S.titulo_grafica, rx.el.small("margen ", S.margen_sel)),
-            rx.el.div(rx.foreach(S.rangos, boton_rango), class_name="pd-graf__tools"),
-            rx.el.button("Exportar CSV ↓", type="button", class_name="pill pill--s", on_click=S.exportar_csv),
-            class_name="pd-graf__h",
+            rx.el.h3("Histórico · ", S.titulo_grafica),
+            rx.el.span("margen ", S.margen_sel, class_name="dt-sec__dato"),
+            rx.el.div(rx.foreach(S.rangos, boton_rango), class_name="seg"),
+            rx.el.button("Exportar CSV ↓", type="button", class_name="pill pill--s pill--ink", on_click=S.exportar_csv),
+            class_name="sec__h dt-graf__h",
         ),
         rx.cond(
             S.stats.length() > 0,
             rx.el.div(
                 rx.foreach(
                     S.stats,
-                    lambda st: rx.el.div(rx.el.small(st["k"]), rx.el.b(st["v"]), rx.el.i(st["u"]), class_name=st["clase"]),
+                    lambda st: rx.el.div(
+                        rx.el.small(st["k"], class_name="kick"),
+                        rx.el.p(st["v"], rx.el.small(st["u"]), class_name="dt-cifra dt-cifra--m"),
+                        class_name="dt-stat " + st["clase"].to(str),
+                    ),
                 ),
-                class_name="pd-stats",
+                class_name="dt-stats",
             ),
         ),
-        rx.cond(
-            S.cargando_grafica,
-            rx.el.p("Cargando la gráfica…", class_name="pd-aviso"),
+        rx.el.div(
             rx.cond(
-                S.aviso_grafica != "",
-                rx.el.p(S.aviso_grafica, class_name="pd-aviso"),
-                rx.el.div(
-                    _lienzo(),
-                    rx.el.div(
-                        rx.el.span("media", class_name="media"),
-                        rx.el.span("mín–máx del tramo", class_name="rango"),
-                        rx.el.span("margen", class_name="margen"),
-                        rx.cond(S.hay_prevision, rx.el.span("previsión 24 h", class_name="prev")),
-                        class_name="pd-leyenda",
+                S.cargando_grafica,
+                rx.el.div(rx.el.p("Cargando", class_name="kick"), rx.el.p("Pidiendo el histórico…", class_name="dt-vacio__txt"), class_name="dt-vacio dt-vacio--graf"),
+                rx.cond(
+                    S.aviso_grafica != "",
+                    vacio,
+                    rx.fragment(
+                        _lienzo(),
+                        rx.el.div(
+                            rx.el.span("media", class_name="media"),
+                            rx.el.span("mín–máx del tramo", class_name="rango"),
+                            rx.el.span("margen", class_name="margen"),
+                            rx.cond(S.hay_prevision, rx.el.span("previsión 24 h", class_name="prev")),
+                            class_name="pd-leyenda mono",
+                        ),
                     ),
-                    class_name="pd-graf__lienzo",
                 ),
             ),
+            class_name="dt-graf glass",
         ),
         rx.cond(
             S.filas.length() > 0,
-            rx.el.table(
-                rx.el.thead(rx.el.tr(rx.el.th("Tramo"), rx.el.th("Media"), rx.el.th("Mín–máx"), rx.el.th("Estado"))),
-                rx.el.tbody(
-                    rx.foreach(
-                        S.filas,
-                        lambda f: rx.el.tr(
-                            rx.el.td(f["fecha"], class_name="mono"),
-                            rx.el.td(f["valor"]),
-                            rx.el.td(f["rango"]),
-                            rx.el.td(f["estado"], class_name=f["clase"]),
-                        ),
-                    )
+            rx.el.div(
+                rx.el.p("Últimos tramos", class_name="kick"),
+                rx.el.table(
+                    rx.el.thead(rx.el.tr(rx.el.th("Tramo"), rx.el.th("Media"), rx.el.th("Mín–máx"), rx.el.th("Estado"))),
+                    rx.el.tbody(
+                        rx.foreach(
+                            S.filas,
+                            lambda f: rx.el.tr(
+                                rx.el.td(f["fecha"], class_name="mono"),
+                                rx.el.td(f["valor"]),
+                                rx.el.td(f["rango"]),
+                                rx.el.td(f["estado"], class_name=f["clase"]),
+                            ),
+                        )
+                    ),
+                    class_name="tbl",
                 ),
-                class_name="tbl",
+                class_name="dt-tabla",
             ),
         ),
-        class_name="pd-graf",
+        class_name="sec",
         aria_label="Histórico del sensor",
     )
 
@@ -617,11 +698,11 @@ def _detalle() -> rx.Component:
                 rx.el.a("Parcelas", href="/parcelas"), " › ", S.nombre,
                 class_name="pd__migas", aria_label="Migas",
             ),
-            _atencion(),
+            _hoy(),
             _tarjetas(),
             _grafica(),
-            rx.el.div(_agua(), class_name="pd-clima"),
-            class_name="page__in pd",
+            _agua(),
+            class_name="page__in pd dt",
         ),
         class_name="page page--below",
         id="contenido",
