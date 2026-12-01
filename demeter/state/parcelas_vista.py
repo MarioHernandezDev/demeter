@@ -34,6 +34,24 @@ NOMBRES_TIPO: dict[str, str] = {
     "nivel_deposito": "Depósito",
 }
 
+def _zona(sensor: dict) -> str:
+    """El nombre que el agricultor le dio al sensor o a su sitio («Bancal 3», «Estación norte»); vacío si no hay."""
+    return (sensor.get("description") or "").strip()
+
+
+def _tipo_legible(sensor: dict) -> str:
+    """El tipo de sensor en claro («Humedad del suelo»), nunca su código («h001»)."""
+    tipo = sensor.get("type", "")
+    return NOMBRES_TIPO.get(tipo, tipo.replace("_", " ").capitalize() or "Sensor")
+
+
+def _el_sensor(sensor: dict) -> str:
+    """«el sensor de humedad del suelo (Bancal 3)»: cómo se nombra un sensor en una frase. El código (a001) no sale:
+    el agricultor no lo conoce; queda solo en el texto de ayuda (``title``) de los puntos de la ficha."""
+    zona = _zona(sensor)
+    return f"el sensor de {_tipo_legible(sensor).lower()}" + (f" ({zona})" if zona else "")
+
+
 # Foto de la tarjeta según el cultivo, mientras la BD no guarde una por parcela.
 # Son las imágenes del prototipo (assets/proto/img).
 FOTOS_CULTIVO: dict[str, str] = {
@@ -292,7 +310,8 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: b
     if fuera:
         s = fuera[0]
         sensor, last = s["sensor"], s.get("last") or {}
-        tipo, sitio = sensor.get("type", ""), sensor.get("description") or sensor.get("id", "")
+        tipo, zona = sensor.get("type", ""), _zona(sensor)
+        sitio = zona or "el suelo"  # «Regar Bancal 3» / «Regar el suelo»
         valor, unidad = last.get("value"), sensor.get("unit", "")
         if s["status"] == "LOW":
             limite = f"mínimo {_num(sensor.get('threshold_low'), unidad)}"
@@ -307,7 +326,7 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: b
                     "texto": f"El suelo está al {_num(valor, unidad)} ({limite}). Revisa el riego.", "tono": "alerta"}
         nombre = NOMBRES_TIPO.get(tipo, tipo)
         alto_bajo = "baja" if s["status"] == "LOW" else "alta"
-        return {"titulo": f"{nombre} {alto_bajo} en {sitio}",
+        return {"titulo": f"{nombre} {alto_bajo}" + (f" en {zona}" if zona else ""),
                 "texto": f"Marca {_num(valor, unidad)} ({limite}).", "tono": "alerta"}
     if sin_senal:
         s = sin_senal[0]
@@ -316,7 +335,7 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: b
         cuanto = hace(last.get("timestamp"), ahora).removeprefix("hace ")
         desde = f" desde hace {cuanto}" if last.get("timestamp") else ""
         return {"titulo": f"{nombre} sin señal",
-                "texto": f"El sensor {sensor.get('id', '')} no envía datos{desde}. Revísalo.",
+                "texto": f"{_el_sensor(sensor)[0].upper()}{_el_sensor(sensor)[1:]} no envía datos{desde}. Revísalo.",
                 "tono": "sin_senal"}
     if not snaps or all(not s.get("last") for s in snaps):
         return {"titulo": "Esperando datos", "texto": "Los sensores aún no han enviado lecturas.", "tono": "sin_datos"}
@@ -371,7 +390,9 @@ def finca(
         sen, last = s["sensor"], s.get("last") or {}
         nombre = NOMBRES_TIPO.get(sen.get("type", ""), sen.get("type", ""))
         valor = _num(last.get("value"), sen.get("unit", "")) if last else "sin datos"
-        puntos.append({"estado": e, "titulo": f"{sen.get('id', '')} · {nombre} · {valor}"})
+        # Texto de ayuda de cada punto: primero lo que entiende el agricultor; el código del sensor, al final.
+        zona = _zona(sen)
+        puntos.append({"estado": e, "titulo": " · ".join(t for t in (nombre, zona, valor, sen.get("id", "")) if t)})
 
     crit = {"nombre": "", "valor": "—", "alerta": False, "puntos": "", "umbral_y": -1, "hueco": "", "desde": ""}
     if critico:
@@ -568,10 +589,10 @@ def texto_sin_senal(n: int, total: int) -> str:
 
 # ---------------------------------------------------------------------------------------- 24 horas
 HORAS_TIRA = 24
-CERCA = 0.10  # «cerca del límite»: a menos de un 10 % del rango del umbral
+CERCA = 0.10  # «cerca del margen»: a menos de un 10 % del rango del umbral
 TEXTO_HORA = {
     "ok": "en margen",
-    "cerca": "cerca del límite",
+    "cerca": "cerca del margen",
     "alerta": "fuera de margen",
     "sin_senal": "algún sensor callado",
     "sin_datos": "sin lecturas",
@@ -645,19 +666,20 @@ def tira_24h(sensores: list[dict], lecturas: dict[str, list[dict]], ahora: datet
 def _tarea_texto(tipo_alerta: str, sensor: dict, riego: dict | None) -> tuple[str, str]:
     """(qué hacer, cuándo) para una alerta abierta."""
     tipo = sensor.get("type", "")
-    sitio = sensor.get("description") or sensor.get("id", "")
+    zona = _zona(sensor)
+    sitio = zona or "el suelo"
     if tipo_alerta == "OFFLINE":
-        return f"Revisar el sensor {sensor.get('id', '')} ({sitio})", "hoy: no envía datos"
+        return f"Revisar {_el_sensor(sensor)}", "hoy: no envía datos"
     if tipo == "humedad_suelo" and tipo_alerta == "LOW":
         if riego and riego.get("action") == "irrigate" and riego.get("summary"):
             return f"Regar {sitio}", riego["summary"]
         return f"Regar {sitio}", "hoy: el suelo está por debajo del mínimo"
     if tipo == "humedad_suelo":
-        return f"Revisar si hay encharcamiento en {sitio}", "hoy: el suelo está por encima del máximo"
+        return f"Revisar si hay encharcamiento en {zona or 'el suelo'}", "hoy: el suelo está por encima del máximo"
     if tipo == "nivel_deposito" and tipo_alerta == "LOW":
-        return f"Rellenar {sitio}", "hoy: el depósito está bajo"
+        return f"Rellenar {zona or 'el depósito'}", "hoy: el depósito está bajo"
     nombre = NOMBRES_TIPO.get(tipo, tipo).lower()
-    return f"Vigilar la {nombre} en {sitio}", "hoy: " + ("por debajo del mínimo" if tipo_alerta == "LOW" else "por encima del máximo")
+    return f"Vigilar la {nombre}" + (f" en {zona}" if zona else ""), "hoy: " + ("por debajo del mínimo" if tipo_alerta == "LOW" else "por encima del máximo")
 
 
 def _categoria(a: dict, sensor: dict) -> str:

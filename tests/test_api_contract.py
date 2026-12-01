@@ -48,11 +48,12 @@ def test_dashboard_lo_entiende_la_interfaz():
     assert ui.sensors and ui.parcel.name
 
 
-def test_sensores_y_umbrales_solo_admin():
+def test_sensores_y_umbrales_admin_y_tecnico():
     assert len(client.get("/api/parcels/1/sensors", headers=auth()).json()) == 5
     body = {"threshold_high": 40}
-    assert client.patch("/api/sensors/t001", json=body, headers=auth("tecnico")).status_code == 403
-    assert client.patch("/api/sensors/t001", json=body, headers=auth("admin")).json()["threshold_high"] == 40
+    assert client.patch("/api/sensors/t001", json=body, headers=auth("lector")).status_code == 403
+    assert client.patch("/api/sensors/t001", json=body, headers=auth("tecnico")).json()["threshold_high"] == 40
+    assert client.patch("/api/sensors/t001", json={"threshold_high": 41}, headers=auth("admin")).json()["threshold_high"] == 41
     colocar = {"latitude": 36.7, "longitude": -3.4}
     assert client.patch("/api/sensors/t001", json=colocar, headers=auth("tecnico")).status_code == 200
 

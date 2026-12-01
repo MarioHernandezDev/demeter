@@ -272,7 +272,7 @@ class Sensor(BaseModel):
 class SensorUpdate(BaseModel):
     """Cuerpo de ``PATCH /api/sensors/{id}``. Solo se cambian los campos enviados.
 
-    Cambiar umbrales: solo admin. Colocar el sensor en el mapa (latitud/longitud): admin o tecnico.
+    Cambiar umbrales y colocar el sensor en el mapa (latitud/longitud): admin o tecnico (el lector, 403).
     Un campo ausente no se toca; un campo con ``null`` lo deja vacío (así se quita un umbral).
     ``is_active`` no admite ``null``.
     """

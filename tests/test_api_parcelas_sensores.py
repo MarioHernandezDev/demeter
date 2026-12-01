@@ -130,12 +130,16 @@ def test_el_lector_no_ve_los_sensores_desactivados_pero_el_tecnico_si():
     assert "t001" in ids("tecnico") and "t001" in ids("admin")
 
 
-def test_umbrales_los_cambia_solo_el_admin():
+def test_umbrales_los_cambian_admin_y_tecnico_y_el_lector_no():
     body = {"threshold_low": 10, "threshold_high": 30}
-    assert client.patch("/api/sensors/t001", json=body, headers=auth("tecnico")).status_code == 403
     assert client.patch("/api/sensors/t001", json=body, headers=auth("lector")).status_code == 403
-    r = client.patch("/api/sensors/t001", json=body, headers=auth("admin"))
-    assert r.status_code == 200 and (r.json()["threshold_low"], r.json()["threshold_high"]) == (10, 30)
+    for rol, nuevo in (("tecnico", (10, 30)), ("admin", (12, 32))):
+        r = client.patch("/api/sensors/t001", json={"threshold_low": nuevo[0], "threshold_high": nuevo[1]},
+                         headers=auth(rol))
+        assert r.status_code == 200 and (r.json()["threshold_low"], r.json()["threshold_high"]) == nuevo, rol
+    # el lector no pudo cambiar nada: lo último guardado es lo del admin
+    s0 = next(x for x in client.get("/api/parcels/1/sensors", headers=auth()).json() if x["id"] == "t001")
+    assert (s0["threshold_low"], s0["threshold_high"]) == (12, 32)
 
 
 def test_minimo_menor_que_maximo_tambien_contra_lo_guardado():

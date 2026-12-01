@@ -173,11 +173,39 @@ fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo)
 - **Pendiente:** escuchar el WebSocket en vez de refrescar,
   y que el panel abra la finca pedida.
 
+## Ajustes: márgenes de los sensores (C5, #32)
+
+`/ajustes` es la pantalla para decidir **cuándo avisa cada sensor**. En la interfaz se dice siempre «margen» (en la API
+y el código, `threshold_low` / `threshold_high`). Mismo sistema visual que Parcelas (superficies, radios 24/16/10,
+sombras de anillo, curvas `--ease-out`), con variables propias `--a-*` en `assets/ajustes/ajustes.css`; la tipografía es la de la app.
+
+- **Estructura:** título y una frase de ayuda (qué es el margen; se aplica desde la siguiente lectura y no toca alertas
+  pasadas), selector de finca (solo las activas; `?parcela=2` abre una) y una tarjeta por sensor: nombre legible (el código,
+  `t001`, pequeño y atenuado), estado (En margen · Fuera de margen · Sin señal · Esperando datos), última lectura y su edad.
+  Lo que la maqueta tenía de «Cuenta, datos y API» vive en `/cuenta`, `/usuarios` y `/docs`: aquí solo tres enlaces breves.
+- **Barra del margen:** la banda verde es el margen; debajo, el rango de la semana (`/history?range=7d`): verde la parte
+  que habría quedado dentro, terracota la que habría saltado; raya = media, punto = última lectura. La frase «Con este
+  margen, el X % de las lecturas de la semana habría quedado fuera» se recalcula **sin llamar a la API** mientras se escribe (`AjustesState.filas`). El % es una estimación con mín./media/máx. de cada hora
+  (`ajustes_vista.pct_fuera`), y la pantalla lo dice.
+- **Editar:** dos campos numéricos (coma o punto; vacío = sin límite → `null`), validación en línea (número válido; mínimo <
+  máximo; con el orden al revés la barra sigue enseñando lo guardado), «Guardar» solo si hay cambios válidos (manda **solo el
+  lado cambiado**), «Guardando…», «Guardado» en una región `role="status"` que se recoge a los 2,5 s, «Restablecer», y los
+  errores de la API traducidos (403, 422, red caída, sesión caducada).
+- **Arrastrar:** cada extremo de la banda es un `role="slider"`: se arrastra con el puntero (zona táctil de 44 px) o se mueve
+  con ← → (Mayús ×10, Inicio/Fin). Siempre **rellena los campos**, que son la fuente de verdad (`assets/ajustes/ajustes.js`).
+- **Permiso en un solo sitio:** `ajustes_vista.puede_editar_umbrales(rol)` (admin y técnico: la regla de `PATCH
+  /api/sensors/{id}` desde la PR #106). El lector lo ve todo, con campos de solo lectura, sin botones ni asas y una nota
+  discreta: «Solo un técnico o un admin puede cambiar los márgenes».
+- **Movimiento:** la banda y las marcas se deslizan 260 ms (`left`/`width` con `--ease-out`; sin transición mientras se
+  arrastra), «Guardado» entra con un trazo de 320 ms, los esqueletos laten suave. Con «reducir movimiento» todo es instantáneo.
+- **Estados:** esqueletos al cargar, «No hay sensores en esta parcela», «Todavía no hay parcelas», aviso con «Reintentar» si
+  falla la API. Responsive: 2 columnas desde ~1100 px, 1 en tableta y móvil (campos lado a lado hasta 360 px).
+
 ## Rutas
 
 | Ruta | Acceso | Qué es |
 |---|---|---|
 | `/` | pública | portada. «Ver el panel en vivo» → `/dashboard` con sesión, `/login?next=/dashboard` sin ella |
 | `/login` | pública | acceso (lo conecta a la API C3 #30) |
-| `/dashboard`, `/parcelas`, `/alertas`, `/ajustes` | con sesión | panel con gemelo 3D, parcelas con mapa, alertas y umbrales |
+| `/dashboard`, `/parcelas`, `/alertas`, `/ajustes` | con sesión | panel con gemelo 3D, parcelas con mapa, alertas y márgenes de los sensores |
 | cualquier otra | pública | 404 con Demetreo |

@@ -72,7 +72,7 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | PATCH `/api/parcels/{id}` | admin | Dar de baja o reactivar (`{"is_active": false}`), con todos sus sensores. Reactivar da 409 si ya usas ese nombre en otra parcela activa. **409** al reactivarla si otra parcela activa del mismo propietario ya usa su nombre |
 | PUT `/api/parcels/{id}/boundary` | tecnico | Contorno dibujado (calcula m²). 409 si está de baja; 422 si el contorno no es válido o el repositorio lo rechaza (contorno y superficie van juntos, rangos) |
 | GET `/api/parcels/{id}/sensors` | lector | Sensores (los de baja solo los ve admin o tecnico) |
-| PATCH `/api/sensors/{id}` | tecnico (umbrales: admin) | Umbrales / colocar en el mapa / activar. Solo cambia lo enviado; `null` vacía el campo; el mínimo debe ser menor que el máximo |
+| PATCH `/api/sensors/{id}` | tecnico (admin y técnico; el lector recibe 403) | Umbrales / colocar en el mapa / activar. Solo cambia lo enviado; `null` vacía el campo; el mínimo debe ser menor que el máximo |
 | GET `/api/sensors/{id}/data?from&to&since&limit` | lector | Lecturas de la BD, de antigua a reciente. `from` y `to` (ISO 8601, **ambas incluidas**; sin zona = UTC; `from` > `to` da 422) y/o `since` (excluida). Con más de `limit` (1–1000, 100 por defecto) salen las más recientes de la ventana. Un lector no ve las de un sensor de baja |
 | GET `/api/sensors/{id}/history?range=24h\|7d\|30d` | lector | Histórico **agregado** para las gráficas: por tramo (10 min, 1 h o 6 h, alineados al reloj) mínimo, media, máximo y nº de lecturas, de antiguo a reciente, **sin los tramos vacíos** (un hueco es un hueco en los datos). Trae `summary` del rango (`min`, `avg`, `max`, `count`; `null` sin datos) y los umbrales, para enseñar «cómo fue la semana» junto a los límites. Sobre 600 000 lecturas tarda unos 45 ms |
 | POST `/api/sensors/{id}/data` | `X-API-Key` | Ingesta en vivo. `timestamp` opcional (si falta, hora de llegada; si viene, entre 24 h atrás y 5 min por delante, o 422). Repetida: `stored=false, duplicate=true`. Guarda la lectura y evalúa las alertas en una sola transacción; una lectura atrasada o de un sensor de baja se guarda pero no alerta. **El valor debe estar dentro del rango físico del tipo** (422 si no y no se guarda nada): temperatura -50 a 100 ºC; humedad del suelo y del ambiente y nivel de depósito 0 a 100 %; luminosidad 0 a 200 klx. Tras guardar, avisa por WebSocket (`/ws/parcels/{id}`) y, si hay SMTP configurado, por correo a los administradores y técnicos (ver «Avisos por correo») |
@@ -119,7 +119,7 @@ sensor de tipo `nivel_deposito`, rol `lector`, y modelos nuevos de terreno, agua
 4. **Roles**: contrato con `admin/tecnico/lector`; el README de pantallas solo habla de admin/tecnico.
 5. **Alertas**: el contrato añade `acknowledged` (para PATCH); `message` se genera al crear la alerta.
 6. **Depósitos**: sensor `nivel_deposito` en %; litros = nivel % × capacidad.
-7. **Umbrales**: ¿solo admin los edita? (el contrato lo asume así).
+7. **Umbrales**: los editan **admin y técnico** (decidido: el técnico es quien sabe el margen de cada cultivo); el lector no.
 8. **Reflex**: falta enganchar con `api_transformer` cuando Mario H. suba el esqueleto.
 
 ## IP y límites de intentos

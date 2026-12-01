@@ -3,7 +3,7 @@
    1. Entrada en cascada de los paneles
    ========================================================================== */
 /* Los paneles entran uno tras otro (choreograph): barra de mando → «Por urgencia» → fichas → capas → franja de
-   24 h (sus casillas en barrido) → «Hoy toca» → burbuja de Demetreo → ficha del mapa. Fundido + desplazamiento + blur 6 → 0,
+   24 h (sus casillas en barrido) → «Hoy toca» → burbuja de Demetreo. La ficha del mapa ya no entra aquí: solo existe cuando el usuario elige una finca (mapa.css). Fundido + desplazamiento + blur 6 → 0,
    todo en ≲ 1,8 s. Son animaciones CSS con `backwards`: esperan pausadas (en su primer fotograma) hasta que
    el script quita la pantalla de carga, y al terminar no dejan nada aplicado (la hoja del móvil se
    arrastra con transform y no puede haber una animación por encima). */
@@ -19,7 +19,6 @@
 .parc-tira__horas > .parc-hora { animation: parc-casilla 340ms var(--ease-out) calc(560ms + var(--c, 0) * 17ms) backwards; }
 .parc-hoy { --ent-x: 14px; --ent-y: 0px; animation: parc-entra 480ms var(--ease-out) 560ms backwards; }
 .parc-demetreo { --ent-y: 10px; animation: parc-entra 420ms var(--ease-out) 900ms backwards; }
-.pm-ficha .pm-card { animation-delay: 1100ms; }
 
 /* Las fichas, una tras otra (≈ 40 ms), contando desde que llega cada una */
 .parc-side__lista > .parc-card:nth-child(1) { --cd: 190ms; }
@@ -31,13 +30,12 @@
 .parc-side__lista > .parc-card:nth-child(n+7) { --cd: 430ms; }
 
 /* Mientras no se suelta la entrada, todo espera en su primer fotograma */
-html:not(.parc-go) :is(.parc-cmd, .parc-side, .parc-card:not(.parc-card--esqueleto), .parc-capas, .parc-tira-panel, .parc-hora, .parc-hoy, .parc-demetreo, .pm-ficha .pm-card, .parc-num, .parc-spark) { animation-play-state: paused; }
+html:not(.parc-go) :is(.parc-cmd, .parc-side, .parc-card:not(.parc-card--esqueleto), .parc-capas, .parc-tira-panel, .parc-hora, .parc-hoy, .parc-demetreo, .parc-num, .parc-spark) { animation-play-state: paused; }
 
 /* Lo que llega después (un filtro que trae fichas, una finca nueva): entra sin esperar su turno */
 html.parc-listo .parc-side__lista > .parc-card { --cd: 0ms; }
 html.parc-listo .parc-card:not(.parc-card--esqueleto) { animation-duration: var(--d3); }
 html.parc-listo .parc-card, html.parc-listo .parc-side { --cd: 0ms; }
-html.parc-listo .pm-ficha .pm-card { animation-delay: 0ms; }
 
 /* Texto solo para lectores de pantalla y botones ocultos que usa el script (la hoja del móvil) */
 .parc-sr, .parc-oculto { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -49,7 +47,6 @@ html.parc-listo .pm-ficha .pm-card { animation-delay: 0ms; }
 @media (prefers-reduced-motion: reduce) {
   .parc-cmd, .parc-side, .parc-card:not(.parc-card--esqueleto), .parc-capas, .parc-tira-panel:not(.parc-tira-panel--hoja), .parc-hoy, .parc-demetreo, .parc-tira__horas > .parc-hora {
     animation: parc-fundido 160ms linear 0ms backwards; }
-  .pm-ficha .pm-card { animation-delay: 0ms; }
 }
 /* ==========================================================================
    2. Cifras que cuentan (con odómetro al cambiar) y sparklines que se dibujan

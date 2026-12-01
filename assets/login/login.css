@@ -250,6 +250,7 @@ body.p-login .bar__cta--ghost { color: #fff; border-color: rgba(255, 255, 255, .
 /* alto de la caja de cada pantalla de acceso (lo pone login.acceso con la clase pl-caja-N) */
 .pl-caja-365 { --caja: 365px; }
 .pl-caja-390 { --caja: 390px; }
+.pl-caja-425 { --caja: 425px; }
 .pl-caja-450 { --caja: 450px; }
 .pl-caja-465 { --caja: 465px; }
 .pl-caja-535 { --caja: 535px; }

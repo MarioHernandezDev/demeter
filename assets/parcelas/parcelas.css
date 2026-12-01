@@ -547,7 +547,7 @@ input:disabled + .parc-cb { opacity: .55; }
   /* --parc-tabs: lo que ocupan las pestañas de la app abajo (58 px + 12 de margen + el área segura); la hoja nunca
      deja contenido útil por detrás. --parc-asoma: lo que se ve de la hoja «asomada» POR ENCIMA de las pestañas
      (el asa, «Por urgencia» y el resumen). parcelas.js lee --parc-asoma para los topes del arrastre. */
-  .parc { --parc-barra: 64px; --parc-izq: 16px; --parc-der: 16px; --parc-arr: 120px; --parc-abajo: 260px; --parc-tabs: calc(70px + env(safe-area-inset-bottom, 0px)); --parc-asoma: 124px; }
+  .parc { --parc-barra: 64px; --parc-izq: 16px; --parc-der: 16px; --parc-arr: 120px; --parc-ficha-arr: 68px; --parc-abajo: 260px; --parc-tabs: calc(70px + env(safe-area-inset-bottom, 0px)); --parc-asoma: 124px; }
   .parc-velo { background: linear-gradient(to bottom, color-mix(in srgb, var(--p-papel) 50%, transparent) 0, transparent 110px), linear-gradient(to top, color-mix(in srgb, var(--p-papel) 30%, transparent) 0, transparent 180px); }
   .parc-cmd { z-index: 20; left: var(--p-s2); right: var(--p-s2); top: var(--p-s2); height: 52px; padding: 6px 6px 6px var(--p-s4); gap: var(--p-s2); }
   .parc-cmd .parc-vivo, .parc-cmd .parc-resumen, .parc-cmd .parc-hueco { display: none; }

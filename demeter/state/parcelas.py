@@ -116,7 +116,7 @@ class ParcelasState(rx.State):
     capa: str = "estado"
     fondo: str = "mapa"
     tresd: bool = False  # relieve en 3D con la cámara inclinada
-    seleccionada: int = 0  # id de la finca con la tarjeta grande en el mapa (0 = la más urgente)
+    seleccionada: int = 0  # id de la finca con la ficha abierta en el mapa (0 = ninguna: sin elección no hay ficha)
     resaltada: int = 0  # id de la finca bajo el ratón o con el foco en la lista (0 = ninguna); solo resalta en el mapa
     vista: str = "mapa"  # heredado: ya no hay selector Mapa/Lista, pero se conserva por compatibilidad
 
@@ -161,7 +161,8 @@ class ParcelasState(rx.State):
 
     @rx.var
     def destacada(self) -> int:
-        """La finca de la tarjeta grande: la elegida o, si no, la más urgente que se ve."""
+        """La finca resaltada en la lista: la elegida o, si no, la más urgente que se ve. La ficha del mapa
+        NO sale de aquí: solo se abre con ``seleccionada`` (la elección del usuario)."""
         ids = [f["id"] for f in self.visibles]
         if self.seleccionada in ids:
             return self.seleccionada
@@ -229,6 +230,8 @@ class ParcelasState(rx.State):
     @rx.event
     async def al_entrar(self):
         """``on_load`` de la página: carga y arranca la vigilancia."""
+        self.seleccionada = 0  # al volver a la pantalla no se abre sola la ficha de la última visita
+        self.resaltada = 0
         self.cargando = not self.fincas
         yield
         await self._recargar()
@@ -302,7 +305,13 @@ class ParcelasState(rx.State):
 
     @rx.event
     def seleccionar(self, finca_id: int):
+        """Clic en un marcador o en una finca del mapa (abre su ficha) o cierre de la ficha con ``0``.
+
+        En el móvil, al abrir una ficha la hoja baja a «asomada»: así la ficha no queda tapada por ella.
+        """
         self.seleccionada = int(finca_id or 0)
+        if self.seleccionada:
+            self.hoja = "asomada"
 
     @rx.event
     def resaltar(self, finca_id: int):
