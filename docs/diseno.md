@@ -177,6 +177,12 @@ fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo)
   Demetreo dice qué pasa y qué hacer con los datos de su tarjeta (acción, riego si toca, «Además, …» con lo que no
   cabe). Su cara cambia con el aviso: sudando si está fuera de margen y con la interrogación si no hay señal. Al final,
   un cierre que manda a «Hoy toca».
+  - **Más que la ficha:** durante la guía la ficha del mapa se esconde (el bocadillo la sustituye) y Demetreo añade
+    **por qué importa** y **qué hacer, paso a paso**, según el tipo de sensor, lo que le pasa y el cultivo
+    (`vista.CONSEJOS`; con orden de riego de la API, sus litros y su hora). Son consejos generales de campo.
+  - **«Hecho, siguiente»** (admin y técnico): tacha en «Hoy toca» las tareas de esa finca (marca sus alertas como
+    leídas, como el check de la agenda) y pasa a la siguiente; «Saltar» pasa sin tachar. El cierre cuenta lo
+    resuelto («Has resuelto 2 de 3 avisos de hoy») y los puntos de lo hecho se pintan en verde.
   - **Datos:** solo interfaz, sin API nueva. `vista.fincas_guia` / `paso_guia` / `burbuja_guia` salen de las
     tarjetas, y el estado guarda `guia_ids` (fijados al empezar, para que un refresco que reordene no cambie el
     orden) y `guia_paso` (-1 = cerrada). Si un filtro esconde alguna finca con avisos, se quitan los filtros al empezar.
