@@ -55,6 +55,40 @@
     raiz.classList.add("parc-listo");
   });
 
+  // ------------------------------------------------------------------ marcadores que brotan
+  // Solo la primera tanda (o los de una finca nueva): escala desde la base, uno tras otro, sobre la píldora
+  // interna (MapLibre pone su transform inline en el marcador). El refresco de 10 s no crea nodos: no entra aquí.
+  const brotes = new WeakSet();
+  on(window, "parc:marcadores", async (e) => {
+    const nodos = ((e.detail && e.detail.nodos) || []).filter((n) => n && !brotes.has(n));
+    if (!nodos.length) return;
+    nodos.forEach((n) => brotes.add(n));
+    const primera = entrando;
+    const corto = quieto() || !primera;
+    const pieza = (n, k) => {
+      const pil = $(".pm-tag__pill", n), tal = $(".pm-tag__tallo", n);
+      const base = { transformOrigin: "50% 100%" };
+      const a = [];
+      if (pil) a.push(pil.animate(corto ? [{ opacity: 0 }, { opacity: 1 }] : [{ ...base, opacity: 0, transform: "scale(.25)" }, { ...base, opacity: 1, transform: "scale(1)" }],
+        { duration: corto ? 160 : 560, easing: corto ? "linear" : "cubic-bezier(.34, 1.32, .64, 1)", fill: "both" }));
+      if (tal && !corto) a.push(tal.animate([{ ...base, opacity: 0, transform: "scaleY(0)" }, { ...base, opacity: .5, transform: "scaleY(1)" }], { duration: 360, easing: EASE, fill: "both" }));
+      a.forEach((x) => { x.pause(); x.currentTime = 0; }); // quedan en su primer fotograma (invisibles) hasta que toque
+      return a;
+    };
+    const pasos = nodos.map(pieza);
+    if (primera && !quieto()) {
+      await arranque;
+      await Promise.race([mapaListo, esperar(1400)]);
+      await esperar(650); // el semitono ya está afinando y los contornos empiezan a dibujarse
+    }
+    if (!vivo) return;
+    pasos.forEach((as, k) => as.forEach((x) => {
+      x.updateTiming({ delay: corto ? 0 : k * 90 });
+      x.onfinish = () => x.cancel(); // sin fill: el CSS (hover, elevación) recupera el transform
+      x.play();
+    }));
+  });
+
   // ------------------------------------------------------------------ revelado en semitono (Bayer 8×8)
   // Un canvas sobre el mapa lo pinta a dos tonos (tinta y papel del tema) con la celda bajando 16 → 8 → 4 → 2 px
   // y un fundido final (~1,1 s desde que el mapa está listo). Antes de que haya mapa se pinta un semitono

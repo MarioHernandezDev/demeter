@@ -148,6 +148,51 @@ function limites(fincas) {
   return alguna ? b : null;
 }
 
+// ------------------------------------------------------------------------------------------ entrada
+// Los contornos se «dibujan» al entrar: una capa SVG temporal con el mismo color y grosor traza cada polígono
+// (stroke-dashoffset de 1 a 0 con pathLength=1) mientras los bordes de MapLibre se esconden; al acabar, estos
+// vuelven. Se corta si el usuario mueve el mapa. Solo se llama la primera vez (parcelas.js no interviene).
+function dibujarContornos(map, caja, fincas, P) {
+  const polis = fincas.filter((f) => contorno(f));
+  if (!polis.length || quieto() || !caja) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "pm__trazo");
+  svg.setAttribute("aria-hidden", "true");
+  const color = { alerta: P.alerta, sin_senal: P.sin, ok: P.ok };
+  const capas = ["fincas-borde", "fincas-borde-discontinuo"];
+  const animaciones = polis.map((f, k) => {
+    const d = contorno(f).coordinates[0].map(([lo, la], i) => { const p = map.project([lo, la]); return `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`; }).join("") + "Z";
+    const c = color[f.estado] || P.vacio;
+    const relleno = document.createElementNS(NS, "path");
+    relleno.setAttribute("d", d); relleno.setAttribute("fill", c);
+    const borde = document.createElementNS(NS, "path");
+    borde.setAttribute("d", d); borde.setAttribute("fill", "none"); borde.setAttribute("stroke", c); borde.setAttribute("stroke-width", "2.5");
+    borde.setAttribute("stroke-linejoin", "round"); borde.setAttribute("pathLength", "1"); borde.setAttribute("stroke-dasharray", "1 1");
+    svg.append(relleno, borde);
+    const delay = k * 140;
+    return [
+      relleno.animate([{ fillOpacity: 0 }, { fillOpacity: 0, offset: 0.6 }, { fillOpacity: 0.22 }], { duration: 1000, delay, easing: "ease-out", fill: "both" }),
+      borde.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 950, delay, easing: "cubic-bezier(.65, 0, .35, 1)", fill: "both" }),
+    ];
+  });
+  caja.appendChild(svg);
+  for (const id of capas) map.setPaintProperty(id, "line-opacity", 0);
+  map.setPaintProperty("fincas-relleno", "fill-opacity", 0);
+  let hecho = false;
+  const fin = () => {
+    if (hecho) return;
+    hecho = true;
+    map.off("movestart", fin);
+    for (const id of capas) map.setPaintProperty(id, "line-opacity", apagada);
+    map.setPaintProperty("fincas-relleno", "fill-opacity", ["*", 0.22, apagada]);
+    const sal = svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" });
+    sal.onfinish = () => svg.remove();
+  };
+  map.on("movestart", fin);
+  setTimeout(fin, 950 + (polis.length - 1) * 140 + 80);
+}
+
 // ------------------------------------------------------------------------------------------ cámara
 // Los paneles flotan sobre el mapa (que ocupa toda la pantalla): lo que se ve de verdad es el hueco libre,
 // y lo define el CSS (--parc-izq, --parc-der, --parc-arr y --parc-abajo en .parc). Con la ficha abierta hace
@@ -422,6 +467,8 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
         hecho = true;
         if (caja.current) caja.current.dataset.listo = "1"; // parcelas.js lo mira si llega después del evento
         window.dispatchEvent(new CustomEvent("parc:mapa-listo"));
+        // El semitono del revelado se afina en estos ~0,5 s; los contornos empiezan a dibujarse justo después.
+        setTimeout(() => { if (mapa.current === map) dibujarContornos(map, caja.current, vivo.current.fincas, paleta(caja.current)); }, 450);
       };
       map.once("idle", avisar);
       setTimeout(avisar, 4000); // respaldo: con teselas lentas o bloqueadas el idle puede tardar
