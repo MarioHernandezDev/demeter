@@ -226,6 +226,17 @@ body.app .page { padding-top: 132px; background: linear-gradient(180deg, #a8afb1
 /* ================================================================ RONDA 3 · páginas interactivas */
 .bar__user { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
 .bar__user span { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #fff; font-size: 13px; }
+/* Tableta (761–1000 px): la barra con sesión no cabe con el nombre de usuario y con un admin (sale «Usuarios»).
+   Se aprieta el espaciado y del usuario queda solo el círculo con su inicial (el enlace sigue diciendo «Mi cuenta»). */
+@media (min-width: 761px) and (max-width: 1000px) {
+  body.app .bar { padding: 0 18px; gap: 10px; }
+  body.app .bar__nav { gap: 4px; }
+  body.app .bar__nav a { padding: 0 11px; }
+  body.app .bar__nav b { margin-left: 5px; }
+  body.app .bar__cta { padding: 0 12px; }
+  body.app .bar__user { font-size: 0; gap: 0; }
+  body.app .bar__user span { font-size: 13px; }
+}
 .glass { background: rgba(238,241,240,.62); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); border-radius: 24px;
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.55), 0 1px 0 rgba(18,24,26,.04), 0 24px 48px -28px rgba(18,24,26,.35); }
 .lede { margin: -40px 0 0; max-width: 60ch; font-size: 17px; line-height: 1.5; color: #2b3438; }
