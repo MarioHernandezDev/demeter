@@ -297,3 +297,16 @@ def test_la_cola_de_un_cliente_lento_no_crece_sin_limite(monkeypatch):
         return out
 
     assert asyncio.run(scenario()) == [7, 8, 9]  # se queda con lo más reciente
+
+
+def test_formato_del_reto_al_segundo_y_cursor_since():
+    """Cada lectura sale como el ejemplo del reto y su hora sirve de cursor en ``since``."""
+    import re
+
+    carga("t001", [(30, 7), (20, 8)])
+    lecturas = client.get("/api/sensors/t001/data", headers=auth()).json()
+    primera = lecturas[0]
+    assert list(primera) == ["sensor_id", "timestamp", "type", "value", "unit"]
+    assert primera["sensor_id"] == "t001" and primera["type"] == "temperatura" and primera["unit"] == "ºC"
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", primera["timestamp"])
+    assert datos(f"since={primera['timestamp']}") == [8]

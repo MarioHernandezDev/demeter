@@ -724,6 +724,11 @@ def _readable_sensor(sensor_id: str, user: s.User) -> s.Sensor:
     return sensor
 
 
+def _segundo_entero(fecha: datetime) -> datetime:
+    """Una fecha al segundo (sin fracción) → el último instante de ese segundo."""
+    return fecha + timedelta(microseconds=999_999) if fecha.microsecond == 0 else fecha
+
+
 @router.get("/sensors/{sensor_id}/data", response_model=list[s.Reading], tags=["sensores"])
 def sensor_data(
     sensor_id: str,
@@ -737,6 +742,9 @@ def sensor_data(
 
     Se filtran por ``from`` y ``to`` (ambas incluidas) y/o por ``since`` (excluida). Si hay más de
     ``limit``, salen las ``limit`` más recientes de esa ventana. Una fecha sin zona se toma como UTC.
+    Los ``timestamp`` salen al segundo (``2025-10-10T12:34:56Z``, formato del reto), así que una
+    fecha sin fracción de segundo vale por ese segundo entero: ``to`` lo incluye completo y ``since``
+    lo excluye completo (devolver la hora de una lectura como cursor funciona).
     Para gráficas de muchos días, ``/history`` devuelve los datos ya agrupados.
     """
     sensor = _readable_sensor(sensor_id, user)
@@ -746,6 +754,9 @@ def sensor_data(
             t0 = datetime.fromisoformat(since.replace("Z", "+00:00"))
         except ValueError:
             raise HTTPException(422, "«since» debe ser una fecha ISO 8601")
+        t0 = _segundo_entero(t0)
+    if to is not None:
+        to = _segundo_entero(to)
     if from_ is not None and to is not None and _utc(from_) > _utc(to):
         raise HTTPException(422, "«from» no puede ser posterior a «to»")
     rows = history_service.readings_between(sensor_id, start=from_, end=to, since=t0, limit=limit)
@@ -825,7 +836,8 @@ def ingest(sensor_id: str, body: s.ReadingIn, x_api_key: Optional[str] = Header(
     """
     _check_ingest_key(x_api_key)
     now = datetime.now(timezone.utc)
-    when = _utc(body.timestamp) if body.timestamp else now
+    # al segundo, como el ejemplo del reto: lo que se guarda es lo que la API devuelve
+    when = (_utc(body.timestamp) if body.timestamp else now).replace(microsecond=0)
     if when < now - MAX_PAST or when > now + MAX_FUTURE:
         raise HTTPException(
             422, "La hora de la lectura debe estar entre 24 h antes y 5 min después de la del servidor"
@@ -866,7 +878,7 @@ def ingest_history(
     """
     _check_ingest_key(x_api_key)
     limit = datetime.now(timezone.utc) + MAX_FUTURE
-    points = [(_utc(p.timestamp), p.value) for p in body.readings]
+    points = [(_utc(p.timestamp).replace(microsecond=0), p.value) for p in body.readings]
     if any(t < OLDEST_HISTORY or t > limit for t, _ in points):
         raise HTTPException(422, "Hay lecturas con una hora anterior al año 2000 o en el futuro")
     sensor = _known_sensor(sensor_id)
