@@ -220,3 +220,34 @@ def test_hecho_siguiente_tacha_las_tareas_de_la_finca_y_pasa(s, monkeypatch):
 
     asyncio.run(correr())
     assert pedidas == [[22]] and s.guia_hechas == [2] and s.guia_paso == 1
+
+
+# ---------------------------------------------------------------- voz y «¿Qué hago?» del aviso de alerta
+def test_el_altavoz_se_enciende_y_se_apaga(s):
+    E = estado.ParcelasState
+    s.guia_voz = "0"
+    E.alternar_voz.fn(s)
+    assert s.guia_voz == "1"
+    E.alternar_voz.fn(s)
+    assert s.guia_voz == "0"
+
+
+def test_desde_el_aviso_de_alerta_la_guia_empieza_por_esa_finca(s):
+    s._empezar_guia(1)  # Huerta del Río (sin señal) va segunda por urgencia, pero la pidió el aviso
+    assert s.guia_ids == [1, 2] and s.seleccionada == 1
+    s._cerrar_guia()
+    s._empezar_guia(99)  # una finca que ya no tiene avisos: la guía normal
+    assert s.guia_ids == [2, 1]
+
+
+def test_la_pagina_tiene_el_altavoz_y_parcelas_js_lee_con_la_voz_del_navegador(html):
+    assert "parc-guia__voz" in html and "alternar_voz" in html and "data-voz" in html
+    js = (RAIZ / "assets" / "parcelas" / "parcelas.js").read_text(encoding="utf-8")
+    assert "SpeechSynthesisUtterance" in js and 'lang = "es-ES"' in js and "sin-voz" in js
+
+
+def test_el_aviso_de_alerta_ofrece_que_hago_y_abre_la_guia_en_esa_finca():
+    js = (RAIZ / "assets" / "proto" / "mascota.js").read_text(encoding="utf-8")
+    assert "¿Qué hago?" in js and "/parcelas?guia=" in js and "PopStateEvent" in js
+    py = (RAIZ / "demeter" / "state" / "parcelas.py").read_text(encoding="utf-8")
+    assert 'query_parameters.get("guia"' in py
