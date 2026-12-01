@@ -127,6 +127,21 @@ fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo)
   (clave estable por finca). El refresco de 10 s no vuelve a animar nada. En el móvil la hoja se arrastra con
   pointer events y un muelle y avisa a Reflex pulsando un botón oculto (`poner_hoja`). Lo que se hace con el teclado
   no se anima y con «reducir movimiento» solo quedan fundidos de ≤ 160 ms.
+- **Fichas | Lista:** un control pequeño en la cabecera de «Por urgencia» (`modo_lista`). En Lista cada finca es una
+  fila de 50 px (punto, nombre y cultivo, acción, cifra del sensor crítico y chevron); pulsarla es «Ver en el mapa»
+  y la ficha del mapa lleva «Abrir panel», así que no hay acordeón que duplique la ficha. La fila comparte clase,
+  `key` y `data-id` con la ficha: orden, filtros, FLIP y resaltado cruzado siguen igual.
+- **Riego en la ficha:** el bloque con gota sale solo con una orden real de `GET /api/parcels/{id}/irrigation`
+  (`irrigate` → «Hoy: riega 1.200 L · Bancal 3 · 10:35»; `skip` → «No riegues: lluvia el jueves»). Con `wait` no se
+  pinta nada, y tampoco si la humedad del suelo está sin señal (no se riega a ciegas). Siempre dice que es una
+  estimación. Sin enlace «Ver riego»: la página de insights aún no tiene ruta.
+- **Sin señal:** con 3 o más sensores callados (o la mitad) en una finca, un aviso único arriba del panel con
+  «Ver cuáles»; las fichas cubiertas lo resumen en una línea gris. La mini gráfica se corta donde se perdió la señal
+  (resto punteado) y dice «sin datos desde las HH:MM» en hora de Madrid.
+- **«Hoy toca» agrupado:** una tarea por finca y tipo («5 sensores sin señal», «humedad del suelo fuera de margen (2)»);
+  tacharla marca como leídas todas sus alertas (`marcar_grupo`, mismo PATCH en bucle). Pastilla: «3 tareas · 14 avisos».
+- **Selector de cultivo** propio (botón + popover `role="listbox"`, teclado, clic fuera); los recuentos salen de las
+  fincas sin aplicar el filtro de cultivo.
 - **Demetreo** (`mascota.js`) avisa en el mapa cuando hay una finca fuera de margen; en esta pantalla solo se oculta su pie.
 - **Móvil:** el mapa llena la pantalla y la lista va en una hoja inferior (asomada, media, completa) en lugar del
   selector Mapa/Lista; capas tras un botón flotante; zoom con los dedos.
