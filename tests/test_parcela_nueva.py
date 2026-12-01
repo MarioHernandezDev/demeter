@@ -163,3 +163,21 @@ def test_muchos_dudosos_recomienda_revisar_o_dibujar():
 def test_buena_deteccion_solo_recuerda_revisar():
     c = consejo_deteccion(True, 20, 1, 120)
     assert c["nivel"] == "info" and not c["a_mano"]
+
+
+# ---------------------------------------------------------------- editor por capas (fase 6)
+from demeter.state.parcela_nueva import CAPAS_EDITOR, cuerpo_elementos  # noqa: E402
+
+
+def test_capas_del_editor():
+    assert CAPAS_EDITOR[0] == "bancales" and "arboles" in CAPAS_EDITOR
+
+
+def test_cuerpo_elementos_solo_tipos_editables_y_sus_campos():
+    punto = {"type": "Point", "coordinates": [-3.53, 36.75]}
+    c = cuerpo_elementos([
+        {"type": "tree", "subtype": "mango", "height_m": 4, "geometry": punto, "sel": True},
+        {"type": "wall", "geometry": {"type": "LineString", "coordinates": LINEA}},
+        {"type": "tree", "geometry": None},
+    ])
+    assert c == {"elementos": [{"type": "tree", "subtype": "mango", "height_m": 4, "geometry": punto}]}
