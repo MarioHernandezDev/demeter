@@ -974,12 +974,27 @@ def _guia() -> rx.Component:
                     rx.el.p(rx.el.span(_ic("gota"), class_name="parc-guia__gota"), g["riego"], class_name="parc-guia__riego"),
                 ),
                 rx.cond(g["ademas"] != "", rx.el.p(g["ademas"], class_name="parc-guia__ademas")),
+                # lo que la ficha no dice: por qué importa y qué hacer, paso a paso
+                rx.cond(
+                    g["porque"] != "",
+                    rx.el.p(rx.el.span("Por qué importa", class_name="parc-guia__rot"), g["porque"], class_name="parc-guia__porque"),
+                ),
+                rx.cond(
+                    S.guia_pasos.length() > 0,
+                    rx.el.div(
+                        rx.el.span("Qué hacer", class_name="parc-guia__rot"),
+                        rx.el.ol(rx.foreach(S.guia_pasos, lambda t: rx.el.li(t)), class_name="parc-guia__pasos"),
+                        class_name="parc-guia__hacer",
+                    ),
+                ),
+                rx.cond(g["hecha"].to(bool), rx.el.p(_ic("check"), "Hecho: tachado en «Hoy toca»", class_name="parc-guia__hecha")),
                 class_name="parc-guia__cuerpo",
                 aria_live="polite",
             ),
             rx.el.div(
                 rx.el.ol(
-                    rx.foreach(S.guia_puntos, lambda p: rx.el.li(class_name=rx.cond(p["activo"], "is-activo", ""))),
+                    rx.foreach(S.guia_puntos, lambda p: rx.el.li(
+                        class_name=rx.cond(p["activo"], "is-activo", rx.cond(p["hecha"], "is-hecha", "")))),
                     class_name="parc-guia__puntos",
                     aria_hidden="true",
                 ),
@@ -1002,15 +1017,33 @@ def _guia() -> rx.Component:
                             class_name="parc-btn parc-btn--acento parc-btn--sm",
                         ),
                     ),
-                    rx.fragment(
-                        rx.cond(
-                            g["id"].to(int) > 0,
-                            rx.el.a(
-                                "Abrir su panel", href=f"/dashboard?parcela={g['id']}",
-                                class_name="parc-btn parc-btn--linea parc-btn--sm parc-guia__panel",
+                    rx.cond(
+                        g["puede_hecho"].to(bool),
+                        # con tareas que tachar: «Saltar» (sin tachar) y «Hecho, siguiente» (tacha y pasa)
+                        rx.fragment(
+                            rx.el.button(
+                                "Saltar", type="button", on_click=S.guia_siguiente, data_guia_boton="sig",
+                                class_name="parc-btn parc-btn--linea parc-btn--sm",
+                            ),
+                            rx.el.button(
+                                rx.el.span(rx.cond(S.marcando > 0, "Marcando…", "Hecho, siguiente")),
+                                _ic("check"),
+                                type="button",
+                                on_click=S.guia_hecho,
+                                disabled=S.marcando > 0,
+                                class_name="parc-btn parc-btn--acento parc-btn--sm",
                             ),
                         ),
-                        sig,
+                        rx.fragment(
+                            rx.cond(
+                                g["id"].to(int) > 0,
+                                rx.el.a(
+                                    "Abrir su panel", href=f"/dashboard?parcela={g['id']}",
+                                    class_name="parc-btn parc-btn--linea parc-btn--sm parc-guia__panel",
+                                ),
+                            ),
+                            sig,
+                        ),
                     ),
                 ),
                 class_name="parc-guia__pie",

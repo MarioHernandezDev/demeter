@@ -651,6 +651,19 @@ input:disabled + .parc-cb { opacity: .55; }
 .parc-guia__gota { flex: none; display: grid; color: var(--p-humedo); }
 .parc-guia__gota .parc-ic { width: 16px; height: 16px; }
 .parc-guia__ademas { font-size: 12.5px; color: var(--p-suave); }
+/* «Por qué importa» y «Qué hacer»: lo que añade la guía a la ficha */
+.parc-guia__rot { display: block; margin-bottom: 2px; font: 500 10.5px/1.2 var(--f-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--p-suave); }
+.parc-guia__porque { font-size: 13px; line-height: 1.4; color: var(--p-tinta-2, var(--p-tinta)); text-wrap: pretty; padding-top: 2px; }
+.parc-guia__hacer { padding-top: 2px; }
+.parc-guia__pasos { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; counter-reset: paso; }
+.parc-guia__pasos li { position: relative; padding-left: 24px; font-size: 13px; line-height: 1.38; text-wrap: pretty; counter-increment: paso; }
+.parc-guia__pasos li::before { content: counter(paso); position: absolute; left: 0; top: 1px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%;
+  background: color-mix(in srgb, var(--p-tinta) 9%, transparent); font: 600 10.5px/1 var(--f-mono); color: var(--p-tinta); }
+.parc-guia[data-animo="alerta"] .parc-guia__pasos li::before { background: color-mix(in srgb, var(--p-acento) 14%, transparent); color: var(--p-acento); }
+.parc-guia__hecha { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 4px 10px 4px 7px; border-radius: var(--p-pildora);
+  background: color-mix(in srgb, var(--p-verde-2) 16%, transparent); color: var(--p-verde-1); font-size: 12.5px; font-weight: 600; }
+.parc-guia__hecha .parc-ic { width: 14px; height: 14px; stroke-width: 2.2; }
+.parc-guia__puntos li.is-hecha { background: var(--p-verde-2); }
 .parc-guia__pie { display: flex; align-items: center; gap: var(--p-s2); padding-top: 2px; }
 .parc-guia__puntos { display: flex; align-items: center; gap: 5px; margin-right: auto; }
 .parc-guia__puntos li { width: 6px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--p-tinta) 22%, transparent);
@@ -668,12 +681,9 @@ input:disabled + .parc-cb { opacity: .55; }
    evita la columna del bocadillo (huecoLibre, en mapa.jsx, lee estas variables) */
 .parc[data-guia="1"] .parc-capas { opacity: 0; translate: 24px 0; pointer-events: none; }
 @media (min-width: 1181px) { .parc[data-guia="1"] { --parc-der: 480px; } }
-/* en tableta y móvil no caben ficha y bocadillo a la vez: el bocadillo ya lo cuenta, así que la ficha se esconde y la
-   cámara deja el marcador en el hueco que queda por encima del bocadillo */
-@media (max-width: 1180px) {
-  .parc[data-guia="1"] { --parc-ficha: oculta; }
-  .parc[data-guia="1"] .pm-ficha { display: none; }
-}
+/* la ficha del mapa se esconde durante la guía en todos los tamaños: el bocadillo ya lo cuenta (y más) */
+.parc[data-guia="1"] { --parc-ficha: oculta; }
+.parc[data-guia="1"] .pm-ficha { display: none; }
 @media (max-width: 1180px) and (min-width: 761px) { .parc[data-guia="1"] { --parc-abajo: 480px; --parc-der: 16px; } .parc-guia { width: min(400px, 100%); } }
 
 @media (max-width: 760px) {
@@ -689,8 +699,11 @@ input:disabled + .parc-cb { opacity: .55; }
   .parc-guia__nombre { font-size: 19px; }
   .parc-guia__cuerpo { min-height: 0; }
   .parc-guia__panel { display: none; } /* en el móvil el panel se abre desde la ficha; aquí no cabe */
+  .parc-guia__porque { display: none; } /* en el móvil, directo a qué hacer */
+  .parc-guia__pasos li { font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .parc-demetreo__ir, .parc-demetreo__ir .parc-ic, .parc-guia__puntos li { transition: none; }
   .parc-demetreo__ir:active { transform: none; }
 }
+html.dark .parc-guia__hecha { color: #a9cf86; }

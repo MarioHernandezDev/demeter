@@ -135,6 +135,7 @@ class ParcelasState(rx.State):
     # reordene la lista no cambie el orden a mitad, y el paso actual (-1 = guía cerrada; len(guia_ids) = cierre)
     guia_ids: list[int] = []
     guia_paso: int = -1
+    guia_hechas: list[int] = []  # fincas que se han dado por hechas en esta guía («Hecho, siguiente»)
 
     _vigilando: bool = False
     _tira_hace: float = 0.0  # time.monotonic() de la última vez que se pidió el histórico
@@ -211,12 +212,17 @@ class ParcelasState(rx.State):
     @rx.var
     def guia(self) -> dict:
         """Lo que dice Demetreo en el paso actual: ver ``vista.paso_guia``."""
-        return vista.paso_guia(self.fincas, self.guia_ids, max(self.guia_paso, 0))
+        return vista.paso_guia(self.fincas, self.guia_ids, max(self.guia_paso, 0), self.guia_hechas, self.puede_marcar)
 
     @rx.var
     def guia_puntos(self) -> list[dict]:
         """Un punto por paso (fincas y cierre), con ``activo`` en el actual: el ``foreach`` necesita su tipo."""
         return self.guia["puntos"]
+
+    @rx.var
+    def guia_pasos(self) -> list[str]:
+        """«Qué hacer» del paso actual, en orden (el ``foreach`` necesita su tipo)."""
+        return self.guia["pasos"]
 
     @rx.var
     def hay_tiras(self) -> bool:
@@ -256,7 +262,7 @@ class ParcelasState(rx.State):
         """``on_load`` de la página: carga y arranca la vigilancia."""
         self.seleccionada = 0  # al volver a la pantalla no se abre sola la ficha de la última visita
         self.resaltada = 0
-        self.guia_paso, self.guia_ids = -1, []
+        self.guia_paso, self.guia_ids, self.guia_hechas = -1, [], []
         self.cargando = not self.fincas
         yield
         await self._recargar()
@@ -368,6 +374,7 @@ class ParcelasState(rx.State):
     def empezar_guia(self):
         """«Enséñame los avisos»: recorre las fincas con avisos, de la más urgente a la menos."""
         self.guia_ids = vista.fincas_guia(self.fincas)
+        self.guia_hechas = []
         # Si un filtro esconde alguna, se quitan los filtros: el mapa solo pinta las fincas que se ven.
         visibles = {f["id"] for f in self.visibles}
         if any(i not in visibles for i in self.guia_ids):
@@ -387,8 +394,28 @@ class ParcelasState(rx.State):
             self._ir_guia(self.guia_paso - 1)
 
     def _cerrar_guia(self) -> None:
-        self.guia_paso, self.guia_ids = -1, []
+        self.guia_paso, self.guia_ids, self.guia_hechas = -1, [], []
         self.resaltada = 0
+
+    @rx.event
+    async def guia_hecho(self):
+        """«Hecho, siguiente»: tacha en «Hoy toca» las tareas de la finca del paso (marca sus alertas como leídas,
+        igual que el check de la agenda) y pasa a la siguiente. Si la API no deja, se queda y lo dice."""
+        if not self.puede_marcar or not (0 <= self.guia_paso < len(self.guia_ids)):
+            return
+        fid = self.guia_ids[self.guia_paso]
+        finca = next((f for f in self.fincas if f["id"] == fid), None)
+        ids = vista.pendientes(finca) if finca else []
+        if ids:
+            self.marcando = ids[0]
+            yield
+            hechas = await self._marcar(ids, True)
+            self._tras_marcar(ids, hechas, True)
+            self.marcando = 0
+            if len(hechas) != len(ids):
+                return
+        self.guia_hechas = [*self.guia_hechas, fid]
+        self._ir_guia(self.guia_paso + 1)
 
     @rx.event
     def terminar_guia(self):
