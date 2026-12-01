@@ -31,7 +31,12 @@ class Gemelo3D(rx.Component):
     token: Var[str]
     parcela: Var[int]
     version: Var[int]
+    # modo="panel" (centro de /dashboard): solo mirar, maqueta de líneas y sensores flotando
+    modo: Var[str]
+    sensores: Var[list[dict]]  # [{id, nombre, valor, clase, lon, lat}]
+    sel: Var[str]  # sensor elegido (su etiqueta va resaltada)
 
+    on_sensor: rx.EventHandler[lambda sensor_id: [sensor_id]]
     on_alturas: rx.EventHandler[lambda datos: [datos]]
     on_resumen: rx.EventHandler[lambda datos: [datos]]
     on_caducada: rx.EventHandler[lambda: []]  # la API respondió 401

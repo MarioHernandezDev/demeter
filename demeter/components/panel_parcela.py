@@ -2,7 +2,19 @@
 
 Todo sale de la API (``demeter/state/parcela.py``); no usa plantillas ni ``assets/proto/app.js``:
 
-1. Cabecera: nombre, municipio y cultivo, estado general, resumen, selector y «En directo».
+Arriba, a pantalla completa, el **centro de mando** (la estética de la maqueta del prototipo, clases
+``.cmd``, ``.ro``, ``.layers``, ``.irr`` y ``.fc`` de ``assets/proto/app.css``):
+
+- Centro: el gemelo 3D de la parcela si lo tiene guardado (:func:`gemelo3d` en modo «panel») o, si
+  no, su plano 2D con el contorno. Los sensores flotan encima con su valor; pulsarlos los elige.
+- Izquierda (``.ro``): finca, estado, resumen y lo que pide atención; chips de sensores; la lectura
+  grande del sensor elegido con su margen y su mini histórico; lugar, selector, «Editar gemelo».
+- Arriba (``.layers``): «Capa», un botón por tipo de sensor, y la leyenda con todos los valores.
+- Derecha (``.fc``): los 7 días y los depósitos.
+- Abajo (``.irr``): el riego que aconseja la API, minutos con simulación y «Programar riego».
+
+Debajo, el detalle de siempre:
+
 2. Lo que pide atención: la frase de «Hoy toca» (``parcelas_vista.accion``), los riegos programados
    que tocan, las salidas de umbral previstas y la lluvia; y las tareas de hoy (una por alerta
    activa: tacharla = marcar la alerta como leída).
@@ -12,7 +24,7 @@ Todo sale de la API (``demeter/state/parcela.py``); no usa plantillas ni ``asset
 6. Agua (depósitos, total, autonomía y reparto) y clima: la tarjeta «7 días»
    (``demeter/components/clima_panel.py``) de la misma finca.
 
-``&sensor=h001`` abre ese sensor en la gráfica. Aspecto mínimo: la estética va en otra fase.
+``&sensor=h001`` abre ese sensor en la gráfica.
 """
 
 from __future__ import annotations
@@ -20,52 +32,14 @@ from __future__ import annotations
 import reflex as rx
 
 from demeter.components import prototipo
-from demeter.components.layout import layout
 from demeter.components.clima_panel import tarjeta_7_dias
+from demeter.components.gemelo3d import gemelo3d
+from demeter.state import panel_vista as cm
+from demeter.state.auth import AuthState
 from demeter.state.parcela import ParcelaState
 from demeter.state.parcela_vista import TarjetaSensor
 
 S = ParcelaState
-
-
-# ---------------------------------------------------------------- 1 · cabecera
-def _cabecera() -> rx.Component:
-    return rx.el.header(
-        rx.el.div(
-            rx.el.h1(S.nombre),
-            rx.el.p(S.lugar, class_name="pd-cab__lugar"),
-        ),
-        rx.cond(
-            S.otras_parcelas.length() > 1,
-            rx.el.label(
-                rx.el.span("Parcela", class_name="sr-only", style={"display": "none"}),
-                rx.el.select(
-                    rx.foreach(S.otras_parcelas, lambda p: rx.el.option(p["nombre"], value=p["id"])),
-                    value=S.pid.to_string(),
-                    on_change=S.cambiar_parcela,
-                    aria_label="Cambiar de parcela",
-                ),
-            ),
-        ),
-        rx.el.div(
-            rx.el.span(rx.el.i(), S.estado_texto, class_name="pd-estado " + S.estado_clase),
-            rx.el.span(S.resumen),
-            rx.cond(S.actualizado != "", rx.el.span("Actualizado ", S.actualizado, class_name="mono")),
-            rx.cond(S.en_vivo, rx.el.span(rx.el.i(), "En directo", class_name="pd-vivo")),
-            # Gemelo digital (fase 4): revisar los muros de bancal y ver la finca en 3D. Solo admin y técnico.
-            rx.cond(
-                S.puede_marcar & (S.pid > 0),
-                rx.el.a(
-                    "Editar gemelo",
-                    href="/parcelas/nueva?editar=" + S.pid.to_string(),
-                    class_name="pd-gemelo",
-                    title="Revisar los bancales y ver la finca en 3D",
-                ),
-            ),
-            class_name="pd-cab__meta",
-        ),
-        class_name="pd-cab",
-    )
 
 
 # ---------------------------------------------------------------- 2 · lo que pide atención
@@ -310,25 +284,356 @@ def _grafica() -> rx.Component:
     )
 
 
+# ---------------------------------------------------------------- centro de mando
+def _pin(p: rx.Var) -> rx.Component:
+    """Etiqueta de un sensor sobre el plano 2D (la del 3D la pinta ``vista3d.jsx``, igual)."""
+    estado = rx.match(p["clase"].to(str), ("warn", " is-warn"), ("off", " is-off"), "").to(str)
+    elegido = rx.cond(S.sensor_sel == p["id"].to(str), " is-sel", "").to(str)
+    clase = "tw__pin" + estado + elegido
+    return rx.el.button(
+        rx.el.b(p["valor"]),
+        rx.el.span(p["nombre"]),
+        rx.el.i(),
+        type="button",
+        title=p["id"],
+        class_name=clase,
+        style={"left": p["left"], "top": p["top"]},
+        on_click=S.elegir_sensor(p["id"].to(str)),
+    )
+
+
+def _plano() -> rx.Component:
+    """Plano 2D: contorno (y muros, si los hay) en una caja ``cm.ANCHO × cm.ALTO``."""
+    return rx.el.div(
+        rx.el.div(
+            rx.el.svg(
+                rx.el.svg.polygon(points=S.plano_contorno, class_name="plano__sombra"),
+                rx.el.svg.polygon(points=S.plano_contorno, class_name="plano__finca"),
+                rx.foreach(S.plano_muros, lambda m: rx.el.svg.polyline(points=m, class_name="plano__muro")),
+                rx.el.svg.g(
+                    rx.el.svg.line(x1="0", y1="0", x2=S.plano_escala_px.to_string(), y2="0"),
+                    rx.el.svg.text(S.plano_escala_txt, x="0", y="-8"),
+                    class_name="plano__escala",
+                    transform=f"translate(40 {cm.ALTO - 30})",
+                ),
+                view_box=f"0 0 {cm.ANCHO} {cm.ALTO}",
+                aria_label="Plano de la parcela",
+                role="img",
+            ),
+            rx.foreach(S.plano_pines, _pin),
+            class_name="plano__caja",
+        ),
+        rx.el.p(
+            "Plano 2D · ",
+            rx.cond(S.puede_marcar, rx.el.a("haz su gemelo 3D", href="/parcelas/nueva?editar=" + S.pid.to_string()), "aún sin gemelo 3D"),
+            class_name="plano__nota mono",
+        ),
+        class_name="plano",
+    )
+
+
+def _centro() -> rx.Component:
+    return rx.el.div(
+        rx.match(
+            S.gemelo_modo,
+            (
+                "3d",
+                gemelo3d(
+                    api=S.api_url,
+                    token=AuthState.token,
+                    parcela=S.pid,
+                    version=0,
+                    modo="panel",
+                    sensores=S.pines,
+                    sel=S.sensor_sel,
+                    on_sensor=S.elegir_sensor,
+                    on_caducada=AuthState.sesion_caducada,
+                ),
+            ),
+            ("2d", _plano()),
+            (
+                "nada",
+                rx.el.div(
+                    rx.el.b("Esta parcela aún no tiene contorno"),
+                    rx.el.small("Dibújalo para ver su plano y su gemelo 3D."),
+                    rx.cond(
+                        S.puede_marcar,
+                        rx.el.a("Dibujar contorno", href="/parcelas/nueva?editar=" + S.pid.to_string(), class_name="pill pill--s"),
+                    ),
+                    class_name="plano__vacio",
+                ),
+            ),
+            rx.el.div(rx.el.small("Cargando el gemelo…"), class_name="plano__vacio"),
+        ),
+        rx.el.p(
+            rx.cond(S.gemelo_modo == "3d", "Arrastra para girar · pulsa un sensor", "Pulsa un sensor"),
+            class_name="tw__hint mono",
+        ),
+        class_name="tw cm-tw",
+    )
+
+
+def _chip(t: TarjetaSensor) -> rx.Component:
+    return rx.el.button(
+        rx.el.i(class_name=rx.match(t.clase, ("warn", "is-warn"), ("off", "is-off"), "")),
+        t.nombre,
+        rx.el.b(t.valor, " ", t.unidad),
+        type="button",
+        class_name="chip",
+        aria_pressed=rx.cond(S.sensor_sel == t.id, "true", "false"),
+        on_click=S.elegir_sensor(t.id),
+        title=t.descripcion + " · " + t.id,
+    )
+
+
+def _lectura() -> rx.Component:
+    """``.ro``: la columna de la izquierda."""
+    sel = S.sel
+    return rx.el.aside(
+        rx.el.p(
+            S.nombre,
+            " · ",
+            rx.cond(S.en_vivo, rx.el.span(class_name="liveDot")),
+            rx.cond(S.en_vivo, "En directo", S.actualizado),
+            class_name="kick",
+        ),
+        rx.el.h1(S.resumen, rx.el.br(), rx.el.em(S.atencion_titulo), class_name="ro__title"),
+        rx.cond(S.atencion_texto != "", rx.el.p(S.atencion_texto, class_name="ro__frase")),
+        rx.el.div(rx.foreach(S.tarjetas, _chip), class_name="ro__chips"),
+        rx.cond(
+            S.hay_sensores,
+            rx.el.div(
+                rx.el.p(sel.nombre, rx.el.span(" · ", sel.descripcion, " · ", sel.id, class_name="ro__id"), class_name="ro__name"),
+                rx.el.p(sel.valor, rx.el.small(sel.unidad), class_name="ro__v"),
+                rx.el.p(
+                    sel.etiqueta,
+                    rx.cond(sel.texto_tendencia != "", rx.el.span(" · ", sel.texto_tendencia)),
+                    rx.cond(sel.prevision != "", rx.el.span(" · ", sel.prevision)),
+                    class_name="ro__st",
+                ),
+                rx.el.div(
+                    rx.el.span(class_name="ro__band", style={"left": sel.banda_ini.to_string() + "%", "width": sel.banda_ancho.to_string() + "%"}),
+                    rx.cond(sel.pos_valor >= 0, rx.el.span(class_name="ro__dot", style={"left": sel.pos_valor.to_string() + "%"})),
+                    class_name="ro__range",
+                ),
+                rx.el.div(rx.el.span("margen"), rx.el.span(sel.margen), rx.el.span(sel.hora), class_name="ro__ends mono"),
+                rx.cond(
+                    sel.sparkline != "",
+                    rx.el.svg(
+                        rx.el.svg.polyline(points=sel.sparkline),
+                        view_box="0 0 100 30",
+                        preserve_aspect_ratio="none",
+                        aria_hidden="true",
+                        class_name="ro__spark",
+                    ),
+                ),
+                class_name="ro__read",
+            ),
+            rx.el.p("Esta parcela todavía no tiene sensores.", class_name="ro__st"),
+        ),
+        rx.el.div(
+            rx.el.p(S.lugar),
+            rx.el.span(rx.el.i(), S.estado_texto, class_name="pd-estado " + S.estado_clase),
+            rx.cond(
+                S.otras_parcelas.length() > 1,
+                rx.el.select(
+                    rx.foreach(S.otras_parcelas, lambda p: rx.el.option(p["nombre"], value=p["id"])),
+                    value=S.pid.to_string(),
+                    on_change=S.cambiar_parcela,
+                    aria_label="Cambiar de parcela",
+                ),
+            ),
+            rx.cond(
+                S.puede_marcar & (S.pid > 0),
+                rx.el.a("Editar gemelo", href="/parcelas/nueva?editar=" + S.pid.to_string(), class_name="pd-gemelo",
+                        title="Revisar los bancales y ver la finca en 3D"),
+            ),
+            rx.cond(S.actualizado != "", rx.el.small("Actualizado ", S.actualizado, class_name="mono")),
+            class_name="ro__meta",
+        ),
+        class_name=rx.match(S.sel.clase, ("warn", "ro glass is-warn"), ("off", "ro glass is-off"), "ro glass"),
+        aria_live="polite",
+    )
+
+
+def _capas() -> rx.Component:
+    """``.layers``: un botón por tipo de sensor y la leyenda con todos los sensores."""
+    return rx.el.div(
+        rx.el.span("Capa", class_name="kick"),
+        rx.foreach(
+            S.tipos_capa,
+            lambda c: rx.el.button(
+                c["nombre"],
+                type="button",
+                aria_pressed=rx.cond(S.sel.nombre == c["nombre"], "true", "false"),
+                on_click=S.elegir_sensor(c["id"]),
+            ),
+        ),
+        rx.el.div(
+            rx.foreach(
+                S.tarjetas,
+                lambda t: rx.el.span(rx.el.i(class_name="cm-ley " + t.clase), t.id, " · ", t.valor, " ", t.unidad),
+            ),
+            class_name="legend mono",
+        ),
+        class_name="layers glass",
+        role="group",
+        aria_label="Capa del gemelo",
+    )
+
+
+def _deposito_fc(d: rx.Var) -> rx.Component:
+    return rx.el.p(
+        rx.el.span(d["nombre"]),
+        rx.el.b(d["pct"]),
+        rx.el.span(rx.el.i(style={"width": d["ancho"]}), class_name="fc__bar"),
+        rx.el.small(d["litros"]),
+        class_name="fc__water mono " + d["clase"].to(str),
+    )
+
+
+def _clima() -> rx.Component:
+    return tarjeta_7_dias(
+        False,
+        rx.cond(
+            S.agua_hay,
+            rx.fragment(
+                rx.foreach(S.depositos, _deposito_fc),
+                rx.el.small(S.agua_total, " disponibles", rx.cond(S.agua_autonomia != "", rx.fragment(" · ", S.agua_autonomia)), class_name="fc__aut mono"),
+            ),
+        ),
+    )
+
+
+def _mini_grafica() -> rx.Component:
+    return rx.recharts.composed_chart(
+        rx.recharts.reference_area(
+            y1=S.franja_y1, y2=S.franja_y2, fill=COLOR_MARGEN, fill_opacity=0.12, if_overflow="extendDomain"
+        ),
+        rx.recharts.line(data_key="media", stroke=COLOR_LINEA, stroke_width=1.6, dot=False, type_="monotone", is_animation_active=False),
+        rx.recharts.line(
+            data_key="prevista", stroke="var(--dm-ok)", stroke_width=2, stroke_dasharray="4 4", dot=False,
+            type_="monotone", is_animation_active=False,
+        ),
+        rx.recharts.x_axis(data_key="t", hide=True),
+        rx.recharts.y_axis(hide=True, domain=["auto", "auto"]),
+        rx.recharts.graphing_tooltip(),
+        data=S.grafica,
+        width="100%",
+        height=110,
+        margin={"top": 6, "right": 6, "bottom": 0, "left": 6},
+    )
+
+
+def _riego() -> rx.Component:
+    """``.irr``: el consejo de riego, la barra de minutos (simula al soltarla) y «Programar riego»."""
+    return rx.el.section(
+        rx.el.div(
+            rx.el.p(S.riego_kick, rx.cond(S.riego_accion != "", rx.fragment(" · ", S.riego_accion)), class_name="kick"),
+            rx.cond(
+                S.riego_litros != "",
+                rx.el.p("Aplica ", rx.el.b(S.riego_litros, " L"), " en ", rx.el.b(S.riego_minutos, " min"), class_name="irr__t"),
+                rx.el.p("Riego de ", rx.el.b(S.riego_minutos, " min"), class_name="irr__t"),
+            ),
+            rx.el.input(
+                type="range",
+                min="5",
+                max=str(cm.MINUTOS_MAX),
+                step="5",
+                value=S.riego_minutos,
+                on_change=S.mover_minutos.debounce(80),
+                on_mouse_up=S.simular_riego,
+                on_blur=S.simular_riego,
+                on_key_up=S.simular_riego,
+                class_name="irr__range",
+                style={"--f": S.riego_relleno},
+                aria_label="Minutos de riego",
+            ),
+            rx.el.div(
+                rx.el.span("suelo ahora ", rx.el.b(rx.cond(S.riego_suelo != "", S.riego_suelo, "—"))),
+                rx.el.span("→"),
+                rx.el.span(
+                    "tras regar ",
+                    rx.el.b(rx.cond(S.riego_simulando, "…", rx.cond(S.riego_despues != "", S.riego_despues, "suelta la barra"))),
+                ),
+                class_name=rx.cond(S.riego_despues != "", "irr__out mono is-ok", "irr__out mono"),
+            ),
+            class_name="irr__a",
+        ),
+        rx.el.div(
+            rx.el.p(
+                rx.cond(S.riego_frase != "", S.riego_frase, S.atencion_texto),
+                class_name="irr__frase",
+            ),
+            rx.cond(S.grafica.length() > 0, _mini_grafica()),
+            rx.el.p(
+                S.titulo_grafica,
+                rx.cond(S.riego_lluvia != "", rx.fragment(" · lluvia ", S.riego_lluvia)),
+                rx.cond(S.riego_deposito != "", rx.fragment(" · depósito ", S.riego_deposito)),
+                rx.cond(~S.riego_suficiente, rx.fragment(" · no hay agua suficiente")),
+                rx.cond(S.riego_sim_aviso != "", rx.fragment(" · ", S.riego_sim_aviso)),
+                class_name="irr__pie mono",
+            ),
+            class_name="irr__chart",
+        ),
+        rx.cond(
+            S.puede_marcar,
+            rx.el.button(
+                rx.el.span(class_name="irr__fill"),
+                rx.el.span(rx.cond(S.programando, "Programando…", "Programar riego")),
+                type="button",
+                class_name=rx.cond(S.programando, "irr__go is-busy", "irr__go"),
+                on_click=S.programar_riego,
+                disabled=S.programando,
+            ),
+            rx.el.span("Solo un técnico o un administrador programa riegos.", class_name="irr__solo mono"),
+        ),
+        class_name="irr glass",
+        aria_label="Riego",
+    )
+
+
+def _mando() -> rx.Component:
+    return rx.el.section(_centro(), _lectura(), rx.cond(S.hay_sensores, _capas()), _riego(), _clima(), class_name="cmd cm")
+
+
 # ---------------------------------------------------------------- página
+def _detalle() -> rx.Component:
+    """Lo de debajo del centro de mando: todos los datos en detalle."""
+    return rx.el.section(
+        rx.el.div(
+            rx.el.nav(
+                rx.el.a("Parcelas", href="/parcelas"), " › ", S.nombre,
+                class_name="pd__migas", aria_label="Migas",
+            ),
+            _atencion(),
+            _tarjetas(),
+            _grafica(),
+            rx.el.div(_agua(), class_name="pd-clima"),
+            class_name="page__in pd",
+        ),
+        class_name="page page--below",
+        id="contenido",
+    )
+
+
 def _contenido() -> rx.Component:
+    aviso = lambda *hijos: rx.el.section(  # noqa: E731
+        rx.el.div(*hijos, class_name="page__in pd"), class_name="page page--top"
+    )
     return rx.cond(
         S.cargando,
-        rx.el.p("Cargando la parcela…", class_name="pd-aviso"),
+        aviso(rx.el.p("Cargando la parcela…", class_name="pd-aviso")),
         rx.cond(
             S.error != "",
-            rx.el.div(
-                rx.el.p(S.error, class_name="pd-aviso error"),
-                rx.el.a("← Volver a tus parcelas", href="/parcelas", class_name="pill pill--s"),
-                style={"display": "grid", "gap": "16px", "justify_items": "start"},
+            aviso(
+                rx.el.div(
+                    rx.el.p(S.error, class_name="pd-aviso error"),
+                    rx.el.a("← Volver a tus parcelas", href="/parcelas", class_name="pill pill--s"),
+                    style={"display": "grid", "gap": "16px", "justify_items": "start"},
+                )
             ),
-            rx.fragment(
-                _cabecera(),
-                _atencion(),
-                _tarjetas(),
-                _grafica(),
-                rx.el.div(_agua(), tarjeta_7_dias(con_deposito=False), class_name="pd-clima"),
-            ),
+            rx.fragment(_mando(), _detalle()),
         ),
     )
 
@@ -338,19 +643,6 @@ def panel() -> rx.Component:
     return rx.fragment(
         *prototipo.hojas(),
         rx.el.link(rel="stylesheet", href="/app/parcela.css"),
-        rx.el.main(
-            rx.el.section(
-                rx.el.div(
-                    rx.el.nav(
-                        rx.el.a("Parcelas", href="/parcelas"), " › ", S.nombre,
-                        class_name="pd__migas", aria_label="Migas",
-                    ),
-                    _contenido(),
-                    class_name="page__in pd",
-                ),
-                class_name="page page--top",
-            ),
-            id="top",
-        ),
+        rx.el.main(_contenido(), id="top"),
         prototipo.preparar("app has-tabs p-panel datos-reales", scripts=("mascota.js",)),
     )

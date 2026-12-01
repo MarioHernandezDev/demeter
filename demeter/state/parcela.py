@@ -23,8 +23,11 @@ el WebSocket ``/api/ws/parcels/{id}``): cada lectura nueva actualiza su tarjeta 
 alerta o un riego programado vuelven a pedir el resumen. Cada ``REFRESCO_S`` se pide todo de nuevo
 (para ver los sensores que se quedan sin señal). Al salir de la página o cambiar de parcela, se para.
 
-Las pantallas del simulador y del riego programado son de la rama de Parcelas; aquí solo se avisa
-de los riegos que tocan.
+4. El centro de mando (rediseño del panel): el gemelo 3D si la parcela lo tiene guardado
+   (``GET /api/parcels/{id}/gemelo`` con bancales) o, si no, su plano 2D con el contorno de
+   ``GET /api/parcels/{id}``; los sensores flotan encima. Abajo, la tarjeta de riego: el consejo,
+   una barra de minutos que simula (``POST …/irrigation/simulate``) y «Programar riego»
+   (``POST …/irrigations``, solo admin y técnico). Los cálculos van en ``panel_vista.py``.
 """
 
 from __future__ import annotations
@@ -39,6 +42,7 @@ import reflex as rx
 
 from demeter.services import eventos
 from demeter.state import api
+from demeter.state import panel_vista as cm
 from demeter.state import parcelas_vista as pv
 from demeter.state import parcela_vista as vista
 from demeter.state.auth import AuthState
@@ -97,6 +101,35 @@ class ParcelaState(rx.State):
     # ---- en directo
     en_vivo: bool = False
 
+    # ---- centro de mando: gemelo 3D o plano 2D
+    gemelo_modo: str = ""  # "3d" | "2d" | "nada" ("" mientras se mira)
+    gemelo_bancales: int = 0
+    pines: list[dict[str, Any]] = []  # [{id, nombre, valor, clase, lon, lat}] sobre el gemelo
+    plano_contorno: str = ""  # puntos del <polygon> en la caja de panel_vista (ANCHO × ALTO)
+    plano_muros: list[str] = []
+    plano_pines: list[dict[str, Any]] = []  # como ``pines`` + left/top en %
+    plano_escala_px: float = 0
+    plano_escala_txt: str = ""
+
+    # ---- tarjeta de riego
+    riego_hay: bool = False
+    riego_accion: str = ""
+    riego_kick: str = "Riego"
+    riego_frase: str = ""
+    riego_minutos: int = cm.MINUTOS_POR_DEFECTO
+    riego_caudal: float = 0.0  # L/min del consejo (0 = sin dato)
+    riego_zona_id: int = 0
+    riego_inicio: str = ""
+    riego_suelo: str = ""
+    riego_lluvia: str = ""
+    riego_deposito: str = ""
+    riego_suficiente: bool = True
+    riego_despues: str = ""  # humedad estimada tras regar (simulación); "" sin simular
+    riego_sim_litros: str = ""
+    riego_sim_aviso: str = ""
+    riego_simulando: bool = False
+    programando: bool = False
+
     # ---- tarjetas de sensor (módulo 3)
     tarjetas: list[vista.TarjetaSensor] = []
 
@@ -124,6 +157,9 @@ class ParcelaState(rx.State):
     _riego: dict[str, Any] | None = None
     _agua: dict[str, Any] | None = None
     _programados: list[dict[str, Any]] = []
+    _boundary: dict[str, Any] | None = None
+    _muros: list[dict[str, Any]] = []
+    _riego_tocado: bool = False  # el usuario movió la barra: el refresco no la devuelve a su sitio
     _vigia: int = 0  # sube en cada carga: la tarea de «en directo» anterior ve que ya no es la suya
     _grafica_pedida: float = 0.0
 
@@ -136,6 +172,41 @@ class ParcelaState(rx.State):
     @rx.var
     def hay_sensores(self) -> bool:
         return bool(self.tarjetas)
+
+    @rx.var
+    def api_url(self) -> str:
+        return api.base_url()
+
+    @rx.var
+    def sel(self) -> vista.TarjetaSensor:
+        """La tarjeta del sensor elegido (la lectura grande del centro de mando)."""
+        for t in self.tarjetas:
+            if t.id == self.sensor_sel:
+                return t
+        return vista.TarjetaSensor(id="", nombre="", descripcion="", valor="—", unidad="", estado="",
+                                   etiqueta="", clase="wait", hora="", margen="")
+
+    @rx.var
+    def tipos_capa(self) -> list[dict[str, str]]:
+        """Botones de «Capa»: un tipo de sensor por botón (el primero de cada tipo)."""
+        vistos, out = set(), []
+        for t in self.tarjetas:
+            if t.nombre not in vistos:
+                vistos.add(t.nombre)
+                out.append({"id": t.id, "nombre": t.nombre})
+        return out
+
+    @rx.var
+    def riego_litros(self) -> str:
+        """Litros de los minutos elegidos: la simulación si la hay; si no, minutos × caudal del consejo."""
+        if self.riego_sim_litros:
+            return self.riego_sim_litros
+        return vista.num(self.riego_minutos * self.riego_caudal) if self.riego_caudal else ""
+
+    @rx.var
+    def riego_relleno(self) -> str:
+        """Hasta dónde va pintada la barra de minutos (``--f`` de ``.irr__range``)."""
+        return f"{self.riego_minutos / cm.MINUTOS_MAX * 100:.0f}%"
 
     # ------------------------------------------------------------ eventos
     @rx.event
@@ -180,6 +251,9 @@ class ParcelaState(rx.State):
         # Predicciones de todas las tarjetas e histórico del sensor elegido; después riego, agua,
         # riegos programados y alertas sin leer.
         ids = [s.sensor.id for s in self._dashboard.sensors]
+        detalle, gemelo = await api.get_many(token, (f"/api/parcels/{pid}", None), (f"/api/parcels/{pid}/gemelo", None))
+        self._poner_gemelo(detalle, gemelo)
+        yield
         extras = await self._pedir_extras(token)
         respuestas = await api.get_many(
             token,
@@ -308,6 +382,76 @@ class ParcelaState(rx.State):
         return rx.redirect(destino)
 
     @rx.event
+    def mover_minutos(self, valor: str):
+        """La barra de minutos de riego (los litros se recalculan al momento)."""
+        try:
+            self.riego_minutos = max(5, min(cm.MINUTOS_MAX, int(float(valor))))
+        except ValueError:
+            return
+        self._riego_tocado = True
+        self.riego_sim_litros = ""
+        self.riego_despues = ""
+
+    @rx.event
+    async def simular_riego(self):
+        """Al soltar la barra: «si riego X min, ¿qué humedad tendré?» (estimación de la API)."""
+        if self.pid <= 0 or self.riego_simulando:
+            return
+        self.riego_simulando = True
+        yield
+        token = (await self.get_state(AuthState)).token
+        cuerpo: dict[str, Any] = {"minutes": self.riego_minutos}
+        if self.riego_zona_id:
+            cuerpo["zone_id"] = self.riego_zona_id
+        try:
+            r = await api.send("POST", f"/api/parcels/{self.pid}/irrigation/simulate", token, cuerpo)
+        except api.ApiError as exc:
+            self.riego_simulando = False
+            if exc.caducada:
+                yield AuthState.sesion_caducada
+                return
+            self.riego_sim_aviso = (
+                str(exc.args[0]).split(": ", 1)[-1] if exc.status == 422 else "No se ha podido simular el riego."
+            )
+            return
+        self.riego_simulando = False
+        self.riego_sim_aviso = "; ".join(r.get("warnings") or [])
+        self.riego_sim_litros = vista.num(r.get("liters"))
+        despues = r.get("moisture_after_pct")
+        self.riego_despues = "" if despues is None else f"{vista.num(despues)} %"
+        if r.get("moisture_before_pct") is not None:
+            self.riego_suelo = f"{vista.num(r['moisture_before_pct'])} %"
+
+    @rx.event
+    async def programar_riego(self):
+        """«Programar riego»: los minutos de la barra, a la hora que aconseja la API (o ya)."""
+        if not self.puede_marcar or self.programando or self.pid <= 0:
+            return
+        self.programando = True
+        yield
+        token = (await self.get_state(AuthState)).token
+        ahora = datetime.now(timezone.utc)
+        inicio = vista.local(self.riego_inicio)
+        cuando_ = inicio if inicio is not None and inicio > ahora else ahora
+        cuerpo: dict[str, Any] = {"start_at": cuando_.astimezone(timezone.utc).isoformat(), "minutes": self.riego_minutos}
+        if self.riego_zona_id:
+            cuerpo["zone_id"] = self.riego_zona_id
+        try:
+            await api.send("POST", f"/api/parcels/{self.pid}/irrigations", token, cuerpo)
+        except api.ApiError as exc:
+            self.programando = False
+            if exc.caducada:
+                yield AuthState.sesion_caducada
+                return
+            detalle = exc.args[0].split(": ", 1)[-1] if exc.status in (404, 409, 422) else ""
+            yield rx.toast(f"No se ha podido programar el riego. {detalle}".strip())
+            return
+        self.programando = False
+        yield rx.toast(f"Riego programado: {self.riego_minutos} min a las {cuando_.astimezone(vista.ZONA):%H:%M}.")
+        extras = await self._pedir_extras(token)
+        self._poner_extras(extras)
+
+    @rx.event
     def cambiar_parcela(self, parcela_id: str):
         return rx.redirect(f"/dashboard?parcela={parcela_id}")
 
@@ -360,6 +504,7 @@ class ParcelaState(rx.State):
         self._programados = programados if isinstance(programados, list) else []
         self._pintar_atencion()
         self._pintar_agua()
+        self._pintar_riego()
         return sin_leer if isinstance(sin_leer, int) else None
 
     def _poner_dashboard(self, dash: dict[str, Any]) -> None:
@@ -414,6 +559,36 @@ class ParcelaState(rx.State):
         self.avisos = vista.avisos(snaps, self._predicciones, self._programados, self._riego, lluvia, ahora)
         self.tareas = pv.ordenar_tareas(pv.tareas(self.nombre, self.pid, self._dash_raw, self._riego))
 
+    def _poner_gemelo(self, detalle: Any, gemelo: Any) -> None:
+        """Contorno y gemelo guardado → qué se ve en el centro: 3D, plano 2D o nada."""
+        self._boundary = detalle.get("boundary") if isinstance(detalle, dict) else None
+        g = gemelo if isinstance(gemelo, dict) else {}
+        self._muros = list(g.get("muros") or [])
+        self.gemelo_bancales = len(g.get("bancales") or [])
+        if self.gemelo_bancales and self._boundary:
+            self.gemelo_modo = "3d"
+        elif self._boundary:
+            self.gemelo_modo = "2d"
+        else:
+            self.gemelo_modo = "nada"
+        self._pintar_pines()
+
+    def _pintar_pines(self) -> None:
+        self.pines = cm.pines(self._dash_raw.get("sensors") or [], self.tarjetas)
+        pl = cm.plano(self._boundary, self._muros, self.pines)
+        self.plano_contorno, self.plano_muros, self.plano_pines = pl["contorno"], pl["muros"], pl["pines"]
+        self.plano_escala_px, self.plano_escala_txt = pl["escala_px"], pl["escala_txt"]
+
+    def _pintar_riego(self) -> None:
+        r = cm.riego(self._riego)
+        self.riego_hay, self.riego_accion, self.riego_kick = r["hay"], r["accion"], r["kick"]
+        self.riego_frase, self.riego_caudal = r["frase"], r["caudal"]
+        self.riego_zona_id, self.riego_inicio = r["zona_id"], r["inicio"]
+        self.riego_suelo, self.riego_lluvia, self.riego_deposito = r["suelo"], r["lluvia"], r["deposito"]
+        self.riego_suficiente = r["suficiente"]
+        if not self._riego_tocado:
+            self.riego_minutos = r["minutos"]
+
     def _pintar_agua(self) -> None:
         v = vista.vista_agua(self._agua, self._riego, self._dashboard.sensors if self._dashboard else [])
         self.agua_hay, self.agua_total, self.agua_pct = v["hay"], v["total"], v["pct"]
@@ -441,6 +616,14 @@ class ParcelaState(rx.State):
         self.avisos = []
         self.atencion_titulo = self.atencion_texto = ""
         self.agua_hay = False
+        self.gemelo_modo = ""
+        self.gemelo_bancales = 0
+        self.pines, self.plano_pines, self.plano_muros = [], [], []
+        self.plano_contorno = ""
+        self._boundary, self._muros = None, []
+        self._riego_tocado = False
+        self.riego_hay = False
+        self.riego_despues = self.riego_sim_litros = self.riego_sim_aviso = ""
         self._vigia += 1  # la tarea de «en directo» anterior se para
         self.en_vivo = False
 
@@ -477,6 +660,7 @@ class ParcelaState(rx.State):
     def _pintar_tarjetas(self) -> None:
         d = self._dashboard
         self.tarjetas = [vista.tarjeta(s, self._predicciones.get(s.sensor.id)) for s in d.sensors] if d else []
+        self._pintar_pines()
 
     def _sensor_sel(self):
         if self._dashboard is None:
