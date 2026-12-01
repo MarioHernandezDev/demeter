@@ -26,6 +26,7 @@ import reflex as rx
 
 from demeter.components.tema import boton_tema
 from demeter.state.auth import AuthState
+from demeter.state.avisos import AvisosState
 from demeter.state.ui import UIState
 
 Barra = Literal["app", "portada", "acceso"]
@@ -117,6 +118,22 @@ def _barra_acceso() -> list[rx.Component]:
 PESTANA_DE = {"/usuarios": "/ajustes", "/cuenta": "/ajustes"}
 
 
+def _aviso_real() -> rx.Component:
+    """Nodo oculto con la última alerta nueva de la API (``AvisosState``): ``mascota.js`` lo vigila y, cuando cambia
+    ``data-id``, Demetreo se asoma con ella. Al montarse arranca la vigilancia (una por pestaña)."""
+    a = AvisosState
+    return rx.el.div(
+        hidden=True,
+        data_aviso_real="",
+        data_id=a.aviso_id,
+        data_k=a.aviso_k,
+        data_t=a.aviso_t,
+        data_s=a.aviso_s,
+        data_href=a.aviso_href,
+        on_mount=AvisosState.vigilar,
+    )
+
+
 def layout(*contenido: rx.Component, activa: str = "", barra: Barra = "app") -> rx.Component:
     """Barra superior + contenido (+ pestañas en móvil en las páginas con sesión).
 
@@ -132,4 +149,5 @@ def layout(*contenido: rx.Component, activa: str = "", barra: Barra = "app") -> 
             rx.el.nav(*[_enlace(s, PESTANA_DE.get(activa, activa)) for s in SECCIONES], class_name="tabs",
                       aria_label="Secciones")
         )
+        partes.append(_aviso_real())
     return rx.el.div(*partes, class_name=f"dm-shell dm-shell--{barra}")
