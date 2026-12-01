@@ -41,6 +41,7 @@ DEMETREO = "/login/img/demetreo-1.webp"
 CAPAS = (("estado", "Estado"), ("humedad", "Humedad del suelo"), ("depositos", "Depósitos"), ("sin_senal", "Sin señal"))
 FONDOS = (("mapa", "Mapa"), ("satelite", "Satélite"))
 FILTROS = (("todas", "Todas"), ("avisos", "Con avisos"), ("margen", "En margen"))
+MODOS = (("fichas", "Fichas"), ("lista", "Lista"))
 
 # Leyenda de cada capa: (clase del color, texto).
 LEYENDAS = {
@@ -76,6 +77,7 @@ ICONOS: dict[str, tuple[tuple, ...]] = {
         ("path", "M9 17.5l-1 2.5M13 17.5l-1 2.5M17 17.5l-1 2.5"),
     ),
     "flecha": (("path", "M5 12h14M13 6l6 6-6 6"),),
+    "der": (("path", "M9 6l6 6-6 6"),),
     "mira": (("circle", 12, 12, 6.5), ("path", "M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5")),
     "campana": (("path", "M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15zM10 21h4"),),
 }
@@ -481,7 +483,51 @@ def _tarjeta(f) -> rx.Component:
         on_focus=S.resaltar(f["id"]),
         on_blur=S.resaltar(0),
         aria_label=f["nombre"],
+        role="listitem",
         class_name=f"parc-card parc-card--{f['estado']} {rx.cond(f['id'] == S.destacada, 'is-destacada', '')} {rx.cond(f['id'] == S.resaltada, 'is-hl', '')} {rx.cond(f['activa'].to(bool), '', 'is-baja')}",
+    )
+
+
+def _fila(f) -> rx.Component:
+    """La finca como UNA fila compacta (modo «Lista»): punto de estado, nombre y cultivo, la acción, la cifra del
+    sensor crítico y un chevron. Pulsarla es «Ver en el mapa»: la destaca y abre su ficha en el mapa (con «Abrir panel»).
+
+    Lleva las mismas clases, ``key`` y ``data-id`` que la ficha (``parc-card``): la entrada en cascada, el FLIP al
+    reordenar, el destello de lectura nueva y el resaltado cruzado con el mapa funcionan igual.
+    """
+    cifra = rx.cond(
+        f["critico_nombre"].to(str) != "",
+        rx.el.span(
+            rx.el.b(_cifra(f), rx.el.small(f["critico_uni"]), class_name="parc-cifra"),
+            class_name="parc-fila__cifra",
+            title=f["critico_nombre"],
+        ),
+    )
+    return rx.el.article(
+        rx.el.button(
+            rx.el.i(class_name=f"parc-punto parc-punto--{f['estado']}", aria_hidden="true"),
+            rx.el.span(
+                rx.el.span(rx.el.b(f["nombre"]), rx.el.small(f["cultivo_txt"]), class_name="parc-fila__l1"),
+                rx.el.span(
+                    rx.cond(f["en_aviso"].to(bool) & (f["estado"] == "sin_senal"), f["sin_senal_txt"], f["accion_titulo"]),
+                    class_name=f"parc-fila__act parc-fila__act--{f['accion_tono']}",
+                ),
+                class_name="parc-fila__tx",
+            ),
+            cifra,
+            _ic("der"),
+            type="button",
+            on_click=S.ver_en_mapa(f["id"]),
+            class_name="parc-fila__btn",
+        ),
+        key=f["id"],  # el mismo nodo estable por finca que en las fichas
+        data_id=f["id"],
+        role="listitem",
+        on_mouse_enter=S.resaltar(f["id"]),
+        on_mouse_leave=S.resaltar(0),
+        on_focus=S.resaltar(f["id"]),
+        on_blur=S.resaltar(0),
+        class_name=f"parc-card parc-fila parc-card--{f['estado']} {rx.cond(f['id'] == S.destacada, 'is-destacada', '')} {rx.cond(f['id'] == S.resaltada, 'is-hl', '')} {rx.cond(f['activa'].to(bool), '', 'is-baja')}",
     )
 
 
@@ -732,6 +778,7 @@ def _panel_urgencia() -> rx.Component:
         rx.el.div(
             rx.el.h2("Por ", rx.el.em("urgencia")),
             rx.el.span(S.visibles.length().to_string(), rx.cond(S.visibles.length() == 1, " finca", " fincas"), class_name="parc-cuenta"),
+            _grupo(MODOS, S.modo_panel, S.poner_modo, "Ver las fincas como", "parc-seg parc-seg--mini"),
             class_name="parc-side__cab",
         ),
         rx.el.div(_vivo(), _resumen(), class_name="parc-side__resumen"),
@@ -743,7 +790,7 @@ def _panel_urgencia() -> rx.Component:
                 rx.fragment(*[_esqueleto() for _ in range(3)]),
                 rx.cond(
                     S.visibles.length() > 0,
-                    rx.foreach(S.visibles, _tarjeta),
+                    rx.cond(S.modo_lista, rx.foreach(S.visibles, _fila), rx.foreach(S.visibles, _tarjeta)),
                     rx.el.p(rx.cond(S.hay_fincas, "No hay fincas con estos filtros.", "Aún no tienes parcelas."), class_name="parc-vacio"),
                 ),
             ),
@@ -753,11 +800,13 @@ def _panel_urgencia() -> rx.Component:
                 rx.el.div(rx.el.h2("Hoy ", rx.el.em("toca"), class_name="parc-agenda__h"), _tareas()),
                 class_name="parc-side__agenda",
             ),
-            class_name="parc-side__lista",
+            class_name=rx.cond(S.modo_lista, "parc-side__lista is-lista", "parc-side__lista"),
+            data_modo=rx.cond(S.modo_lista, "lista", "fichas"),  # parcelas.js no anima el FLIP al cambiar de modo
+            role=rx.cond(S.cargando | (S.visibles.length() == 0), "group", "list"),
             aria_label="Fincas ordenadas por urgencia",
         ),
         aria_label="Por urgencia",
-        class_name=f"parc-side parc-surf parc-side--{S.hoja}",
+        class_name=f"parc-side parc-surf parc-side--{S.hoja} {rx.cond(S.modo_lista, 'is-lista', '')}",
     )
 
 

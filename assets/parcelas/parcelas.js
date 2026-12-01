@@ -287,8 +287,10 @@
     }
     return m;
   }
+  let modoAntes = null; // Fichas | Lista: al cambiar de modo las filas son otros nodos y no hay FLIP que seguir
   function colocar(lista) {
     const ahora = instantanea(lista);
+    if (lista.dataset.modo !== modoAntes) { modoAntes = lista.dataset.modo; primeraLectura = true; }
     if (!primeraLectura && !entrando) {
       for (const [id, a] of ahora) {
         const p = antes.get(id);
@@ -406,7 +408,7 @@
     on(lado, "pointerdown", (e) => {
       if (!movil() || arrastre || (e.pointerType === "mouse" && e.button !== 0)) return;
       const asa = e.target.closest(".parc-asa, .parc-side__cab");
-      if (!asa) return;
+      if (!asa || e.target.closest(".parc-side__cab button")) return; // los botones de la cabecera (Fichas | Lista) son botones, no asa
       cancelar();
       const t = topes(), e0 = estado();
       const actual = (/translateY\(([-\d.]+)px\)/.exec(lado.style.transform) || [0, 0])[1];

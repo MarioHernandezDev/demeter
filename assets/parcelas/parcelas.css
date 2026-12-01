@@ -160,6 +160,11 @@ html.dark .parc-seg--v .parc-seg__pulgar { background: var(--p-tinta); }
 .parc-seg button[aria-pressed="true"] { color: var(--p-tinta); }
 .parc-seg button:active { transform: scale(.97); }
 .parc-seg .n { font: 500 11px var(--f-mono); opacity: .7; }
+/* mini: el selector Fichas | Lista de la cabecera del panel */
+.parc-seg--mini { flex: none; padding: 2px; border-radius: 11px; }
+.parc-seg--mini .parc-seg__pulgar { top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--n, 2)); border-radius: 9px; }
+.parc-seg--mini button { min-height: 26px; padding: 0 10px; border-radius: 9px; font-size: 12px; }
+.parc-seg--mini button::after { content: ""; position: absolute; inset: -6px -2px; }
 .parc-seg--compacto { margin: 2px 2px 0; border-radius: 13px; }
 .parc-seg--compacto .parc-seg__pulgar { border-radius: 10px; }
 .parc-seg--compacto button { min-height: 30px; border-radius: 10px; font-size: 12.5px; }
@@ -242,7 +247,8 @@ input:disabled + .parc-cb { opacity: .55; }
 .parc-side { position: absolute; z-index: 10; left: var(--p-s4); top: calc(var(--p-s4) + 56px + var(--p-s4)); bottom: 56px; width: var(--parc-panel); padding: var(--p-s2);
   border-radius: var(--p-r3); display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .parc-asa, .parc-side__resumen { display: none; }
-.parc-side__cab { display: flex; align-items: baseline; justify-content: space-between; padding: 10px var(--p-s3) 2px; }
+.parc-side__cab { display: flex; align-items: center; gap: 10px; padding: 10px var(--p-s3) 2px; }
+.parc-side__cab .parc-cuenta { margin-right: auto; }
 .parc-side__cab h2 { font-size: 18px; }
 .parc-side__cab h2 em { font-size: 23px; }
 .parc-side__cab .parc-cuenta { font: 500 12px var(--f-mono); color: var(--p-suave); }
@@ -334,6 +340,37 @@ input:disabled + .parc-cb { opacity: .55; }
 .parc-tank.is-bajo i { background: var(--p-aviso); }
 .parc-card__acciones { display: flex; gap: var(--p-s2); }
 .parc-card__acciones .parc-btn { flex: 1; height: 36px; font-size: 13px; padding: 0 10px; }
+/* Modo «Lista»: una fila de 52 px por finca. Es un .parc-card (entrada, FLIP, resaltado) con la ficha desmontada. */
+.parc-side__lista.is-lista { gap: 3px; }
+/* con filas, el panel gasta menos en controles para que quepan más fincas */
+@media (min-width: 761px) {
+  .parc-side.is-lista .parc-filtros { gap: 6px; padding: 4px 4px 6px; }
+  .parc-side.is-lista .parc-seg button { min-height: 30px; }
+  .parc-side.is-lista .parc-campo { height: 30px; }
+  .parc-side.is-lista .parc-chk { padding: 2px 0; }
+}
+.parc-card.parc-fila { display: block; padding: 0; gap: 0; border-radius: 14px; }
+.parc-fila__btn { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 16px; align-items: center; gap: 12px; width: 100%; height: 52px; padding: 0 10px 0 14px; border-radius: inherit; text-align: left;
+  transition: background-color var(--d2) var(--ease-out), transform var(--d2) var(--ease-out); }
+.parc-fila__btn:active { transform: scale(.99); }
+.parc-fila__btn:focus-visible { outline-offset: -2px; border-radius: 14px; }
+.parc-fila .parc-punto { width: 10px; height: 10px; }
+.parc-fila .parc-punto--sin_senal { box-shadow: 0 0 0 2px var(--p-sin); }
+.parc-fila__tx { display: grid; gap: 1px; min-width: 0; }
+.parc-fila__l1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.parc-fila__l1 b { font-weight: 600; font-size: 14px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parc-fila__l1 small { flex: none; font: 500 10.5px var(--f-mono); color: var(--p-suave); }
+.parc-fila__act { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--p-suave); }
+.parc-fila__act--alerta { color: var(--p-acento); }
+.parc-fila__cifra { text-align: right; white-space: nowrap; }
+.parc-fila .parc-cifra { font-size: 19px; letter-spacing: -.03em; }
+.parc-fila .parc-cifra small { font-size: 11px; margin-left: 2px; }
+.parc-fila .parc-ic { width: 16px; height: 16px; color: var(--p-suave); transition: translate var(--d2) var(--ease-out); }
+.parc-card--alerta.parc-fila .parc-cifra { color: var(--p-acento); }
+@media (hover: hover) and (pointer: fine) {
+  .parc-fila__btn:hover { background: var(--p-hover); }
+  .parc-fila__btn:hover .parc-ic { translate: 2px 0; }
+}
 /* esqueleto de carga */
 .parc-card--esqueleto { min-height: 190px; background: linear-gradient(100deg, var(--p-card) 30%, var(--p-papel-2) 50%, var(--p-card) 70%) 0 0 / 300% 100%; animation: parc-carga 1.4s linear infinite; }
 @keyframes parc-carga { to { background-position: -150% 0; } }

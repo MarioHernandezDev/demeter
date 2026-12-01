@@ -223,3 +223,38 @@ def test_el_estado_marca_grupos_y_respeta_el_permiso():
 
     assert hasattr(estado.ParcelasState, "marcar_grupo") and hasattr(estado.ParcelasState, "marcar_tarea")
     assert estado.MAX_TAREAS == 5
+
+
+# ---------------------------------------------------------------------------------------- modo Lista
+@pytest.fixture(scope="module")
+def html() -> str:
+    from demeter.pages import parcelas as pagina
+
+    return str(pagina.parcelas()).encode("ascii", "backslashreplace").decode("unicode_escape")
+
+
+def test_el_modo_lista_es_un_control_con_su_estado():
+    from demeter.pages import parcelas as pagina
+    from demeter.state import parcelas as estado
+
+    assert {m for m, _ in pagina.MODOS} == {"fichas", "lista"}
+    assert estado.ParcelasState.__fields__["modo_lista"].default is False
+    assert hasattr(estado.ParcelasState, "poner_modo")
+
+
+def test_la_fila_comparte_clave_data_id_y_resaltado_con_la_ficha(html):
+    assert "parc-fila" in html and "parc-fila__btn" in html
+    assert "parc-card parc-fila" in html.replace("\n", "")  # misma clase: entrada, FLIP y destello siguen funcionando
+    assert "listitem" in html and "list" in html
+    assert "ver_en_mapa" in html  # pulsar la fila es «Ver en el mapa»
+    assert "data-modo" in html
+
+
+def test_la_lista_y_el_flip_conocen_el_modo(html):
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parent.parent / "assets" / "parcelas"
+    assert "data-modo" in html
+    assert "dataset.modo" in (raiz / "parcelas.js").read_text(encoding="utf-8")
+    css = (raiz / "parcelas.css").read_text(encoding="utf-8")
+    assert ".parc-fila__btn" in css and "height: 52px" in css

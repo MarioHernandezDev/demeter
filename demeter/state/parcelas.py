@@ -109,6 +109,7 @@ class ParcelasState(rx.State):
     cultivo: str = ""
     busqueda: str = ""
     ver_bajas: bool = False
+    modo_lista: bool = False  # «Por urgencia» en filas compactas (Lista) en vez de fichas completas
 
     # Mapa.
     capa: str = "estado"
@@ -136,6 +137,10 @@ class ParcelasState(rx.State):
     @rx.var
     def visibles(self) -> list[dict]:
         return vista.filtrar(self.fincas, self.filtro, self.cultivo, self.busqueda)
+
+    @rx.var
+    def modo_panel(self) -> str:
+        return "lista" if self.modo_lista else "fichas"
 
     @rx.var
     def cifras(self) -> dict[str, int]:
@@ -241,6 +246,11 @@ class ParcelasState(rx.State):
     @rx.event
     def poner_filtro(self, valor: str):
         self.filtro = valor if valor in FILTROS else "todas"
+
+    @rx.event
+    def poner_modo(self, valor: str):
+        """Fichas | Lista del panel «Por urgencia» (solo cambia cómo se pintan las mismas fincas)."""
+        self.modo_lista = valor == "lista"
 
     @rx.event
     def ver_sin_senal(self):
