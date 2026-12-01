@@ -16,7 +16,7 @@ from demeter.state.usuarios import ROL_ETIQUETA, ROLES, UsuariosState as S
 AYUDA_ROLES = (
     ("Administrador", "todo, incluida la gestión de usuarios"),
     ("Técnico", "edita el terreno y los umbrales, marca alertas y programa riegos"),
-    ("Lector", "solo ve; es el rol de toda cuenta nueva"),
+    ("Lector", "solo ve; es el rol de toda cuenta nueva (puede pedir ser técnico al registrarse)"),
 )
 
 
@@ -54,6 +54,7 @@ def _fila(u) -> rx.Component:
                 rx.el.strong(u["username"]),
                 rx.cond(es_yo, _chip("Tú")),
                 rx.cond(de_baja, _chip("De baja", "us-chip--baja")),
+                rx.cond(u["solicita"] == "1", _chip("Pide ser técnico", "us-chip--pide")),
                 class_name="us-nombre",
             ),
             rx.el.div(
@@ -73,6 +74,15 @@ def _fila(u) -> rx.Component:
             class_name="us-rolbox",
         ),
         rx.el.div(
+            rx.cond(
+                u["solicita"] == "1",
+                rx.fragment(
+                    rx.el.button("Aprobar como técnico", type="button", on_click=S.aprobar_solicitud(u["id"]),
+                                 disabled=S.ocupado, class_name="pill pill--s pill--ink"),
+                    rx.el.button("Descartar", type="button", on_click=S.descartar_solicitud(u["id"]),
+                                 disabled=S.ocupado, class_name="pill pill--s"),
+                ),
+            ),
             rx.cond(
                 ~de_baja,
                 rx.el.button("Enviar enlace de contraseña", type="button", on_click=S.enviar_enlace(u["id"]),
@@ -175,6 +185,14 @@ def _contenido() -> rx.Component:
             ),
             rx.el.div(
                 rx.el.span(rx.el.i(), S.resumen, class_name="pd-estado", role="status"),
+                rx.cond(
+                    S.pendientes > 0,
+                    rx.el.button(
+                        rx.el.i(), S.pendientes, rx.cond(S.pendientes == 1, " pide ser técnico", " piden ser técnico"),
+                        type="button", on_click=S.alternar_solicitudes, aria_pressed=S.solo_solicitudes,
+                        title="Ver solo estas solicitudes", class_name="pd-estado warn us-pendientes",
+                    ),
+                ),
                 rx.el.button("+ Nuevo usuario", type="button", on_click=S.alternar_creando, class_name="pill pill--ink"),
                 class_name="pd-cab__meta",
             ),

@@ -17,7 +17,7 @@ import json
 import os
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import (
     APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response, WebSocket,
@@ -174,6 +174,7 @@ def register(body: s.RegisterRequest, request: Request, background: BackgroundTa
         user = repo.create_user(
             username=username, email=body.email, role=DEFAULT_ROLE,
             password_hash=hash_password(body.password), email_verified=not required,
+            requested_role=body.requested_role,  # solo «tecnico»; el rol sigue siendo lector
         )
     except repo.AlreadyExistsError as e:
         if "username" in str(e):
@@ -306,12 +307,14 @@ def list_users(
     q: Optional[str] = Query(default=None, max_length=100, description="Texto que debe llevar el nombre o el correo"),
     role: Optional[s.Role] = None,
     is_active: Optional[bool] = None,
+    requested_role: Optional[Literal["tecnico"]] = Query(default=None, description="Solo quienes piden ese rol"),
     limit: int = Query(default=200, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     _: s.User = ADMIN,
 ):
     """Los usuarios (solo admin), también los de baja, por id. Se pueden buscar por texto (nombre o
-    correo), rol o estado. ``X-Total-Count`` trae cuántos cumplen el filtro, sin paginar."""
+    correo), rol, estado o solicitud de rol pendiente (``requested_role=tecnico``). ``X-Total-Count`` trae
+    cuántos cumplen el filtro, sin paginar."""
     users = repo.list_users()
     if q:
         needle = q.strip().lower()
@@ -320,6 +323,8 @@ def list_users(
         users = [u for u in users if u.role == role]
     if is_active is not None:
         users = [u for u in users if u.is_active == is_active]
+    if requested_role is not None:
+        users = [u for u in users if u.requested_role == requested_role]
     response.headers["X-Total-Count"] = str(len(users))
     return users[offset:offset + limit]
 
@@ -472,10 +477,16 @@ def update_user(user_id: int, body: s.UserUpdate, admin: s.User = ADMIN):
     Para no quedarse sin acceso, un admin no puede quitarse a sí mismo el rol ni darse de baja,
     y siempre debe quedar al menos un admin activo (409). Nombre o correo ya usados: 409. Un correo
     cambiado por un admin queda verificado (el admin responde de él).
+
+    **Solicitud de rol:** ``{"requested_role": null}`` la **descarta** sin cambiar el rol. Aprobarla es cambiar el
+    ``role`` a ``tecnico`` (o ``admin``): la solicitud se cierra sola, igual que al dar de baja. Dejar el rol como
+    ``lector`` NO la cierra. Es el único campo que admite ``null``; otro valor da 422.
     """
     changes = body.model_dump(exclude_unset=True)
-    if any(changes.get(k) is None for k in changes):
+    if any(changes.get(k) is None for k in changes if k != "requested_role"):
         raise HTTPException(422, "Los campos enviados no pueden ser null")
+    if changes.get("requested_role") is not None:
+        raise HTTPException(422, "requested_role solo admite null (descartar la solicitud); la pide quien se registra")
     target = next((u for u in repo.list_users() if u.id == user_id), None)
     if target is None:
         raise HTTPException(404, "Usuario no encontrado")
@@ -493,7 +504,7 @@ def update_user(user_id: int, body: s.UserUpdate, admin: s.User = ADMIN):
             updated = repo.set_username(user_id, changes["username"]) or updated
         if "email" in changes and changes["email"].strip().lower() != (target.email or ""):
             updated = repo.set_email(user_id, changes["email"], email_verified=True) or updated
-        basic = {k: v for k, v in changes.items() if k in ("role", "is_active")}
+        basic = {k: v for k, v in changes.items() if k in ("role", "is_active", "requested_role")}
         if basic:
             updated = repo.update_user(user_id, basic) or updated
     except repo.AlreadyExistsError as e:

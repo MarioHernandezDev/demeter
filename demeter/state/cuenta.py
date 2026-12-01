@@ -86,6 +86,7 @@ class CuentaState(rx.State):
     perfil_rol: str = ""
     perfil_verificado: bool = False
     correo_pendiente: bool = False  # se pidió cambiar el correo y falta abrir el enlace
+    perfil_solicitud: bool = False  # pidió ser técnico y un admin aún no ha respondido
 
     # ------------------------------------------------------------------ utilidades
 
@@ -139,10 +140,12 @@ class CuentaState(rx.State):
 
     @rx.event
     async def registrar(self, form: dict):
-        """Formulario de ``/registro``: ``username``, ``email``, ``password`` y ``password2``."""
+        """Formulario de ``/registro``: ``username``, ``email``, ``password``, ``password2`` y, opcional, la casilla
+        ``requested_role`` («Quiero ser técnico»). Pedirlo no da el rol: solo avisa al admin."""
         usuario = (form.get("username") or "").strip()
         correo = (form.get("email") or "").strip().lower()
         clave, repetida = form.get("password") or "", form.get("password2") or ""
+        pide_tecnico = bool(form.get("requested_role"))  # una casilla marcada llega como texto; sin marcar, no llega
         self.error = self.aviso = ""
         if not USERNAME_RE.match(usuario):
             self.error = MSG_USUARIO
@@ -157,8 +160,10 @@ class CuentaState(rx.State):
         self.loading = True
         yield  # pinta «Creando…» antes de esperar a la API
         try:
-            r = await api.send("POST", "/api/auth/register", "",
-                               {"username": usuario, "email": correo, "password": clave}, ip=self._ip())
+            datos = {"username": usuario, "email": correo, "password": clave}
+            if pide_tecnico:
+                datos["requested_role"] = "tecnico"  # la API solo admite «tecnico»; el rol sigue siendo lector
+            r = await api.send("POST", "/api/auth/register", "", datos, ip=self._ip())
         except api.ApiError as e:
             self.loading = False
             self.error = mensaje_error(e)
@@ -296,7 +301,7 @@ class CuentaState(rx.State):
         # Nada de la cuenta anterior: el estado vive mientras la pestaña esté abierta, y si se cierra sesión y se
         # entra con otra cuenta, aún tendría los datos de la primera hasta que llegue la respuesta.
         self.perfil_usuario = self.perfil_correo = self.perfil_rol = ""
-        self.perfil_verificado = self.correo_pendiente = False
+        self.perfil_verificado = self.correo_pendiente = self.perfil_solicitud = False
         auth = await self.get_state(AuthState)
         if not auth.is_authenticated:
             return rx.redirect(f"{LOGIN_ROUTE}?next=/cuenta")
@@ -314,6 +319,7 @@ class CuentaState(rx.State):
         self.perfil_correo = me.get("email") or ""
         self.perfil_rol = me.get("role", "")
         self.perfil_verificado = bool(me.get("email_verified", False))
+        self.perfil_solicitud = me.get("requested_role") == "tecnico" and self.perfil_rol == "lector"
 
     @rx.event
     async def guardar_perfil(self, form: dict):

@@ -387,3 +387,31 @@ def test_abrir_cuenta_vacia_los_datos_de_la_cuenta_anterior(estado):
     correr(CuentaState.abrir_cuenta, estado)
     assert (estado.perfil_usuario, estado.perfil_correo, estado.perfil_rol) == ("", "", "")
     assert not estado.perfil_verificado and not estado.correo_pendiente
+
+
+def test_registro_con_la_casilla_de_tecnico_manda_la_solicitud_y_sin_ella_no(estado):
+    estado.respuestas["/api/auth/register"] = {"message": "ok"}
+    base = {"username": "ana", "email": "a@x.es", "password": "12345678", "password2": "12345678"}
+    correr(CuentaState.registrar, estado, {**base, "requested_role": "tecnico"})
+    assert estado.llamadas[-1][3] == {"username": "ana", "email": "a@x.es", "password": "12345678",
+                                      "requested_role": "tecnico"}
+    correr(CuentaState.registrar, estado, base)  # casilla sin marcar: el formulario no manda el campo
+    assert "requested_role" not in estado.llamadas[-1][3]
+
+
+def test_mi_cuenta_avisa_de_la_solicitud_pendiente_solo_a_un_lector(estado):
+    estado.respuestas["/api/auth/me"] = {"username": "ana", "email": "a@x.es", "role": "lector",
+                                         "email_verified": True, "requested_role": "tecnico"}
+    correr(CuentaState.abrir_cuenta, estado)
+    assert estado.perfil_solicitud
+    estado.respuestas["/api/auth/me"] = {"username": "ana", "email": "a@x.es", "role": "tecnico",
+                                         "email_verified": True, "requested_role": None}
+    correr(CuentaState.abrir_cuenta, estado)
+    assert not estado.perfil_solicitud  # aprobada: ya no hay nada pendiente
+
+
+def test_el_registro_tiene_la_casilla_con_el_nombre_que_lee_el_estado():
+    from demeter.pages import cuenta as paginas
+
+    html = str(paginas.registro())
+    assert 'name:"requested_role"' in html and 'type:"checkbox"' in html and '"tecnico"' in html

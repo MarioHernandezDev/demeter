@@ -37,3 +37,9 @@
   .us-acc { justify-content: flex-start; }
   .us-rolbox { max-width: 260px; }
 }
+
+/* solicitud de rol: «Pide ser técnico», y el contador de la cabecera, que filtra al pulsarlo */
+.us-chip--pide { background: var(--dm-acento-suave); color: var(--dm-acento); }
+.us-pendientes { border: 0; font-family: inherit; cursor: pointer; }
+.us-pendientes[aria-pressed="true"] { outline: 2px solid var(--dm-acento); outline-offset: 2px; }
+.us-pendientes:focus-visible { outline: 2px solid var(--dm-tinta); outline-offset: 2px; }
