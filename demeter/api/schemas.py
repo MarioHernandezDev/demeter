@@ -31,7 +31,9 @@ SensorType = Literal[
 AlertType = Literal["LOW", "HIGH", "OFFLINE"]
 SensorStatus = Literal["ok", "LOW", "HIGH", "offline", "sin_datos"]
 ZoneType = Literal["crop", "no_crop"]
-ElementType = Literal["tree", "terrace", "path"]
+# ``wall``: muro de bancal (LineString, ``height_m`` = su altura). Lo guarda el gemelo digital junto con
+# los ``terrace`` (Polygon, ``height_m`` = cota de la plataforma sobre el bancal más bajo).
+ElementType = Literal["tree", "terrace", "path", "wall"]
 TransactionKind = Literal["income", "expense"]
 
 

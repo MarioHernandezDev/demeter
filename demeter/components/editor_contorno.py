@@ -1,0 +1,52 @@
+"""``EditorContorno``: el mapa donde se dibuja el contorno de una parcela nueva.
+
+Fase 1 del gemelo digital (``docs/plan-gemelo-digital.md``). El componente React está en
+``assets/gemelo/contorno.jsx`` (librería local, como ``MapaParcelas``) y usa MapLibre GL.
+
+- ``paso``: ``"ubicar"`` (solo se mueve el mapa), ``"contorno"`` (se dibuja y se edita),
+  ``"datos"`` y ``"listo"`` (se ve el contorno, sin editarlo).
+- ``on_contorno(datos)``: cada vez que cambia el dibujo, con ``boundary`` (GeoJSON ``[lon, lat]``
+  o ``None`` si aún no vale), ``area_m2``, ``perimetro_m``, ``lado_max_m``, ``valido`` y ``motivo``.
+- ``on_vista(datos)``: al mover el mapa, con el ``zoom``.
+- ``on_lugar(texto)``: el municipio donde cae el contorno (OpenStreetMap), para proponerlo.
+
+En el paso ``"bancales"`` monta además el editor de muros (``assets/gemelo/muros.jsx``): recibe
+los muros que manda el estado (``muros`` + ``version``), deja revisarlos, dibujarlos y borrarlos,
+y devuelve cada cambio con ``on_muros``; ``on_iman(ids)`` pide pegarlos al relieve.
+"""
+
+from __future__ import annotations
+
+import reflex as rx
+from reflex.vars import Var
+
+from demeter.components.mapa_parcelas import MAPLIBRE
+
+
+class EditorContorno(rx.Component):
+    """Mapa con ortofoto PNOA, buscador, Catastro y herramientas para dibujar el contorno."""
+
+    library = rx.asset("gemelo/contorno.jsx").importable_path
+    tag = "EditorContorno"
+    lib_dependencies: list[str] = [MAPLIBRE]
+
+    paso: Var[str]
+    contorno: Var[dict]  # contorno de la parcela ya creada: el editor lo usa si se recarga la página
+
+    # Paso «bancales» (fase 3, assets/gemelo/muros.jsx)
+    parcela: Var[int]  # id de la parcela creada: clave del borrador de muros en el navegador
+    muros: Var[list[dict]]  # muros que manda el estado (detección, imán)…
+    actuales: Var[list[dict]]  # los muros que tiene ahora el estado: de aquí arranca el editor al montarse
+    version: Var[int]  # …cada vez que sube, el editor los toma como nuevos (con deshacer)
+    iman: Var[bool]  # hay MDT02 en la zona: enseñar el imán
+    ocupado: Var[bool]
+    detectando: Var[bool]
+
+    on_contorno: rx.EventHandler[lambda datos: [datos]]
+    on_vista: rx.EventHandler[lambda datos: [datos]]
+    on_lugar: rx.EventHandler[lambda texto: [texto]]
+    on_muros: rx.EventHandler[lambda datos: [datos]]  # {muros, metros} tras cada cambio
+    on_iman: rx.EventHandler[lambda ids: [ids]]  # ids de los muros a pegar (vacío = todos)
+
+
+editor_contorno = EditorContorno.create

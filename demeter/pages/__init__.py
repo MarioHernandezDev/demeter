@@ -4,6 +4,11 @@ Importar este paquete (lo hace ``demeter/demeter.py``) basta para dar de alta to
 incluida la 404.
 """
 
-from demeter.pages import ajustes, alertas, cuenta, dashboard, inicio, login, no_encontrada, parcela, parcelas
+from demeter.pages import (
+    ajustes, alertas, cuenta, dashboard, inicio, login, no_encontrada, parcela, parcela_nueva, parcelas,
+)
 
-__all__ = ["ajustes", "alertas", "cuenta", "dashboard", "inicio", "login", "no_encontrada", "parcela", "parcelas"]
+__all__ = [
+    "ajustes", "alertas", "cuenta", "dashboard", "inicio", "login", "no_encontrada", "parcela", "parcela_nueva",
+    "parcelas",
+]

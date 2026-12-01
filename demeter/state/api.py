@@ -105,12 +105,17 @@ async def get_many(token: str, *peticiones: tuple[str, dict[str, Any] | None]) -
     return list(await asyncio.gather(*tareas, return_exceptions=True))
 
 
-async def send(method: str, path: str, token: str, json: dict[str, Any] | None = None, ip: str = "") -> Any:
+async def send(
+    method: str, path: str, token: str, json: dict[str, Any] | None = None, timeout: float | None = None,
+    ip: str = "",
+) -> Any:
     """``POST``/``PATCH``/``DELETE`` con el token. Devuelve el JSON (o ``None`` sin cuerpo).
 
-    Sin sesión (registro, recuperar contraseña…) se pasa ``token=""``. ``ip`` es la del navegador.
-    """
-    resp = await _pedir(method, path, token, ip, json=json)
+    ``timeout`` (segundos) sustituye al de siempre (``TIMEOUT_S``) en llamadas que tardan, como
+    la detección de bancales del gemelo digital. Sin sesión (registro, recuperar contraseña…) se
+    pasa ``token=""``; ``ip`` es la del navegador (para los límites de intentos de la API)."""
+    extra = {"timeout": timeout} if timeout is not None else {}
+    resp = await _pedir(method, path, token, ip, json=json, **extra)
     if resp.status_code >= 300:
         raise ApiError(resp.status_code, _detalle(resp))
     return resp.json() if resp.content else None
