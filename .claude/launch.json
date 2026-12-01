@@ -8,6 +8,21 @@
         "demo/gemelo/server.py"
       ],
       "port": 8765
+    },
+    {
+      "name": "demeter",
+      "runtimeExecutable": ".venv/Scripts/reflex.exe",
+      "runtimeArgs": ["run"],
+      "env": { "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1" },
+      "port": 3000
+    },
+    {
+      "name": "demeter-alt",
+      "runtimeExecutable": ".venv/Scripts/reflex.exe",
+      "runtimeArgs": ["run", "--frontend-port", "3010", "--backend-port", "8010"],
+      "env": { "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "API_URL": "http://localhost:8010", "REFLEX_API_URL": "http://localhost:8010" },
+      "port": 3010,
+      "autoPort": false
     }
   ]
 }

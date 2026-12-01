@@ -36,7 +36,7 @@ from demeter.api.security import (
 from demeter.db import conexion
 from demeter.db import repositorio as repo
 from demeter.services.alert_rules import card_status
-from demeter.services import correo, eventos, google_auth, limite
+from demeter.services import avisos_correo, correo, correo_html, eventos, google_auth, limite
 from demeter.services import history as history_service
 from demeter.services import weather as weather_service
 from demeter.services.forecast import predict_sensor
@@ -66,8 +66,23 @@ def health():
     return s.Health(version=VERSION)
 
 
+_LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
 def _client_ip(request: Request) -> str:
-    return request.client.host if request.client else "desconocida"
+    """La IP de quien hace la petición, para los límites de intentos.
+
+    La interfaz (el backend de Reflex) llama a esta API desde la misma máquina, así que sin más todos
+    los usuarios compartirían la IP 127.0.0.1 y un solo visitante agotaría el límite de todos. Por eso,
+    **solo cuando la petición llega desde la propia máquina**, se acepta la IP real que reenvía la
+    interfaz en ``X-Forwarded-For``. Desde fuera esa cabecera se ignora: nadie puede falsearla para
+    saltarse el límite.
+    """
+    host = request.client.host if request.client else "desconocida"
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    if host in _LOOPBACK and forwarded:
+        return forwarded[:64]
+    return host
 
 
 def _env_flag(name: str, default: bool) -> bool:
@@ -129,11 +144,8 @@ _REGISTERED = "Si el correo es nuevo, te hemos enviado un enlace para verificarl
 def _verification_mail(user_id: int, username: str, email: str) -> None:
     token = create_purpose_token("verify-email", user_id, VERIFY_TOKEN_MINUTES, email=email)
     base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
-    correo.send(
-        email, "Verifica tu correo en Demeter",
-        f"Hola {username},\n\nPara activar tu cuenta de Demeter abre este enlace (vale 48 horas):\n\n"
-        f"{base}/verificar?token={token}\n\nSi no has sido tú, ignora este mensaje.\n",
-    )
+    mail = correo_html.verificacion(username, f"{base}/verificar?token={token}")
+    correo.send(email, mail.asunto, mail.texto, html=mail.html)
 
 
 @router.post("/auth/register", response_model=s.RegisterResult, status_code=202, tags=["auth"])
@@ -337,22 +349,15 @@ _EMAIL_CHANGE_MESSAGE = "Si el correo es nuevo, te hemos enviado un enlace para 
 def _email_change_mail(user: s.User, new_email: str) -> None:
     token = create_purpose_token("change-email", user.id, VERIFY_TOKEN_MINUTES, email=new_email, old=user.email or "")
     base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
-    correo.send(
-        new_email, "Confirma tu nuevo correo en Demeter",
-        f"Hola {user.username},\n\nHas pedido cambiar el correo de tu cuenta de Demeter a este. Para confirmarlo "
-        f"abre este enlace (vale 48 horas):\n\n{base}/confirmar-correo?token={token}\n\n"
-        "Si no has sido tú, ignora este mensaje: tu correo actual no cambia.\n",
-    )
+    mail = correo_html.cambio_correo(user.username, f"{base}/confirmar-correo?token={token}")
+    correo.send(new_email, mail.asunto, mail.texto, html=mail.html)
 
 
 def _reset_mail(row) -> None:
     token = create_purpose_token("reset-password", row.id, 60, pv=password_version(row.password_hash))
     base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
-    correo.send(
-        row.email, "Restablece tu contraseña de Demeter",
-        f"Hola {row.username},\n\nPara elegir una contraseña nueva abre este enlace (vale 1 hora y solo sirve "
-        f"una vez):\n\n{base}/restablecer?token={token}\n\nSi no lo has pedido tú, ignora este mensaje.\n",
-    )
+    mail = correo_html.restablecer(row.username, f"{base}/restablecer?token={token}")
+    correo.send(row.email, mail.asunto, mail.texto, html=mail.html)
 
 
 @router.patch("/users/me", response_model=s.ProfileResult, tags=["usuarios"])
@@ -724,6 +729,11 @@ def _readable_sensor(sensor_id: str, user: s.User) -> s.Sensor:
     return sensor
 
 
+def _segundo_entero(fecha: datetime) -> datetime:
+    """Una fecha al segundo (sin fracción) → el último instante de ese segundo."""
+    return fecha + timedelta(microseconds=999_999) if fecha.microsecond == 0 else fecha
+
+
 @router.get("/sensors/{sensor_id}/data", response_model=list[s.Reading], tags=["sensores"])
 def sensor_data(
     sensor_id: str,
@@ -737,6 +747,9 @@ def sensor_data(
 
     Se filtran por ``from`` y ``to`` (ambas incluidas) y/o por ``since`` (excluida). Si hay más de
     ``limit``, salen las ``limit`` más recientes de esa ventana. Una fecha sin zona se toma como UTC.
+    Los ``timestamp`` salen al segundo (``2025-10-10T12:34:56Z``, formato del reto), así que una
+    fecha sin fracción de segundo vale por ese segundo entero: ``to`` lo incluye completo y ``since``
+    lo excluye completo (devolver la hora de una lectura como cursor funciona).
     Para gráficas de muchos días, ``/history`` devuelve los datos ya agrupados.
     """
     sensor = _readable_sensor(sensor_id, user)
@@ -746,6 +759,9 @@ def sensor_data(
             t0 = datetime.fromisoformat(since.replace("Z", "+00:00"))
         except ValueError:
             raise HTTPException(422, "«since» debe ser una fecha ISO 8601")
+        t0 = _segundo_entero(t0)
+    if to is not None:
+        to = _segundo_entero(to)
     if from_ is not None and to is not None and _utc(from_) > _utc(to):
         raise HTTPException(422, "«from» no puede ser posterior a «to»")
     rows = history_service.readings_between(sensor_id, start=from_, end=to, since=t0, limit=limit)
@@ -810,7 +826,8 @@ def _known_sensor(sensor_id: str) -> s.Sensor:
 
 
 @router.post("/sensors/{sensor_id}/data", response_model=s.IngestResult, tags=["ingesta"])
-def ingest(sensor_id: str, body: s.ReadingIn, x_api_key: Optional[str] = Header(default=None)):
+def ingest(sensor_id: str, body: s.ReadingIn, background: BackgroundTasks,
+           x_api_key: Optional[str] = Header(default=None)):
     """Entrada de lecturas en vivo (cabecera ``X-API-Key``).
 
     - Sin ``timestamp`` se usa la hora de llegada. Con él, debe estar entre 24 h atrás y 5 min
@@ -821,11 +838,13 @@ def ingest(sensor_id: str, body: s.ReadingIn, x_api_key: Optional[str] = Header(
     - La lectura y sus alertas se guardan en una sola transacción. Solo una lectura nueva y no
       atrasada puede abrir o cerrar alertas (lo decide el motor de alertas).
     - Una vez guardada, se avisa por WebSocket (``/ws/parcels/{id}``) con un evento ``reading`` y un
-      evento ``alert`` por cada alerta que se haya abierto.
+      evento ``alert`` por cada alerta que se haya abierto. Si hay SMTP configurado, también se avisa
+      por correo (agrupado y sin repetir; ver ``services/avisos_correo.py``).
     """
     _check_ingest_key(x_api_key)
     now = datetime.now(timezone.utc)
-    when = _utc(body.timestamp) if body.timestamp else now
+    # al segundo, como el ejemplo del reto: lo que se guarda es lo que la API devuelve
+    when = (_utc(body.timestamp) if body.timestamp else now).replace(microsecond=0)
     if when < now - MAX_PAST or when > now + MAX_FUTURE:
         raise HTTPException(
             422, "La hora de la lectura debe estar entre 24 h antes y 5 min después de la del servidor"
@@ -835,6 +854,7 @@ def ingest(sensor_id: str, body: s.ReadingIn, x_api_key: Optional[str] = Header(
     if problem:
         raise HTTPException(422, problem)
     events = []
+    nuevas = []
     with conexion.open_session() as session:
         try:
             result = repo.save_reading(sensor_id, when, body.value, session=session)
@@ -847,9 +867,12 @@ def ingest(sensor_id: str, body: s.ReadingIn, x_api_key: Optional[str] = Header(
                                     type=sensor.type, unit=sensor.unit)
                 events = [{"type": "reading", "data": reading.model_dump(mode="json")}]
                 events += [_alert_event(row) for row in opened]
+                nuevas = [avisos_correo.AlertaNueva.de(row) for row in opened]
         session.commit()
     for event in events:  # después del commit: quien escucha ya puede leer la lectura de la BD
         eventos.publish(sensor.parcel_id, {**event, "parcel_id": sensor.parcel_id})
+    if nuevas:  # el correo sale después de responder: la ingesta no espera al servidor SMTP
+        background.add_task(avisos_correo.avisar, nuevas)
     return result
 
 
@@ -866,7 +889,7 @@ def ingest_history(
     """
     _check_ingest_key(x_api_key)
     limit = datetime.now(timezone.utc) + MAX_FUTURE
-    points = [(_utc(p.timestamp), p.value) for p in body.readings]
+    points = [(_utc(p.timestamp).replace(microsecond=0), p.value) for p in body.readings]
     if any(t < OLDEST_HISTORY or t > limit for t, _ in points):
         raise HTTPException(422, "Hay lecturas con una hora anterior al año 2000 o en el futuro")
     sensor = _known_sensor(sensor_id)

@@ -33,11 +33,11 @@ def _mensaje(texto) -> rx.Component:
     return rx.el.p(texto, class_name="mono", style={"margin": 0, "fontSize": "12px", "color": "var(--muted)"})
 
 
-def tarjeta_7_dias(con_deposito: bool = True) -> rx.Component:
+def tarjeta_7_dias(con_deposito: bool = True, *extra: rx.Component) -> rx.Component:
     """``aside.fc``: los 7 días, o «Clima no disponible» si la API no tiene clima.
 
     ``con_deposito=False`` quita el depósito de ejemplo (el panel de parcela pinta el agua real
-    en su propio bloque, con ``GET /api/parcels/{id}/water``)."""
+    con ``GET /api/parcels/{id}/water``); ``extra`` va al final de la tarjeta (los depósitos reales)."""
     return rx.el.aside(
         rx.el.p(ClimaPanelState.titulo, class_name="kick"),
         rx.match(
@@ -48,6 +48,7 @@ def tarjeta_7_dias(con_deposito: bool = True) -> rx.Component:
         ),
         rx.cond(ClimaPanelState.aviso != "", _mensaje(ClimaPanelState.aviso)),
         *([rx.html(DEPOSITO_EJEMPLO, style=_SIN_CAJA)] if con_deposito else []),
+        *extra,
         class_name="fc glass",
         aria_label=ClimaPanelState.etiqueta,
     )

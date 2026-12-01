@@ -75,7 +75,7 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | PATCH `/api/sensors/{id}` | tecnico (umbrales: admin) | Umbrales / colocar en el mapa / activar. Solo cambia lo enviado; `null` vacía el campo; el mínimo debe ser menor que el máximo |
 | GET `/api/sensors/{id}/data?from&to&since&limit` | lector | Lecturas de la BD, de antigua a reciente. `from` y `to` (ISO 8601, **ambas incluidas**; sin zona = UTC; `from` > `to` da 422) y/o `since` (excluida). Con más de `limit` (1–1000, 100 por defecto) salen las más recientes de la ventana. Un lector no ve las de un sensor de baja |
 | GET `/api/sensors/{id}/history?range=24h\|7d\|30d` | lector | Histórico **agregado** para las gráficas: por tramo (10 min, 1 h o 6 h, alineados al reloj) mínimo, media, máximo y nº de lecturas, de antiguo a reciente, **sin los tramos vacíos** (un hueco es un hueco en los datos). Trae `summary` del rango (`min`, `avg`, `max`, `count`; `null` sin datos) y los umbrales, para enseñar «cómo fue la semana» junto a los límites. Sobre 600 000 lecturas tarda unos 45 ms |
-| POST `/api/sensors/{id}/data` | `X-API-Key` | Ingesta en vivo. `timestamp` opcional (si falta, hora de llegada; si viene, entre 24 h atrás y 5 min por delante, o 422). Repetida: `stored=false, duplicate=true`. Guarda la lectura y evalúa las alertas en una sola transacción; una lectura atrasada o de un sensor de baja se guarda pero no alerta. **El valor debe estar dentro del rango físico del tipo** (422 si no y no se guarda nada): temperatura -50 a 100 ºC; humedad del suelo y del ambiente y nivel de depósito 0 a 100 %; luminosidad 0 a 200 klx. Tras guardar, avisa por WebSocket (`/ws/parcels/{id}`) |
+| POST `/api/sensors/{id}/data` | `X-API-Key` | Ingesta en vivo. `timestamp` opcional (si falta, hora de llegada; si viene, entre 24 h atrás y 5 min por delante, o 422). Repetida: `stored=false, duplicate=true`. Guarda la lectura y evalúa las alertas en una sola transacción; una lectura atrasada o de un sensor de baja se guarda pero no alerta. **El valor debe estar dentro del rango físico del tipo** (422 si no y no se guarda nada): temperatura -50 a 100 ºC; humedad del suelo y del ambiente y nivel de depósito 0 a 100 %; luminosidad 0 a 200 klx. Tras guardar, avisa por WebSocket (`/ws/parcels/{id}`) y, si hay SMTP configurado, por correo a los administradores y técnicos (ver «Avisos por correo») |
 | POST `/api/sensors/{id}/data/batch` | `X-API-Key` | Carga de histórico: `{"readings": [{timestamp, value}, …]}`, 1 a 1000 por llamada, todo o nada, horas de 2000 en adelante. **No genera alertas**. Devuelve `received`, `stored`, `duplicates`. Una sola lectura fuera del rango físico rechaza todo el lote (422). No avisa por WebSocket |
 | GET `/api/dashboard?parcel_id=` | lector | Desde la BD: por sensor, último valor, `status` (`ok`/`LOW`/`HIGH`/`offline`/`sin_datos`) y `recent` (últimos 20 valores); las 5 alertas más recientes (activas primero); `unread_alerts` = todas las sin leer de la parcela. `weather` es el clima real (o `null` si no se pudo obtener) y `water` sigue siendo de ejemplo hasta el endpoint de agua |
 | WS `/api/ws/dashboard?parcel_id=&token=` | lector | El mismo resumen en vivo: se envía al conectar y cada vez que cambia algo (mira la BD cada 2 s). Ver «WebSocket» |
@@ -86,6 +86,16 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | GET `/api/parcels/{id}/weather` | lector | Clima **real** de Open-Meteo: `current`, `forecast` (24 h, hora a hora, en UTC) y `daily` (**7 días**, día local de la parcela: máxima, mínima, probabilidad y mm de lluvia, `condition` para el icono). Cuenta con la finca 3 y respeta las parcelas de baja. 503 si no hay internet ni nada guardado |
 | GET `/api/parcels/{id}/water` | lector | Depósitos y agua disponible. El nivel es el último valor del sensor de cada depósito (`null` si aún no hay lecturas; no es lo mismo que vacío). `distribution` es una propuesta proporcional a los m² de cultivo; el reparto de verdad es `/irrigation` |
 | GET `/api/parcels/{id}/terrain` | lector | Todo para el editor 3D: parcela con contorno, zonas, elementos, sensores (un lector no ve los de baja) y depósitos |
+| GET `/api/gemelo/capacidades?s&w&n&e` | lector | **Gemelo digital**: qué hay en esa caja (`mdt02`: relieve fino de 2 m, para el imán y detectar por relieve; `modelo`: modelo entrenado activo o `null`; `lado_max_m`). 422 si la caja no es válida o pasa de ~450 m |
+| POST `/api/gemelo/detectar` | tecnico | `{"boundary": Polygon, "fuente": "orto"\|"relieve"}` → `muros` (`coordinates` `[[lon, lat], ...]` y `conf` 0–1: por debajo de 0,7, revisar), `segundos`, `modelo`. **No guarda nada**. Tarda unos segundos (la ortofoto y el MDT del IGN se guardan en caché). 422 zona de más de ~450 m de lado; 409 `fuente=relieve` sin MDT02; 502 el IGN no responde; 503 el detector está ocupado |
+| POST `/api/gemelo/ajustar` | tecnico | Imán: `{"boundary", "muros": [[[lon, lat], ...], ...]}` → cada muro pegado a la arista superior del escalón real (hasta 3 m), en el mismo orden, con `movido_m`; `sin_escalon` cuenta los que no tenían escalón cerca (no se mueven). 409 sin MDT02 |
+| GET `/api/gemelo/ortofoto?s&w&n&e&ancho` | lector | JPEG de la ortofoto PNOA en UTM (norte arriba), `ancho` 64–2048 px: textura del gemelo 3D. 502 si el IGN no responde |
+| GET `/api/gemelo/mdt?s&w&n&e` | lector | Alturas para la malla 3D: MDT02 si lo hay, si no el MDT de 5 m. `datos` = float32 little-endian en base64, filas de norte a sur; `x0`, `y1` (UTM EPSG:25830), `celda_m`, `min`, `max`, `fuente` |
+| GET `/api/gemelo/relieve?s&w&n&e` | lector | PNG con los escalones del MDT02 en cian sobre un sombreado suave. 404 sin MDT02 |
+| PUT `/api/parcels/{id}/terreno` | tecnico | **Guardar el gemelo**: `{"muros": [{"coordinates": [[lon, lat], ...], "origen": "auto"\|"manual"\|"ajustado"}], "alturas": [{"punto": [lon, lat], "cota_m": 2.5}]}` → `muros` (con `altura_m`), `bancales` (`contorno`, `area_m2`, `cota_m` sobre el bancal más bajo, `manual`, `punto` dentro) y `desnivel_m`. Los bancales salen de partir el contorno por los muros (los cortos se prolongan hasta el borde u otro muro); la cota de cada uno es la media del relieve real (MDT02 o MDT de 5 m) salvo las fijadas en `alturas`. **Sustituye** el gemelo anterior: se guarda en `terrain_elements` como `wall` y `terrace`. 422 sin contorno o zona de más de ~450 m; 409 parcela de baja; 502 el IGN no responde |
+| GET `/api/parcels/{id}/gemelo` | lector | El gemelo guardado: `muros`, `bancales` y `desnivel_m` (listas vacías si aún no tiene) |
+| GET `/api/parcels/{id}/gemelo/escena` | lector | Para el visor 3D: rejilla UTM (`x0`, `y1`, `res`, `nx`, `ny`) con la superficie escalonada `z` (float32), el bancal de cada nodo `etiquetas` (int16, −1 = muro o fuera) y `dentro` (uint8), todo en base64, más los `bancales` con su cota. Sin gemelo guardado, la finca entera es un bancal |
+| GET `/api/parcels/{id}/gemelo/ortofoto?ancho` | lector | JPEG de la ortofoto de exactamente la caja de la escena (textura del 3D) |
 | POST `/api/parcels/{id}/zones` · `/elements` · DELETE `/api/elements/{id}` | tecnico | Editar terreno. La zona calcula sus m². En una parcela de baja, 409. Borrar un elemento es definitivo (lo único que se borra de verdad) |
 | GET/POST `/api/parcels/{id}/transactions` · GET `.../balance` | lector · tecnico | Costes e ingresos. El importe va siempre en positivo y el signo lo da `kind`. Lista: los más recientes primero. `balance`: ingresos, gastos, saldo y saldo por categoría. En una parcela de baja, 409 al apuntar |
 | GET `/api/sensors/{id}/prediction` | lector | Predicción a 24 h con las últimas 72 h de lecturas. Sin datos suficientes, 404 |
@@ -111,6 +121,13 @@ sensor de tipo `nivel_deposito`, rol `lector`, y modelos nuevos de terreno, agua
 6. **Depósitos**: sensor `nivel_deposito` en %; litros = nivel % × capacidad.
 7. **Umbrales**: ¿solo admin los edita? (el contrato lo asume así).
 8. **Reflex**: falta enganchar con `api_transformer` cuando Mario H. suba el esqueleto.
+
+## IP y límites de intentos
+
+Los límites (login, registro, recuperar contraseña…) cuentan por IP. La interfaz llama a la API desde la misma
+máquina y reenvía la IP real del navegador en `X-Forwarded-For`; la API **solo la acepta si la petición llega
+desde `localhost`**. Desde fuera la cabecera se ignora, así que no sirve para saltarse el límite. Detrás de un
+proxy hay que revisarlo. Qué hace cada pantalla de cuenta: `docs/cuenta-interfaz.md`.
 
 ## WebSocket del dashboard
 
@@ -144,6 +161,22 @@ sensor de tipo `nivel_deposito`, rol `lector`, y modelos nuevos de terreno, agua
   resto del dashboard funciona). Nunca se inventa un clima. Tras un fallo no se reintenta durante 60 s.
 - Para una demo sin wifi: abrir la app **una vez con internet** antes, para que quede guardado.
 - Cambiar de servidor (p. ej. para pruebas): variable `DEMETER_WEATHER_URL`.
+
+## Avisos por correo
+
+Con `DEMETER_SMTP_HOST` configurado, cada alerta que se **abre** (lectura fuera de umbral por la ingesta, o
+sensor sin señal por el vigilante de `OFFLINE`) genera un correo con el diseño de la app (HTML con logo,
+más versión de texto):
+
+- **Agrupado:** las alertas que llegan juntas van en un solo correo, ordenadas por finca.
+- **Sin repetir:** la misma alerta (sensor + tipo) no vuelve a avisar hasta pasados `DEMETER_ALERT_EMAIL_COOLDOWN_MIN`
+  minutos (60 por defecto; la cuenta vive en memoria).
+- **Destinatarios:** `DEMETER_ALERT_EMAILS` (lista separada por comas) o, si no existe, los administradores y
+  técnicos activos con el correo verificado. Cada persona recibe su propio correo. Se saltan las direcciones
+  de ejemplo (`@demeter.example`, `example.com`…).
+- La ingesta no espera al servidor SMTP (el correo sale después de responder) y un fallo de correo nunca
+  rompe la ingesta. Los correos de cuenta (verificación, cambio de correo, restablecer contraseña) usan las
+  mismas plantillas (`demeter/services/correo_html.py`).
 
 ## WebSocket por parcela (eventos)
 
@@ -289,3 +322,20 @@ sus sesiones dejan de valer al instante.
 cuenta (`/verificar`), confirmar un correo nuevo (`/confirmar-correo`) y restablecer la contraseña
 (`/restablecer`). Los tres son tokens firmados con propósito, que **no valen como sesión**, y la interfaz
 necesita una página para cada uno que llame a su ruta con el `token` del enlace.
+
+## Probar el correo (SMTP) antes de la demo
+
+El correo (verificar la cuenta, confirmar un correo nuevo, restablecer la contraseña) solo sale de verdad
+si hay un servidor SMTP configurado. Con Gmail:
+
+1. En la cuenta de Google, activa la **verificación en 2 pasos** y crea una **contraseña de aplicación**
+   (Seguridad → Verificación en 2 pasos → Contraseñas de aplicaciones). Son 16 letras; valen con o sin espacios.
+2. Copia `.env.example` a `.env` y rellena `DEMETER_SMTP_HOST=smtp.gmail.com`, `DEMETER_SMTP_PORT=587`,
+   `DEMETER_SMTP_USER`, `DEMETER_SMTP_PASSWORD` y `DEMETER_PUBLIC_URL` (la dirección de la web, que va en los
+   enlaces). La app lee el `.env` al arrancar; `.env` no se sube a git.
+3. Comprueba que sale **antes** de la demo: `python -m demeter.services.correo tu-correo@ejemplo.com`. Enseña la
+   configuración (sin la contraseña), manda un mensaje de verdad y, si falla, dice por qué (contraseña de
+   aplicación incorrecta, servidor inalcanzable, destinatario rechazado). Termina con 0 si salió y 1 si no.
+
+Sin `DEMETER_SMTP_HOST` el correo **no sale**: el enlace aparece en el registro del servidor. Para una
+demo sin internet, `DEMETER_REQUIRE_VERIFIED_EMAIL=0` evita depender del correo.

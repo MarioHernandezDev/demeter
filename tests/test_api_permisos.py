@@ -36,6 +36,8 @@ ADMIN = {
 }
 EDITOR = {
     ("POST", "/api/parcels"), ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
+    ("POST", "/api/gemelo/detectar"), ("POST", "/api/gemelo/ajustar"),
+    ("PUT", "/api/parcels/{parcel_id}/terreno"),
     ("POST", "/api/parcels/{parcel_id}/zones"), ("POST", "/api/parcels/{parcel_id}/elements"),
     ("DELETE", "/api/elements/{element_id}"), ("POST", "/api/parcels/{parcel_id}/transactions"),
     ("PATCH", "/api/alerts/{alert_id}"), ("POST", "/api/alerts/ack-all"),
@@ -66,6 +68,8 @@ def concrete(path):
         path = path.replace("{" + name + "}", value)
     if path.endswith("/alerts/ack-all"):
         path += "?parcel_id=1"
+    if path.startswith("/api/gemelo/") and not path.endswith(("/detectar", "/ajustar")):
+        path += "?s=36.758&w=-3.531&n=36.759&e=-3.530"  # una caja pequeña junto a Motril
     return path
 
 
@@ -126,7 +130,10 @@ def test_la_ingesta_no_acepta_un_token_de_usuario(method, path):
 
 @pytest.mark.parametrize("method,path", [r for r in all_routes() if r[0] == "GET" and r not in PUBLIC | ADMIN])
 def test_un_lector_puede_leer_todo_lo_que_es_de_lectura(method, path):
-    assert call(method, path, auth("lector")).status_code in (200, 404, 503)  # 404: ese id no existe; 503: clima sin internet
+    # 404: ese id no existe (o no hay MDT02); 503: clima sin internet; 502: IGN sin internet;
+    # 422 solo en el gemelo 3D: la parcela del seed no tiene un contorno que sirva para hacerlo
+    validos = {200, 404, 502, 503} | ({422} if "/gemelo/" in path else set())
+    assert call(method, path, auth("lector")).status_code in validos
 
 
 # ---------------------------------------------------------------- tokens

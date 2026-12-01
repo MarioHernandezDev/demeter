@@ -1,0 +1,172 @@
+"""Endpoints del gemelo digital: ``/api/gemelo/*`` (fase 2 de ``docs/plan-gemelo-digital.md``).
+
+Fina capa HTTP sobre :mod:`demeter.gemelo.servicio`: valida el cuerpo, comprueba el rol y traduce
+los errores del motor a códigos HTTP. Todo en GeoJSON ``[lon, lat]``.
+
+| Ruta                               | Rol      | Qué hace                                               |
+|------------------------------------|----------|--------------------------------------------------------|
+| GET  ``/api/gemelo/capacidades``   | lector   | ¿hay relieve fino (MDT02) en la zona? ¿modelo activo?  |
+| POST ``/api/gemelo/detectar``      | tecnico  | muros de bancal dentro de un contorno                  |
+| POST ``/api/gemelo/ajustar``       | tecnico  | imán: pega muros al escalón real del MDT02             |
+| GET  ``/api/gemelo/ortofoto``      | lector   | JPEG de la ortofoto PNOA de una caja (textura 3D)      |
+| GET  ``/api/gemelo/mdt``           | lector   | rejilla de alturas para la malla 3D                    |
+| GET  ``/api/gemelo/relieve``       | lector   | PNG con los escalones del MDT02                        |
+
+Los endpoints son ``def`` (no ``async``): FastAPI los ejecuta en su grupo de hilos, así un cálculo
+de varios segundos no bloquea al resto de la app. El servicio limita cuántos van a la vez (503).
+
+Errores: 422 contorno o caja no válidos o demasiado grandes; 409 se pide relieve fino y no hay
+MDT02 para la zona (404 en las imágenes); 502 el IGN no responde; 503 el detector está ocupado.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Query, Response
+from pydantic import BaseModel, Field
+
+from demeter.api import schemas
+from demeter.api.auth import ANY, EDITOR
+from demeter.gemelo import servicio
+
+router = APIRouter(prefix="/api/gemelo", tags=["gemelo"])
+
+
+# ---------------------------------------------------------------------------------- esquemas
+class Capacidades(BaseModel):
+    mdt02: bool = Field(description="Hay relieve fino (MDT02, 2 m) que cubre la zona: imán y detección por relieve")
+    modelo: str | None = Field(description="Modelo entrenado que usa el detector (None = solo reglas)")
+    lado_max_m: float = Field(description="Lado máximo de la zona que acepta el detector")
+
+
+class DetectarBody(BaseModel):
+    boundary: schemas.Polygon
+    fuente: Literal["orto", "relieve"] = "orto"
+
+
+class MuroDetectado(BaseModel):
+    coordinates: list[list[float]] = Field(description="Polilínea [[lon, lat], ...]")
+    conf: float = Field(ge=0, le=1, description="Confianza: por debajo de 0,7 conviene revisarlo")
+
+
+class Deteccion(BaseModel):
+    muros: list[MuroDetectado]
+    segundos: float
+    modelo: str | None
+    fuente: Literal["orto", "relieve"]
+
+
+class AjustarBody(BaseModel):
+    boundary: schemas.Polygon
+    muros: list[list[list[float]]] = Field(max_length=500, description="Polilíneas [[lon, lat], ...]")
+
+
+class MuroAjustado(BaseModel):
+    coordinates: list[list[float]]
+    movido_m: float
+
+
+class Ajuste(BaseModel):
+    muros: list[MuroAjustado]
+    movido_medio_m: float
+    sin_escalon: int = Field(description="Muros sin escalón real cerca: no se han movido")
+
+
+class RejillaMDT(BaseModel):
+    ancho: int
+    alto: int
+    celda_m: float
+    x0: float = Field(description="Esquina superior izquierda, UTM (EPSG:25830)")
+    y1: float
+    epsg: int
+    fuente: Literal["MDT02", "MDT05"]
+    min: float
+    max: float
+    datos: str = Field(description="float32 little-endian en base64, fila a fila de norte a sur")
+
+
+# ---------------------------------------------------------------------------------- errores
+def _http(e: Exception, sin_relieve: int = 409) -> HTTPException:
+    if isinstance(e, servicio.SinRelieve):
+        return HTTPException(sin_relieve, str(e))
+    if isinstance(e, servicio.ServicioIGN):
+        return HTTPException(502, str(e))
+    if isinstance(e, servicio.Ocupado):
+        return HTTPException(503, str(e))
+    if isinstance(e, ValueError):  # ZonaGrande es un ValueError
+        return HTTPException(422, str(e))
+    raise e
+
+
+_ERRORES = (servicio.SinRelieve, servicio.ServicioIGN, servicio.Ocupado, ValueError)
+
+
+def _caja(s_: float, w: float, n: float, e: float) -> tuple[float, float, float, float]:
+    try:
+        return servicio.caja_lonlat(s_, w, n, e)
+    except ValueError as ex:
+        raise HTTPException(422, str(ex))
+
+
+S = Query(..., ge=-90, le=90, description="Latitud sur")
+N = Query(..., ge=-90, le=90, description="Latitud norte")
+W = Query(..., ge=-180, le=180, description="Longitud oeste")
+E = Query(..., ge=-180, le=180, description="Longitud este")
+CACHE_IMG = {"Cache-Control": "private, max-age=86400"}
+
+
+# ---------------------------------------------------------------------------------- rutas
+@router.get("/capacidades", response_model=Capacidades)
+def capacidades(s: float = S, w: float = W, n: float = N, e: float = E, _: schemas.User = ANY):
+    return servicio.capacidades(_caja(s, w, n, e))
+
+
+@router.post("/detectar", response_model=Deteccion)
+def detectar(body: DetectarBody, _: schemas.User = EDITOR):
+    """Detecta los muros de bancal dentro del contorno (ortofoto + MDT; tarda unos segundos).
+
+    No guarda nada: el editor enseña los muros para que el usuario los revise."""
+    try:
+        return servicio.detectar(body.boundary.model_dump(), body.fuente)
+    except _ERRORES as e:
+        raise _http(e)
+
+
+@router.post("/ajustar", response_model=Ajuste)
+def ajustar(body: AjustarBody, _: schemas.User = EDITOR):
+    """Pega cada muro a la arista superior del escalón real más cercano (hasta 3 m). Necesita MDT02."""
+    if any(len(m) < 2 for m in body.muros):
+        raise HTTPException(422, "Cada muro necesita al menos 2 puntos")
+    try:
+        return servicio.ajustar(body.boundary.model_dump(), body.muros)
+    except _ERRORES as e:
+        raise _http(e)
+
+
+@router.get("/ortofoto", response_class=Response, responses={200: {"content": {"image/jpeg": {}}}})
+def ortofoto(s: float = S, w: float = W, n: float = N, e: float = E,
+             ancho: int = Query(1024, ge=64, le=servicio.ANCHO_ORTO_MAX), _: schemas.User = ANY):
+    """Ortofoto PNOA de la caja en proyección UTM (norte arriba): textura para el gemelo 3D."""
+    try:
+        return Response(servicio.ortofoto_jpeg(s, w, n, e, ancho), media_type="image/jpeg", headers=CACHE_IMG)
+    except _ERRORES as ex:
+        raise _http(ex)
+
+
+@router.get("/mdt", response_model=RejillaMDT)
+def mdt(s: float = S, w: float = W, n: float = N, e: float = E, _: schemas.User = ANY):
+    """Alturas del terreno de la caja (MDT02 si lo hay, si no el MDT de 5 m del IGN)."""
+    try:
+        return servicio.rejilla_mdt(s, w, n, e)
+    except _ERRORES as ex:
+        raise _http(ex)
+
+
+@router.get("/relieve", response_class=Response, responses={200: {"content": {"image/png": {}}}})
+def relieve(s: float = S, w: float = W, n: float = N, e: float = E, _: schemas.User = ANY):
+    """Escalones del terreno (MDT02) en cian sobre un sombreado suave. 404 si no hay MDT02."""
+    try:
+        return Response(servicio.relieve_png(s, w, n, e), media_type="image/png", headers=CACHE_IMG)
+    except _ERRORES as ex:
+        raise _http(ex, sin_relieve=404)

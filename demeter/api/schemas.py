@@ -13,10 +13,10 @@ Reglas generales:
 - Los ids de sensor son texto (``"t001"``, formato del reto); el resto de ids son enteros.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_validator
 
 # --------------------------------------------------------------------------------------
 # Listas cerradas
@@ -31,7 +31,9 @@ SensorType = Literal[
 AlertType = Literal["LOW", "HIGH", "OFFLINE"]
 SensorStatus = Literal["ok", "LOW", "HIGH", "offline", "sin_datos"]
 ZoneType = Literal["crop", "no_crop"]
-ElementType = Literal["tree", "terrace", "path"]
+# ``wall``: muro de bancal (LineString, ``height_m`` = su altura). Lo guarda el gemelo digital junto con
+# los ``terrace`` (Polygon, ``height_m`` = cota de la plataforma sobre el bancal más bajo).
+ElementType = Literal["tree", "terrace", "path", "wall"]
 TransactionKind = Literal["income", "expense"]
 
 
@@ -282,14 +284,31 @@ class SensorUpdate(BaseModel):
     is_active: Optional[bool] = None
 
 
+def iso_segundos(fecha: datetime) -> str:
+    """``2025-10-10T12:34:56Z``: UTC, al segundo y con ``Z``, como el ejemplo del reto."""
+    if fecha.tzinfo is None:
+        fecha = fecha.replace(tzinfo=timezone.utc)
+    return fecha.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 class Reading(BaseModel):
-    """Una lectura. Formato de ``GET /api/sensors/{sensor_id}/data`` dado por el reto."""
+    """Una lectura. Formato de ``GET /api/sensors/{sensor_id}/data`` dado por el reto::
+
+        {"sensor_id": "t001", "timestamp": "2025-10-10T12:34:56Z", "type": "temperatura",
+         "value": 23.7, "unit": "ºC"}
+
+    El orden de los campos y el ``timestamp`` al segundo en UTC son los del ejemplo.
+    """
 
     sensor_id: str
     timestamp: datetime
-    value: float
     type: str = ""
+    value: float
     unit: str = ""
+
+    @field_serializer("timestamp")
+    def _timestamp(self, fecha: datetime) -> str:
+        return iso_segundos(fecha)
 
 
 HistoryRange = Literal["24h", "7d", "30d"]
@@ -379,6 +398,10 @@ class IngestResult(BaseModel):
     timestamp: datetime
     stored: bool
     duplicate: bool = False
+
+    @field_serializer("timestamp")
+    def _timestamp(self, fecha: datetime) -> str:
+        return iso_segundos(fecha)
 
 
 # --------------------------------------------------------------------------------------

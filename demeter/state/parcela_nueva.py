@@ -1,0 +1,538 @@
+"""Estado del asistente «Añadir parcela» (``/parcelas/nueva``): fases 1 y 3 del gemelo digital.
+
+Pasos: ``ubicar`` → ``contorno`` → ``datos`` → ``bancales`` → ``listo``. El dibujo vive en el
+componente React (:mod:`demeter.components.editor_contorno`), que avisa aquí de cada cambio; este
+estado guarda el contorno, el formulario y crea la parcela con ``POST /api/parcels``.
+
+En ``bancales`` el editor muestra los muros y deja corregirlos (dibujar, borrar, marcar como
+revisado); aquí se piden al motor (``POST /api/gemelo/detectar``) y se ajustan al relieve
+(``POST /api/gemelo/ajustar``). Cuando el estado cambia los muros (detección o imán) sube
+``version`` y el editor los toma como nuevos, con su deshacer. El editor devuelve los muros
+corregidos con ``poner_muros`` cada vez que cambian. Guardarlos en la parcela llega con el gemelo
+3D (fase 4); mientras, el editor los conserva como borrador en el navegador.
+
+Las reglas que no dependen de Reflex (qué paso se puede abrir, el cuerpo de la petición) son
+funciones sueltas para poder probarlas sin servidor.
+"""
+
+from __future__ import annotations
+
+import reflex as rx
+
+from demeter.state import api
+from demeter.state.auth import AuthState
+
+PASOS = ("ubicar", "contorno", "datos", "bancales", "gemelo", "listo")
+TITULOS = {
+    "ubicar": "Ubicar", "contorno": "Contorno", "datos": "Datos", "bancales": "Bancales", "gemelo": "3D", "listo": "Listo",
+}
+CON_PARCELA = ("bancales", "gemelo", "listo")  # pasos a los que solo se llega con la parcela creada
+TIMEOUT_DETECCION_S = 120  # la primera vez descarga la ortofoto del IGN: puede tardar
+UMBRAL_DUDA = 0.7  # por debajo de esta confianza un muro detectado se marca «por revisar»
+ZOOM_DIBUJO = 15.5  # por debajo no se distinguen los árboles: mejor acercarse antes de dibujar
+CULTIVOS = ("aguacate", "mango", "chirimoya", "olivo", "almendro", "cítricos", "hortalizas")
+ROLES_EDITORES = ("admin", "tecnico")
+
+
+def cultivo_final(cultivo: str, otro: str) -> str:
+    """El cultivo que se guarda: el chip elegido o, con «otro», lo que se haya escrito."""
+    return (otro if cultivo == "otro" else cultivo).strip()
+
+
+def cuerpo(nombre: str, lugar: str, cultivo: str, boundary: dict) -> dict:
+    """Cuerpo de ``POST /api/parcels``: el servidor calcula el centro y los m² del contorno."""
+    return {"name": nombre.strip(), "location": lugar.strip(), "crop": cultivo.strip(), "boundary": boundary}
+
+
+def faltan(nombre: str, lugar: str, cultivo: str) -> str:
+    """Qué falta en el formulario (vacío si está completo), en una frase."""
+    huecos = [t for t, v in (("el nombre", nombre), ("el municipio o paraje", lugar), ("el cultivo", cultivo)) if not v.strip()]
+    if not huecos:
+        return ""
+    return "Falta " + (huecos[0] if len(huecos) == 1 else ", ".join(huecos[:-1]) + " y " + huecos[-1])
+
+
+def muros_de_deteccion(respuesta: dict) -> list[dict]:
+    """Los muros de ``/api/gemelo/detectar`` en el formato del editor (con ``id`` y ``origen``)."""
+    return [
+        {"id": f"a{i}", "coordinates": m["coordinates"], "conf": float(m.get("conf", 1.0)), "origen": "auto", "revisado": False}
+        for i, m in enumerate(respuesta.get("muros") or [])
+        if len(m.get("coordinates") or []) >= 2
+    ]
+
+
+def aplicar_ajuste(muros: list[dict], ids: list[str], respuesta: dict) -> list[dict]:
+    """Sustituye la forma de los muros ``ids`` por la que devolvió ``/api/gemelo/ajustar`` (mismo orden).
+
+    Los que el imán movió quedan como ``ajustado`` y revisados (el relieve confirma el escalón);
+    los que no tenían escalón cerca no cambian."""
+    nuevos = dict(zip(ids, respuesta.get("muros") or []))
+    salida = []
+    for m in muros:
+        a = nuevos.get(m["id"])
+        if a and a.get("movido_m", 0) > 0:
+            m = {**m, "coordinates": a["coordinates"], "origen": "ajustado", "revisado": True}
+        salida.append(m)
+    return salida
+
+
+def cuerpo_terreno(muros: list[dict], alturas: list[dict]) -> dict:
+    """Cuerpo de ``PUT /api/parcels/{id}/terreno`` a partir de los muros del editor."""
+    origenes = ("auto", "manual", "ajustado")
+    return {
+        "muros": [
+            {"coordinates": m["coordinates"], "origen": m.get("origen") if m.get("origen") in origenes else "manual"}
+            for m in muros
+            if len(m.get("coordinates") or []) >= 2
+        ],
+        "alturas": [{"punto": a["punto"], "cota_m": float(a["cota_m"])} for a in alturas if a.get("punto")],
+    }
+
+
+def muros_guardados(gemelo: dict) -> list[dict]:
+    """Los muros de ``GET /api/parcels/{id}/gemelo`` en el formato del editor (ya revisados)."""
+    return [
+        {"id": f"g{i}", "coordinates": m["coordinates"], "conf": 1.0, "origen": m.get("origen") or "manual", "revisado": True}
+        for i, m in enumerate(gemelo.get("muros") or [])
+    ]
+
+
+def por_revisar(muros: list[dict]) -> int:
+    """Muros detectados con confianza baja que nadie ha revisado todavía."""
+    return sum(1 for m in muros if m.get("origen") == "auto" and not m.get("revisado") and m.get("conf", 1) < UMBRAL_DUDA)
+
+
+def formato_area(m2: float) -> str:
+    """``9 600 m²`` o ``1,82 ha`` (como en el editor)."""
+    if m2 >= 10_000:
+        return f"{m2 / 10_000:.2f}".replace(".", ",").rstrip("0").rstrip(",") + " ha"
+    return f"{round(m2):,}".replace(",", ".") + " m²"
+
+
+class ParcelaNuevaState(rx.State):
+    """Asistente «Añadir parcela»."""
+
+    paso: str = "ubicar"
+    zoom: float = 0.0
+
+    # Lo que manda el editor
+    boundary: dict = {}
+    area_m2: float = 0.0
+    perimetro_m: int = 0
+    lado_max_m: int = 0
+    contorno_valido: bool = False
+    motivo: str = ""
+
+    # Formulario
+    nombre: str = ""
+    lugar: str = ""
+    lugar_tocado: bool = False  # si el usuario ya escribió el municipio, no se pisa con el automático
+    cultivo: str = ""
+    cultivo_otro: str = ""
+
+    enviando: bool = False
+    error: str = ""
+    error_nombre: str = ""
+    creada_id: int = 0
+    creada_nombre: str = ""
+    creada_area: float = 0.0
+
+    # Bancales (fase 3)
+    muros: list[dict] = []  # lo que hay ahora en el editor
+    muros_entrada: list[dict] = []  # lo que el estado le manda al editor (detección, imán)
+    version: int = 0  # sube cada vez que el estado manda muros nuevos
+    metros_muro: int = 0
+    detectando: bool = False
+    ajustando: bool = False
+    detectado: bool = False
+    hay_mdt02: bool = False
+    aviso: str = ""
+
+    # Gemelo 3D (fase 4)
+    editando: bool = False  # «Editar gemelo» de una parcela que ya existía (?editar=ID)
+    guardando: bool = False
+    guardado: bool = False  # el gemelo de ahora ya está en la parcela
+    version3d: int = 0  # al subir, el visor vuelve a pedir la escena
+    alturas: list[dict] = []  # cotas fijadas a mano: [{punto: [lon, lat], cota_m}]
+    cambios_alturas: int = 0  # cotas cambiadas en el 3D desde la última vez que se guardó
+    n_bancales: int = 0
+    desnivel_m: float = 0.0
+
+    # ---------------------------------------------------------------- derivados
+    @rx.var
+    def indice(self) -> int:
+        return PASOS.index(self.paso) if self.paso in PASOS else 0
+
+    @rx.var
+    def cerca(self) -> bool:
+        return self.zoom >= ZOOM_DIBUJO
+
+    @rx.var
+    def area_txt(self) -> str:
+        return formato_area(self.area_m2) if self.area_m2 else "—"
+
+    @rx.var
+    def creada_area_txt(self) -> str:
+        return formato_area(self.creada_area) if self.creada_area else "—"
+
+    @rx.var
+    def falta(self) -> str:
+        return faltan(self.nombre, self.lugar, cultivo_final(self.cultivo, self.cultivo_otro))
+
+    @rx.var
+    def puede_crear(self) -> bool:
+        return self.contorno_valido and not self.falta and not self.enviando
+
+    @rx.var
+    def n_muros(self) -> int:
+        return len(self.muros)
+
+    @rx.var
+    def n_dudosos(self) -> int:
+        return por_revisar(self.muros)
+
+    @rx.var
+    def ocupado(self) -> bool:
+        return self.detectando or self.ajustando or self.guardando
+
+    @rx.var
+    def desnivel_txt(self) -> str:
+        return f"{self.desnivel_m:.1f} m".replace(".", ",")
+
+    @rx.var
+    def api_url(self) -> str:
+        return api.base_url()
+
+    # ---------------------------------------------------------------- carga
+    @rx.event
+    async def al_entrar(self):
+        """``on_load``: solo admin y técnico dan de alta parcelas. Tras crear una, se empieza de cero."""
+        auth = await self.get_state(AuthState)
+        if auth.is_authenticated and auth.role not in ROLES_EDITORES:
+            return rx.redirect("/parcelas")
+        editar = str(self.router.url.query_parameters.get("editar", "")).strip()
+        if editar.isdigit() and int(editar) > 0:
+            # «Editar gemelo» desde el panel: si ya se está editando esa parcela, se sigue donde iba
+            if not (self.editando and self.creada_id == int(editar) and self.paso != "listo"):
+                self.reset()
+                return ParcelaNuevaState.cargar_para_editar(int(editar))
+            return None
+        if self.paso == "listo" or self.editando:
+            self.reset()
+        self.error = ""
+        if self.creada_id and not (self.boundary.get("coordinates") if self.boundary else None):
+            return ParcelaNuevaState.recuperar_contorno
+        return None
+
+    @rx.event
+    async def cargar_para_editar(self, parcela_id: int):
+        """Abre el editor de bancales con la parcela y los muros que ya tiene guardados."""
+        token = (await self.get_state(AuthState)).token
+        try:
+            p, gem = await api.get_many(token, (f"/api/parcels/{int(parcela_id)}", None), (f"/api/parcels/{int(parcela_id)}/gemelo", None))
+        except api.ApiError as exc:  # pragma: no cover - get_many no lanza
+            p, gem = exc, exc
+        if isinstance(p, api.ApiError):
+            if p.caducada:
+                return AuthState.sesion_caducada
+            return rx.redirect("/parcelas")
+        if not p.get("boundary"):
+            self.error = "Esta parcela no tiene contorno: dibújalo antes de hacer su gemelo."
+            return rx.redirect(f"/dashboard?parcela={int(parcela_id)}")
+        self.editando = True
+        self.creada_id = int(p["id"])
+        self.creada_nombre = p["name"]
+        self.creada_area = float(p.get("area_m2") or 0)
+        self.boundary = p["boundary"]
+        self.contorno_valido = True
+        muros = muros_guardados(gem) if isinstance(gem, dict) else []
+        self._mandar(muros)
+        self.detectado = bool(muros)
+        self.guardado = bool(muros)
+        self.paso = "bancales"
+        return ParcelaNuevaState.ver_capacidades
+
+    @rx.event
+    async def recuperar_contorno(self):
+        """Vuelve a pedir el contorno de la parcela creada (p. ej. si se perdió al recargar)."""
+        token = (await self.get_state(AuthState)).token
+        try:
+            p = await api.get(f"/api/parcels/{int(self.creada_id)}", token)
+        except api.ApiError as exc:
+            if exc.caducada:
+                return AuthState.sesion_caducada
+            return None
+        if p.get("boundary"):
+            self.boundary = p["boundary"]
+            self.contorno_valido = True
+        return ParcelaNuevaState.ver_capacidades
+
+    # ---------------------------------------------------------------- editor
+    @rx.event
+    def poner_contorno(self, datos: dict):
+        if self.creada_id:
+            # La parcela ya existe y su contorno no cambia desde aquí. Al recargar la página el
+            # editor arranca sin dibujo y avisaría con un contorno vacío: no se debe perder.
+            return
+        self.boundary = datos.get("boundary") or {}
+        self.area_m2 = float(datos.get("area_m2") or 0)
+        self.perimetro_m = int(datos.get("perimetro_m") or 0)
+        self.lado_max_m = int(datos.get("lado_max_m") or 0)
+        self.contorno_valido = bool(datos.get("valido")) and bool(self.boundary)
+        self.motivo = str(datos.get("motivo") or "")
+        # un borrador ya cerrado (se recargó la página): directamente a revisar el contorno
+        if self.paso == "ubicar" and self.contorno_valido:
+            self.paso = "contorno"
+
+    @rx.event
+    def poner_vista(self, datos: dict):
+        self.zoom = float(datos.get("zoom") or 0)
+
+    @rx.event
+    def poner_lugar(self, texto: str):
+        if not self.lugar_tocado:
+            self.lugar = str(texto)[:100]
+
+    # ---------------------------------------------------------------- pasos
+    @rx.event
+    def ir(self, paso: str):
+        """Cambiar de paso. No se salta hacia delante sin lo que pide cada uno."""
+        if paso not in PASOS or self.paso == "listo":
+            return
+        if paso in ("datos", "listo") and not self.contorno_valido:
+            return
+        if self.creada_id and paso in ("ubicar", "contorno", "datos"):
+            return  # la parcela ya existe: su contorno y sus datos no se cambian desde aquí
+        if paso in CON_PARCELA and not self.creada_id:
+            return  # a estos pasos solo se llega creando la parcela
+        if paso == "gemelo" and not self.guardado:
+            return  # el 3D es el del gemelo guardado
+        self.paso = paso
+        self.error = ""
+
+    @rx.event
+    def otra(self):
+        """«Añadir otra» desde «listo»: todo de cero (el editor borra su dibujo al salir de «listo»)."""
+        self.reset()
+
+    # ---------------------------------------------------------------- formulario
+    @rx.event
+    def poner_nombre(self, valor: str):
+        self.nombre = valor[:100]
+        self.error_nombre = ""
+
+    @rx.event
+    def escribir_lugar(self, valor: str):
+        self.lugar = valor[:100]
+        self.lugar_tocado = True
+
+    @rx.event
+    def elegir_cultivo(self, valor: str):
+        self.cultivo = valor
+
+    @rx.event
+    def poner_cultivo_otro(self, valor: str):
+        self.cultivo_otro = valor[:60]
+
+    @rx.event
+    async def crear(self):
+        if not self.puede_crear:
+            return
+        self.enviando = True
+        self.error = self.error_nombre = ""
+        yield
+        token = (await self.get_state(AuthState)).token
+        body = cuerpo(self.nombre, self.lugar, cultivo_final(self.cultivo, self.cultivo_otro), self.boundary)
+        try:
+            p = await api.send("POST", "/api/parcels", token, body)
+        except api.ApiError as exc:
+            self.enviando = False
+            if exc.caducada:
+                yield AuthState.sesion_caducada
+            elif exc.status == 409:
+                self.error_nombre = exc.detail or "Ya tienes una parcela con ese nombre"
+            elif exc.status == 0:
+                self.error = "No se puede conectar con el servidor. Tu dibujo sigue guardado: vuelve a intentarlo."
+            else:
+                self.error = f"No se ha podido crear la parcela ({exc.detail or exc.status})."
+            return
+        self.enviando = False
+        self.creada_id = int(p["id"])
+        self.creada_nombre = p["name"]
+        self.creada_area = float(p.get("area_m2") or 0)
+        self.paso = "bancales"
+        yield rx.toast.success(f"«{p['name']}» ya está en tus parcelas")
+        yield ParcelaNuevaState.ver_capacidades
+
+    # ---------------------------------------------------------------- bancales
+    @rx.event
+    async def ver_capacidades(self):
+        """¿Hay relieve fino (MDT02) en la zona? Enciende el imán del editor."""
+        ring = (self.boundary.get("coordinates") or [[]])[0]
+        if not ring:
+            return
+        lons, lats = [p[0] for p in ring], [p[1] for p in ring]
+        token = (await self.get_state(AuthState)).token
+        try:
+            cap = await api.get("/api/gemelo/capacidades", token, {"s": min(lats), "w": min(lons), "n": max(lats), "e": max(lons)})
+        except api.ApiError:
+            self.hay_mdt02 = False
+            return
+        self.hay_mdt02 = bool(cap.get("mdt02"))
+
+    @rx.event
+    def poner_muros(self, datos: dict):
+        """El editor avisa de cada cambio: ``{muros: [...], metros: n}``."""
+        nuevos = list(datos.get("muros") or [])
+        if [m.get("coordinates") for m in nuevos] != [m.get("coordinates") for m in self.muros]:
+            self.guardado = False  # los muros ya no son los del gemelo guardado
+        self.muros = nuevos
+        self.metros_muro = int(datos.get("metros") or 0)
+
+    def _mandar(self, muros: list[dict]) -> None:
+        self.muros = muros
+        self.muros_entrada = muros
+        self.version += 1
+
+    def _fallo(self, exc: api.ApiError, que: str):
+        """Traduce un error de la API a un aviso en el panel (o cierra la sesión si caducó)."""
+        if exc.caducada:
+            return AuthState.sesion_caducada
+        if exc.status == 0:
+            self.aviso = "No se puede conectar con el servidor."
+        elif exc.status in (409, 422, 502, 503) and exc.detail:
+            self.aviso = exc.detail
+        else:
+            self.aviso = f"No se ha podido {que} ({exc.detail or exc.status})."
+        return None
+
+    @rx.event
+    async def detectar(self):
+        if self.ocupado or not self.boundary:
+            return
+        self.detectando = True
+        self.aviso = ""
+        yield
+        token = (await self.get_state(AuthState)).token
+        try:
+            r = await api.send("POST", "/api/gemelo/detectar", token, {"boundary": self.boundary}, timeout=TIMEOUT_DETECCION_S)
+        except api.ApiError as exc:
+            self.detectando = False
+            siguiente = self._fallo(exc, "detectar los bancales")
+            if siguiente:
+                yield siguiente
+            return
+        # se conservan los muros dibujados a mano: la detección solo sustituye a la anterior
+        manuales = [m for m in self.muros if m.get("origen") == "manual"]
+        auto = muros_de_deteccion(r)
+        self._mandar(auto + manuales)
+        self.detectando = False
+        self.detectado = True
+        dudosos = por_revisar(auto)
+        if not auto:
+            yield rx.toast.info("No he encontrado muros. Si los hay, dibújalos a mano.")
+        else:
+            yield rx.toast.success(f"{len(auto)} muros encontrados" + (f": revisa los {dudosos} en amarillo" if dudosos else ""))
+
+    @rx.event
+    async def iman(self, ids: list):
+        """Pega al escalón real los muros ``ids`` (todos si viene vacío)."""
+        if self.ocupado or not self.muros or not self.hay_mdt02:
+            return
+        elegidos = [m for m in self.muros if not ids or m["id"] in ids]
+        if not elegidos:
+            return
+        self.ajustando = True
+        self.aviso = ""
+        yield
+        token = (await self.get_state(AuthState)).token
+        body = {"boundary": self.boundary, "muros": [m["coordinates"] for m in elegidos]}
+        try:
+            r = await api.send("POST", "/api/gemelo/ajustar", token, body, timeout=TIMEOUT_DETECCION_S)
+        except api.ApiError as exc:
+            self.ajustando = False
+            siguiente = self._fallo(exc, "ajustar los muros")
+            if siguiente:
+                yield siguiente
+            return
+        self._mandar(aplicar_ajuste(self.muros, [m["id"] for m in elegidos], r))
+        self.ajustando = False
+        movidos = len(elegidos) - int(r.get("sin_escalon") or 0)
+        yield rx.toast.success(f"{movidos} muro{'s' if movidos != 1 else ''} pegado{'s' if movidos != 1 else ''} al relieve")
+
+    @rx.event
+    def terminar(self):
+        if not self.ocupado:
+            self.paso = "listo"
+
+    # ---------------------------------------------------------------- gemelo 3D (fase 4)
+    async def _guardar(self):
+        """``PUT /api/parcels/{id}/terreno`` con los muros del editor y las cotas a mano.
+
+        Devuelve ``(gemelo, None)`` o, si falló, ``(None, error)``."""
+        token = (await self.get_state(AuthState)).token
+        body = cuerpo_terreno(self.muros, self.alturas)
+        try:
+            r = await api.send("PUT", f"/api/parcels/{int(self.creada_id)}/terreno", token, body, timeout=TIMEOUT_DETECCION_S)
+        except api.ApiError as exc:
+            return None, exc
+        self.guardado = True
+        self.cambios_alturas = 0
+        self.n_bancales = len(r.get("bancales") or [])
+        self.desnivel_m = float(r.get("desnivel_m") or 0)
+        self.alturas = [{"punto": b["punto"], "cota_m": b["cota_m"]} for b in r.get("bancales") or [] if b.get("manual") and b.get("punto")]
+        self.version3d += 1
+        # lo guardado es el nuevo punto de partida del editor de muros (si se recarga la página,
+        # arranca con esto y no con lo que había al abrirla)
+        self.muros_entrada = list(self.muros)
+        return r, None
+
+    @rx.event
+    async def guardar_y_ver(self):
+        """«Guardar y ver en 3D»: guarda los muros en la parcela y abre el visor."""
+        if self.ocupado or not self.creada_id:
+            return
+        if self.guardado and self.version3d:
+            self.paso = "gemelo"
+            return
+        self.guardando = True
+        self.aviso = ""
+        yield
+        r, exc = await self._guardar()
+        self.guardando = False
+        if r is None:
+            siguiente = self._fallo(exc, "guardar los bancales")
+            if siguiente:
+                yield siguiente
+            return
+        self.paso = "gemelo"
+        # el borrador de muros del navegador ya está guardado en la parcela
+        yield rx.call_script(f"try{{localStorage.removeItem('demeter_bancales_{int(self.creada_id)}')}}catch(e){{}}")
+        yield rx.toast.success(f"Gemelo guardado: {self.n_bancales} bancales")
+
+    @rx.event
+    def poner_alturas(self, datos: dict):
+        """El visor avisa de las cotas fijadas a mano: ``{alturas: [...], cambios: n}``."""
+        self.alturas = list(datos.get("alturas") or [])
+        self.cambios_alturas = int(datos.get("cambios") or 0)
+
+    @rx.event
+    def poner_resumen(self, datos: dict):
+        self.n_bancales = int(datos.get("bancales") or 0)
+        self.desnivel_m = float(datos.get("desnivel_m") or 0)
+
+    @rx.event
+    async def guardar_alturas(self):
+        if self.ocupado or not self.cambios_alturas:
+            return
+        self.guardando = True
+        self.aviso = ""
+        yield
+        r, exc = await self._guardar()
+        self.guardando = False
+        if r is None:
+            siguiente = self._fallo(exc, "guardar las cotas")
+            if siguiente:
+                yield siguiente
+            return
+        yield rx.toast.success("Cotas guardadas")

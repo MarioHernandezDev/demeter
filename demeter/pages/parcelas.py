@@ -6,7 +6,7 @@ El mapa (:mod:`demeter.components.mapa_parcelas`) ocupa el viewport entero bajo 
 app y encima flotan los paneles (``assets/parcelas/parcelas.css``):
 
 - Barra de mando, arriba: «Tus *parcelas*», «En vivo», el resumen en cifras, el buscador (con un
-  desplegable de resultados que lleva a la finca en el mapa) y «Añadir parcela».
+  desplegable de resultados que lleva a la finca en el mapa) y «Añadir parcela» (enlace al asistente /parcelas/nueva).
 - Izquierda: «Por *urgencia*», las fincas ordenadas con sus filtros (estado, cultivo y, para el
   admin, las dadas de baja). Cada ficha: foto del cultivo, un punto por sensor, el sensor crítico con
   su mini gráfica, qué hacer, el depósito y la próxima lluvia.
@@ -33,6 +33,13 @@ from demeter.components.layout import layout
 from demeter.components.mapa_parcelas import mapa_parcelas
 from demeter.state.auth import AuthState
 from demeter.state.parcelas import ParcelasState as S
+
+# Fuentes de la prueba tipográfica anterior. /parcelas ya usa las de la app (theme.py), pero el
+# asistente «Añadir parcela» (pages/parcela_nueva.py) las sigue cargando desde aquí.
+FUENTES = (
+    "https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..700"
+    "&family=JetBrains+Mono:wght@400..600&family=Instrument+Serif:ital@1&display=swap"
+)
 
 HOJA = "/parcelas/parcelas.css"
 HOJA_MAPA = "/parcelas/mapa.css"  # marcadores, ficha flotante y controles del mapa
@@ -266,15 +273,26 @@ def _barra_mando() -> rx.Component:
         _resumen(),
         rx.el.span(class_name="parc-hueco"),
         _buscador(),
-        # El alta de parcela (C7, POST /api/parcels) se hace en otra rama: aquí el botón queda desactivado.
-        rx.el.button(
-            _ic("mas"),
-            rx.el.span("Añadir parcela", class_name="parc-btn__t"),
-            type="button",
-            disabled=True,
-            aria_label="Añadir parcela",
-            title="Pendiente: el alta de parcela (C7, POST /api/parcels) llegará en otra rama",
-            class_name="parc-btn parc-btn--acento parc-btn--anadir",
+        # «Añadir parcela»: lleva al asistente con el mapa para dibujar el contorno (gemelo digital).
+        # Solo admin y técnico pueden dar de alta parcelas; el lector ve el botón apagado.
+        rx.cond(
+            (AuthState.role == "admin") | (AuthState.role == "tecnico"),
+            rx.el.a(
+                _ic("mas"),
+                rx.el.span("Añadir parcela", class_name="parc-btn__t"),
+                href="/parcelas/nueva",
+                aria_label="Añadir parcela",
+                class_name="parc-btn parc-btn--acento parc-btn--anadir",
+            ),
+            rx.el.button(
+                _ic("mas"),
+                rx.el.span("Añadir parcela", class_name="parc-btn__t"),
+                type="button",
+                disabled=True,
+                aria_label="Añadir parcela",
+                title="Solo un técnico o un admin puede añadir parcelas",
+                class_name="parc-btn parc-btn--acento parc-btn--anadir",
+            ),
         ),
         class_name=rx.cond(S.busca_movil, "parc-cmd parc-surf is-buscando", "parc-cmd parc-surf"),
     )

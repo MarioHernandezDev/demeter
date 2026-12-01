@@ -1,0 +1,189 @@
+"""El gemelo digital de una parcela: guardar muros y bancales, y la escena 3D (fase 4).
+
+| Ruta                                      | Rol      | Qué hace                                                |
+|-------------------------------------------|----------|---------------------------------------------------------|
+| PUT  ``/api/parcels/{id}/terreno``        | tecnico  | guarda muros (+ cotas a mano) y calcula los bancales    |
+| GET  ``/api/parcels/{id}/gemelo``         | lector   | lo guardado: muros y bancales                           |
+| GET  ``/api/parcels/{id}/gemelo/escena``  | lector   | superficie escalonada para el visor 3D                  |
+| GET  ``/api/parcels/{id}/gemelo/ortofoto``| lector   | ortofoto alineada con la escena (textura)               |
+
+Se guarda en ``terrain_elements`` (sin tablas nuevas): un ``wall`` por muro (LineString,
+``subtype`` = de dónde sale: ``auto``, ``manual`` o ``ajustado``; ``height_m`` = su altura) y un
+``terrace`` por bancal (Polygon, ``subtype`` = ``manual`` si su cota se fijó a mano; ``height_m`` =
+cota de la plataforma sobre el bancal más bajo). Guardar sustituye el gemelo anterior entero.
+
+Errores como en ``/api/gemelo``: 422 sin contorno o zona demasiado grande; 502 el IGN no
+responde; 503 ocupado. Parcela de baja: 409 al guardar.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Query, Response
+from pydantic import BaseModel, Field
+
+from demeter.api import schemas
+from demeter.api.auth import ANY, EDITOR
+from demeter.api.gemelo import CACHE_IMG, _ERRORES, _http
+from demeter.api.geo import polygon_area_m2
+from demeter.db import repositorio as repo
+from demeter.gemelo import servicio
+
+router = APIRouter(prefix="/api/parcels", tags=["gemelo"])
+TIPOS_GEMELO = ("wall", "terrace")
+
+
+# ---------------------------------------------------------------------------------- esquemas
+class MuroGuardar(BaseModel):
+    coordinates: list[list[float]] = Field(min_length=2, description="Polilínea [[lon, lat], ...]")
+    origen: Literal["auto", "manual", "ajustado"] = "manual"
+
+
+class CotaFija(BaseModel):
+    punto: list[float] = Field(min_length=2, max_length=2, description="[lon, lat] dentro del bancal")
+    cota_m: float = Field(ge=0, le=300, description="Cota de la plataforma sobre el bancal más bajo")
+
+
+class TerrenoGuardar(BaseModel):
+    muros: list[MuroGuardar] = Field(max_length=500)
+    alturas: list[CotaFija] = Field(default_factory=list, max_length=500)
+
+
+class MuroGemelo(BaseModel):
+    coordinates: list[list[float]]
+    origen: str
+    altura_m: float
+
+
+class BancalGemelo(BaseModel):
+    indice: int
+    contorno: schemas.Polygon
+    area_m2: float
+    cota_m: float
+    manual: bool
+    punto: list[float] | None = Field(default=None, description="[lon, lat] dentro del bancal (para fijar su cota)")
+
+
+class GemeloParcela(BaseModel):
+    muros: list[MuroGemelo]
+    bancales: list[BancalGemelo]
+    desnivel_m: float
+
+
+class BancalEscena(BaseModel):
+    indice: int
+    cota_m: float
+    area_m2: float
+    manual: bool
+    punto: list[float]
+
+
+class Escena(BaseModel):
+    x0: float = Field(description="Nodo (0, 0) en UTM EPSG:25830: esquina noroeste")
+    y1: float
+    res: float = Field(description="Metros entre nodos")
+    nx: int
+    ny: int
+    epsg: int
+    z: str = Field(description="float32 little-endian en base64 (ny × nx, de norte a sur): m sobre el bancal más bajo")
+    etiquetas: str = Field(description="int16 en base64: índice del bancal de cada nodo (−1 = muro o fuera)")
+    dentro: str = Field(description="uint8 en base64: 1 = nodo dentro de la finca")
+    zmin: float
+    zmax: float
+    desnivel_m: float
+    bancales: list[BancalEscena]
+
+
+# ---------------------------------------------------------------------------------- ayudas
+def _contorno(parcel) -> dict:
+    if parcel.boundary is None:
+        raise HTTPException(422, "La parcela no tiene contorno dibujado: dibújalo antes de hacer su gemelo")
+    return parcel.boundary.model_dump()
+
+
+def _guardados(parcel_id: int) -> tuple[list[dict], list[dict]]:
+    """Muros y cotas a mano guardados, listos para volver a construir el gemelo."""
+    muros, alturas = [], []
+    for e in repo.elements_of(parcel_id, TIPOS_GEMELO):
+        if e.type == "wall":
+            muros.append({"coordinates": e.geometry.coordinates, "origen": e.subtype or "manual"})
+        elif e.subtype == "manual" and e.height_m is not None:
+            alturas.append({"punto": servicio.punto_dentro(e.geometry.coordinates[0]), "cota_m": e.height_m})
+    return muros, alturas
+
+
+# ---------------------------------------------------------------------------------- rutas
+@router.put("/{parcel_id}/terreno", response_model=GemeloParcela)
+def guardar_terreno(parcel_id: int, body: TerrenoGuardar, user: schemas.User = EDITOR):
+    """Guarda los muros revisados y los bancales que forman (sustituye al gemelo anterior).
+
+    Las cotas salen del relieve real (MDT02 o MDT de 5 m); ``alturas`` fija la de los bancales que
+    contienen esos puntos. La primera vez tarda lo que tarde el IGN en dar el relieve."""
+    from demeter.api.routes import _editable_parcel
+
+    boundary = _contorno(_editable_parcel(parcel_id, user))
+    muros = [m.model_dump() for m in body.muros]
+    try:
+        gem = servicio.construir_gemelo(boundary, [m["coordinates"] for m in muros], [a.model_dump() for a in body.alturas])
+    except _ERRORES as e:
+        raise _http(e)
+    r = servicio.resumen_gemelo(gem, muros)
+    elementos = [
+        schemas.ElementCreate(type="wall", subtype=m["origen"], height_m=max(0.0, m["altura_m"]),
+                              geometry=schemas.Geometry(type="LineString", coordinates=m["coordinates"]))
+        for m in r["muros"]
+    ] + [
+        schemas.ElementCreate(type="terrace", subtype="manual" if b["manual"] else None, height_m=max(0.0, b["cota_m"]),
+                              geometry=schemas.Geometry(**b["contorno"]))
+        for b in r["bancales"]
+    ]
+    repo.replace_elements(parcel_id, TIPOS_GEMELO, elementos)
+    return r
+
+
+@router.get("/{parcel_id}/gemelo", response_model=GemeloParcela)
+def gemelo_guardado(parcel_id: int, user: schemas.User = ANY):
+    """Los muros y bancales guardados (listas vacías si aún no tiene gemelo)."""
+    from demeter.api.routes import _visible_parcel
+
+    _visible_parcel(parcel_id, user)
+    muros, bancales = [], []
+    for e in repo.elements_of(parcel_id, TIPOS_GEMELO):
+        if e.type == "wall":
+            muros.append({"coordinates": e.geometry.coordinates, "origen": e.subtype or "manual", "altura_m": e.height_m or 0.0})
+        else:
+            poly = schemas.Polygon(coordinates=e.geometry.coordinates)
+            bancales.append({"indice": len(bancales), "contorno": poly, "area_m2": polygon_area_m2(poly),
+                             "cota_m": e.height_m or 0.0, "manual": e.subtype == "manual"})
+    cotas = [b["cota_m"] for b in bancales]
+    return {"muros": muros, "bancales": bancales, "desnivel_m": round(max(cotas) - min(cotas), 2) if cotas else 0.0}
+
+
+@router.get("/{parcel_id}/gemelo/escena", response_model=Escena)
+def escena(parcel_id: int, user: schemas.User = ANY):
+    """La superficie 3D del gemelo guardado (o del terreno sin muros si aún no tiene)."""
+    from demeter.api.routes import _visible_parcel
+
+    parcel, _ = _visible_parcel(parcel_id, user)
+    boundary = _contorno(parcel)
+    try:
+        muros, alturas = _guardados(parcel_id)
+        gem = servicio.construir_gemelo(boundary, [m["coordinates"] for m in muros], alturas)
+    except _ERRORES as e:
+        raise _http(e)
+    return servicio.escena(gem)
+
+
+@router.get("/{parcel_id}/gemelo/ortofoto", response_class=Response, responses={200: {"content": {"image/jpeg": {}}}})
+def ortofoto_escena(parcel_id: int, ancho: int = Query(2048, ge=64, le=servicio.ANCHO_ORTO_MAX), user: schemas.User = ANY):
+    """Ortofoto de exactamente la caja de la escena: la textura del visor 3D."""
+    from demeter.api.routes import _visible_parcel
+
+    parcel, _ = _visible_parcel(parcel_id, user)
+    boundary = _contorno(parcel)
+    try:
+        jpg = servicio.ortofoto_escena_jpeg(servicio.rejilla_de(boundary), ancho)
+    except _ERRORES as e:
+        raise _http(e)
+    return Response(jpg, media_type="image/jpeg", headers=CACHE_IMG)

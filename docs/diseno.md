@@ -170,7 +170,7 @@ fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo)
   el resumen: nunca queda contenido útil detrás de las pestañas.
 - **Tipografía:** la de la app (`theme.FUENTES`), con cifras tabulares; la coma decimal de las cifras grandes se
   pinta aparte (`partes_valor`) para que no deje un hueco.
-- **Pendiente:** «Añadir parcela» (la API ya está: `POST /api/parcels`; falta la pantalla, C7), escuchar el WebSocket en vez de refrescar,
+- **Pendiente:** escuchar el WebSocket en vez de refrescar,
   y que el panel abra la finca pedida.
 
 ## Rutas
