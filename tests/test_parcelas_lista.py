@@ -152,3 +152,74 @@ def test_la_ficha_sin_orden_de_riego_queda_como_estaba():
     assert f["riego_tipo"] == "" and f["accion_texto"].endswith("Revisa el riego.")
     ok = _finca(snaps=[_snap("h1")], riego=_riego_irrigar())
     assert ok["accion_titulo"] == "Todo en margen."  # la frase larga del riego no sustituye a los sensores
+
+
+# ---------------------------------------------------------------------------------------- «Hoy toca» agrupado
+def _alerta(i, sensor, tipo, leida=False):
+    return {"id": i, "sensor_id": sensor, "type": tipo, "acknowledged": leida, "resolved_at": None}
+
+
+def _panel_alertas():
+    snaps = [_snap(f"o{i}", tipo="temperatura", estado="offline", unidad="ºC") for i in range(5)]
+    snaps += [_snap("h1"), _snap("h2")]
+    alertas = [_alerta(10 + i, f"o{i}", "OFFLINE") for i in range(5)]
+    alertas += [_alerta(30, "h1", "LOW"), _alerta(31, "h2", "LOW")]
+    return {"sensors": snaps, "alerts": alertas}
+
+
+def test_las_alertas_se_agrupan_por_finca_y_tipo_con_su_recuento():
+    ts = v.tareas("Huerta del Río", 2, _panel_alertas(), None)
+    por_tono = {t["tono"]: t for t in ts}
+    assert len(ts) == 2
+    assert por_tono["sin_senal"]["texto"] == "Huerta del Río · 5 sensores sin señal" and por_tono["sin_senal"]["n"] == 5
+    assert por_tono["alerta"]["texto"] == "Huerta del Río · humedad del suelo fuera de margen (2)"
+    assert por_tono["alerta"]["clave"] == "2:fuera:humedad_suelo" and por_tono["alerta"]["alerta_id"] == 30
+
+
+def test_una_alerta_sola_conserva_su_texto_concreto():
+    panel = {"sensors": [_snap("h1")], "alerts": [_alerta(7, "h1", "LOW")]}
+    (t,) = v.tareas("La Costa", 1, panel, None)
+    assert t["n"] == 1 and t["texto"] == "Regar Bancal h1 · La Costa"
+
+
+def test_fuera_de_margen_va_antes_que_sin_senal_y_los_hechos_al_final():
+    a = v.tareas("A", 1, _panel_alertas(), None)  # 5 sin señal + 2 fuera de margen
+    b = v.tareas("B", 2, {"sensors": [_snap("t", tipo="temperatura")], "alerts": [_alerta(50, "t", "HIGH", leida=True)]}, None)
+    orden = v.ordenar_tareas(a + b)
+    assert [t["tono"] for t in orden] == ["alerta", "sin_senal", "alerta"] and orden[-1]["hecha"]
+
+
+def test_marcar_un_grupo_marca_todas_sus_alertas_y_se_puede_deshacer():
+    f = {"tareas": v.tareas("A", 1, _panel_alertas(), None)}
+    grupo = next(t for t in f["tareas"] if t["tono"] == "sin_senal")
+    ids = {a["id"] for a in grupo["alertas"]}
+    v.marcar_alertas([f], ids, True)
+    assert grupo["hecha"] and grupo["pendientes"] == 0
+    assert not next(t for t in f["tareas"] if t["tono"] == "alerta")["hecha"]  # el otro grupo sigue pendiente
+    v.marcar_alertas([f], ids, False)
+    assert not grupo["hecha"] and grupo["pendientes"] == 5
+
+
+def test_un_grupo_a_medio_leer_cuenta_lo_que_falta():
+    panel = _panel_alertas()
+    panel["alerts"][5]["acknowledged"] = True
+    grupo = next(t for t in v.tareas("A", 1, panel, None) if t["tono"] == "alerta")
+    assert not grupo["hecha"] and grupo["pendientes"] == 1 and "1 aviso sin leer de 2" in grupo["cuando"]
+
+
+def test_la_pastilla_cuenta_tareas_y_avisos():
+    ts = v.tareas("A", 1, _panel_alertas(), None)
+    assert v.texto_pastilla(ts) == "2 tareas · 7 avisos"
+    v.marcar_alertas([{"tareas": ts}], {30, 31}, True)
+    assert v.texto_pastilla(ts) == "1 de 2 por hacer · 5 avisos"
+    v.marcar_alertas([{"tareas": ts}], {10, 11, 12, 13, 14}, True)
+    assert v.texto_pastilla(ts) == "Todo hecho" and v.texto_pastilla([]) == "Nada pendiente"
+    uno = v.tareas("A", 1, {"sensors": [_snap("h1")], "alerts": [_alerta(7, "h1", "LOW")]}, None)
+    assert v.texto_pastilla(uno) == "1 tarea · 1 aviso"
+
+
+def test_el_estado_marca_grupos_y_respeta_el_permiso():
+    from demeter.state import parcelas as estado
+
+    assert hasattr(estado.ParcelasState, "marcar_grupo") and hasattr(estado.ParcelasState, "marcar_tarea")
+    assert estado.MAX_TAREAS == 5

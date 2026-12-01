@@ -597,26 +597,86 @@ def _tarea_texto(tipo_alerta: str, sensor: dict, riego: dict | None) -> tuple[st
     return f"Vigilar la {nombre} en {sitio}", "hoy: " + ("por debajo del mínimo" if tipo_alerta == "LOW" else "por encima del máximo")
 
 
+def _categoria(a: dict, sensor: dict) -> str:
+    """Qué agrupa a las alertas de una finca: todas las de sensores callados juntas y, de las demás, las del
+    mismo tipo de sensor (humedad del suelo, temperatura…)."""
+    return "sin_senal" if a.get("type") == "OFFLINE" else f"fuera:{sensor.get('type', '')}"
+
+
+def _plural(n: int, uno: str, varios: str) -> str:
+    return f"{n} {uno if n == 1 else varios}"
+
+
+def armar_tarea(t: dict) -> dict:
+    """Rellena lo que se deriva de las alertas de una tarea (``t["alertas"]``): recuento, ``hecha``, texto y detalle.
+
+    Una tarea con varias alertas se cuenta en bloque («5 sensores sin señal»); con una, lleva el texto concreto
+    de esa alerta. Está *hecha* cuando todas sus alertas están leídas. Se vuelve a llamar al marcarlas.
+    """
+    alertas = t["alertas"]
+    n = len(alertas)
+    pend = sum(not a["hecha"] for a in alertas)
+    t.update(n=n, pendientes=pend, hecha=pend == 0, alerta_id=min(a["id"] for a in alertas))
+    if n == 1:
+        t["texto"], t["cuando"] = f"{alertas[0]['texto']} · {t['finca']}", alertas[0]["cuando"]
+    elif t["tono"] == "sin_senal":
+        t["texto"] = f"{t['finca']} · {_plural(n, 'sensor sin señal', 'sensores sin señal')}"
+        t["cuando"] = "hoy: revisa la pasarela o las baterías"
+    else:
+        t["texto"] = f"{t['finca']} · {t['nombre_tipo']} fuera de margen ({n})"
+        t["cuando"] = f"hoy: {n} avisos sin leer" if pend == n else f"hoy: {_plural(pend, 'aviso', 'avisos')} sin leer de {n}"
+    return t
+
+
 def tareas(nombre_finca: str, finca_id: int, panel: dict | None, riego: dict | None) -> list[dict]:
-    """«Hoy toca»: una tarea por alerta activa de la finca. Hecha = alerta marcada como leída."""
+    """«Hoy toca»: las alertas activas de la finca, agrupadas por tipo (una tarea por grupo).
+
+    Una tarea agrupada se tacha de golpe: marca como leídas todas sus alertas (``alertas``: id, hecha…).
+    """
     snaps = {s["sensor"]["id"]: s["sensor"] for s in (panel or {}).get("sensors") or []}
-    out = []
+    grupos: dict[str, dict] = {}
     for a in (panel or {}).get("alerts") or []:
         if a.get("resolved_at"):
             continue
         sensor = snaps.get(a.get("sensor_id"), {"id": a.get("sensor_id", "")})
         texto, cuando = _tarea_texto(a.get("type", ""), sensor, riego)
-        out.append({
-            "alerta_id": int(a["id"]),
+        cat = _categoria(a, sensor)
+        g = grupos.setdefault(cat, {
+            "clave": f"{finca_id}:{cat}",
             "finca_id": finca_id,
-            "texto": f"{texto} · {nombre_finca}",
-            "cuando": cuando,
-            "hecha": bool(a.get("acknowledged")),
+            "finca": nombre_finca,
             "tono": "sin_senal" if a.get("type") == "OFFLINE" else "alerta",
+            "nombre_tipo": NOMBRES_TIPO.get(sensor.get("type", ""), sensor.get("type", "sensor")).lower(),
+            "alertas": [],
         })
-    return out
+        g["alertas"].append({"id": int(a["id"]), "hecha": bool(a.get("acknowledged")), "texto": texto, "cuando": cuando})
+    return [armar_tarea(g) for g in grupos.values()]
 
 
 def ordenar_tareas(lista: list[dict]) -> list[dict]:
-    """Pendientes primero; dentro, las de agua/umbral antes que las de sensores callados."""
-    return sorted(lista, key=lambda t: (t["hecha"], t["tono"] != "alerta", t["texto"].lower()))
+    """Pendientes primero; dentro, fuera de margen antes que sin señal, y las de más avisos antes."""
+    return sorted(lista, key=lambda t: (t["hecha"], t["tono"] != "alerta", -t["n"], t["texto"].lower()))
+
+
+def marcar_alertas(fincas: list[dict], ids: set[int], hecha: bool) -> None:
+    """Pone ``hecha`` a las alertas con esos ids en las tareas de todas las fincas y recalcula las tareas."""
+    for f in fincas:
+        for t in f.get("tareas", []):
+            if any(a["id"] in ids for a in t["alertas"]):
+                for a in t["alertas"]:
+                    if a["id"] in ids:
+                        a["hecha"] = hecha
+                armar_tarea(t)
+
+
+def texto_pastilla(tareas_: list[dict]) -> str:
+    """«3 tareas · 14 avisos»; con algo tachado, «2 de 3 por hacer · 9 avisos»; sin nada, «Nada pendiente»."""
+    if not tareas_:
+        return "Nada pendiente"
+    pendientes = [t for t in tareas_ if not t["hecha"]]
+    if not pendientes:
+        return "Todo hecho"
+    avisos = _plural(sum(t["pendientes"] for t in pendientes), "aviso", "avisos")
+    if len(pendientes) == len(tareas_):
+        return f"{_plural(len(tareas_), 'tarea', 'tareas')} · {avisos}"
+    return f"{len(pendientes)} de {len(tareas_)} por hacer · {avisos}"

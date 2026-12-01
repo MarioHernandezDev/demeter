@@ -26,7 +26,7 @@ from demeter.state.auth import AuthState
 
 REFRESCO_S = 10  # cada cuánto se vuelven a pedir los datos con la página abierta
 REFRESCO_TIRA_S = 300  # la tira de 24 h pide el histórico de cada sensor: basta cada 5 min
-MAX_TAREAS = 5  # tareas que enseña «Hoy toca»; el resto, en /alertas
+MAX_TAREAS = 5  # tareas (grupos de alertas) que enseña «Hoy toca»; el resto, en /alertas
 LECTURAS_TIRA = 1000  # máximo que da la API por sensor (con una lectura por minuto, ~16 h)
 TIMEOUT_S = 8
 
@@ -172,11 +172,7 @@ class ParcelasState(rx.State):
 
     @rx.var
     def texto_tareas(self) -> str:
-        total = len(self.tareas)
-        if not total:
-            return "Nada pendiente"
-        pendientes = sum(not t["hecha"] for t in self.tareas)
-        return f"{pendientes} de {total} por hacer"
+        return vista.texto_pastilla(self.tareas)
 
     @rx.var
     def aviso(self) -> dict:
@@ -297,30 +293,57 @@ class ParcelasState(rx.State):
         self.paleta = False
         self.busca_movil = False
 
+    async def _marcar(self, ids: list[int], hecha: bool) -> set[int]:
+        """PATCH ``/api/alerts/{id}`` de cada alerta (una tras otra) y devuelve las que la API aceptó."""
+        auth = await self.get_state(AuthState)
+        base = rx.config.get_config().api_url
+        hechas: set[int] = set()
+        try:
+            async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+                for i in ids:
+                    r = await client.patch(f"{base}/api/alerts/{int(i)}", json={"acknowledged": bool(hecha)}, headers=auth.headers)
+                    if r.status_code != 200:
+                        break
+                    hechas.add(int(i))
+        except httpx.HTTPError:
+            pass
+        return hechas
+
+    def _tras_marcar(self, pedidas: list[int], hechas: set[int], hecha: bool) -> None:
+        vista.marcar_alertas(self.fincas, hechas, hecha)
+        self.fincas = list(self.fincas)
+        self.error = "" if len(hechas) == len(pedidas) else "No se ha podido marcar la tarea. Vuelve a intentarlo."
+
     @rx.event
     async def marcar_tarea(self, alerta_id: int, hecha: bool):
-        """Tachar (o destachar) una tarea de «Hoy toca»: marca su alerta como leída en la API."""
+        """Tachar (o destachar) una alerta suelta: la marca como leída en la API."""
         if not self.puede_marcar:
             return
         self.marcando = int(alerta_id)
         yield
-        auth = await self.get_state(AuthState)
-        base = rx.config.get_config().api_url
-        try:
-            async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
-                r = await client.patch(f"{base}/api/alerts/{int(alerta_id)}", json={"acknowledged": bool(hecha)}, headers=auth.headers)
-            ok = r.status_code == 200
-        except httpx.HTTPError:
-            ok = False
-        if ok:
-            for f in self.fincas:
-                for t in f.get("tareas", []):
-                    if t["alerta_id"] == int(alerta_id):
-                        t["hecha"] = bool(hecha)
-            self.fincas = list(self.fincas)
-            self.error = ""
-        else:
-            self.error = "No se ha podido marcar la tarea. Vuelve a intentarlo."
+        hechas = await self._marcar([int(alerta_id)], hecha)
+        self._tras_marcar([int(alerta_id)], hechas, hecha)
+        self.marcando = 0
+
+    @rx.event
+    async def marcar_grupo(self, clave: str, hecha: bool):
+        """Tachar (o destachar) una tarea agrupada de «Hoy toca»: marca como leídas TODAS sus alertas.
+
+        Usa la misma llamada que ``marcar_tarea`` (PATCH de cada alerta, sin cambiar la API). Solo manda las
+        que aún no están en el estado pedido.
+        """
+        if not self.puede_marcar:
+            return
+        tarea = next((t for f in self.fincas for t in f.get("tareas", []) if t["clave"] == clave), None)
+        if tarea is None:
+            return
+        ids = [a["id"] for a in tarea["alertas"] if a["hecha"] != bool(hecha)]
+        if not ids:
+            return
+        self.marcando = int(tarea["alerta_id"])
+        yield
+        hechas = await self._marcar(ids, hecha)
+        self._tras_marcar(ids, hechas, hecha)
         self.marcando = 0
 
     @rx.event

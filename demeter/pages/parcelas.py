@@ -622,7 +622,7 @@ def _tarea(t) -> rx.Component:
                 name="tarea",
                 checked=t["hecha"].to(bool),
                 disabled=~S.puede_marcar | (S.marcando == t["alerta_id"].to(int)),
-                on_change=lambda v: S.marcar_tarea(t["alerta_id"], v),
+                on_change=lambda v: S.marcar_grupo(t["clave"].to(str), v),
             ),
             _cb(),
             rx.el.span(
@@ -648,7 +648,7 @@ def _tareas() -> rx.Component:
             rx.el.span(
                 rx.cond(
                     S.puede_marcar,
-                    "Al tachar una tarea, su alerta queda marcada como leída para todo el equipo.",
+                    "Al tachar una tarea, todas sus alertas quedan marcadas como leídas para todo el equipo.",
                     "Solo un técnico o un admin puede tachar tareas.",
                 ),
             ),
