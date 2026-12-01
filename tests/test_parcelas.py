@@ -208,7 +208,7 @@ def test_la_capa_de_riego_hoy_esta_en_el_control_la_leyenda_y_el_mapa(html):
     assert "riego" in estado.CAPAS and ("riego", "Riego hoy") in pagina.CAPAS
     assert [t for _, t in pagina.LEYENDAS["riego"]] == ["Regar hoy", "No hace falta", "Sin dato"]
     jsx = (ASSETS / "parcelas" / "mapa.jsx").read_text(encoding="utf-8")
-    assert '"riego"' in jsx and "riego_estado" in jsx and "riego_txt" in jsx
+    assert '"riego"' in jsx and "riego_marca" in jsx and "riego_marca_txt" in jsx
     # Las clases de color de la leyenda existen en el CSS.
     css = (ASSETS / "parcelas" / "parcelas.css").read_text(encoding="utf-8")
     for clase, _ in pagina.LEYENDAS["riego"]:

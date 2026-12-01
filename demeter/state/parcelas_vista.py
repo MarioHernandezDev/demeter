@@ -248,7 +248,7 @@ def bloque_riego(riego: dict | None, snaps: list[dict], lluvia_txt: str, ahora: 
     zonas») no hay nada que decir y la ficha queda como estaba. Tampoco se enseña si algún sensor de
     humedad del suelo está sin señal: el consejo se apoyaría en una lectura vieja y no se riega a ciegas.
 
-    Devuelve ``None`` o ``{"tipo": "regar"|"no_regar", "texto", "nota", "estimado"}``. ``estimado`` es
+    Devuelve ``None`` o ``{"tipo": "regar"|"no_regar", "texto", "nota", "estimado"}`` (con ``litros`` si es «regar»). ``estimado`` es
     siempre verdadero: es una recomendación calculada, no una orden programada. ``nota`` avisa de
     depósitos justos.
     """
@@ -277,7 +277,7 @@ def bloque_riego(riego: dict | None, snaps: list[dict], lluvia_txt: str, ahora: 
     if inicio:
         partes.append(f"{inicio.astimezone(ZONA):%H:%M}")
     nota = "" if riego.get("enough_water", True) else f"Depósitos justos: solo hay {_litros(riego.get('available_l') or 0)} L"
-    return {"tipo": "regar", "texto": " · ".join(partes), "nota": nota, "estimado": True}
+    return {"tipo": "regar", "texto": " · ".join(partes), "nota": nota, "estimado": True, "litros": int(round(float(total)))}
 
 
 def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: bool = False) -> dict:
@@ -325,28 +325,30 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: b
     return {"titulo": "Todo en margen.", "texto": "No hace falta hacer nada ahora.", "tono": "ok"}
 
 
-def riego_hoy(riego: dict | None) -> dict:
+def marca_riego(riego: dict | None, snaps: list[dict], bloque: dict | None) -> dict:
     """«Riego hoy» de la finca para la capa del mapa: ``estado`` (``regar``, ``no_regar`` o ``sin_dato``),
     los litros y el texto corto del marcador.
 
-    Solo se habla de riego cuando el consejo se apoya en datos de verdad (humedad del suelo y
-    previsión): sin ellos la API dice «esperar» porque no sabe, no porque no haga falta, y eso no
-    se presenta como «no regar» (igual que ``accion`` no usa la frase del riego cuando los
-    sensores no la respaldan).
+    No interpreta el consejo por su cuenta: parte del ``bloque`` que ya calculó :func:`bloque_riego` para
+    la ficha, así que mapa y ficha dicen lo mismo de la misma finca (incluida la regla de no aconsejar
+    con el sensor de suelo sin señal). Solo añade un caso que la ficha calla: ``wait`` («aún no hace
+    falta») con humedad del suelo y previsión de verdad es «no regar»; sin alguna de las dos la API
+    espera porque no puede decidir y eso es «sin dato», nunca «no regar».
     """
     sin = {"estado": "sin_dato", "litros": 0, "txt": "—"}
-    if not riego:
+    if bloque and bloque["tipo"] == "regar":
+        litros = bloque["litros"]
+        return {"estado": "regar", "litros": litros, "txt": f"{_litros(litros)} L"}
+    no_regar = {"estado": "no_regar", "litros": 0, "txt": "No regar"}
+    if bloque:  # «skip»: llueve
+        return no_regar
+    if not riego or riego.get("action") != "wait":
+        return sin
+    if any(s["sensor"].get("type") == "humedad_suelo" and s.get("status") == "offline" for s in snaps):
         return sin
     factores = riego.get("factors") or {}
-    if riego.get("action") == "irrigate" and (riego.get("total_liters") or 0) > 0:
-        litros = int(round(float(riego["total_liters"])))
-        return {"estado": "regar", "litros": litros, "txt": f"{litros:,} L".replace(",", ".")}
-    # «Esperar» solo vale como «no hace falta» si hay humedad del suelo y previsión del tiempo: sin alguna de
-    # las dos la API espera porque no puede decidir (no se riega a ciegas), y eso es «sin dato».
     hay_prevision = factores.get("rain_probability_pct") is not None or factores.get("rain_mm_24h") is not None
-    if factores.get("soil_moisture_pct") is None or not hay_prevision:
-        return sin
-    return {"estado": "no_regar", "litros": 0, "txt": "No regar"}
+    return no_regar if factores.get("soil_moisture_pct") is not None and hay_prevision else sin
 
 
 # ---------------------------------------------------------------------------------------- finca
@@ -407,7 +409,7 @@ def finca(
     bloque = bloque_riego(riego, snaps, lluvia_txt, ahora) if parcela.get("is_active", True) else None
     hacer = accion(snaps, riego, ahora, con_bloque=bool(bloque and bloque["tipo"] == "regar"))
     tira = tira_24h([s["sensor"] for s in snaps], lecturas, ahora) if lecturas is not None else []
-    hoy_riego = riego_hoy(riego)
+    hoy_riego = marca_riego(riego if parcela.get("is_active", True) else None, snaps, bloque)
     return {
         "id": int(parcela["id"]),
         "nombre": parcela.get("name", ""),

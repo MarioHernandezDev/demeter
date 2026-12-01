@@ -244,13 +244,43 @@ def test_una_finca_sin_ninguna_lectura_en_24_h_tiene_la_tira_vacia():
     assert v.finca(p, None, dash, None, AHORA)["tira_vacia"] is True  # sin pedir el histórico
 
 
+def _riego_zonas(**kw):
+    zonas = [{"zone_name": "Bancal 3", "liters": 1234.4, "start_at": "2026-12-01T09:35:00Z"}]
+    return {"action": "irrigate", "zones": zonas, "total_liters": 1234.4, "factors": {"soil_moisture_pct": 18}, **kw}
+
+
+def _marca(riego, snaps=(), activa=True):
+    """La finca entera: ficha (``riego_tipo``) y mapa (``riego_marca``) salen del mismo consejo."""
+    panel = {"sensors": list(snaps), "weather": None, "alerts": []}
+    p = {"id": 1, "name": "F", "crop": "olivo", "location": "X", "is_active": activa}
+    return v.finca(p, None, panel, riego, datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc))
+
+
 def test_riego_hoy_para_la_capa_del_mapa():
     previsto = {"rain_probability_pct": 10.0, "rain_mm_24h": 0.0}
-    regar = {"action": "irrigate", "total_liters": 1234.4, "factors": {"soil_moisture_pct": 18, **previsto}}
-    assert v.riego_hoy(regar) == {"estado": "regar", "litros": 1234, "txt": "1.234 L"}
-    espera = {"action": "wait", "total_liters": 0, "factors": {"soil_moisture_pct": 48, **previsto}}
-    assert v.riego_hoy(espera)["estado"] == "no_regar" and v.riego_hoy(espera)["txt"] == "No regar"
+    f = _marca(_riego_zonas())
+    assert (f["riego_marca"], f["riego_marca_litros"], f["riego_marca_txt"]) == ("regar", 1234, "1.234 L")
+    skip = {"action": "skip", "summary": "x", "zones": [], "factors": {"rain_probability_pct": 80, "rain_mm_24h": 6.5}}
+    assert _marca(skip)["riego_marca"] == "no_regar" and _marca(skip)["riego_marca_txt"] == "No regar"
+    espera = {"action": "wait", "total_liters": 0, "zones": [], "factors": {"soil_moisture_pct": 48, **previsto}}
+    assert _marca(espera)["riego_marca"] == "no_regar"
     # «Esperar» sin humedad del suelo o sin previsión es que la API no sabe: no se presenta como «no hace falta».
-    assert v.riego_hoy({"action": "wait", "total_liters": 0, "factors": {"soil_moisture_pct": None, **previsto}})["estado"] == "sin_dato"
-    assert v.riego_hoy({"action": "wait", "total_liters": 0, "factors": {"soil_moisture_pct": 48}})["estado"] == "sin_dato"
-    assert v.riego_hoy(None)["estado"] == "sin_dato"
+    assert _marca({**espera, "factors": {"soil_moisture_pct": None, **previsto}})["riego_marca"] == "sin_dato"
+    assert _marca({**espera, "factors": {"soil_moisture_pct": 48}})["riego_marca"] == "sin_dato"
+    assert _marca(None)["riego_marca"] == "sin_dato"
+    assert _marca(_riego_zonas(), activa=False)["riego_marca"] == "sin_dato"
+
+
+def test_ficha_y_mapa_dicen_lo_mismo_del_riego():
+    """Misma finca, mismo criterio: lo que la ficha manda regar, el mapa lo marca «regar»; lo que no, «no regar»."""
+    humedad = {"sensor": {"id": "h1", "type": "humedad_suelo", "unit": "%"}, "status": "offline",
+               "last": {"value": 20, "timestamp": "2026-12-01T09:59:00Z"}}
+    # Sin señal en el sensor de suelo no se aconseja nada: ni bloque en la ficha ni «regar» en el mapa.
+    ciego = _marca(_riego_zonas(), [humedad])
+    assert ciego["riego_tipo"] == "" and ciego["riego_marca"] == "sin_dato"
+    ciego_wait = _marca({"action": "wait", "zones": [], "factors": {"soil_moisture_pct": 48, "rain_mm_24h": 0.0}}, [humedad])
+    assert ciego_wait["riego_marca"] == "sin_dato"
+    regar = _marca(_riego_zonas())
+    assert regar["riego_tipo"] == "regar" and regar["riego_marca"] == "regar" and "1.234" in regar["riego_txt"]
+    skip = _marca({"action": "skip", "summary": "x", "zones": [], "factors": {"rain_mm_24h": 6.0}})
+    assert skip["riego_tipo"] == "no_regar" and skip["riego_marca"] == "no_regar"

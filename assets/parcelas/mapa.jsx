@@ -105,7 +105,7 @@ function colorCapa(f, capa, P) {
   const h = f.humedad ?? -1, d = f.deposito ?? -1;
   if (capa === "humedad") return h < 0 ? P.vacio : h < 25 ? P.seco : h < 35 ? P.aviso : h < 60 ? P.ok : P.humedo;
   if (capa === "depositos") return d < 0 ? P.vacio : d < 20 ? P.alerta : d < 50 ? P.aviso : P.agua;
-  if (capa === "riego") return f.riego_estado === "regar" ? P.agua : f.riego_estado === "no_regar" ? P.ok : P.vacio;
+  if (capa === "riego") return f.riego_marca === "regar" ? P.agua : f.riego_marca === "no_regar" ? P.ok : P.vacio;
   return colorEstado(f.estado, P);
 }
 // Color CSS → [r, g, b] (con un canvas de 1 px: vale cualquier sintaxis que entienda el navegador).
@@ -166,7 +166,7 @@ function datos(fincas) {
   const poligonos = [];
   const puntos = [];
   for (const f of fincas) {
-    const riego = f.riego_estado === "regar" ? 1 : f.riego_estado === "no_regar" ? 0 : -1;
+    const riego = f.riego_marca === "regar" ? 1 : f.riego_marca === "no_regar" ? 0 : -1;
     const props = { id: f.id, estado: f.estado, humedad: f.humedad ?? -1, deposito: f.deposito ?? -1, riego, sin_senal: f.n_sin_senal };
     const poly = contorno(f);
     if (poly) poligonos.push({ type: "Feature", geometry: poly, properties: props });
@@ -280,7 +280,7 @@ function dato(f, capa, h = -1) {
   }
   if (capa === "humedad") return f.humedad == null ? "—" : `${fmt(f.humedad, f.humedad % 1 ? 1 : 0)} %`;
   if (capa === "depositos") return f.deposito == null ? "—" : `${fmt(f.deposito, f.deposito % 1 ? 1 : 0)} %`;
-  if (capa === "riego") return f.riego_estado === "regar" ? f.riego_txt : f.riego_estado === "no_regar" ? "No regar" : "sin dato";
+  if (capa === "riego") return f.riego_marca === "regar" ? f.riego_marca_txt : f.riego_marca === "no_regar" ? "No regar" : "sin dato";
   if (capa === "sin_senal") return f.n_sin_senal ? `${f.n_sin_senal} sin señal` : "con señal";
   if (f.estado === "alerta") return f.n_fuera > 1 ? `${f.n_fuera} fuera` : "fuera de margen";
   if (f.estado === "sin_senal") return f.n_sin_senal === 1 ? "1 sin señal" : `${f.n_sin_senal} sin señal`;

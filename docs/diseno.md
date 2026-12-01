@@ -100,6 +100,11 @@ fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo)
   Para la demo se puede cambiar el relieve por el MDT del IGN recortado a la Costa Tropical y guardado en el repo. Capas Estado, Humedad del suelo, Depósitos, Riego hoy y Sin señal (las dos primeras y «Riego hoy» enseñan el valor en el marcador: «18 %», «69 %», «1.200 L» o «No regar»). Cada
   finca es su contorno si lo tiene o un círculo en su centro. La destacada lleva tarjeta con «Abrir panel»
   (`/dashboard?parcela=<id>`; el panel aún no lee el parámetro) y late si está fuera de margen.
+  **Un solo criterio de riego.** `bloque_riego` (`state/parcelas_vista.py`) interpreta el consejo de la API para la
+  ficha y `marca_riego` lo reutiliza para la capa «Riego hoy» (`riego_marca`, `riego_marca_litros`, `riego_marca_txt`):
+  «regar» y «no regar» salen del mismo bloque y con el sensor de suelo sin señal ambos callan («sin dato»). Lo único
+  que la capa añade es «No hace falta» cuando la API espera con humedad del suelo y previsión reales; la ficha, que
+  solo enseña órdenes, ahí no dice nada.
 - **Mapa, detalle.** Los marcadores (nombre, estado y dato corto) y la ficha se actualizan por diferencia: un refresco
   no los recrea. Cada finca se pinta con relleno y borde según su estado; las «sin señal» van rayadas y con borde
   discontinuo. Los colores salen de los tokens `--p-*` de `parcelas.css` (igual que la leyenda) y se repintan al
