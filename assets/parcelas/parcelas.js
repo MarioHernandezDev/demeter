@@ -572,7 +572,12 @@
     const lado = $(".parc-side");
     if (!lado) return;
     const estado = () => (/parc-side--(asomada|media|completa)/.exec(lado.className) || [])[1] || "asomada";
-    const topes = () => { const h = lado.offsetHeight; return { asomada: h - 82 - 88, media: h - 82 - innerHeight * .46, completa: 0 }; };
+    // Los mismos topes que el CSS (parc-side--*): se cuentan desde el borde de arriba de las pestañas de la app.
+    const topes = () => {
+      const h = lado.offsetHeight, pest = $(".tabs"), tabs = pest && getComputedStyle(pest).display !== "none" ? innerHeight - pest.getBoundingClientRect().top : 82;
+      const asoma = parseFloat(getComputedStyle(lado).getPropertyValue("--parc-asoma")) || 124;
+      return { asomada: h - tabs - asoma, media: h - tabs - innerHeight * .46, completa: 0 };
+    };
     let arrastre = null, spring = 0;
     const poner = (dy) => { lado.style.transform = dy ? `translateY(${dy.toFixed(1)}px)` : ""; };
     const cancelar = () => { cancelAnimationFrame(spring); spring = 0; };

@@ -544,7 +544,10 @@ input:disabled + .parc-cb { opacity: .55; }
 
 /* Móvil: mapa a pantalla completa, barra compacta, capas tras un botón y hoja inferior */
 @media (max-width: 760px) {
-  .parc { --parc-barra: 64px; --parc-izq: 16px; --parc-der: 16px; --parc-arr: 120px; --parc-abajo: 240px; }
+  /* --parc-tabs: lo que ocupan las pestañas de la app abajo (58 px + 12 de margen + el área segura); la hoja nunca
+     deja contenido útil por detrás. --parc-asoma: lo que se ve de la hoja «asomada» POR ENCIMA de las pestañas
+     (el asa, «Por urgencia» y el resumen). parcelas.js lee --parc-asoma para los topes del arrastre. */
+  .parc { --parc-barra: 64px; --parc-izq: 16px; --parc-der: 16px; --parc-arr: 120px; --parc-abajo: 260px; --parc-tabs: calc(70px + env(safe-area-inset-bottom, 0px)); --parc-asoma: 124px; }
   .parc-velo { background: linear-gradient(to bottom, color-mix(in srgb, var(--p-papel) 50%, transparent) 0, transparent 110px), linear-gradient(to top, color-mix(in srgb, var(--p-papel) 30%, transparent) 0, transparent 180px); }
   .parc-cmd { z-index: 20; left: var(--p-s2); right: var(--p-s2); top: var(--p-s2); height: 52px; padding: 6px 6px 6px var(--p-s4); gap: var(--p-s2); }
   .parc-cmd .parc-vivo, .parc-cmd .parc-resumen, .parc-cmd .parc-hueco { display: none; }
@@ -567,12 +570,13 @@ input:disabled + .parc-cb { opacity: .55; }
   .parc-capas.is-abierta { display: grid; animation: parc-pop 200ms var(--ease-out) both; }
   @keyframes parc-pop { from { opacity: 0; transform: scale(.9); } }
   .parc-hoy, .parc-cajon, .parc-pie > .parc-tira-panel:not(.parc-tira-panel--hoja) { display: none; }
-  .parc-pie { left: var(--p-s2); right: auto; top: auto; bottom: calc(82px + 88px + var(--p-s3)); max-width: calc(100% - 16px); } /* sobre la hoja asomada */
-  /* hoja inferior: llega hasta abajo (por detrás de las pestañas de la app) y se desplaza con translate */
+  .parc-pie { left: var(--p-s2); right: auto; top: auto; bottom: calc(var(--parc-tabs) + var(--parc-asoma) + var(--p-s3)); max-width: calc(100% - 16px); } /* sobre la hoja asomada */
+  /* hoja inferior: llega hasta abajo (por detrás de las pestañas de la app) y se desplaza con translate; sus tres
+     alturas cuentan desde el borde de arriba de las pestañas, así que lo que se ve nunca queda tapado por ellas */
   .parc-side { left: 0; right: 0; top: calc(var(--p-s2) + 52px + var(--p-s2)); bottom: 0; width: auto; padding: 0 var(--p-s2); gap: 0; border-radius: var(--p-r3) var(--p-r3) 0 0; z-index: 15;
     transition: translate var(--d4) var(--ease-cajon); box-shadow: var(--p-sh-2), 0 -1px 0 var(--p-anillo); }
-  .parc-side--asomada { translate: 0 calc(100% - 82px - 88px); }
-  .parc-side--media { translate: 0 calc(100% - 82px - 46svh); }
+  .parc-side--asomada { translate: 0 calc(100% - var(--parc-tabs) - var(--parc-asoma)); }
+  .parc-side--media { translate: 0 calc(100% - var(--parc-tabs) - 46svh); }
   .parc-side--completa { translate: 0 0; }
   .parc-asa { display: flex; flex-direction: column; align-items: center; width: calc(100% + var(--p-s4)); margin: 0 calc(-1 * var(--p-s2)); padding: var(--p-s2) 0 0; touch-action: none; }
   .parc-asa::before { content: ""; width: 40px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--p-tinta) 28%, transparent); }
@@ -581,8 +585,8 @@ input:disabled + .parc-cb { opacity: .55; }
   .parc-side__resumen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--p-s3); padding: 2px var(--p-s3) 10px; font-size: 12px; color: var(--p-suave); }
   .parc-side__resumen .parc-resumen { display: flex; flex-wrap: wrap; font-size: 12px; row-gap: 2px; }
   .parc-side__resumen .parc-vivo { display: inline-flex; height: 24px; font-size: 11px; padding: 0 8px; }
-  .parc-side__lista { overflow: hidden; padding-bottom: 30px; }
-  .parc-side--completa .parc-side__lista { overflow-y: auto; padding-bottom: 100px; }
+  .parc-side__lista { overflow: hidden; padding-bottom: calc(var(--parc-tabs) + 12px); }
+  .parc-side--completa .parc-side__lista { overflow-y: auto; padding-bottom: calc(var(--parc-tabs) + 24px); }
   .parc-side__agenda { display: grid; gap: 14px; margin-top: 6px; }
   .parc-tira-panel--hoja { padding: 14px var(--p-s3) var(--p-s3); border-radius: var(--p-r2); box-shadow: none; background: var(--p-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .parc-tira-panel--hoja .parc-tira__fila { grid-template-columns: 96px minmax(0, 1fr); column-gap: var(--p-s2); }
