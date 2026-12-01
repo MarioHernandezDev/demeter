@@ -81,7 +81,12 @@ def _enlace(s: Seccion, activa: str) -> rx.Component:
 def _barra_app(activa: str) -> list[rx.Component]:
     return [
         _marca(),
-        rx.el.nav(*[_enlace(s, activa) for s in SECCIONES], class_name="bar__nav", aria_label="Secciones"),
+        rx.el.nav(
+            *[_enlace(s, activa) for s in SECCIONES],
+            # Solo la ve un admin (la API lo exige igualmente). En móvil se llega desde «Mi cuenta».
+            rx.cond(AuthState.is_admin, rx.el.a("Usuarios", href="/usuarios", aria_current="page" if activa == "/usuarios" else None)),
+            class_name="bar__nav", aria_label="Secciones",
+        ),
         boton_tema(),
         rx.el.a(
             rx.el.span(AuthState.inicial),

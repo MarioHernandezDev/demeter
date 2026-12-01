@@ -22,6 +22,7 @@ import reflex as rx
 from demeter.components import prototipo
 from demeter.components.layout import layout
 from demeter.pages.login import acceso
+from demeter.state.auth import AuthState
 from demeter.state.cuenta import PASSWORD_MAX, PASSWORD_MIN, CuentaState
 
 
@@ -321,7 +322,19 @@ def _contenido_cuenta() -> rx.Component:
         rx.el.nav(rx.el.a("Ajustes", href="/ajustes"), " › Mi cuenta", class_name="pd__migas", aria_label="Migas"),
         _cabecera(),
         _mensajes_app(),
-        rx.el.div(datos, clave, baja, class_name="cu-grid"),
+        rx.el.div(
+            datos, clave, baja,
+            # Solo para administradores: el camino a la gestión de usuarios (también en móvil, donde la barra no lo lleva).
+            rx.cond(
+                AuthState.is_admin,
+                _tarjeta(
+                    "Administración",
+                    rx.el.p("Cambia el rol de las cuentas, da de baja o crea usuarios.", class_name="cu-help"),
+                    rx.el.a("Gestionar usuarios", href="/usuarios", class_name="pill pill--ink cu-btn"),
+                ),
+            ),
+            class_name="cu-grid",
+        ),
         rx.el.div(rx.el.a("Cerrar sesión", href="/salir", class_name="pill"), class_name="cu-salir"),
     )
 

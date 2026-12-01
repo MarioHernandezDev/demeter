@@ -15,6 +15,7 @@ Registrarse, verificar el correo, recuperar la contraseña y gestionar la propia
 | `/verificar?token=…` | Verifica el correo, **abre sesión** y lleva al panel. Sin token o caducado, ofrece reenviar | Enlace del correo de bienvenida; «Reenviar» del login | no |
 | `/confirmar-correo?token=…` | Confirma el correo nuevo | Enlace del correo de «cambiar correo» | no |
 | `/cuenta` | Cambiar usuario y correo, cambiar contraseña, eliminar cuenta | El nombre de usuario de la barra | **sí** |
+| `/usuarios` | **Solo admin:** ver, buscar, crear, cambiar el rol, dar de baja y eliminar usuarios | «Usuarios» de la barra (escritorio) o la tarjeta «Administración» de `/cuenta` | **sí, admin** |
 
 Los tres destinos de los correos (`/verificar`, `/restablecer`, `/confirmar-correo`) **tienen que seguir existiendo y
 ser públicos** (`PUBLIC_ROUTES` en `auth.py`): los enlaces que reciben los usuarios apuntan ahí. Una prueba
@@ -86,3 +87,24 @@ delante, hay que revisar esto.
 
 Sin SMTP configurado, los correos no salen: el enlace aparece en el registro del servidor. Con `reflex run`, crea
 una cuenta en `/registro`, copia del registro el enlace `…/verificar?token=…` y ábrelo.
+
+## Usuarios (solo administradores)
+
+Pantalla `/usuarios` (`demeter/pages/usuarios.py`, lógica en `demeter/state/usuarios.py`, `UsuariosState`). Usa la API
+`/api/users` (solo admin), que es quien decide: un no admin que abra la dirección es redirigido al panel, y si
+llamara a la API por otro camino recibiría 403.
+
+- **Lista** con búsqueda (nombre o correo), filtro por rol y por estado. Cada fila: nombre, correo (verificado o no),
+  rol, y las acciones. La propia fila lleva «Tú» y no deja cambiar el propio rol, darse de baja ni eliminarse
+  (la API tampoco).
+- **Rol:** el selector de la fila lo cambia al instante; vale con las sesiones ya abiertas (la API lee el rol en
+  cada petición).
+- **Dar de baja** (reversible, corta el acceso) y **Eliminar** (para siempre) piden **confirmación en la propia
+  fila**. Eliminar no se permite si el usuario tiene parcelas ni si es el último admin: el mensaje de la API lo explica.
+- **Enviar enlace de contraseña:** manda al usuario el correo de recuperar; el admin nunca ve ni elige la contraseña.
+- **Nuevo usuario:** usuario, correo, contraseña inicial y rol. La cuenta sale con el correo verificado.
+- Toda cuenta que se registra empieza como **lector**; un admin la sube de rol aquí.
+- Mensajes de error y éxito: `error` / `aviso` del estado, como en el resto de pantallas de cuenta.
+
+Pendiente (necesita cambiar la base de datos, de David): una «solicitud de rol» al registrarse, para que el admin vea
+quién pide ser técnico.
