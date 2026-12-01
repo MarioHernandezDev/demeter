@@ -669,6 +669,35 @@
     if (!pie || !main) return;
     let actual = null, svg = null, pasoAnt = -1, ultimaCaja = null, obs = null;
     const M = () => window.demeterMascota;
+    // Voz: con el altavoz encendido (data-voz="1"), Demetreo lee cada paso con la voz del navegador (Web Speech,
+    // sin internet ni servicios externos). Sin voz en el navegador, el botón no sale (html.sin-voz).
+    const voz = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined" ? window.speechSynthesis : null;
+    if (!voz) raiz.classList.add("sin-voz");
+    let dicho = "";
+    const texto = (g) => {
+      const de = (sel) => [...g.querySelectorAll(sel)].map((n) => {
+        const c = n.cloneNode(true);
+        c.querySelectorAll(".parc-guia__rot, svg").forEach((x) => x.remove());
+        return (c.innerText || "").replace(/\s+/g, " ").trim(); // se lee de una copia: no se toca el nodo de React
+      }).filter(Boolean);
+      const pasos = de(".parc-guia__pasos li");
+      return [...de(".parc-guia__nombre"), ...de(".parc-guia__texto"), ...de(".parc-guia__riego"), ...de(".parc-guia__ademas"),
+        ...de(".parc-guia__porque"), ...(pasos.length ? ["Qué hacer", ...pasos] : [])]
+        .map((t) => t.replace(/[.:]$/, "")).join(". ").replace(/🌱/g, "") + ".";
+    };
+    const hablar = (g) => {
+      if (!voz) return;
+      if (!g || g.dataset.voz !== "1") { if (dicho) voz.cancel(); dicho = ""; return; }
+      const t = texto(g);
+      if (t === dicho) return;
+      dicho = t;
+      voz.cancel();
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = "es-ES";
+      const voces = voz.getVoices();
+      u.voice = voces.find((v) => v.lang === "es-ES") || voces.find((v) => v.lang && v.lang.startsWith("es")) || null;
+      voz.speak(u);
+    };
     const abrir = (g) => {
       actual = g;
       pasoAnt = +g.dataset.paso;
@@ -676,7 +705,8 @@
       if (host && M()) svg = M().dibujar(host, g.dataset.animo || "ok", "senal");
       g.focus({ preventScroll: true });
       obs = new MutationObserver(cambio);
-      obs.observe(g, { attributes: true, attributeFilter: ["data-paso", "data-animo"] });
+      obs.observe(g, { attributes: true, attributeFilter: ["data-paso", "data-animo", "data-voz"] });
+      hablar(g);
       if (quieto()) return;
       g.animate([{ opacity: 0, transform: "translateY(12px) scale(.97)" }, { opacity: 1, transform: "none" }],
         { duration: 340, easing: EASE });
@@ -691,6 +721,7 @@
       if (!g) return;
       ultimaCaja = g.getBoundingClientRect();
       if (svg && M()) M().animo(svg, g.dataset.animo || "ok");
+      hablar(g);
       const p = +g.dataset.paso;
       if (p === pasoAnt) return;
       const dir = p > pasoAnt ? 1 : -1;
@@ -704,6 +735,7 @@
     };
     const cerrar = (g) => {
       if (obs) { obs.disconnect(); obs = null; }
+      hablar(null);
       if (svg && M()) M().soltar(svg);
       const caja = ultimaCaja;
       actual = svg = null;
@@ -729,7 +761,7 @@
     };
     observar(pie, { childList: true }, mirar);
     mirar();
-    limpiar.push(() => { if (svg && M()) M().soltar(svg); });
+    limpiar.push(() => { if (svg && M()) M().soltar(svg); hablar(null); });
   }
   guia();
 })();

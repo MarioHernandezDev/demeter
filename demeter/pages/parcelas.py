@@ -94,6 +94,7 @@ ICONOS: dict[str, tuple[tuple, ...]] = {
     "flecha": (("path", "M5 12h14M13 6l6 6-6 6"),),
     "der": (("path", "M9 6l6 6-6 6"),),
     "izq": (("path", "M15 6l-6 6 6 6"),),
+    "voz": (("path", "M4 9.5h3.5L12 6v12l-4.5-3.5H4z"), ("path", "M15.5 9a4 4 0 0 1 0 6"), ("path", "M18 6.5a7.5 7.5 0 0 1 0 11")),
     "mira": (("circle", 12, 12, 6.5), ("path", "M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5")),
     "campana": (("path", "M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15zM10 21h4"),),
 }
@@ -961,6 +962,12 @@ def _guia() -> rx.Component:
             rx.el.div(
                 rx.el.span(g["etiqueta"], class_name="parc-guia__etq"),
                 rx.el.button(
+                    _ic("voz"), type="button", on_click=S.alternar_voz, data_guia_voz="",
+                    aria_pressed=rx.cond(S.guia_voz == "1", "true", "false"),
+                    aria_label="Demetreo lee los avisos en voz alta", title="Leer en voz alta",
+                    class_name="parc-icono parc-guia__voz",
+                ),
+                rx.el.button(
                     _ic("x"), type="button", on_click=S.terminar_guia, data_guia_boton="fin",
                     aria_label="Terminar la guía", class_name="parc-icono parc-guia__x",
                 ),
@@ -1057,6 +1064,7 @@ def _guia() -> rx.Component:
         aria_label="Guía de Demetreo",
         tab_index=-1,
         data_paso=S.guia_paso.to_string(),
+        data_voz=S.guia_voz,
         data_animo=g["animo"],
         class_name="parc-guia parc-surf",
     )

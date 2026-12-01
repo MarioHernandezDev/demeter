@@ -136,6 +136,8 @@ class ParcelasState(rx.State):
     guia_ids: list[int] = []
     guia_paso: int = -1
     guia_hechas: list[int] = []  # fincas que se han dado por hechas en esta guía («Hecho, siguiente»)
+    # Demetreo lee en voz alta cada paso de la guía (lo hace parcelas.js con la voz del navegador); se recuerda
+    guia_voz: str = rx.LocalStorage("0", name="demeter_guia_voz")
 
     _vigilando: bool = False
     _tira_hace: float = 0.0  # time.monotonic() de la última vez que se pidió el histórico
@@ -266,6 +268,10 @@ class ParcelasState(rx.State):
         self.cargando = not self.fincas
         yield
         await self._recargar()
+        # /parcelas?guia=3: viene del «¿Qué hago?» del aviso de alerta; la guía se abre en esa finca
+        pedida = self.router.url.query_parameters.get("guia", "")
+        if pedida.isdigit() and not self.error:
+            self._empezar_guia(int(pedida))
         yield ParcelasState.vigilar
 
     @rx.event(background=True)
@@ -373,6 +379,15 @@ class ParcelasState(rx.State):
     @rx.event
     def empezar_guia(self):
         """«Enséñame los avisos»: recorre las fincas con avisos, de la más urgente a la menos."""
+        self._empezar_guia()
+
+    @rx.event
+    def alternar_voz(self):
+        """El altavoz del bocadillo: Demetreo lee (o deja de leer) cada paso en voz alta."""
+        self.guia_voz = "0" if self.guia_voz == "1" else "1"
+
+    def _empezar_guia(self, desde_finca: int = 0) -> None:
+        """Abre la guía; con ``desde_finca`` (el «¿Qué hago?» del aviso de alerta) empieza por esa finca."""
         self.guia_ids = vista.fincas_guia(self.fincas)
         self.guia_hechas = []
         # Si un filtro esconde alguna, se quitan los filtros: el mapa solo pinta las fincas que se ven.
@@ -381,6 +396,8 @@ class ParcelasState(rx.State):
             self.filtro, self.cultivo, self.busqueda = "todas", "", ""
         self.cajon_hoy = self.paleta = self.busca_movil = self.capas_abiertas = False
         self.hoja = "asomada"  # en el móvil, que se vea el mapa
+        if desde_finca in self.guia_ids:  # esa primero y luego las demás, por urgencia
+            self.guia_ids = [desde_finca, *(i for i in self.guia_ids if i != desde_finca)]
         self._ir_guia(0)
 
     @rx.event

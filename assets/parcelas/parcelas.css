@@ -637,11 +637,19 @@ input:disabled + .parc-cb { opacity: .55; }
 .parc-guia__bocadillo { position: relative; z-index: 1; display: grid; gap: 10px; padding: 14px 14px 12px 18px; border-radius: inherit; background: var(--p-panel-s); }
 /* pico del bocadillo hacia Demetreo, que está encima, a la derecha */
 .parc-guia__bocadillo::before { content: ""; position: absolute; right: 58px; top: -7px; width: 14px; height: 14px; rotate: 45deg; border-radius: 3px 0 0 0; background: inherit; box-shadow: -1px -1px 0 var(--p-anillo); }
-.parc-guia__cab { display: flex; align-items: center; gap: var(--p-s2); min-height: 32px; padding-right: 92px; }
+.parc-guia__cab { display: flex; align-items: center; gap: var(--p-s2); min-height: 32px; padding-right: 100px; }
 .parc-guia__etq { font: 500 11px/1.2 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--p-suave); }
 .parc-guia[data-animo="alerta"] .parc-guia__etq { color: var(--p-acento); }
 .parc-guia__x { width: 32px; height: 32px; margin-left: auto; border-radius: 10px; box-shadow: none; position: absolute; top: 12px; right: 12px; }
 .parc-guia__x .parc-ic { width: 16px; height: 16px; }
+/* altavoz: Demetreo lee cada paso en voz alta (voz del navegador). Sin voz en el navegador, no sale. */
+.parc-guia__voz { position: absolute; top: 12px; right: 50px; width: 32px; height: 32px; border-radius: 10px; box-shadow: none; }
+.parc-guia__voz .parc-ic { width: 17px; height: 17px; }
+.parc-guia__voz[aria-pressed="true"] { background: var(--p-tinta); color: var(--p-papel, #fff); }
+.parc-guia__voz[aria-pressed="true"] .parc-ic path:not(:first-child) { animation: parc-onda 1.2s var(--ease-io) infinite alternate; }
+.parc-guia__voz[aria-pressed="true"] .parc-ic path:last-child { animation-delay: .2s; }
+@keyframes parc-onda { from { opacity: .35; } to { opacity: 1; } }
+html.sin-voz .parc-guia__voz { display: none; }
 .parc-guia__cuerpo { display: grid; gap: 6px; min-height: 84px; }
 .parc-guia__nombre { font-size: 21px; font-weight: 640; line-height: 1.15; letter-spacing: -.012em; text-wrap: balance; }
 .parc-guia__texto { font-size: 14px; line-height: 1.42; text-wrap: pretty; }
@@ -704,6 +712,7 @@ input:disabled + .parc-cb { opacity: .55; }
 }
 @media (prefers-reduced-motion: reduce) {
   .parc-demetreo__ir, .parc-demetreo__ir .parc-ic, .parc-guia__puntos li { transition: none; }
+  .parc-guia__voz .parc-ic path { animation: none !important; }
   .parc-demetreo__ir:active { transform: none; }
 }
 html.dark .parc-guia__hecha { color: #a9cf86; }
