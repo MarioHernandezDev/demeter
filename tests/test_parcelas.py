@@ -4,6 +4,7 @@ Lo que no se puede romper al retocar el diseño: que la página use el estado y 
 estén todas las capas y filtros, que no quede nada de la maqueta y que existan sus archivos.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -168,3 +169,35 @@ def test_resaltado_cruzado_lista_y_mapa(html):
     assert "resaltada" in MapaParcelas.get_props()
     assert hasattr(estado.ParcelasState, "resaltar") and "resaltada" in estado.ParcelasState.__fields__
     assert "is-hl" in html and "/parcelas/mapa.css" in html
+
+
+def test_el_movimiento_va_en_archivos_propios(html):
+    """Animaciones de /parcelas: un script y una hoja nuevos, sin tocar el texto ni las clases de los nodos de React."""
+    js = (ASSETS / "parcelas" / "parcelas.js").read_text(encoding="utf-8")
+    css = (ASSETS / "parcelas" / "movimiento.css").read_text(encoding="utf-8")
+    assert pagina.HOJA_MOV in html and "/parcelas/parcelas.js" in pagina.ARRANQUE_MOV  # la hoja se enlaza; el script se importa al montarse
+    assert "parc-go" in pagina.ARRANQUE_MOV and "destruir" in pagina.PARADA_MOV
+    assert "window.__parcMov" in js and "destruir" in js  # guardia de doble importación
+    assert "parc:mapa-listo" in js and "parc:marcadores" in js and "BAYER" in js  # revelado y brotes
+    assert "classList.add(\"parc-go\")" in js and "dm-listo" in js  # la entrada espera a la pantalla de carga
+    assert "html:not(.parc-go)" in css and "backwards" in css  # esperan pausadas: sin destello de paneles
+    assert css.count("prefers-reduced-motion") >= 3  # la entrada, las cifras y la paleta tienen su fundido corto
+    assert "html.parc-tecla" in css  # lo que se hace con el teclado no se anima
+    # No se escribe en el texto de los nodos de las fichas (React los repinta): solo WAAPI y nodos propios.
+    assert ".parc-card" in js and "textContent" not in js.replace("rot.textContent", "")
+
+
+def test_cifras_que_cuentan_y_fichas_con_clave_estable(html):
+    from demeter.state import parcelas_vista as v
+
+    css = (ASSETS / "parcelas" / "movimiento.css").read_text(encoding="utf-8")
+    assert "@property --e" in css and "counter(ent)" in css and "parc-num" in html and "parc-sr" in html
+    assert "key:f_rx_state_" in html.replace(" ", "")  # nodo estable por finca: el FLIP la sigue al reordenar
+    assert re.fullmatch(r"-?\d+", v.partes_valor("41,3 %")["ent"]) and not re.fullmatch(r"-?\d+", v.partes_valor("—")["ent"])
+
+
+def test_la_hoja_del_movil_se_arrastra_y_avisa_a_reflex(html):
+    js = (ASSETS / "parcelas" / "parcelas.js").read_text(encoding="utf-8")
+    for h in ("asomada", "media", "completa"):
+        assert f"parc-hoja-{h}" in html, h  # botones ocultos que el script pulsa al soltar
+    assert "setPointerCapture" in js and "pointercancel" in js and "muelle" in js
