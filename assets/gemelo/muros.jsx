@@ -106,7 +106,7 @@ function prepararCapas(map) {
 }
 
 // ------------------------------------------------------------------------------- componente
-export function CapaMuros({ mapa, activo, visible, parcela = 0, actuales = [], entrada = [], version = 0, iman = false, ocupado = false, detectando = false, onMuros, onIman }) {
+export function CapaMuros({ mapa, activo, visible, parcela = 0, actuales = [], entrada = [], version = 0, iman = false, ocupado = false, detectando = false, dibujar = 0, onMuros, onIman }) {
   // De dónde arranca (por orden): los muros que tiene ahora el estado de Reflex (sobrevive a recargar
   // la página), el borrador del navegador si el estado se perdió (reinicio del servidor) y, si no,
   // lo último que mandó el estado. Una lista vacía no cuenta: nunca tapa a otra con muros.
@@ -231,6 +231,15 @@ export function CapaMuros({ mapa, activo, visible, parcela = 0, actuales = [], e
     enfocar(m);
   }, [enfocar]);
   const elegir = useCallback((h) => { setHerramienta(h); setNuevo([]); setCursor(null); setEncima(null); if (h !== "revisar") setSel(null); }, []);
+
+  // «Dibujar a mano» desde el panel (fase 5): cada vez que sube `dibujar`, herramienta Dibujar
+  const dibujarVisto = useRef(dibujar);
+  useEffect(() => {
+    if (dibujar === dibujarVisto.current) return;
+    dibujarVisto.current = dibujar;
+    elegir("dibujar");
+    mapa?.getCanvas()?.focus?.();
+  }, [dibujar, elegir, mapa]);
 
   // ---- ratón / dedo
   useEffect(() => {

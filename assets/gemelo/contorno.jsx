@@ -166,7 +166,7 @@ export function EditorContorno({
   paso = "ubicar", onContorno, onVista, onLugar,
   contorno = null, // contorno de la parcela ya creada (Polygon GeoJSON): el borrador se borró al crearla
   // paso «bancales» (fase 3): ver muros.jsx
-  parcela = 0, muros = [], actuales = [], version = 0, iman = false, ocupado = false, detectando = false, onMuros, onIman,
+  parcela = 0, muros = [], actuales = [], version = 0, iman = false, ocupado = false, detectando = false, dibujar = 0, onMuros, onIman,
 }) {
   const caja = useRef(null);
   const mapa = useRef(null);
@@ -652,6 +652,7 @@ export function EditorContorno({
           visible={paso === "bancales" || paso === "listo"}
           parcela={parcela}
           actuales={actuales}
+          dibujar={dibujar}
           entrada={muros}
           version={version}
           iman={iman}

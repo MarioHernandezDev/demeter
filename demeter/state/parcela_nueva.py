@@ -17,6 +17,8 @@ funciones sueltas para poder probarlas sin servidor.
 
 from __future__ import annotations
 
+import math
+
 import reflex as rx
 
 from demeter.state import api
@@ -97,6 +99,58 @@ def muros_guardados(gemelo: dict) -> list[dict]:
     ]
 
 
+LADO_DETECTOR_M = 450  # el detector no trabaja con zonas más grandes (demeter/gemelo/servicio.py)
+PROPORCION_DUDOSOS = 0.3  # con más de un 30 % de muros dudosos, mejor revisar o dibujar a mano
+
+
+def lado_m(boundary: dict) -> int:
+    """Lado mayor (m) de la caja del contorno ``[lon, lat]``: para saber si el detector llega."""
+    ring = (boundary or {}).get("coordinates", [[]])[0]
+    if len(ring) < 3:
+        return 0
+    lons, lats = [p[0] for p in ring], [p[1] for p in ring]
+    k = math.cos(math.radians(sum(lats) / len(lats)))
+    ancho = math.radians(max(lons) - min(lons)) * 6_371_008.8 * k
+    alto = math.radians(max(lats) - min(lats)) * 6_371_008.8
+    return round(max(ancho, alto))
+
+
+def consejo_deteccion(detectado: bool, n_auto: int, n_dudosos: int, lado: int) -> dict:
+    """El aviso del paso «Bancales» sobre la detección automática (fase 5).
+
+    ``{"nivel": "info" | "aviso", "texto": ..., "a_mano": bool}``; ``a_mano`` = ofrecer «Dibujar a
+    mano» como salida. Sin nada que decir: ``{}``.
+    """
+    if lado > LADO_DETECTOR_M:
+        return {
+            "nivel": "aviso", "a_mano": True,
+            "texto": f"Tu parcela mide unos {lado} m de lado y la detección automática solo llega a "
+                     f"{LADO_DETECTOR_M} m. Dibuja los muros a mano: es rápido siguiendo la ortofoto.",
+        }
+    if not detectado:
+        return {
+            "nivel": "info", "a_mano": True,
+            "texto": "La detección automática es orientativa (en pruebas): acierta bien en bancales limpios, "
+                     "pero con arbolado denso se equivoca más. Si lo prefieres, dibuja los muros a mano.",
+        }
+    if n_auto == 0:
+        return {
+            "nivel": "aviso", "a_mano": True,
+            "texto": "No he encontrado muros en la ortofoto. Si tu finca tiene bancales, dibújalos a mano "
+                     "siguiendo el borde de arriba de cada uno.",
+        }
+    if n_dudosos > PROPORCION_DUDOSOS * n_auto:
+        return {
+            "nivel": "aviso", "a_mano": True,
+            "texto": f"Hay muchos muros dudosos ({n_dudosos} de {n_auto}). Revísalos uno a uno o, si van muy "
+                     "desencaminados, bórralos y dibújalos a mano.",
+        }
+    return {
+        "nivel": "info", "a_mano": False,
+        "texto": "Revisa siempre el resultado sobre la ortofoto: la detección es orientativa.",
+    }
+
+
 def por_revisar(muros: list[dict]) -> int:
     """Muros detectados con confianza baja que nadie ha revisado todavía."""
     return sum(1 for m in muros if m.get("origen") == "auto" and not m.get("revisado") and m.get("conf", 1) < UMBRAL_DUDA)
@@ -145,6 +199,9 @@ class ParcelaNuevaState(rx.State):
     detectando: bool = False
     ajustando: bool = False
     detectado: bool = False
+    n_auto: int = 0  # muros que encontró la última detección (para el aviso)
+    detectado_ahora: bool = False  # se ha detectado en esta sesión (no cuentan los muros ya guardados)
+    dibujar_pedido: int = 0  # al subir, el editor activa la herramienta Dibujar
     hay_mdt02: bool = False
     aviso: str = ""
 
@@ -190,6 +247,11 @@ class ParcelaNuevaState(rx.State):
     @rx.var
     def n_dudosos(self) -> int:
         return por_revisar(self.muros)
+
+    @rx.var
+    def consejo(self) -> dict[str, str]:
+        c = consejo_deteccion(self.detectado_ahora, self.n_auto, por_revisar(self.muros), lado_m(self.boundary))
+        return {"nivel": c.get("nivel", ""), "texto": c.get("texto", ""), "a_mano": "si" if c.get("a_mano") else ""}
 
     @rx.var
     def ocupado(self) -> bool:
@@ -393,6 +455,7 @@ class ParcelaNuevaState(rx.State):
         self.muros = muros
         self.muros_entrada = muros
         self.version += 1
+        self.guardado = False  # muros nuevos (detección, imán): aún no están en la parcela
 
     def _fallo(self, exc: api.ApiError, que: str):
         """Traduce un error de la API a un aviso en el panel (o cierra la sesión si caducó)."""
@@ -428,6 +491,8 @@ class ParcelaNuevaState(rx.State):
         self._mandar(auto + manuales)
         self.detectando = False
         self.detectado = True
+        self.n_auto = len(auto)
+        self.detectado_ahora = True
         dudosos = por_revisar(auto)
         if not auto:
             yield rx.toast.info("No he encontrado muros. Si los hay, dibújalos a mano.")
@@ -459,6 +524,12 @@ class ParcelaNuevaState(rx.State):
         self.ajustando = False
         movidos = len(elegidos) - int(r.get("sin_escalon") or 0)
         yield rx.toast.success(f"{movidos} muro{'s' if movidos != 1 else ''} pegado{'s' if movidos != 1 else ''} al relieve")
+
+    @rx.event
+    def dibujar_a_mano(self):
+        """«Dibujar a mano»: el editor del mapa pasa a la herramienta Dibujar."""
+        if not self.ocupado:
+            self.dibujar_pedido += 1
 
     @rx.event
     def terminar(self):

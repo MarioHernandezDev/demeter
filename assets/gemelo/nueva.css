@@ -352,3 +352,20 @@ html.dark .g3 { background: #1b2420; }
   .g3__herramientas .ec__icono { width: 70px; height: 34px; }
   .g3__pop { top: 12px; left: 12px; transform: none; max-width: calc(100% - 110px); flex-wrap: wrap; }
 }
+
+/* ================================================================ aviso de la detección (fase 5) */
+.pn-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pn-dos > :only-child { grid-column: 1 / -1; }
+.pn-btn--mini { min-height: 36px; padding: 0 12px; font-size: 13px; border-radius: 10px; align-self: flex-start; }
+.pn-consejo { display: flex; align-items: flex-start; gap: 10px; }
+.pn-consejo__mascota { width: 46px; height: 46px; flex: none; object-fit: contain; margin-top: 2px; filter: drop-shadow(0 4px 8px rgba(0,0,0,.25)); }
+.pn-consejo__bocadillo {
+  position: relative; flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 4px 16px 16px 16px;
+  background: var(--p-sup); font-size: 13.5px; line-height: 1.45; color: var(--p-suave);
+}
+.pn-consejo__bocadillo p { margin: 0; }
+.pn-consejo--aviso .pn-consejo__bocadillo { background: rgba(242,177,52,.16); color: var(--p-tinta); }
+@media (prefers-reduced-motion: no-preference) {
+  .pn-consejo--aviso .pn-consejo__mascota { animation: pn-salta .6s ease-out 1; }
+}
+@keyframes pn-salta { 30% { transform: translateY(-6px) rotate(-4deg); } 60% { transform: translateY(0) rotate(2deg); } }

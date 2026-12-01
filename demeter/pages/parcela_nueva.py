@@ -22,6 +22,7 @@ from demeter.state.parcela_nueva import CULTIVOS, PASOS, TITULOS
 from demeter.state.parcela_nueva import ParcelaNuevaState as S
 
 HOJA = "/gemelo/nueva.css"
+DEMETREO = "/login/img/demetreo-1.webp"  # la mascota, como en /parcelas
 
 
 def _icono(d: str, tam: int = 18) -> rx.Component:
@@ -35,6 +36,7 @@ CHECK = '<path d="m5 12 5 5 9-10"/>'
 FLECHA = '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'
 ATRAS = '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>'
 CUBO = '<path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/>'
+LAPIZ = '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>'
 CERRAR = '<path d="M6 6l12 12M18 6 6 18"/>'
 BRILLO = '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'
 
@@ -200,14 +202,41 @@ def _datos() -> rx.Component:
     )
 
 
+def _consejo() -> rx.Component:
+    """Aviso de Demetreo sobre la detección automática (fase 5): orientativa, y cuándo es mejor a mano."""
+    return rx.cond(
+        S.consejo["texto"] != "",
+        rx.el.div(
+            rx.el.img(src=DEMETREO, alt="", class_name="pn-consejo__mascota", aria_hidden="true"),
+            rx.el.div(
+                rx.el.p(S.consejo["texto"]),
+                rx.cond(
+                    (S.consejo["a_mano"] != "") & S.detectado_ahora,
+                    rx.el.button(
+                        _icono(LAPIZ), "Dibujar a mano",
+                        type="button", on_click=S.dibujar_a_mano, disabled=S.ocupado, class_name="pn-btn pn-btn--linea pn-btn--mini",
+                    ),
+                ),
+                class_name="pn-consejo__bocadillo",
+            ),
+            class_name="pn-consejo pn-consejo--" + S.consejo["nivel"],
+            role=rx.cond(S.consejo["nivel"] == "aviso", "alert", "note"),
+        ),
+    )
+
+
 def _bancales() -> rx.Component:
     detectar = rx.el.button(
         rx.cond(S.detectando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(BRILLO)),
-        rx.cond(S.detectando, "Detectando…", rx.cond(S.detectado, "Volver a detectar", "Detectar bancales")),
+        rx.cond(S.detectando, "Detectando…", rx.cond(S.detectado, "Volver a detectar", "Detectar")),
         type="button",
         on_click=S.detectar,
         disabled=S.ocupado,
-        class_name=rx.cond(S.detectado, "pn-btn pn-btn--linea pn-btn--ancho", "pn-btn pn-btn--verde pn-btn--ancho pn-btn--grande"),
+        class_name=rx.cond(S.detectado, "pn-btn pn-btn--linea", "pn-btn pn-btn--verde"),
+    )
+    a_mano = rx.el.button(
+        _icono(LAPIZ), "Dibujar a mano",
+        type="button", on_click=S.dibujar_a_mano, disabled=S.ocupado, class_name="pn-btn pn-btn--linea",
     )
     return rx.fragment(
         rx.el.p("Paso 4 de 5", class_name="pn-eyebrow"),
@@ -217,12 +246,13 @@ def _bancales() -> rx.Component:
                 S.detectado,
                 "Revisa los muros sobre la ortofoto. Los amarillos son dudosos: tócalos para confirmarlos o "
                 "borrarlos, y dibuja los que falten.",
-                "Busco los muros de tus bancales en la ortofoto y el relieve del IGN. Después podrás corregirlos: "
-                "borrar los que sobren y dibujar los que falten.",
+                "Marca el borde de arriba de cada bancal. Puedo buscarlos yo en la ortofoto y el relieve del IGN, "
+                "o puedes dibujarlos tú directamente sobre el mapa.",
             ),
             class_name="pn-texto",
         ),
-        detectar,
+        _consejo(),
+        rx.el.div(detectar, rx.cond(~S.detectado_ahora, a_mano), class_name="pn-dos"),
         rx.el.div(
             rx.el.div(rx.el.small("Muros"), rx.el.b(S.n_muros), class_name="pn-dato"),
             rx.el.div(
@@ -431,6 +461,7 @@ def parcela_nueva() -> rx.Component:
                     iman=S.hay_mdt02,
                     ocupado=S.ocupado,
                     detectando=S.detectando,
+                    dibujar=S.dibujar_pedido,
                     on_muros=S.poner_muros,
                     on_iman=S.iman,
                 ),

@@ -41,6 +41,7 @@ class EditorContorno(rx.Component):
     iman: Var[bool]  # hay MDT02 en la zona: enseñar el imán
     ocupado: Var[bool]
     detectando: Var[bool]
+    dibujar: Var[int]  # al subir, el editor de muros pasa a la herramienta Dibujar («Dibujar a mano»)
 
     on_contorno: rx.EventHandler[lambda datos: [datos]]
     on_vista: rx.EventHandler[lambda datos: [datos]]
