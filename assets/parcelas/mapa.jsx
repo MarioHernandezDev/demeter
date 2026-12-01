@@ -6,8 +6,15 @@
 //    su centro. Relleno suave + borde según el estado; «sin señal» va rayado y con el borde discontinuo.
 //  · Los colores salen de los tokens CSS de .parc (getComputedStyle), los mismos que la leyenda, y se
 //    repintan al cambiar de tema.
-//  · Capas: «estado», «humedad», «depositos» y «sin_senal». Al cambiar de capa los colores cambian en «ola»
-//    (de oeste a este) con feature-state.
+//  · Capas: «estado», «humedad», «depositos», «riego» y «sin_senal». Al cambiar de capa los colores cambian en
+//    «ola» (de oeste a este) con feature-state. «Humedad» y «depósitos» enseñan el valor en el marcador y «riego»
+//    los litros de hoy (o «No regar»).
+//  · Viaje en el tiempo: parcelas.js (la franja de «Las últimas 24 horas») emite `parc:hora` con la hora elegida
+//    (-1 = presente, 0..23 = hora de `f.tira`) y este componente repinta cada finca con el estado que tenía entonces,
+//    sin ir al servidor (la reproducción corre a 60 fps con los datos `tira` que ya llegaron en `fincas`). Los
+//    colores se mezclan en JS (≈ 200 ms) y se pasan a MapLibre por feature-state (`col`, `ss`, `ry`, `ap`), porque
+//    los cambios de feature-state no se animan solos. Con el viaje activo el refresco de 10 s no lo toca: solo
+//    actualiza los datos y las etiquetas siguen mostrando la hora fijada.
 //  · Marcadores HTML por diferencia: un Map id → marcador. Solo se crean los nuevos, se quitan los que
 //    desaparecen y el resto se actualiza en sitio (así el pulso y la ficha no parpadean en cada refresco).
 //  · La ficha flotante es un marcador más, sobre la finca destacada. Al cambiar `seleccionada` la cámara vuela
@@ -34,6 +41,7 @@ const EXAGERACION = 1.4; // la Costa Tropical sube rápido del mar a la sierra: 
 const VISTA_3D = { pitch: 60, bearing: -18 };
 const CENTRO_COSTA = [-3.6, 36.74]; // Costa Tropical, por si aún no hay fincas
 const PASO_OLA_MS = 75; // entre una finca y la siguiente al cambiar de capa
+const DUR_COLOR_MS = 200; // mezcla de colores entre una hora y otra del viaje en el tiempo
 const MOVIL_PX = 760;
 
 const quieto = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -68,16 +76,50 @@ function imagenRayado(color) {
 
 // Capa activa de cada finca: viene de feature-state para poder cambiarla finca a finca («ola»).
 const capaDe = ["coalesce", ["feature-state", "capa"], "estado"];
+// Viaje en el tiempo: mientras dura, cada finca lleva su color mezclado por JS en feature-state `col` (y `ss`: cuánto
+// de «sin señal» tiene, `ry`: el rayado, `ap`: la opacidad de «apagada»). Sin viaje no hay `col` y valen las
+// expresiones de siempre.
+const viaja = ["==", ["typeof", ["feature-state", "col"]], "string"];
+const sinEf = ["case", viaja, ["coalesce", ["feature-state", "ss"], 0], ["case", ["==", ["get", "estado"], "sin_senal"], 1, 0]];
+// En la capa «sin señal» solo se ven las fincas con algún sensor callado.
+const apagadaBase = ["case", ["all", ["==", capaDe, "sin_senal"], ["==", ["get", "sin_senal"], 0]], 0.25, 1];
+const apagada = ["case", viaja, ["coalesce", ["feature-state", "ap"], 1], apagadaBase];
+const opSolida = ["*", ["-", 1, sinEf], apagada];
+const opDiscontinua = ["*", sinEf, apagada];
+const opRelleno = ["*", 0.22, apagada];
+const opRayado = ["case", viaja, ["*", 0.6, ["coalesce", ["feature-state", "ry"], 0]],
+  ["case", ["any", ["==", capaDe, "humedad"], ["==", capaDe, "depositos"], ["==", capaDe, "riego"]], 0, ["*", 0.6, sinEf, apagadaBase]]];
 
 function colores(P) {
   const estado = ["match", ["get", "estado"], "ok", P.ok, "alerta", P.alerta, "sin_senal", P.sin, P.vacio];
   const humedad = ["case", ["<", ["get", "humedad"], 0], P.vacio, ["step", ["get", "humedad"], P.seco, 25, P.aviso, 35, P.ok, 60, P.humedo]];
   const deposito = ["case", ["<", ["get", "deposito"], 0], P.vacio, ["step", ["get", "deposito"], P.alerta, 20, P.aviso, 50, P.agua]];
-  return ["match", capaDe, "humedad", humedad, "depositos", deposito, estado];
+  const riego = ["case", ["<", ["get", "riego"], 0], P.vacio, ["==", ["get", "riego"], 1], P.agua, P.ok];
+  return ["case", viaja, ["to-color", ["feature-state", "col"]], ["match", capaDe, "humedad", humedad, "depositos", deposito, "riego", riego, estado]];
 }
-// En la capa «sin señal» solo se ven las fincas con algún sensor callado.
-const apagada = ["case", ["all", ["==", capaDe, "sin_senal"], ["==", ["get", "sin_senal"], 0]], 0.25, 1];
 const ancho = ["case", ["boolean", ["feature-state", "dest"], false], 4.5, ["boolean", ["feature-state", "hl"], false], 4, 2.5];
+
+// Los mismos colores que las expresiones de arriba, para mezclarlos en JS al viajar en el tiempo y al volver.
+const colorEstado = (e, P) => ({ ok: P.ok, cerca: P.aviso, alerta: P.alerta, sin_senal: P.sin }[e] || P.vacio);
+function colorCapa(f, capa, P) {
+  const h = f.humedad ?? -1, d = f.deposito ?? -1;
+  if (capa === "humedad") return h < 0 ? P.vacio : h < 25 ? P.seco : h < 35 ? P.aviso : h < 60 ? P.ok : P.humedo;
+  if (capa === "depositos") return d < 0 ? P.vacio : d < 20 ? P.alerta : d < 50 ? P.aviso : P.agua;
+  if (capa === "riego") return f.riego_estado === "regar" ? P.agua : f.riego_estado === "no_regar" ? P.ok : P.vacio;
+  return colorEstado(f.estado, P);
+}
+// Color CSS → [r, g, b] (con un canvas de 1 px: vale cualquier sintaxis que entienda el navegador).
+const memoRgb = new Map();
+function aRgb(css) {
+  if (memoRgb.has(css)) return memoRgb.get(css);
+  const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  g.canvas.width = g.canvas.height = 1;
+  g.fillStyle = "#808080"; g.fillStyle = css; g.fillRect(0, 0, 1, 1);
+  const d = g.getImageData(0, 0, 1, 1).data;
+  const v = [d[0], d[1], d[2]];
+  memoRgb.set(css, v);
+  return v;
+}
 
 function aplicarPaleta(map, caja, fondo) {
   const P = paleta(caja);
@@ -96,11 +138,11 @@ function aplicarPaleta(map, caja, fondo) {
   map.setPaintProperty("sombras", "hillshade-shadow-color", oscuro ? "#000000" : "#3b4a35");
   map.setPaintProperty("sombras", "hillshade-highlight-color", oscuro ? "#56635b" : "#ffffff");
   map.setPaintProperty("fincas-relleno", "fill-color", color);
-  map.setPaintProperty("fincas-relleno", "fill-opacity", ["*", 0.22, apagada]);
-  map.setPaintProperty("fincas-rayado", "fill-opacity", ["case", ["any", ["==", capaDe, "humedad"], ["==", capaDe, "depositos"]], 0, ["*", 0.6, apagada]]);
-  for (const id of ["fincas-borde", "fincas-borde-discontinuo"]) {
+  map.setPaintProperty("fincas-relleno", "fill-opacity", opRelleno);
+  map.setPaintProperty("fincas-rayado", "fill-opacity", opRayado);
+  for (const [id, opacidad] of [["fincas-borde", opSolida], ["fincas-borde-discontinuo", opDiscontinua]]) {
     map.setPaintProperty(id, "line-color", color);
-    map.setPaintProperty(id, "line-opacity", apagada);
+    map.setPaintProperty(id, "line-opacity", opacidad);
     map.setPaintProperty(id, "line-width", ancho);
   }
   map.setPaintProperty("fincas-punto", "circle-color", color);
@@ -124,7 +166,8 @@ function datos(fincas) {
   const poligonos = [];
   const puntos = [];
   for (const f of fincas) {
-    const props = { id: f.id, estado: f.estado, humedad: f.humedad ?? -1, deposito: f.deposito ?? -1, sin_senal: f.n_sin_senal };
+    const riego = f.riego_estado === "regar" ? 1 : f.riego_estado === "no_regar" ? 0 : -1;
+    const props = { id: f.id, estado: f.estado, humedad: f.humedad ?? -1, deposito: f.deposito ?? -1, riego, sin_senal: f.n_sin_senal };
     const poly = contorno(f);
     if (poly) poligonos.push({ type: "Feature", geometry: poly, properties: props });
     if (conCoords(f)) {
@@ -184,8 +227,9 @@ function dibujarContornos(map, caja, fincas, P) {
     if (hecho) return;
     hecho = true;
     map.off("movestart", fin);
-    for (const id of capas) map.setPaintProperty(id, "line-opacity", apagada);
-    map.setPaintProperty("fincas-relleno", "fill-opacity", ["*", 0.22, apagada]);
+    map.setPaintProperty("fincas-borde", "line-opacity", opSolida);
+    map.setPaintProperty("fincas-borde-discontinuo", "line-opacity", opDiscontinua);
+    map.setPaintProperty("fincas-relleno", "fill-opacity", opRelleno);
     const sal = svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" });
     sal.onfinish = () => svg.remove();
   };
@@ -220,10 +264,23 @@ function relleno(caja, conFicha, extra = 0, alto = 0) {
 // ------------------------------------------------------------------------------------------ marcadores
 const TXT_ESTADO = { alerta: "ALERTA", sin_senal: "SIN SEÑAL", ok: "EN MARGEN", sin_datos: "SIN DATOS" };
 
-// Dato corto de la etiqueta: depende de la capa activa.
-function dato(f, capa) {
+// Capas cuyo marcador enseña un valor (se pinta más fuerte que el resto de datos cortos).
+const CAPAS_VALOR = ["humedad", "depositos", "riego"];
+// Texto corto de cada hora de la franja cuando esa hora no trae un valor propio.
+const TXT_HORA = { ok: "OK", cerca: "cerca del límite", alerta: "fuera de margen", sin_senal: "algún sensor callado", sin_datos: "sin lecturas" };
+// Estado de la finca en la hora `h` de su franja (0 = la más antigua, 23 = la última hora); sin franja, «sin datos».
+const estadoEn = (f, h) => (f.tira && f.tira[h] ? f.tira[h].estado : "sin_datos");
+
+// Dato corto de la etiqueta: depende de la capa activa, o de la hora elegida en el viaje en el tiempo (h >= 0).
+function dato(f, capa, h = -1) {
+  if (h >= 0) {
+    const t = f.tira && f.tira[h];
+    if (!t || t.estado === "sin_datos") return TXT_HORA.sin_datos;
+    return t.dato || TXT_HORA[t.estado];
+  }
   if (capa === "humedad") return f.humedad == null ? "—" : `${fmt(f.humedad, f.humedad % 1 ? 1 : 0)} %`;
   if (capa === "depositos") return f.deposito == null ? "—" : `${fmt(f.deposito, f.deposito % 1 ? 1 : 0)} %`;
+  if (capa === "riego") return f.riego_estado === "regar" ? f.riego_txt : f.riego_estado === "no_regar" ? "No regar" : "sin dato";
   if (capa === "sin_senal") return f.n_sin_senal ? `${f.n_sin_senal} sin señal` : "con señal";
   if (f.estado === "alerta") return f.n_fuera > 1 ? `${f.n_fuera} fuera` : "fuera de margen";
   if (f.estado === "sin_senal") return f.n_sin_senal === 1 ? "1 sin señal" : `${f.n_sin_senal} sin señal`;
@@ -240,18 +297,21 @@ function crearEtiqueta(f) {
   return el;
 }
 
-function actualizarEtiqueta(el, f, capa, k) {
-  if (el.dataset.estado !== f.estado) {
+// `h` >= 0: la finca como estaba esa hora (punto y dato de la franja); -1: el presente.
+function actualizarEtiqueta(el, f, capa, k, h = -1) {
+  const estado = h >= 0 ? estadoEn(f, h) : f.estado;
+  if (el.dataset.estado !== estado) {
     el.classList.remove(`pm-tag--${el.dataset.estado}`);
-    el.classList.add(`pm-tag--${f.estado}`);
-    el.dataset.estado = f.estado;
+    el.classList.add(`pm-tag--${estado}`);
+    el.dataset.estado = estado;
   }
   if (el._r.nombre.textContent !== f.nombre) el._r.nombre.textContent = f.nombre;
-  const d = dato(f, capa);
+  const d = dato(f, capa, h);
   if (el._r.dato.textContent !== d) el._r.dato.textContent = d;
   el.style.setProperty("--k", k);
-  el.setAttribute("aria-label", `${f.nombre}: ${f.estado_txt}. Ver en el mapa`);
-  el.classList.toggle("is-apagada", capa === "sin_senal" && !f.n_sin_senal);
+  el.setAttribute("aria-label", h >= 0 ? `${f.nombre}: ${TXT_HORA[estado]} (${d}). Ver en el mapa` : `${f.nombre}: ${f.estado_txt}. Ver en el mapa`);
+  el.classList.toggle("is-apagada", h < 0 && capa === "sin_senal" && !f.n_sin_senal);
+  el.classList.toggle("is-valor", h < 0 && CAPAS_VALOR.includes(capa));
 }
 
 // La ficha va dentro de un contenedor (.pm-ficha): el contenedor es el elemento del marcador y MapLibre
@@ -318,6 +378,10 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
   const estadosMarcados = useRef({ dest: 0, hl: 0 });
   const olas = useRef([]);
   const avisadoListo = useRef(false);
+  const horaRef = useRef(-1); // hora fijada del viaje en el tiempo (-1 = presente, 0..23 = casilla de la franja)
+  const vis = useRef(new Map()); // id → mezcla de color en curso del viaje: { act, desde, hasta, t0, dur, volver, hecho }
+  const rafVis = useRef(0);
+  const [viaje, setViaje] = useState({ hora: -1, texto: "", hm: "", reproduce: false });
   const [listo, setListo] = useState(false);
   const [sinWebgl, setSinWebgl] = useState(false);
   const [sinRelieve, setSinRelieve] = useState(false); // no llegaron las teselas de elevación
@@ -327,6 +391,73 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
   vivo.current = { fincas, destacada, seleccionada, resaltada, capa, fondo, tresd, elegir: onSeleccionar, cerrada };
 
   const ordenOeste = (lista) => [...lista].filter(conCoords).sort((a, b) => a.lon - b.lon);
+
+  // ---------------------------------------------------------------- viaje en el tiempo
+  // Lo que debe llevar la finca `f` en la hora `h` (o en el presente con h = -1): color, cuánto de «sin señal»
+  // (borde discontinuo), cuánto de rayado y la opacidad de «apagada».
+  function objetivo(f, P, h) {
+    const sin = (e) => (e === "sin_senal" ? 1 : 0);
+    if (h >= 0) {
+      const e = estadoEn(f, h);
+      return { rgb: aRgb(colorEstado(e, P)), ss: sin(e), ry: sin(e), ap: 1 };
+    }
+    const capa = vivo.current.capa;
+    return {
+      rgb: aRgb(colorCapa(f, capa, P)), ss: sin(f.estado),
+      ry: CAPAS_VALOR.includes(capa) ? 0 : sin(f.estado), ap: capa === "sin_senal" && !f.n_sin_senal ? 0.25 : 1,
+    };
+  }
+  const plano = (o) => ({ r: o.rgb[0], g: o.rgb[1], b: o.rgb[2], ss: o.ss, ry: o.ry, ap: o.ap });
+
+  // Lleva cada finca hacia su aspecto de la hora fijada (≈ 200 ms de mezcla; con «reducir movimiento», de golpe).
+  function aplicarVista() {
+    const map = mapa.current;
+    if (!map || !listo) return;
+    const P = paleta(caja.current), h = horaRef.current, ahora = performance.now(), dur = quieto() ? 0 : DUR_COLOR_MS;
+    for (const f of vivo.current.fincas) {
+      if (!conCoords(f) && !contorno(f)) continue;
+      let v = vis.current.get(f.id);
+      if (!v) { v = { act: plano(objetivo(f, P, -1)) }; vis.current.set(f.id, v); } // parte del color que ya tiene
+      Object.assign(v, { desde: { ...v.act }, hasta: plano(objetivo(f, P, h)), t0: ahora, dur, volver: h < 0, hecho: false });
+    }
+    if (!rafVis.current) rafVis.current = requestAnimationFrame(pasoVista);
+  }
+  function pasoVista(ahora) {
+    rafVis.current = 0;
+    const map = mapa.current;
+    if (!map) return;
+    let sigue = false;
+    for (const [id, v] of vis.current) {
+      if (v.hecho) continue;
+      const t = v.dur ? Math.min(1, (ahora - v.t0) / v.dur) : 1, e = 1 - Math.pow(1 - t, 3);
+      const mezcla = (k) => v.desde[k] + (v.hasta[k] - v.desde[k]) * e;
+      v.act = { r: mezcla("r"), g: mezcla("g"), b: mezcla("b"), ss: mezcla("ss"), ry: mezcla("ry"), ap: mezcla("ap") };
+      if (t >= 1) v.hecho = true; else sigue = true;
+      for (const source of ["contornos", "centros"]) {
+        if (t >= 1 && v.volver) {
+          // De vuelta en el presente: se quita el estado y las expresiones de siempre toman el relevo (mismo aspecto).
+          for (const k of ["col", "ss", "ry", "ap"]) map.removeFeatureState({ source, id }, k);
+        } else {
+          map.setFeatureState({ source, id }, { col: `rgb(${Math.round(v.act.r)},${Math.round(v.act.g)},${Math.round(v.act.b)})`, ss: v.act.ss, ry: v.act.ry, ap: v.act.ap });
+        }
+      }
+    }
+    if (sigue) rafVis.current = requestAnimationFrame(pasoVista);
+  }
+  // Marcadores: punto y dato de la hora fijada (o del presente).
+  function repintarEtiquetas(animar) {
+    ordenOeste(vivo.current.fincas).forEach((f, k) => {
+      const m = marcas.current.get(f.id);
+      if (!m) return;
+      const antes = m.el._r.dato.textContent;
+      actualizarEtiqueta(m.el, f, vivo.current.capa, k, horaRef.current);
+      if (animar && antes !== m.el._r.dato.textContent) {
+        m.el.classList.remove("is-cambia");
+        void m.el.offsetWidth; // reinicia la animación del dato
+        m.el.classList.add("is-cambia");
+      }
+    });
+  }
 
   // Crear el mapa una vez.
   useEffect(() => {
@@ -360,9 +491,9 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
             // Sombreado del relieve: da volumen a las sierras también con el mapa plano.
             { id: "sombras", type: "hillshade", source: "relieve", paint: {} },
             { id: "fincas-relleno", type: "fill", source: "contornos", paint: { "fill-opacity": 0.22, "fill-opacity-transition": { duration: 300 } } },
-            { id: "fincas-rayado", type: "fill", source: "contornos", filter: ["==", ["get", "estado"], "sin_senal"], paint: { "fill-pattern": "rayado" } },
-            { id: "fincas-borde", type: "line", source: "contornos", filter: ["!=", ["get", "estado"], "sin_senal"], layout: { "line-join": "round" }, paint: { "line-width": 2.5, "line-width-transition": { duration: 220 } } },
-            { id: "fincas-borde-discontinuo", type: "line", source: "contornos", filter: ["==", ["get", "estado"], "sin_senal"], layout: { "line-join": "round" }, paint: { "line-width": 2.5, "line-dasharray": [2.5, 2], "line-width-transition": { duration: 220 } } },
+            { id: "fincas-rayado", type: "fill", source: "contornos", paint: { "fill-pattern": "rayado", "fill-opacity": 0 } },
+            { id: "fincas-borde", type: "line", source: "contornos", layout: { "line-join": "round" }, paint: { "line-width": 2.5, "line-width-transition": { duration: 220 } } },
+            { id: "fincas-borde-discontinuo", type: "line", source: "contornos", layout: { "line-join": "round" }, paint: { "line-width": 2.5, "line-dasharray": [2.5, 2], "line-width-transition": { duration: 220 } } },
             {
               id: "fincas-punto", type: "circle", source: "centros", filter: ["!", ["get", "con_contorno"]],
               paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 8, 14, 26], "circle-stroke-width": 2.5 },
@@ -380,6 +511,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
     // relieve: con un terreno sin datos MapLibre puede esconder los marcadores. La inclinación
     // de la cámara se mantiene, así que «3D» sigue haciendo algo.
     map.on("error", (e) => {
+      if (!e.sourceId && !e.tile) console.error("[mapa]", e.error && e.error.message); // estilo o expresión inválidos (no las teselas)
       if (e.sourceId !== "relieve") return;
       setSinRelieve(true);
       if (map.getTerrain()) map.setTerrain(null);
@@ -403,6 +535,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
     return () => {
       tema.disconnect(); medida.disconnect();
       olas.current.forEach(clearTimeout);
+      cancelAnimationFrame(rafVis.current);
       marcasMapa.clear(); ficha.current = null;
       map.remove(); mapa.current = null;
     };
@@ -442,9 +575,10 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
         const p = m.marker.getLngLat();
         if (p.lng !== f.lon || p.lat !== f.lat) m.marker.setLngLat([f.lon, f.lat]);
       }
-      actualizarEtiqueta(m.el, f, vivo.current.capa, k);
+      actualizarEtiqueta(m.el, f, vivo.current.capa, k, horaRef.current);
     });
     marcarClases();
+    if (horaRef.current >= 0) aplicarVista(); // el refresco no devuelve el mapa al presente: solo pone al día lo nuevo
     if (nuevos.length) window.dispatchEvent(new CustomEvent("parc:marcadores", { detail: { nodos: nuevos } }));
     if (!encuadrado.current) {
       const b = limites(fincas);
@@ -553,7 +687,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
         for (const source of ["contornos", "centros"]) map.setFeatureState({ source, id: f.id }, { capa });
         const m = marcas.current.get(f.id);
         if (m) {
-          actualizarEtiqueta(m.el, f, capa, k);
+          actualizarEtiqueta(m.el, f, capa, k, horaRef.current);
           m.el.classList.remove("is-cambia");
           void m.el.offsetWidth; // reinicia la animación del dato
           m.el.classList.add("is-cambia");
@@ -570,6 +704,24 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
     aplicarFondo(map, fondo);
     aplicarPaleta(map, caja.current, fondo); // el tono de los rasters depende del fondo
   }, [fondo, listo]);
+
+  // Viaje en el tiempo: parcelas.js avisa con `parc:hora` ({ hora, texto, hm, reproduce }) cada vez que cambia la hora
+  // fijada de la franja (o al darle a «Ahora», hora -1). Se repinta todo aquí, sin pasar por el servidor.
+  useEffect(() => {
+    const alCambiar = (e) => {
+      const d = e.detail || {};
+      const h = Number.isInteger(d.hora) && d.hora >= 0 && d.hora < 24 ? d.hora : -1;
+      const cambia = h !== horaRef.current;
+      horaRef.current = h;
+      // Al volver al presente se conserva el último texto para que no se vacíe mientras la etiqueta se desvanece.
+      setViaje((a) => ({ hora: h, texto: h >= 0 ? d.texto || "" : a.texto, hm: h >= 0 ? d.hm || "" : a.hm, reproduce: h >= 0 && !!d.reproduce }));
+      if (!cambia) return;
+      repintarEtiquetas(!d.reproduce);
+      aplicarVista();
+    };
+    window.addEventListener("parc:hora", alCambiar);
+    return () => window.removeEventListener("parc:hora", alCambiar);
+  }, [listo]);
 
   // Vista 3D: el relieve se levanta y la cámara se inclina (y al revés, suave). Con «reducir movimiento», sin animación.
   useEffect(() => {
@@ -599,9 +751,23 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d={d} /></svg>
   );
 
+  const viajando = viaje.hora >= 0;
+  const orden = (o) => window.dispatchEvent(new CustomEvent("parc:viaje-orden", { detail: { orden: o } }));
   return (
-    <div className="pm">
+    <div className={viajando ? "pm pm--viaje" : "pm"}>
       <div ref={caja} className="pm__lienzo" role="region" aria-label="Mapa de las fincas" />
+      {/* Viñeta y etiqueta que dicen que no se está viendo el presente; se desvanecen al volver a «Ahora». */}
+      <div className="pm__vineta" aria-hidden="true" />
+      <div className={viaje.reproduce ? "pm__viaje is-on is-play" : viajando ? "pm__viaje is-on" : "pm__viaje"} role="group" aria-label="Viaje en el tiempo" inert={!viajando}>
+        <svg className="pm__viaje-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5" /><path d="M12 7.5V12l3 2" /></svg>
+        <span className="pm__viaje-t"><b>{viaje.texto}</b>{viaje.hm ? <span> · {viaje.hm}</span> : null}<small>Así estaban las fincas</small></span>
+        <button type="button" className="pm__viaje-btn" onClick={() => orden("alternar")} aria-label={viaje.reproduce ? "Pausar la reproducción" : "Reproducir las 24 horas"}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {viaje.reproduce ? <path d="M8.5 5.5v13M15.5 5.5v13" fill="none" /> : <path d="M8 5.5v13l10.5-6.5z" />}
+          </svg>
+        </button>
+        <button type="button" className="pm__viaje-ahora" onClick={() => orden("ahora")} aria-label="Volver al presente">Ahora</button>
+      </div>
       {tresd && sinRelieve && !sinWebgl ? (
         <p className="pm__aviso pm__aviso--arriba">No se ha podido cargar el relieve: el mapa solo se inclina.</p>
       ) : null}

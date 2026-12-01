@@ -38,7 +38,9 @@ HOJA_MAPA = "/parcelas/mapa.css"  # marcadores, ficha flotante y controles del m
 HOJA_MOV = "/parcelas/movimiento.css"  # entrada, cifras que cuentan, paleta y hoja del móvil
 DEMETREO = "/login/img/demetreo-1.webp"
 
-CAPAS = (("estado", "Estado"), ("humedad", "Humedad del suelo"), ("depositos", "Depósitos"), ("sin_senal", "Sin señal"))
+CAPAS = (
+    ("estado", "Estado"), ("humedad", "Humedad del suelo"), ("depositos", "Depósitos"), ("riego", "Riego hoy"), ("sin_senal", "Sin señal"),
+)
 FONDOS = (("mapa", "Mapa"), ("satelite", "Satélite"))
 FILTROS = (("todas", "Todas"), ("avisos", "Con avisos"), ("margen", "En margen"))
 MODOS = (("fichas", "Fichas"), ("lista", "Lista"))
@@ -48,6 +50,7 @@ LEYENDAS = {
     "estado": (("ok", "En margen"), ("alerta", "Fuera de margen"), ("sin_senal", "Sin señal"), ("sin_datos", "Esperando datos")),
     "humedad": (("seco", "Menos de 25 %"), ("medio", "25–35 %"), ("ok", "35–60 %"), ("humedo", "Más de 60 %")),
     "depositos": (("alerta", "Menos de 20 %"), ("medio", "20–50 %"), ("agua", "Más de 50 %"), ("sin_datos", "Sin depósito")),
+    "riego": (("agua", "Regar hoy"), ("ok", "No hace falta"), ("sin_datos", "Sin dato")),
     "sin_senal": (("sin_senal", "Algún sensor sin señal"), ("apagado", "El resto")),
 }
 
@@ -69,7 +72,11 @@ ICONOS: dict[str, tuple[tuple, ...]] = {
         ("path", "M12 19.5h.01"),
     ),
     "cubo": (("path", "M12 3l8 4.5v9L12 21l-8-4.5v-9z"), ("path", "M12 12l8-4.5M12 12v9M12 12L4 7.5")),
+    "riego": (("path", "M4 5.5h16"), ("path", "M7 9.5l-1 3M12 9.5v5M17 9.5l1 3"), ("path", "M6 18.5h.01M12 19.5h.01M18 18.5h.01")),
     "check": (("path", "M5 12.5l4.5 4.5L19 7.5"),),
+    "play": (("path", "M8 5.5v13l10.5-6.5z"),),
+    "pausa": (("path", "M8.5 5.5v13M15.5 5.5v13"),),
+    "ahora": (("circle", 12, 12, 7.5), ("path", "M12 7.5V12l3 2")),
     "x": (("path", "M6 6l12 12M18 6L6 18"),),
     "chev": (("path", "M6 9l6 6 6-6"),),
     "lluvia": (
@@ -291,7 +298,7 @@ def _mapa() -> rx.Component:
     )
 
 
-ICONOS_CAPA = {"estado": "capas", "humedad": "gota", "depositos": "deposito", "sin_senal": "sinwifi"}
+ICONOS_CAPA = {"estado": "capas", "humedad": "gota", "depositos": "deposito", "riego": "riego", "sin_senal": "sinwifi"}
 
 
 def _capas() -> rx.Component:
@@ -681,8 +688,9 @@ def _filtros() -> rx.Component:
 
 # ---------------------------------------------------------------------------------------- 24 horas y «Hoy toca»
 def _celda(t, i) -> rx.Component:
-    # ``--c`` (la columna) escalona el barrido de la entrada, de izquierda a derecha.
-    return rx.el.li(class_name=f"parc-hora parc-hora--{t['estado']}", title=t["titulo"], style={"--c": i})
+    # ``--c`` (la columna) escalona el barrido de la entrada, de izquierda a derecha. ``data-hm`` es la hora local
+    # en que empieza esa casilla: parcelas.js la usa para el cabezal y la etiqueta del viaje en el tiempo.
+    return rx.el.li(class_name=f"parc-hora parc-hora--{t['estado']}", title=t["titulo"], style={"--c": i}, data_hm=t["hm"])
 
 
 def _fila_tira(f) -> rx.Component:
@@ -695,23 +703,55 @@ def _fila_tira(f) -> rx.Component:
             on_click=S.ver_en_mapa(f["id"]),
             class_name="parc-tira__finca",
         ),
+        # Una finca sin ninguna lectura en 24 h conserva la rejilla (para que el cabezal mida igual en todas las
+        # filas) pero sus casillas se esconden y en su lugar va una frase corta.
         rx.el.ul(
             rx.foreach(f["tira"].to(list[dict]), _celda),
-            class_name="parc-tira__horas",
-            aria_label=f"{f['nombre']}: estado hora a hora en las últimas 24 horas",
+            rx.cond(f["tira_vacia"].to(bool), rx.el.li("Sin lecturas en 24 h", class_name="parc-tira__nada")),
+            class_name=rx.cond(f["tira_vacia"].to(bool), "parc-tira__horas is-vacia", "parc-tira__horas"),
+            aria_label=rx.cond(
+                f["tira_vacia"].to(bool),
+                f"{f['nombre']}: sin lecturas en las últimas 24 horas",
+                f"{f['nombre']}: estado hora a hora en las últimas 24 horas",
+            ),
         ),
         class_name="parc-tira__fila",
     )
 
 
+def _controles_viaje() -> rx.Component:
+    """Reproducir / pausar y «Ahora» del viaje en el tiempo. Los maneja parcelas.js por delegación (``data-viaje``):
+    el estado vive en <html> (``parc-reproduce``, ``parc-viaje``) y el CSS enseña un botón u otro, así que el
+    script no toca el texto ni las clases de estos nodos."""
+    def boton(orden: str, icono: str, texto: str, etiqueta: str, clase: str) -> rx.Component:
+        return rx.el.button(
+            _ic(icono), rx.el.span(texto), type="button", data_viaje=orden, aria_label=etiqueta, class_name=f"parc-viaje__btn {clase}"
+        )
+
+    return rx.el.div(
+        boton("alternar", "play", "Reproducir", "Reproducir en el mapa cómo estaban las fincas en las últimas 24 horas", "parc-viaje__play"),
+        boton("alternar", "pausa", "Pausar", "Pausar la reproducción", "parc-viaje__pausa"),
+        boton("ahora", "ahora", "Ahora", "Volver al presente", "parc-viaje__ahora"),
+        class_name="parc-viaje",
+        role="group",
+        aria_label="Viaje en el tiempo",
+    )
+
+
 def _tira_panel(hoja: bool = False) -> rx.Component:
-    """«Las últimas 24 horas». ``hoja=True`` es la copia de la hoja del móvil (no se pliega)."""
+    """«Las últimas 24 horas». ``hoja=True`` es la copia de la hoja del móvil (no se pliega).
+
+    La franja es también el mando del viaje en el tiempo del mapa: arrastrar o pulsar sobre las casillas fija una
+    hora (el mapa pinta cada finca como estaba entonces) y el control deslizante de debajo lo hace accesible
+    (``role="slider"``: ← → hora a hora, espacio reproduce y pausa). Todo eso lo hace parcelas.js.
+    """
     cabecera = [
         rx.el.h2("Las últimas ", rx.el.em("24 horas")),
+        rx.cond(S.hay_tiras, _controles_viaje()),
         rx.el.ul(
             *[rx.el.li(rx.el.i(class_name=f"parc-hora parc-hora--{c}", aria_hidden="true"), t) for c, t in (
                 ("ok", "En margen"), ("cerca", "Cerca del límite"), ("alerta", "Fuera de margen"),
-                ("sin_senal", "Algún sensor callado"), ("sin_datos", "Sin lecturas"),
+                ("sin_senal", "Sensor callado"), ("sin_datos", "Sin lecturas"),
             )],
             class_name="parc-tira__leyenda",
             aria_label="Leyenda de la tira",
@@ -733,10 +773,26 @@ def _tira_panel(hoja: bool = False) -> rx.Component:
         rx.el.div(
             rx.cond(
                 S.hay_tiras,
-                rx.el.ul(rx.foreach(S.visibles, _fila_tira), class_name="parc-tira"),
-                rx.el.p("Aún no hay lecturas de las últimas 24 horas.", class_name="parc-agenda__vacio"),
+                rx.fragment(
+                    rx.el.ul(rx.foreach(S.visibles, _fila_tira), class_name="parc-tira"),
+                    rx.el.div(
+                        rx.el.span("hace 24 h"), rx.el.span("hace 12 h"), rx.el.span("ahora"),
+                        class_name="parc-tira__escala parc-tira__mando",
+                        role="slider",
+                        tab_index=0,
+                        aria_label="Viajar en el tiempo por las últimas 24 horas",
+                        aria_valuemin="0",
+                        aria_valuemax="24",
+                        aria_valuenow="24",
+                        aria_valuetext="ahora",
+                        title="Arrastra o pulsa una hora para ver el mapa como estaba · ← → hora a hora · espacio reproduce",
+                    ),
+                ),
+                rx.el.p(
+                    "Aún no hay lecturas de las últimas 24 horas: cuando los sensores envíen datos, aquí verás cada finca hora a hora.",
+                    class_name="parc-agenda__vacio",
+                ),
             ),
-            rx.el.p(rx.el.span("hace 24 h"), rx.el.span("hace 12 h"), rx.el.span("ahora"), class_name="parc-tira__escala", aria_hidden="true"),
         ),
         id=None if hoja else "parc-tira",
         class_name="parc-tira-panel__cuerpo",

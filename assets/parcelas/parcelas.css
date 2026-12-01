@@ -432,10 +432,10 @@ input:disabled + .parc-cb { opacity: .55; }
 .parc-pie { position: absolute; z-index: 10; left: calc(var(--p-s4) + var(--parc-panel) + var(--p-s3)); right: var(--p-s4); bottom: var(--p-s4); display: flex; flex-direction: column; align-items: stretch; gap: var(--p-s3); pointer-events: none; }
 .parc-pie > * { pointer-events: auto; }
 .parc-tira-panel { padding: 6px 18px 14px; border-radius: var(--p-r3); }
-.parc-tira-panel__cab { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 20px; min-height: 50px; }
+.parc-tira-panel__cab { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; min-height: 50px; }
 .parc-tira-panel__cab h2 { font-size: 17px; white-space: nowrap; }
 .parc-tira-panel__cab h2 em { font-size: 22px; }
-.parc-tira__leyenda { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: auto; font-size: 11.5px; color: var(--p-suave); }
+.parc-tira__leyenda { display: flex; flex: 1 1 0; min-width: 0; justify-content: flex-end; flex-wrap: wrap; gap: 4px 12px; margin-left: auto; font-size: 11.5px; color: var(--p-suave); }
 .parc-tira__leyenda li { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .parc-tira__leyenda .parc-hora { width: 12px; height: 12px; border-radius: 4px; }
 .parc-plegar { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px;
@@ -461,8 +461,17 @@ input:disabled + .parc-cb { opacity: .55; }
 .parc-hora--cerca { background: color-mix(in srgb, var(--p-aviso) 90%, transparent); }
 .parc-hora--alerta { background: color-mix(in srgb, var(--p-acento) 95%, transparent); }
 .parc-hora--sin_senal { background: repeating-linear-gradient(135deg, var(--p-sin) 0 1.5px, color-mix(in srgb, var(--p-sin) 22%, transparent) 1.5px 4px); }
-.parc-hora--sin_datos { background: transparent; box-shadow: none; border: 1px dashed color-mix(in srgb, var(--p-suave) 55%, transparent); }
-.parc-tira__escala { display: flex; justify-content: space-between; margin: 9px 0 0 calc(150px + var(--p-s3)); font: 500 10.5px var(--f-mono); color: var(--p-suave); letter-spacing: .02em; }
+/* «Sin lecturas»: un tono casi igual al fondo, sin recuadro (una franja con muchas horas vacías no debe gritar) */
+.parc-hora--sin_datos { background: color-mix(in srgb, var(--p-tinta) 4.5%, transparent); box-shadow: none; }
+.parc-tira__leyenda .parc-hora--sin_datos { box-shadow: inset 0 0 0 1px var(--p-linea); background: transparent; }
+/* Una finca sin ninguna lectura en 24 h: la rejilla se queda (el cabezal mide con ella) pero las casillas se esconden y va una frase */
+.parc-tira__horas { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.parc-tira__horas.is-vacia > .parc-hora { visibility: hidden; }
+.parc-tira__nada { position: absolute; inset: 0; display: flex; align-items: center; padding-left: 2px; font-size: 12px; color: var(--p-suave); }
+.parc-tira__escala { display: flex; justify-content: space-between; margin: 3px 0 0 calc(150px + var(--p-s3)); padding: 6px 0 0; font: 500 10.5px var(--f-mono); color: var(--p-suave); letter-spacing: .02em; }
+/* …y la escala es el deslizador del viaje en el tiempo: enfocable, con su aro */
+.parc-tira__mando { cursor: pointer; border-radius: var(--p-r1); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.parc-tira__mando:focus-visible { outline: 2px solid var(--p-acento); outline-offset: 3px; }
 .parc-agenda__vacio { color: var(--p-suave); font-size: 13px; padding: 8px 0; }
 
 /* ==========================================================================

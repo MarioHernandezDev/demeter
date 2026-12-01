@@ -129,3 +129,86 @@ html.parc-tecla :is(.parc-pal, .parc-pal__cab, .parc-pal__item, .parc-pal__vacio
   .parc-side__cab, .parc-asa { touch-action: none; } /* el dedo arrastra la hoja (parcelas.js), no desplaza la página */
   .parc-side__cab { cursor: grab; }
 }
+/* ==========================================================================
+   7. Viaje en el tiempo: mando de la franja de 24 h (parcelas.js) y su cabezal fijo
+   ========================================================================== */
+/* Botones junto al título de la franja. El estado vive en <html>: parc-reproduce (suena) y parc-viaje (no es el presente). */
+.parc-viaje { display: flex; align-items: center; gap: 6px; }
+.parc .parc-viaje__btn { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 9px; border-radius: var(--p-pildora); font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  transition: transform var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out), opacity var(--d3) var(--ease-out), visibility 0s linear 0s; }
+.parc .parc-viaje__btn::after { content: ""; position: absolute; inset: -6px -3px; }
+.parc .parc-viaje__btn .parc-ic { width: 15px; height: 15px; }
+.parc .parc-viaje__btn:active { transform: scale(.97); }
+.parc .parc-viaje__play, .parc .parc-viaje__pausa { background: var(--p-tinta); color: var(--p-papel); }
+.parc .parc-viaje__play .parc-ic { fill: currentColor; }
+.parc .parc-viaje__ahora { box-shadow: 0 0 0 1px var(--p-linea); }
+html.parc-reproduce .parc-viaje__play, html:not(.parc-reproduce) .parc-viaje__pausa { display: none; }
+html:not(.parc-viaje) .parc-viaje__ahora { visibility: hidden; opacity: 0; pointer-events: none; transition: opacity var(--d2) var(--ease-out), visibility 0s linear var(--d2); }
+@media (hover: hover) and (pointer: fine) {
+  .parc .parc-viaje__play:hover, .parc .parc-viaje__pausa:hover { background: color-mix(in srgb, var(--p-tinta) 86%, var(--p-papel)); }
+  .parc-viaje__ahora:hover { background: var(--p-hover); }
+}
+/* Las horas que todavía no habían pasado se apagan un poco: así se ve hasta dónde se ha viajado (una regla por hora). */
+.parc-hora { transition: opacity var(--d3) var(--ease-out), box-shadow var(--d3) var(--ease-out); }
+/* Cabezal fijo: acento, con la hora arriba; al reproducir lo mueve cada fotograma, sin transición */
+.parc-cabezal--fijo { transition: opacity var(--d2) var(--ease-out), transform var(--d3) var(--ease-out); }
+.parc-cabezal--fijo::before { opacity: 1; width: 2px; background: var(--p-acento); }
+/* La hora la dicen la etiqueta del mapa y el deslizador; el cabezal fijo solo lleva un punto arriba (su texto taparía la leyenda) */
+.parc-cabezal--fijo span { display: none; }
+.parc-cabezal--fijo::after { content: ""; position: absolute; left: 50%; top: -4px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--p-acento); box-shadow: 0 0 0 2px var(--p-papel); }
+.parc-cabezal--fijo.is-reproduce { transition: opacity var(--d2) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) {
+  .parc-viaje__btn, .parc-hora, .parc-cabezal--fijo { transition: none; }
+  .parc-viaje__btn:active { transform: none; }
+}
+/* En el móvil no hay cabezal flotante: la columna elegida lleva un aro */
+@media (max-width: 760px) {
+  html[data-parc-h="0"] .parc-tira__horas > .parc-hora:nth-child(1) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="1"] .parc-tira__horas > .parc-hora:nth-child(2) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="2"] .parc-tira__horas > .parc-hora:nth-child(3) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="3"] .parc-tira__horas > .parc-hora:nth-child(4) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="4"] .parc-tira__horas > .parc-hora:nth-child(5) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="5"] .parc-tira__horas > .parc-hora:nth-child(6) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="6"] .parc-tira__horas > .parc-hora:nth-child(7) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="7"] .parc-tira__horas > .parc-hora:nth-child(8) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="8"] .parc-tira__horas > .parc-hora:nth-child(9) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="9"] .parc-tira__horas > .parc-hora:nth-child(10) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="10"] .parc-tira__horas > .parc-hora:nth-child(11) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="11"] .parc-tira__horas > .parc-hora:nth-child(12) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="12"] .parc-tira__horas > .parc-hora:nth-child(13) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="13"] .parc-tira__horas > .parc-hora:nth-child(14) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="14"] .parc-tira__horas > .parc-hora:nth-child(15) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="15"] .parc-tira__horas > .parc-hora:nth-child(16) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="16"] .parc-tira__horas > .parc-hora:nth-child(17) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="17"] .parc-tira__horas > .parc-hora:nth-child(18) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="18"] .parc-tira__horas > .parc-hora:nth-child(19) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="19"] .parc-tira__horas > .parc-hora:nth-child(20) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="20"] .parc-tira__horas > .parc-hora:nth-child(21) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="21"] .parc-tira__horas > .parc-hora:nth-child(22) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="22"] .parc-tira__horas > .parc-hora:nth-child(23) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="23"] .parc-tira__horas > .parc-hora:nth-child(24) { box-shadow: 0 0 0 2px var(--p-tinta); }
+}
+/* Las horas posteriores a la elegida, apagadas */
+html[data-parc-h="0"] .parc-tira__horas > .parc-hora:nth-child(n+2) { opacity: .38; }
+html[data-parc-h="1"] .parc-tira__horas > .parc-hora:nth-child(n+3) { opacity: .38; }
+html[data-parc-h="2"] .parc-tira__horas > .parc-hora:nth-child(n+4) { opacity: .38; }
+html[data-parc-h="3"] .parc-tira__horas > .parc-hora:nth-child(n+5) { opacity: .38; }
+html[data-parc-h="4"] .parc-tira__horas > .parc-hora:nth-child(n+6) { opacity: .38; }
+html[data-parc-h="5"] .parc-tira__horas > .parc-hora:nth-child(n+7) { opacity: .38; }
+html[data-parc-h="6"] .parc-tira__horas > .parc-hora:nth-child(n+8) { opacity: .38; }
+html[data-parc-h="7"] .parc-tira__horas > .parc-hora:nth-child(n+9) { opacity: .38; }
+html[data-parc-h="8"] .parc-tira__horas > .parc-hora:nth-child(n+10) { opacity: .38; }
+html[data-parc-h="9"] .parc-tira__horas > .parc-hora:nth-child(n+11) { opacity: .38; }
+html[data-parc-h="10"] .parc-tira__horas > .parc-hora:nth-child(n+12) { opacity: .38; }
+html[data-parc-h="11"] .parc-tira__horas > .parc-hora:nth-child(n+13) { opacity: .38; }
+html[data-parc-h="12"] .parc-tira__horas > .parc-hora:nth-child(n+14) { opacity: .38; }
+html[data-parc-h="13"] .parc-tira__horas > .parc-hora:nth-child(n+15) { opacity: .38; }
+html[data-parc-h="14"] .parc-tira__horas > .parc-hora:nth-child(n+16) { opacity: .38; }
+html[data-parc-h="15"] .parc-tira__horas > .parc-hora:nth-child(n+17) { opacity: .38; }
+html[data-parc-h="16"] .parc-tira__horas > .parc-hora:nth-child(n+18) { opacity: .38; }
+html[data-parc-h="17"] .parc-tira__horas > .parc-hora:nth-child(n+19) { opacity: .38; }
+html[data-parc-h="18"] .parc-tira__horas > .parc-hora:nth-child(n+20) { opacity: .38; }
+html[data-parc-h="19"] .parc-tira__horas > .parc-hora:nth-child(n+21) { opacity: .38; }
+html[data-parc-h="20"] .parc-tira__horas > .parc-hora:nth-child(n+22) { opacity: .38; }
+html[data-parc-h="21"] .parc-tira__horas > .parc-hora:nth-child(n+23) { opacity: .38; }
+html[data-parc-h="22"] .parc-tira__horas > .parc-hora:nth-child(n+24) { opacity: .38; }

@@ -322,49 +322,222 @@
   }
   if (!vigilarLista()) { const o = observar(document.body, { childList: true, subtree: true }, () => { if (vigilarLista()) o.disconnect(); }); }
 
-  // ------------------------------------------------------------------ cabezal de la franja de 24 h y aguacate
-  // Cabezal: una línea que sigue al ratón con inercia sobre las casillas y dice a qué hora corresponde.
+  // ------------------------------------------------------------------ franja de 24 h: cabezal y viaje en el tiempo
+  // La franja «Las últimas 24 horas» es el mando de un viaje en el tiempo: al fijar una hora (clic, arrastre, ← →,
+  // o el botón «Reproducir») el mapa pinta cada finca como estaba entonces. Todo ocurre en el cliente: este
+  // script lleva la cuenta de la hora fijada y avisa al mapa con el evento `parc:hora` (detail: { hora, texto, hm,
+  // reproduce }; hora = -1 es el presente); mapa.jsx repinta con los datos `tira` que ya tiene, sin pasar por el
+  // servidor, y así la reproducción va a 60 fps y el refresco de 10 s no la interrumpe.
+  //   · Dos cabezales: el de pasar el ratón (con inercia, dice la hora) y el fijo (sigue la hora elegida y, al
+  //     reproducir, avanza sin saltos). Son nodos propios colgados de <main>.
+  //   · El estado va en <html> (`parc-viaje`, `parc-reproduce`, data-parc-h): el CSS enseña un botón u otro y
+  //     apaga las horas futuras, así que no se escribe en ningún nodo de React salvo atributos ARIA del deslizador
+  //     (aria-valuenow y aria-valuetext), que React no gestiona.
+  //   · Teclado en el deslizador (.parc-tira__mando, role="slider"): ← → hora a hora, Inicio/Fin, espacio
+  //     reproduce o pausa, Escape vuelve a «Ahora». Con «reducir movimiento» la reproducción salta cada 400 ms.
+  const HORAS = 24, DURACION_MS = 7000, SALTO_QUIETO_MS = 400, FINAL_MS = 700;
+  const textoHora = (i) => (i === HORAS - 1 ? "La última hora" : `Hace ${HORAS - i} h`);
+  const dichoHora = (i) => (i < 0 ? "ahora" : i === HORAS - 1 ? "la última hora" : `hace ${HORAS - i} horas`);
+  let hora = -1, pos = 0, repro = false, rafRepro = 0, intervalo = 0, retorno = 0;
+  const panelTira = () => $$(".parc-tira-panel").find((p) => p.offsetParent && $(".parc-tira__horas", p));
+  const casillas = (panel) => { const u = panel && $(".parc-tira__horas", panel); return u ? $$(".parc-hora", u) : []; };
+  const hayViaje = () => casillas(panelTira()).length === HORAS;
+
+  function avisarHora() {
+    const c = hora >= 0 ? casillas(panelTira())[hora] : null;
+    raiz.classList.toggle("parc-viaje", hora >= 0);
+    raiz.classList.toggle("parc-reproduce", repro);
+    if (hora >= 0) raiz.dataset.parcH = String(hora); else delete raiz.dataset.parcH;
+    window.dispatchEvent(new CustomEvent("parc:hora", { detail: { hora, texto: hora >= 0 ? textoHora(hora) : "", hm: (c && c.dataset.hm) || "", reproduce: repro } }));
+    ariaDeslizador();
+    pintarCabeza();
+  }
+  // Atributos ARIA del deslizador (valor 0..23 = una hora; 24 = «ahora»). React no gestiona estos dos.
+  function ariaDeslizador() {
+    for (const m of $$(".parc-tira__mando")) {
+      m.setAttribute("aria-valuenow", String(hora < 0 ? HORAS : hora));
+      m.setAttribute("aria-valuetext", dichoHora(hora));
+    }
+  }
+  const quitarPlazos = () => { cancelAnimationFrame(rafRepro); rafRepro = 0; clearInterval(intervalo); intervalo = 0; clearTimeout(retorno); retorno = 0; };
+  function fijar(i) {
+    const nueva = Math.max(-1, Math.min(HORAS - 1, i));
+    if (nueva === hora && !repro) return;
+    hora = nueva;
+    avisarHora();
+  }
+  function pausar() {
+    if (!repro) return;
+    quitarPlazos();
+    repro = false;
+    avisarHora();
+  }
+  function ahora() {
+    quitarPlazos();
+    repro = false;
+    hora = -1;
+    avisarHora();
+  }
+  function reproducir() {
+    if (repro || !hayViaje()) return;
+    quitarPlazos();
+    pos = hora >= 0 && hora < HORAS - 1 ? hora : 0; // al final o en el presente empieza desde la hora más antigua
+    repro = true;
+    hora = Math.floor(pos);
+    avisarHora();
+    bajarHoja();
+    const fin = () => { pos = HORAS - 0.001; repro = false; hora = HORAS - 1; quitarPlazos(); avisarHora(); retorno = setTimeout(() => { if (vivo && !repro && hora === HORAS - 1) ahora(); }, FINAL_MS); };
+    if (quieto()) { // sin movimiento continuo: hora a hora, cada ~400 ms
+      intervalo = setInterval(() => { if (hora >= HORAS - 1) fin(); else { pos = hora + 1; fijar(hora + 1); } }, SALTO_QUIETO_MS);
+      return;
+    }
+    // La posición sale del reloj (no de sumar fotogramas): la reproducción dura lo mismo aunque el equipo vaya justo.
+    const t0 = performance.now(), base = pos;
+    const paso = (t) => {
+      if (!repro || !vivo) return;
+      pos = base + (t - t0) * HORAS / DURACION_MS;
+      if (pos >= HORAS) { fin(); return; }
+      const h = Math.floor(pos);
+      if (h !== hora) { hora = h; avisarHora(); } else pintarCabeza();
+      rafRepro = requestAnimationFrame(paso);
+    };
+    rafRepro = requestAnimationFrame(paso);
+  }
+  // En el móvil la hoja tapa el mapa: al reproducir o fijar una hora baja a su altura «asomada» para verlo.
+  function bajarHoja() {
+    if (!movil()) return;
+    const lado = $(".parc-side");
+    if (lado && !/parc-side--asomada/.test(lado.className)) plazos.add(setTimeout(() => { const b = $("#parc-hoja-asomada"); if (b) b.click(); }, 300));
+  }
+  const alternar = () => (repro ? pausar() : reproducir());
+  function orden(o) { if (o === "ahora") ahora(); else if (o === "alternar") alternar(); }
+  on(document, "click", (e) => { const b = e.target.closest && e.target.closest("[data-viaje]"); if (b) orden(b.dataset.viaje); });
+  on(window, "parc:viaje-orden", (e) => orden(e.detail && e.detail.orden)); // los botones de la etiqueta del mapa
+  limpiar.push(() => { quitarPlazos(); repro = false; hora = -1; raiz.classList.remove("parc-viaje", "parc-reproduce"); delete raiz.dataset.parcH; window.dispatchEvent(new CustomEvent("parc:hora", { detail: { hora: -1 } })); });
+
+  // Columna (0..23) bajo un punto de la pantalla, medida con las casillas de la primera fila.
+  function columnaDe(x, panel) {
+    const cel = casillas(panel);
+    if (cel.length !== HORAS) return -1;
+    const a = cel[0].getBoundingClientRect(), z = cel[HORAS - 1].getBoundingClientRect();
+    return Math.max(0, Math.min(HORAS - 1, Math.floor(((x - a.left) / (z.right - a.left)) * HORAS)));
+  }
+  // Clic o arrastre sobre las casillas (o sobre la escala de debajo) fija la hora.
+  let arrastre = null;
+  on(document, "pointerdown", (e) => {
+    if (e.button > 0 || !e.target.closest) return;
+    const diana = e.target.closest(".parc-tira__horas, .parc-tira__mando");
+    const panel = diana && diana.closest(".parc-tira-panel");
+    if (!panel || columnaDe(e.clientX, panel) < 0) return;
+    arrastre = { id: e.pointerId, panel };
+    quitarPlazos();
+    repro = false;
+    fijar(columnaDe(e.clientX, panel));
+    const m = $(".parc-tira__mando", panel);
+    if (m) m.focus({ preventScroll: true });
+  });
+  on(document, "pointermove", (e) => { if (arrastre && e.pointerId === arrastre.id) fijar(columnaDe(e.clientX, arrastre.panel)); });
+  const soltarArrastre = (e) => {
+    if (!arrastre || e.pointerId !== arrastre.id) return;
+    arrastre = null;
+    if (e.type === "pointerup" && hora >= 0) bajarHoja(); // móvil: ya elegida la hora, la hoja deja ver el mapa
+  };
+  on(document, "pointerup", soltarArrastre);
+  on(document, "pointercancel", soltarArrastre);
+  on(document, "keydown", (e) => {
+    const m = e.target.closest && e.target.closest(".parc-tira__mando");
+    if (!m || e.ctrlKey || e.metaKey || e.altKey) return;
+    const actual = repro ? Math.floor(pos) : hora < 0 ? HORAS : hora;
+    const ir = (n) => { quitarPlazos(); repro = false; if (n >= HORAS) ahora(); else fijar(Math.max(0, n)); };
+    const teclas = {
+      ArrowLeft: () => ir(actual - 1), ArrowDown: () => ir(actual - 1), ArrowRight: () => ir(actual + 1), ArrowUp: () => ir(actual + 1),
+      PageDown: () => ir(actual - 6), PageUp: () => ir(actual + 6), Home: () => ir(0), End: () => ir(HORAS), Escape: ahora,
+      " ": alternar, Enter: alternar,
+    };
+    if (!teclas[e.key]) return;
+    e.preventDefault();
+    teclas[e.key]();
+  });
+
+  // Cabezal fijo (sigue la hora elegida; al reproducir avanza sin saltos) y cabezal de pasar el ratón.
   function cabezal() {
     const main = $(".parc");
-    if (!main || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-    const linea = document.createElement("div");
-    linea.className = "parc-cabezal";
-    linea.setAttribute("aria-hidden", "true");
-    linea.innerHTML = "<span></span>";
-    main.appendChild(linea);
-    limpiar.push(() => linea.remove());
-    const rot = linea.firstChild;
-    let objetivo = 0, x = 0, activo = false, raf = 0, filas = null;
-    const horas = (el) => $$(".parc-tira__horas", el);
+    if (!main) return;
+    const crear = (clase) => {
+      const l = document.createElement("div");
+      l.className = `parc-cabezal ${clase}`;
+      l.setAttribute("aria-hidden", "true");
+      l.innerHTML = "<span></span>";
+      main.appendChild(l);
+      limpiar.push(() => l.remove());
+      return l;
+    };
+    const linea = crear(""), fijo = crear("parc-cabezal--fijo");
+    const rot = linea.firstChild, rotFijo = fijo.firstChild;
+    let objetivo = 0, x = 0, activo = false, raf = 0;
+    // El cabezal fijo: solo con la franja de escritorio a la vista y desplegada (en el móvil se marca la columna con CSS).
+    pintarCabeza = () => {
+      const panel = panelTira(), cel = casillas(panel);
+      const caja = panel && $(".parc-tira", panel);
+      if ((hora < 0 && !repro) || !panel || panel.classList.contains("parc-tira-panel--hoja") || panel.classList.contains("is-plegada") || cel.length !== HORAS || !caja) {
+        fijo.classList.remove("is-on");
+        return;
+      }
+      const a = cel[0].getBoundingClientRect(), z = cel[HORAS - 1].getBoundingClientRect(), t = caja.getBoundingClientRect(), mando = $(".parc-tira__mando", panel);
+      const m = main.getBoundingClientRect(), fin = (mando ? mando.getBoundingClientRect().top : t.bottom) - 4;
+      if (t.height < 4) { fijo.classList.remove("is-on"); return; }
+      const p = repro && !quieto() ? pos : hora + 0.5;
+      fijo.style.top = `${t.top - m.top - 6}px`;
+      fijo.style.height = `${Math.max(8, fin - t.top + 6)}px`;
+      fijo.style.transform = `translateX(${(a.left + (p / HORAS) * (z.right - a.left) - m.left).toFixed(1)}px)`;
+      fijo.classList.toggle("is-reproduce", repro && !quieto()); // sin transición: ya lo mueve cada fotograma
+      const h = Math.min(HORAS - 1, Math.floor(p));
+      const c = cel[h];
+      rotFijo.textContent = `${textoHora(h)}${c && c.dataset.hm ? ` · ${c.dataset.hm}` : ""}`;
+      fijo.classList.add("is-on");
+    };
     const fotograma = () => {
       raf = 0;
-      if (!filas) return;
       x += (objetivo - x) * (quieto() ? 1 : .28);
       linea.style.transform = `translateX(${x.toFixed(1)}px)`;
       if (Math.abs(objetivo - x) > .3) raf = requestAnimationFrame(fotograma);
     };
-    on(document, "pointermove", (e) => {
-      const panel = e.target.closest && e.target.closest(".parc-tira-panel:not(.parc-tira-panel--hoja)");
-      const hs = panel ? horas(panel) : [];
-      const cel = hs.length ? $$(".parc-hora", hs[0]) : [];
-      if (!panel || !hs.length || cel.length < 2) { if (activo) { activo = false; linea.classList.remove("is-on"); } return; }
-      const a = hs[0].getBoundingClientRect(), b = hs[hs.length - 1].getBoundingClientRect();
-      if (e.clientX < a.left || e.clientX > a.right || e.clientY < a.top - 8 || e.clientY > b.bottom + 8) { if (activo) { activo = false; linea.classList.remove("is-on"); } return; }
-      const i = Math.max(0, Math.min(cel.length - 1, Math.floor(((e.clientX - a.left) / a.width) * cel.length)));
-      const c = cel[i].getBoundingClientRect(), m = main.getBoundingClientRect();
-      objetivo = c.left + c.width / 2 - m.left;
-      linea.style.top = `${a.top - m.top - 6}px`;
-      linea.style.height = `${b.bottom - a.top + 12}px`;
-      const h = cel.length - 1 - i;
-      rot.textContent = h === 0 ? "ahora" : `hace ${h} h`;
-      if (!activo) { activo = true; x = objetivo; filas = hs; linea.classList.add("is-on"); }
-      filas = hs;
-      if (!raf) raf = requestAnimationFrame(fotograma);
-    });
-    on(document, "pointerleave", () => { activo = false; linea.classList.remove("is-on"); });
+    const apagar = () => { if (activo) { activo = false; linea.classList.remove("is-on"); } };
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      on(document, "pointermove", (e) => {
+        const panel = e.target.closest && e.target.closest(".parc-tira-panel:not(.parc-tira-panel--hoja)");
+        const hs = panel ? $$(".parc-tira__horas", panel) : [];
+        const cel = casillas(panel);
+        if (!panel || !hs.length || cel.length < 2 || arrastre || repro) { apagar(); return; }
+        const a = hs[0].getBoundingClientRect(), b = hs[hs.length - 1].getBoundingClientRect();
+        if (e.clientX < a.left || e.clientX > a.right || e.clientY < a.top - 8 || e.clientY > b.bottom + 8) { apagar(); return; }
+        const i = Math.max(0, Math.min(cel.length - 1, Math.floor(((e.clientX - a.left) / a.width) * cel.length)));
+        if (i === hora) { apagar(); return; } // la hora ya fijada la dice el cabezal fijo
+        const c = cel[i].getBoundingClientRect(), m = main.getBoundingClientRect();
+        objetivo = c.left + c.width / 2 - m.left;
+        linea.style.top = `${a.top - m.top - 6}px`;
+        linea.style.height = `${b.bottom - a.top + 12}px`;
+        rot.textContent = `${textoHora(i)}${cel[i].dataset.hm ? ` · ${cel[i].dataset.hm}` : ""}`;
+        if (!activo) { activo = true; x = objetivo; linea.classList.add("is-on"); }
+        if (!raf) raf = requestAnimationFrame(fotograma);
+      });
+      on(document, "pointerleave", apagar);
+    }
+    on(document, "pointerdown", apagar); // al fijar una hora, el cabezal fijo ocupa su sitio
     limpiar.push(() => cancelAnimationFrame(raf));
+    // Si cambian la ventana, el plegado de la franja o las filas, el cabezal fijo se recoloca.
+    on(window, "resize", () => pintarCabeza());
+    on(document, "transitionend", (e) => { if (e.target.closest && e.target.closest(".parc-tira-panel")) pintarCabeza(); });
+    const pie = $(".parc-pie");
+    if (pie) {
+      let pendiente = 0;
+      observar(pie, { childList: true, subtree: true }, () => { if (!pendiente) pendiente = requestAnimationFrame(() => { pendiente = 0; ariaDeslizador(); pintarCabeza(); }); });
+      limpiar.push(() => cancelAnimationFrame(pendiente));
+    }
   }
+  let pintarCabeza = () => {};
   cabezal();
+  ariaDeslizador();
 
   // Lo que se hace con el teclado (abrir la paleta con «/») se repite cientos de veces al día: sin animación.
   // El ratón o el dedo la devuelven (movimiento.css, html.parc-tecla).
