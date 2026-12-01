@@ -70,3 +70,12 @@ def test_la_barra_de_la_portada_no_tiene_anclas_rotas():
     for href, _ in ANCLAS_PORTADA:
         if href.startswith("#"):
             assert f'id="{href[1:]}"' in portada, href
+
+
+def test_el_aguacate_y_su_carrera_escalan_con_la_altura_de_la_ventana():
+    """La carrera del aguacate salta por encima de su sitio: si la caja crece (botones nuevos) o la ventana es baja,
+    subía por detrás de la barra fija y salía cortada. Todo sale de --av y deja hueco arriba para la barra."""
+    css = (ASSETS / "login" / "login.css").read_text(encoding="utf-8")
+    assert ".pl-login { --av: clamp(" in css and "svh" in css  # el aguacate depende de la altura de la ventana
+    assert ".pl-login .pl4__runway { width: calc(var(--av) * 1.232); height: calc(var(--av) * 1.452);" in css
+    assert ".pl-login .pl4 { padding-top: calc(var(--barra) + var(--av) *" in css  # el hueco de arriba cuenta la barra
