@@ -38,6 +38,7 @@ class Capacidades(BaseModel):
     mdt02: bool = Field(description="Hay relieve fino (MDT02, 2 m) que cubre la zona: imán y detección por relieve")
     modelo: str | None = Field(description="Modelo entrenado que usa el detector (None = solo reglas)")
     lado_max_m: float = Field(description="Lado máximo de la zona que acepta el detector")
+    pendiente_pct: float | None = Field(default=None, description="Pendiente media del terreno (%); casi plana (< 5 %) = probablemente sin bancales. None si el IGN no responde")
 
 
 class DetectarBody(BaseModel):

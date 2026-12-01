@@ -153,7 +153,33 @@ def capacidades(bbox_utm: tuple[float, float, float, float]) -> dict:
         "mdt02": bool(mdt_fino.hojas()) and mdt_fino.disponible(x0, y0, x1, y1),
         "modelo": modelo_activo(),
         "lado_max_m": LADO_MAX_M,
+        "pendiente_pct": pendiente_media(bbox_utm),
     }
+
+
+def pendiente_media(bbox_utm: tuple[float, float, float, float]) -> float | None:
+    """Pendiente media (%) del terreno en la caja, con el MDT de 5 m del IGN (mediana, robusta a taludes).
+
+    En una finca casi plana (< 5 %) lo normal es que no haya bancales: el asistente lo avisa antes de
+    detectar. ``None`` si el IGN no responde (no es motivo para fallar)."""
+    import numpy as np
+
+    from demeter.gemelo import deteccion
+
+    x0, y0, x1, y1 = bbox_utm
+    try:
+        z, xll, yll, cs = _ign(deteccion.mdt, x0, y0, x1, y1)
+    except (ServicioIGN, ValueError, OSError):
+        return None
+    z = np.asarray(z, np.float64)
+    top = yll + z.shape[0] * cs
+    c0, c1 = max(0, int((x0 - xll) // cs)), min(z.shape[1], int(np.ceil((x1 - xll) / cs)) + 1)
+    r0, r1 = max(0, int((top - y1) // cs)), min(z.shape[0], int(np.ceil((top - y0) / cs)) + 1)
+    zona_z = z[r0:r1, c0:c1]
+    if min(zona_z.shape) < 2:
+        return None
+    gy, gx = np.gradient(zona_z, cs)
+    return round(float(np.median(np.hypot(gx, gy))) * 100, 1)
 
 
 # ---------------------------------------------------------------------------------- detección
