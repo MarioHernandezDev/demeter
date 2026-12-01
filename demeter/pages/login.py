@@ -31,7 +31,7 @@ def _svg_demetreo() -> str:
     return SVG_DEMETREO.read_text(encoding="utf-8")
 
 
-def _demetreo() -> list[rx.Component]:
+def _demetreo(saludo: str = "¡Hola! Listo para entrar") -> list[rx.Component]:
     """Bocadillo + Demetreo + los fotogramas de su llegada."""
     llegada = rx.el.div(
         rx.el.span(class_name="pl4__shade"),
@@ -53,7 +53,7 @@ def _demetreo() -> list[rx.Component]:
     return [
         # Lo que dice Demetreo lo escribe el JS (decorativo).
         rx.el.div(
-            rx.el.span("¡Hola! Listo para entrar", id="av-bubble-text"),
+            rx.el.span(saludo, id="av-bubble-text"),
             id="av-bubble",
             class_name="pl4__bubble",
             aria_hidden="true",
@@ -112,14 +112,30 @@ def _formulario() -> rx.Component:
             disabled=AuthState.loading,
             class_name="pl4__btn",
         ),
+        # Si falta verificar el correo (403 de la API), el camino para pedir otro enlace está aquí mismo.
+        rx.cond(
+            AuthState.error.contains("verificar"),
+            rx.el.a("Reenviar el correo de verificación", href="/verificar", class_name="pl4__link"),
+        ),
+        rx.el.div(
+            rx.el.a("¿Has olvidado tu contraseña?", href="/recuperar", class_name="pl4__link"),
+            rx.el.a("Crear cuenta", href="/registro", class_name="pl4__link"),
+            class_name="pl4__links",
+        ),
         on_submit=AuthState.login,
         class_name="pl4__form",
         no_validate=True,
     )
 
 
-@rx.page(route="/login", title="Entrar · Demeter", on_load=AuthState.redirect_if_logged_in)
-def login() -> rx.Component:
+def acceso(kicker: str, titulo: rx.Component, *cuerpo: rx.Component, saludo: str = "¡Hola! Listo para entrar",
+           pie: rx.Component | None = None) -> rx.Component:
+    """La escena de acceso completa: fondo Aurora, Demetreo y la caja de cristal con ``cuerpo`` dentro.
+
+    La usan ``/login`` y las pantallas de cuenta (``demeter/pages/cuenta.py``), para que registrarse o recuperar
+    la contraseña tengan el mismo aspecto que entrar. Demetreo mira por los campos ``pl4-username`` y
+    ``pl4-password`` y comenta el ``<p id="pl4-err">`` si existen; ninguno es obligatorio.
+    """
     return layout(
         rx.el.link(rel="stylesheet", href="/proto/proto.css"),
         rx.el.link(rel="stylesheet", href="/login/login.css"),
@@ -128,15 +144,15 @@ def login() -> rx.Component:
                 rx.el.div(rx.el.span("Demeter", class_name="pl4__big"), class_name="pl4__deco", aria_hidden="true"),
                 rx.el.canvas(class_name="pl4__fx", aria_hidden="true"),
                 rx.el.div(
-                    *_demetreo(),
+                    *_demetreo(saludo),
                     rx.el.div(
                         rx.el.div(
-                            rx.el.p("Acceso · técnicos y agricultores", class_name="pl-kick"),
-                            rx.el.h1("Entra a ", rx.el.em("tu panel."), class_name="pl4__h"),
-                            _formulario(),
+                            rx.el.p(kicker, class_name="pl-kick"),
+                            titulo,
+                            *cuerpo,
                             class_name="pl4__body",
                         ),
-                        rx.el.div(rx.el.span("Demo: tecnico / demo1234", class_name="pl4__demo"), class_name="pl4__dash"),
+                        pie if pie is not None else rx.fragment(),
                         class_name="pl4__box",
                     ),
                     class_name="pl4__right",
@@ -156,6 +172,16 @@ def login() -> rx.Component:
             ),
         ),
         barra="acceso",
+    )
+
+
+@rx.page(route="/login", title="Entrar · Demeter", on_load=AuthState.redirect_if_logged_in)
+def login() -> rx.Component:
+    return acceso(
+        "Acceso · técnicos y agricultores",
+        rx.el.h1("Entra a ", rx.el.em("tu panel."), class_name="pl4__h"),
+        _formulario(),
+        pie=rx.el.div(rx.el.span("Demo: tecnico / demo1234", class_name="pl4__demo"), class_name="pl4__dash"),
     )
 
 

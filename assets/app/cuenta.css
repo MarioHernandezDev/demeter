@@ -1,0 +1,33 @@
+/* Mi cuenta (/cuenta). Misma cabecera y tarjetas que el panel (parcela.css); solo añade los formularios.
+   Colores y radios del tema (--dm-*, demeter/theme.py): el modo oscuro lo cambia assets/proto/tema.css. */
+
+.cu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; align-items: start; }
+.cu-card { display: grid; gap: 16px; padding: 22px; border-radius: var(--dm-radio); background: var(--dm-papel-2); }
+.cu-card h2 { margin: 0; font: 500 12px var(--dm-fuente-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--dm-tinta-suave); }
+.cu-card--peligro { background: transparent; border: 1px solid var(--dm-linea); }
+.cu-card--peligro h2 { color: var(--dm-acento); }
+
+.cu-form { display: grid; gap: 14px; }
+.cu-field { display: grid; gap: 6px; }
+.cu-field label { font: 12px var(--dm-fuente-mono); letter-spacing: .04em; color: var(--dm-tinta-suave); }
+.cu-field input { width: 100%; min-width: 0; height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--dm-linea);
+  background: transparent; color: var(--dm-tinta); font: 16px var(--dm-fuente-sans); }
+.cu-field input:focus-visible { outline: 2px solid var(--dm-tinta); outline-offset: 1px; }
+.cu-help { margin: 0; font-size: 13px; line-height: 1.45; color: var(--dm-tinta-suave); }
+
+.cu-btn { justify-self: start; height: 44px; padding: 0 22px; }
+.cu-btn[disabled] { opacity: .6; cursor: default; }
+.cu-btn--peligro { background: var(--dm-acento); border-color: var(--dm-acento); color: #fff; }
+
+/* error y aviso de la última acción: sin contenido no ocupan sitio (ni el hueco entre bloques) */
+.cu-msg:empty { display: none; }
+.cu-err, .cu-ok { margin: 0; padding: 12px 16px; border-radius: 12px; font-size: 14px; font-weight: 500; }
+.cu-err { color: var(--dm-acento); background: var(--dm-acento-suave); }
+.cu-ok { color: var(--dm-ok-texto); background: var(--dm-papel-2); }
+
+.cu-salir { display: flex; }
+
+@media (max-width: 760px) {
+  .cu-card { padding: 18px; }
+  .cu-btn { justify-self: stretch; }
+}

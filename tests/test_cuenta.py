@@ -315,7 +315,35 @@ def test_los_formularios_mandan_los_campos_que_lee_el_estado():
         html = str(pagina())
         for campo in campos:
             assert f'name:"{campo}"' in html, f"{pagina.__name__}: falta el campo {campo}"
-        assert "cuenta-err" in html and "alert" in html  # el error se anuncia a los lectores de pantalla
+        # el error se anuncia a los lectores de pantalla (Demetreo comenta el de las pantallas de acceso)
+        assert ("cu-msg" if pagina is paginas.cuenta else "pl4-err") in html and "alert" in html
+
+
+def test_el_login_enlaza_con_registro_y_recuperar_y_la_barra_con_mi_cuenta():
+    from demeter.components.layout import layout
+    from demeter.pages import login as pagina_login
+
+    html = str(pagina_login.login())
+    assert 'to:"/recuperar"' in html and 'to:"/registro"' in html
+    assert "Reenviar el correo de verificaci" in html and 'to:"/verificar"' in html
+    assert 'to:"/cuenta"' in str(layout(barra="app"))
+
+
+def test_las_pantallas_de_acceso_comparten_la_escena_del_login():
+    """Registro, recuperar… usan la misma caja, fondo y Demetreo que entrar: un solo sitio que mantener."""
+    from demeter.pages import cuenta as paginas
+
+    for pagina in (paginas.registro, paginas.recuperar, paginas.restablecer, paginas.verificar, paginas.confirmar_correo):
+        html = str(pagina())
+        assert "av-wrap" in html and "pl4__box" in html and "demetreo-1.webp" in html, pagina.__name__
+
+
+def test_demetreo_no_exige_campos_de_usuario_ni_contraseña():
+    """Las pantallas sin esos campos (recuperar, verificar…) no deben romper el script de Demetreo."""
+    from pathlib import Path
+
+    js = (Path(__file__).resolve().parent.parent / "assets" / "login" / "demetreo.js").read_text(encoding="utf-8")
+    assert "if (!el) return;" in js and "if (pass) typeWatch.observe" in js
 
 
 # ---------------------------------------------------------------- IP real para los límites

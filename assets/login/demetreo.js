@@ -1,4 +1,6 @@
-// Demetreo en el login (/login). Solo decoración: el formulario lo gestiona AuthState en Reflex.
+// Demetreo en el login y en las pantallas de cuenta (registro, recuperar…). Solo decoración: los
+// formularios los gestionan AuthState y CuentaState en Reflex. Los campos son opcionales: en una
+// pantalla sin usuario o sin contraseña, Demetreo solo sigue al puntero y comenta los errores.
 //  - Los ojos siguen al puntero; al escribir el usuario siguen el texto.
 //  - Contraseña enfocada: se tapa los ojos. Con «Mostrar»: baja una mano y espía con un ojo.
 //  - Enviar con datos: rebote contento. Si llega un error (cambia el <p role="alert">): ¡ups!
@@ -13,7 +15,7 @@ if (wrap && svg) {
   const bounce = $("av-bounce"), mouth = $("av-mouth"), bubble = $("av-bubble");
   const bText = $("av-bubble-text");
   const user = $("pl4-username"), pass = $("pl4-password"), ojo = $("pl4-ojo"), err = $("pl4-err");
-  const form = pass?.closest("form");
+  const form = (pass || user || err)?.closest("form");
   const pupils = [...svg.querySelectorAll(".pupil")];
   const browL = svg.querySelector(".eyebrow-left"), browR = svg.querySelector(".eyebrow-right");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -22,7 +24,7 @@ if (wrap && svg) {
   let passFocus = false, passVisible = false, userFocus = false;
   let bubbleT = 0, mouthT = 0, raf = 0, px = 0, py = 0;
   const off = [];
-  const on = (el, ev, fn, opts) => { el.addEventListener(ev, fn, opts); off.push(() => el.removeEventListener(ev, fn, opts)); };
+  const on = (el, ev, fn, opts) => { if (!el) return; el.addEventListener(ev, fn, opts); off.push(() => el.removeEventListener(ev, fn, opts)); };
 
   // Variante oculta (display: none) → no hay geometría: no se hace nada.
   const visible = () => svg.getClientRects().length > 0;
@@ -118,7 +120,7 @@ if (wrap && svg) {
     if (pass.type !== want) pass.type = want;
   };
   const typeWatch = new MutationObserver(syncType);
-  typeWatch.observe(pass, { attributes: true, attributeFilter: ["type"] });
+  if (pass) typeWatch.observe(pass, { attributes: true, attributeFilter: ["type"] });
   off.push(() => typeWatch.disconnect());
   on(pass, "input", () => {
     syncType();

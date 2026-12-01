@@ -1,50 +1,65 @@
 """Pantallas de cuenta: registro, recuperar contraseña, verificar el correo y «mi cuenta».
 
-Son **funcionales y sencillas a propósito**: todo lo que hacen sale de ``CuentaState``
-(``demeter/state/cuenta.py``). Reutilizan la caja de cristal del login (``assets/login/login.css``) para
-que no desentonen, pero sin Demetreo ni fondo animado: quien lleve la interfaz las viste como quiera
-sin tocar la lógica. Qué pinta cada una y qué variables lee, en ``docs/cuenta-interfaz.md``.
+Todo lo que hacen sale de ``CuentaState`` (``demeter/state/cuenta.py``). Su aspecto sigue al resto de la app:
 
-| Ruta                | Quién la abre                             | Sesión |
-|---------------------|-------------------------------------------|--------|
-| ``/registro``       | enlace «Crear cuenta» del login           | no     |
-| ``/recuperar``      | enlace «¿Has olvidado tu contraseña?»     | no     |
-| ``/restablecer``    | enlace del correo de recuperar            | no     |
-| ``/verificar``      | enlace del correo de bienvenida           | no     |
-| ``/confirmar-correo`` | enlace del correo de «cambiar correo»   | no     |
-| ``/cuenta``         | menú de usuario / Ajustes                 | sí     |
+- ``/registro``, ``/recuperar``, ``/restablecer``, ``/verificar`` y ``/confirmar-correo`` usan la **escena del
+  login** (fondo Aurora, Demetreo y caja de cristal), igual que entrar: ``login.acceso``.
+- ``/cuenta`` es una pantalla de la app, como el panel: misma cabecera, tarjetas sobre ``papel-2`` y los
+  colores del tema (``assets/app/cuenta.css``).
+
+| Ruta                  | Quién la abre                             | Sesión |
+|-----------------------|-------------------------------------------|--------|
+| ``/registro``         | «Crear cuenta» del login                  | no     |
+| ``/recuperar``        | «¿Has olvidado tu contraseña?» del login  | no     |
+| ``/restablecer``      | enlace del correo de recuperar            | no     |
+| ``/verificar``        | enlace del correo de bienvenida           | no     |
+| ``/confirmar-correo`` | enlace del correo de «cambiar correo»     | no     |
+| ``/cuenta``           | el nombre de usuario de la barra          | sí     |
 """
 
 import reflex as rx
 
+from demeter.components import prototipo
 from demeter.components.layout import layout
+from demeter.pages.login import acceso
 from demeter.state.cuenta import PASSWORD_MAX, PASSWORD_MIN, CuentaState
 
 
-# ---------------------------------------------------------------- piezas
+# ---------------------------------------------------------------- piezas de la escena de acceso
 
-def _campo(etiqueta: str, id_: str, nombre: str, tipo: str = "text", auto: str = "off", **extra) -> rx.Component:
-    """Etiqueta + campo. ``name`` es el que lee el estado en ``form_data``."""
+def _campo(etiqueta: str, id_: str, nombre: str, tipo: str = "text", auto: str = "off",
+           extra: rx.Component | None = None, **atributos) -> rx.Component:
+    """Etiqueta + campo con el estilo del login. ``name`` es el que lee el estado en ``form_data``."""
     return rx.el.div(
         rx.el.label(etiqueta, html_for=id_, class_name="pl-label"),
         rx.el.div(
             rx.el.input(
                 id=id_, name=nombre, type=tipo, auto_complete=auto, spell_check=False, auto_capitalize="none",
                 aria_invalid=rx.cond(CuentaState.error != "", "true", "false"),
-                aria_describedby="cuenta-err", class_name="pl-input", **extra,
+                aria_describedby="pl4-err", class_name="pl-input", **atributos,
             ),
+            extra if extra is not None else rx.fragment(),
             class_name="pl-control",
         ),
         class_name="pl-field",
     )
 
 
-def _mensajes() -> rx.Component:
-    """El error (rojo, anunciado a lectores de pantalla) y el aviso de «todo bien»."""
-    return rx.fragment(
-        rx.el.p(CuentaState.error, id="cuenta-err", class_name="pl-err", role="alert"),
-        rx.cond(CuentaState.aviso != "", rx.el.p(CuentaState.aviso, id="cuenta-ok", class_name="pl-kick", role="status")),
+def _mostrar() -> rx.Component:
+    """«Mostrar» de la contraseña: lo gestiona ``demetreo.js`` (cambia el tipo y la pose de Demetreo)."""
+    return rx.el.button(
+        "Mostrar", type="button", id="pl4-ojo", aria_pressed="false", aria_controls="pl4-password",
+        class_name="pl4__ojo",
     )
+
+
+def _error() -> rx.Component:
+    """El error, anunciado a lectores de pantalla. Demetreo lo comenta al aparecer (``id="pl4-err"``)."""
+    return rx.el.p(CuentaState.error, id="pl4-err", class_name="pl-err", role="alert")
+
+
+def _aviso() -> rx.Component:
+    return rx.cond(CuentaState.aviso != "", rx.el.p(CuentaState.aviso, id="pl4-ok", class_name="pl-ok", role="status"))
 
 
 def _boton(texto: str, cargando: str) -> rx.Component:
@@ -54,42 +69,30 @@ def _boton(texto: str, cargando: str) -> rx.Component:
     )
 
 
+def _boton_enlace(texto: str, href: str) -> rx.Component:
+    return rx.el.a(texto, href=href, class_name="pl4__btn")
+
+
 def _enlace(texto: str, href: str) -> rx.Component:
-    return rx.el.a(texto, href=href, class_name="pl-kick", style={"textDecoration": "underline"})
-
-
-def _caja(kicker: str, titulo: str, *contenido: rx.Component) -> rx.Component:
-    return rx.el.main(
-        rx.el.section(
-            rx.el.div(
-                rx.el.div(
-                    rx.el.div(
-                        rx.el.p(kicker, class_name="pl-kick"),
-                        rx.el.h1(titulo, class_name="pl4__h"),
-                        *contenido,
-                        class_name="pl4__body",
-                    ),
-                    class_name="pl4__box",
-                ),
-                class_name="pl4__right",
-            ),
-            class_name="pl4", style={"gridTemplateColumns": "minmax(0, 1fr)"},
-        ),
-        class_name="pl-login", id="top",
-    )
-
-
-def _pagina(contenido: rx.Component, barra: str = "acceso", activa: str = "") -> rx.Component:
-    return layout(
-        rx.el.link(rel="stylesheet", href="/proto/proto.css"),
-        rx.el.link(rel="stylesheet", href="/login/login.css"),
-        contenido,
-        barra=barra, activa=activa,
-    )
+    return rx.el.a(texto, href=href, class_name="pl4__link")
 
 
 def _form(on_submit, *hijos: rx.Component) -> rx.Component:
     return rx.el.form(*hijos, on_submit=on_submit, class_name="pl4__form", no_validate=True)
+
+
+def _titulo(antes: str, em: str) -> rx.Component:
+    """«Crea tu *cuenta.*»: el titular del login, con la cursiva de acento."""
+    return rx.el.h1(antes, rx.el.em(em), class_name="pl4__h")
+
+
+def _ayuda(texto: str) -> rx.Component:
+    return rx.el.p(texto, class_name="pl-help")
+
+
+def _pie(*hijos: rx.Component) -> rx.Component:
+    """La franja oscura de abajo de la caja (la del «Demo: tecnico / demo1234» del login)."""
+    return rx.el.div(*hijos, class_name="pl4__dash")
 
 
 # ---------------------------------------------------------------- registro
@@ -98,24 +101,26 @@ def _form(on_submit, *hijos: rx.Component) -> rx.Component:
 def registro() -> rx.Component:
     formulario = _form(
         CuentaState.registrar,
-        _campo("Usuario", "reg-username", "username", auto="username"),
+        _campo("Usuario", "pl4-username", "username", auto="username"),
         _campo("Correo", "reg-email", "email", "email", "email"),
-        _campo("Contraseña", "reg-password", "password", "password", "new-password"),
-        rx.el.p(f"De {PASSWORD_MIN} a {PASSWORD_MAX} caracteres.", class_name="pl-kick"),
+        _campo("Contraseña", "pl4-password", "password", "password", "new-password", extra=_mostrar()),
+        _ayuda(f"De {PASSWORD_MIN} a {PASSWORD_MAX} caracteres."),
         _campo("Repite la contraseña", "reg-password2", "password2", "password", "new-password"),
-        _mensajes(),
+        _error(),
         _boton("Crear cuenta", "Creando…"),
     )
-    return _pagina(_caja(
-        "Cuenta nueva", "Crea tu cuenta",
-        rx.cond(
-            ~CuentaState.registro_abierto,
-            rx.el.p("El registro está cerrado: pide a un administrador que te cree la cuenta.", class_name="pl-err"),
-            rx.cond(CuentaState.hecho, rx.fragment(_mensajes(), _enlace("Ir a entrar", "/login")), formulario),
-        ),
-        rx.el.p("Tu cuenta nueva será de solo lectura hasta que un administrador te cambie el rol.", class_name="pl-kick"),
-        _enlace("Ya tengo cuenta", "/login"),
-    ))
+    hecho = rx.fragment(_aviso(), _boton_enlace("Ir a entrar", "/login"))
+    cerrado = rx.el.p(
+        "El registro está cerrado: pide a un administrador que te cree la cuenta.", class_name="pl-err", role="alert",
+    )
+    return acceso(
+        "Cuenta nueva",
+        _titulo("Crea tu ", "cuenta."),
+        rx.cond(~CuentaState.registro_abierto, cerrado, rx.cond(CuentaState.hecho, hecho, formulario)),
+        _ayuda("Tu cuenta empieza en solo lectura: un administrador te cambia el rol cuando haga falta."),
+        saludo="¡Bienvenido a Demeter!",
+        pie=_pie(rx.el.span("¿Ya tienes cuenta?", class_name="pl4__demo"), _enlace("Entrar", "/login")),
+    )
 
 
 # ---------------------------------------------------------------- recuperar y restablecer
@@ -124,32 +129,38 @@ def registro() -> rx.Component:
 def recuperar() -> rx.Component:
     formulario = _form(
         CuentaState.pedir_recuperacion,
-        _campo("Correo de tu cuenta", "rec-email", "email", "email", "email"),
-        _mensajes(),
+        _campo("Correo de tu cuenta", "pl4-username", "email", "email", "email"),
+        _error(),
         _boton("Enviarme el enlace", "Enviando…"),
     )
-    return _pagina(_caja(
-        "Recuperar acceso", "¿Olvidaste tu contraseña?",
-        rx.el.p("Escribe el correo de tu cuenta y te enviamos un enlace para elegir otra (vale 1 hora).", class_name="pl-kick"),
-        rx.cond(CuentaState.hecho, _mensajes(), formulario),
-        _enlace("Volver a entrar", "/login"),
-    ))
+    return acceso(
+        "Recuperar acceso",
+        _titulo("¿Olvidaste tu ", "contraseña?"),
+        _ayuda("Escribe el correo de tu cuenta y te enviamos un enlace para elegir otra. Vale 1 hora."),
+        rx.cond(CuentaState.hecho, rx.fragment(_aviso(), _ayuda("Revisa también la carpeta de spam.")), formulario),
+        saludo="Tranquilo, lo arreglamos",
+        pie=_pie(_enlace("Volver a entrar", "/login")),
+    )
 
 
 @rx.page(route="/restablecer", title="Nueva contraseña · Demeter", on_load=CuentaState.abrir)
 def restablecer() -> rx.Component:
     formulario = _form(
         CuentaState.restablecer,
-        _campo("Contraseña nueva", "res-password", "password", "password", "new-password"),
+        _campo("Contraseña nueva", "pl4-password", "password", "password", "new-password", extra=_mostrar()),
+        _ayuda(f"De {PASSWORD_MIN} a {PASSWORD_MAX} caracteres."),
         _campo("Repite la contraseña", "res-password2", "password2", "password", "new-password"),
-        _mensajes(),
+        _error(),
         _boton("Cambiar contraseña", "Guardando…"),
     )
-    return _pagina(_caja(
-        "Recuperar acceso", "Elige una contraseña nueva",
-        rx.cond(CuentaState.hecho, rx.fragment(_mensajes(), _enlace("Entrar", "/login")), formulario),
+    return acceso(
+        "Recuperar acceso",
+        _titulo("Elige una ", "contraseña nueva."),
+        rx.cond(CuentaState.hecho, rx.fragment(_aviso(), _boton_enlace("Entrar", "/login")), formulario),
         rx.cond(CuentaState.error != "", _enlace("Pedir otro enlace", "/recuperar")),
-    ))
+        saludo="¡Casi lo tienes!",
+        pie=_pie(_enlace("Volver a entrar", "/login")),
+    )
 
 
 # ---------------------------------------------------------------- verificar y confirmar el correo
@@ -159,69 +170,167 @@ def verificar() -> rx.Component:
     """Con ``?token=`` verifica solo y te lleva al panel. Sin él (o con un enlace caducado), ofrece reenviarlo."""
     reenviar = _form(
         CuentaState.reenviar_verificacion,
-        _campo("Correo con el que te registraste", "ver-email", "email", "email", "email"),
+        _ayuda("¿No te llegó el correo, o el enlace caducó? Te enviamos otro."),
+        _campo("Correo con el que te registraste", "pl4-username", "email", "email", "email"),
+        _error(),
         _boton("Enviarme otro enlace", "Enviando…"),
     )
-    return _pagina(_caja(
-        "Tu correo", "Verifica tu correo",
-        rx.cond(CuentaState.loading, rx.el.p("Comprobando el enlace…", class_name="pl-kick", role="status")),
-        _mensajes(),
-        rx.cond(CuentaState.hecho & (CuentaState.error == ""), rx.fragment(), reenviar),
-        _enlace("Volver a entrar", "/login"),
-    ))
+    return acceso(
+        "Tu correo",
+        _titulo("Verifica tu ", "correo."),
+        rx.cond(
+            CuentaState.loading,
+            _ayuda("Comprobando el enlace…"),
+            rx.cond(CuentaState.hecho, _aviso(), reenviar),
+        ),
+        saludo="Un momento, compruebo tu enlace",
+        pie=_pie(_enlace("Volver a entrar", "/login")),
+    )
 
 
 @rx.page(route="/confirmar-correo", title="Confirmar correo · Demeter", on_load=CuentaState.confirmar_cambio_correo)
 def confirmar_correo() -> rx.Component:
-    return _pagina(_caja(
-        "Tu cuenta", "Confirmar correo nuevo",
-        rx.cond(CuentaState.loading, rx.el.p("Comprobando el enlace…", class_name="pl-kick", role="status")),
-        _mensajes(),
-        _enlace("Ir a entrar", "/login"),
-    ))
+    return acceso(
+        "Tu cuenta",
+        _titulo("Confirma tu ", "correo nuevo."),
+        rx.cond(CuentaState.loading, _ayuda("Comprobando el enlace…")),
+        _error(),
+        _aviso(),
+        rx.cond(CuentaState.loading, rx.fragment(), _boton_enlace("Ir a entrar", "/login")),
+        saludo="Un momento, compruebo tu enlace",
+        pie=_pie(_enlace("Volver al inicio", "/")),
+    )
 
 
-# ---------------------------------------------------------------- mi cuenta
+# ---------------------------------------------------------------- mi cuenta (pantalla de la app)
+
+ROLES = {"admin": "Administrador", "tecnico": "Técnico", "lector": "Lector"}
+ROL_AYUDA = {
+    "admin": "Puedes todo: cambiar umbrales, crear parcelas y gestionar usuarios.",
+    "tecnico": "Puedes editar el terreno, marcar alertas y programar riegos.",
+    "lector": "Solo puedes ver. Pide a un administrador que te dé más permisos si los necesitas.",
+}
+
+
+def _campo_app(etiqueta: str, id_: str, nombre: str, tipo: str = "text", auto: str = "off", **atributos) -> rx.Component:
+    return rx.el.div(
+        rx.el.label(etiqueta, html_for=id_),
+        rx.el.input(
+            id=id_, name=nombre, type=tipo, auto_complete=auto, spell_check=False, auto_capitalize="none",
+            aria_describedby="cu-msg", **atributos,
+        ),
+        class_name="cu-field",
+    )
+
+
+def _boton_app(texto: str, cargando: str, peligro: bool = False) -> rx.Component:
+    return rx.el.button(
+        rx.cond(CuentaState.loading, cargando, texto),
+        type="submit", disabled=CuentaState.loading,
+        class_name="pill pill--ink cu-btn" + (" cu-btn--peligro" if peligro else ""),
+    )
+
+
+def _tarjeta(titulo: str, *hijos: rx.Component, peligro: bool = False) -> rx.Component:
+    return rx.el.section(
+        rx.el.h2(titulo), *hijos,
+        class_name="cu-card" + (" cu-card--peligro" if peligro else ""),
+    )
+
+
+def _cabecera() -> rx.Component:
+    rol = rx.match(
+        CuentaState.perfil_rol, *[(k, v) for k, v in ROLES.items()], CuentaState.perfil_rol,
+    )
+    ayuda = rx.match(CuentaState.perfil_rol, *[(k, v) for k, v in ROL_AYUDA.items()], "")
+    return rx.el.header(
+        rx.el.div(
+            rx.el.h1(CuentaState.perfil_usuario),
+            rx.el.p(ayuda, class_name="pd-cab__lugar"),
+        ),
+        rx.el.div(
+            rx.el.span(rx.el.i(), rol, class_name="pd-estado"),
+            rx.cond(
+                CuentaState.perfil_verificado,
+                rx.el.span(rx.el.i(), "Correo verificado", class_name="pd-estado"),
+                rx.el.span(rx.el.i(), "Correo sin verificar", class_name="pd-estado warn"),
+            ),
+            class_name="pd-cab__meta",
+        ),
+        class_name="pd-cab",
+    )
+
+
+def _mensajes_app() -> rx.Component:
+    """Error y aviso de la última acción, juntos y anunciados a lectores de pantalla."""
+    return rx.el.div(
+        rx.cond(CuentaState.error != "", rx.el.p(CuentaState.error, class_name="cu-err", role="alert")),
+        rx.cond(CuentaState.aviso != "", rx.el.p(CuentaState.aviso, class_name="cu-ok", role="status")),
+        id="cu-msg", class_name="cu-msg",
+    )
+
+
+def _contenido_cuenta() -> rx.Component:
+    datos = _tarjeta(
+        "Tus datos",
+        rx.el.form(
+            _campo_app("Usuario", "cta-username", "username", auto="username", default_value=CuentaState.perfil_usuario),
+            _campo_app("Correo", "cta-email", "email", "email", "email", default_value=CuentaState.perfil_correo),
+            rx.cond(
+                CuentaState.correo_pendiente,
+                rx.el.p("Falta confirmar el correo nuevo: abre el enlace que te hemos enviado. Mientras, sigue "
+                        "valiendo el actual.", class_name="cu-help"),
+                rx.el.p("Si cambias el correo, te enviamos un enlace al nuevo para confirmarlo.", class_name="cu-help"),
+            ),
+            _boton_app("Guardar cambios", "Guardando…"),
+            on_submit=CuentaState.guardar_perfil, class_name="cu-form", no_validate=True,
+        ),
+    )
+    clave = _tarjeta(
+        "Contraseña",
+        rx.el.form(
+            _campo_app("Contraseña actual", "cta-actual", "actual", "password", "current-password"),
+            _campo_app("Contraseña nueva", "cta-password", "password", "password", "new-password"),
+            _campo_app("Repite la contraseña nueva", "cta-password2", "password2", "password", "new-password"),
+            rx.el.p(f"De {PASSWORD_MIN} a {PASSWORD_MAX} caracteres. Al cambiarla se cierran tus otras sesiones.",
+                    class_name="cu-help"),
+            _boton_app("Cambiar contraseña", "Guardando…"),
+            on_submit=CuentaState.cambiar_password, class_name="cu-form", no_validate=True,
+        ),
+    )
+    baja = _tarjeta(
+        "Eliminar cuenta",
+        rx.el.form(
+            rx.el.p("Esto borra tu cuenta para siempre y no se puede deshacer. Si prefieres algo reversible, pide a "
+                    "un administrador que te dé de baja.", class_name="cu-help"),
+            _campo_app("Tu contraseña, para confirmar", "cta-baja", "password", "password", "current-password"),
+            _boton_app("Eliminar mi cuenta", "Eliminando…", peligro=True),
+            on_submit=CuentaState.eliminar_cuenta, class_name="cu-form", no_validate=True,
+        ),
+        peligro=True,
+    )
+    return rx.fragment(
+        rx.el.nav(rx.el.a("Ajustes", href="/ajustes"), " › Mi cuenta", class_name="pd__migas", aria_label="Migas"),
+        _cabecera(),
+        _mensajes_app(),
+        rx.el.div(datos, clave, baja, class_name="cu-grid"),
+        rx.el.div(rx.el.a("Cerrar sesión", href="/salir", class_name="pill"), class_name="cu-salir"),
+    )
+
 
 @rx.page(route="/cuenta", title="Mi cuenta · Demeter", on_load=CuentaState.abrir_cuenta)
 def cuenta() -> rx.Component:
-    datos = _form(
-        CuentaState.guardar_perfil,
-        _campo("Usuario", "cta-username", "username", auto="username", default_value=CuentaState.perfil_usuario),
-        _campo("Correo", "cta-email", "email", "email", "email", default_value=CuentaState.perfil_correo),
-        rx.cond(
-            CuentaState.correo_pendiente,
-            rx.el.p("Falta confirmar el correo nuevo: abre el enlace que te hemos enviado.", class_name="pl-kick"),
-        ),
-        rx.cond(~CuentaState.perfil_verificado, rx.el.p("Tu correo aún no está verificado.", class_name="pl-err")),
-        _boton("Guardar cambios", "Guardando…"),
-    )
-    clave = _form(
-        CuentaState.cambiar_password,
-        _campo("Contraseña actual", "cta-actual", "actual", "password", "current-password"),
-        _campo("Contraseña nueva", "cta-password", "password", "password", "new-password"),
-        _campo("Repite la contraseña nueva", "cta-password2", "password2", "password", "new-password"),
-        _boton("Cambiar contraseña", "Guardando…"),
-    )
-    baja = _form(
-        CuentaState.eliminar_cuenta,
-        rx.el.p("Esto borra tu cuenta para siempre. Para confirmarlo, escribe tu contraseña.", class_name="pl-kick"),
-        _campo("Contraseña", "cta-baja", "password", "password", "current-password"),
-        rx.el.button("Eliminar mi cuenta", type="submit", disabled=CuentaState.loading, class_name="pl4__btn"),
-    )
-    return _pagina(
-        _caja(
-            "Mi cuenta", "Tus datos",
-            rx.el.p(
-                CuentaState.perfil_usuario, " · rol: ", CuentaState.perfil_rol, class_name="pl-kick", id="cta-resumen",
+    return layout(
+        *prototipo.hojas(),
+        rx.el.link(rel="stylesheet", href="/app/parcela.css"),
+        rx.el.link(rel="stylesheet", href="/app/cuenta.css"),
+        rx.el.main(
+            rx.el.section(
+                rx.el.div(_contenido_cuenta(), class_name="page__in pd cu"),
+                class_name="page page--top",
             ),
-            _mensajes(),
-            datos,
-            rx.el.h2("Cambiar contraseña", class_name="pl-kick"),
-            clave,
-            rx.el.h2("Eliminar cuenta", class_name="pl-kick"),
-            baja,
-            _enlace("Cerrar sesión", "/salir"),
+            id="top",
         ),
-        barra="app", activa="/ajustes",
+        prototipo.preparar("app has-tabs p-cuenta datos-reales", scripts=("mascota.js",)),
+        activa="/ajustes",
     )
