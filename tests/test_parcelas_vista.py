@@ -157,7 +157,7 @@ def test_lluvia():
 def test_spark():
     s = v.spark([34, 30, 26, 22, 19], 25, 60)
     assert len(s["puntos"].split()) == 5 and s["umbral_y"] > 0
-    assert v.spark([19]) == {"puntos": "", "umbral_y": -1}
+    assert v.spark([19]) == {"puntos": "", "umbral_y": -1, "hueco": ""}
 
 
 def test_foto_por_cultivo():

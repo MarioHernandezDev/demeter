@@ -257,7 +257,7 @@ def test_la_lista_y_el_flip_conocen_el_modo(html):
     assert "data-modo" in html
     assert "dataset.modo" in (raiz / "parcelas.js").read_text(encoding="utf-8")
     css = (raiz / "parcelas.css").read_text(encoding="utf-8")
-    assert ".parc-fila__btn" in css and "height: 52px" in css
+    assert ".parc-fila__btn" in css and "height: 50px" in css
 
 
 # ---------------------------------------------------------------------------------------- selector de cultivo
