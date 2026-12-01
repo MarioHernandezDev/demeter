@@ -111,7 +111,7 @@
   // y puntos de tinta con alfa baja (tramado Bayer 8×8). Mientras no hay mapa legible el dibujo es procedural:
   // curvas de nivel finas de un campo de ruido suave más una trama muy leve; si el canvas de MapLibre ya se
   // puede leer cuando empieza, el tramado sale de su luminancia. Al irse la pantalla de carga un frente
-  // circular avanza desde el centro hacia los bordes (~800 ms, salida fuerte): dentro de él el mapa queda
+  // circular avanza desde el centro hacia los bordes (~1,4 s, salida suave): dentro de él el mapa queda
   // nítido; fuera, la niebla se afina con la celda bajando 8 → 4 → 2 px y se disuelve. Es una animación por
   // tiempo: no espera al mapa y siempre termina quitando el canvas.
   const BAYER = (() => {
@@ -194,7 +194,7 @@
   function revelado() {
     const cont = $(".parc-mapa");
     if (!cont || quieto()) return false;
-    const W = cont.clientWidth, H = cont.clientHeight, CEL = 2, DUR = 800;
+    const W = cont.clientWidth, H = cont.clientHeight, CEL = 2, DUR = 1400;
     if (W < 40 || H < 40) return false;
     const w = Math.ceil(W / CEL), h = Math.ceil(H / CEL);
     const cv = document.createElement("canvas");
@@ -253,7 +253,7 @@
     const cuadro = (ahora) => {
       if (fin || !vivo) return;
       if (!t0) t0 = ahora;
-      const t = Math.min(1, (ahora - t0) / DUR), p = 1 - Math.pow(1 - t, 3); // salida fuerte
+      const t = Math.min(1, (ahora - t0) / DUR), p = 1 - Math.pow(1 - t, 2); // salida suave: el frente se ve avanzar
       dibujar(p);
       // la cascada de paneles entra cuando el frente ya ha recorrido ~40 %
       if (!suelta && p >= .4) { suelta = true; soltarEntrada(); }
