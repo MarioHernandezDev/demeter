@@ -1,0 +1,127 @@
+"""Reglas del asistente «Añadir parcela» que no necesitan servidor."""
+
+from demeter.api import schemas as s
+from demeter.api.geo import rectangle
+from demeter.state.parcela_nueva import (
+    CON_PARCELA, PASOS, UMBRAL_DUDA, aplicar_ajuste, cuerpo, cuerpo_terreno, cultivo_final, faltan, formato_area, muros_de_deteccion,
+    muros_guardados, por_revisar,
+)
+
+
+def test_cultivo_final_usa_el_texto_libre_con_otro():
+    assert cultivo_final("mango", "kiwi") == "mango"
+    assert cultivo_final("otro", "  kiwi ") == "kiwi"
+    assert cultivo_final("otro", "") == ""
+
+
+def test_faltan_dice_lo_que_falta_en_una_frase():
+    assert faltan("A", "B", "C") == ""
+    assert faltan("", "B", "C") == "Falta el nombre"
+    assert faltan(" ", "", "C") == "Falta el nombre y el municipio o paraje"
+    assert faltan("", "", "") == "Falta el nombre, el municipio o paraje y el cultivo"
+
+
+def test_el_cuerpo_cumple_el_esquema_de_la_api():
+    boundary = rectangle(36.75, -3.53, 100, 60).model_dump()
+    b = cuerpo("  Huerta ", "Motril", "aguacate", boundary)
+    p = s.ParcelCreate(**b)
+    assert p.name == "Huerta" and p.boundary is not None
+
+
+def test_formato_area():
+    assert formato_area(9600) == "9.600 m²"
+    assert formato_area(18200) == "1,82 ha"
+    assert formato_area(20000) == "2 ha"
+
+
+# ---------------------------------------------------------------- paso «Bancales» (fase 3)
+LINEA = [[-3.53, 36.75], [-3.529, 36.75]]
+
+
+def test_los_bancales_van_entre_datos_y_listo():
+    assert PASOS.index("datos") < PASOS.index("bancales") < PASOS.index("listo")
+
+
+def test_muros_de_deteccion_tienen_id_origen_y_descartan_los_cortos():
+    r = {"muros": [{"coordinates": LINEA, "conf": 0.9}, {"coordinates": LINEA[:1], "conf": 1}, {"coordinates": LINEA, "conf": 0.4}]}
+    m = muros_de_deteccion(r)
+    assert [x["id"] for x in m] == ["a0", "a2"]
+    assert all(x["origen"] == "auto" and x["revisado"] is False for x in m)
+    assert muros_de_deteccion({}) == []
+
+
+def test_por_revisar_cuenta_solo_los_dudosos_sin_revisar():
+    muros = [
+        {"id": "a", "origen": "auto", "conf": UMBRAL_DUDA - 0.01, "revisado": False},
+        {"id": "b", "origen": "auto", "conf": UMBRAL_DUDA - 0.2, "revisado": True},
+        {"id": "c", "origen": "auto", "conf": UMBRAL_DUDA, "revisado": False},
+        {"id": "d", "origen": "manual", "conf": 0.1, "revisado": False},
+    ]
+    assert por_revisar(muros) == 1
+
+
+def test_aplicar_ajuste_solo_cambia_los_que_se_movieron():
+    muros = [
+        {"id": "a", "coordinates": LINEA, "origen": "auto", "conf": 0.5, "revisado": False},
+        {"id": "b", "coordinates": LINEA, "origen": "manual", "conf": 1, "revisado": True},
+        {"id": "c", "coordinates": LINEA, "origen": "auto", "conf": 0.9, "revisado": False},
+    ]
+    nueva = [[-3.53, 36.7501], [-3.529, 36.7501]]
+    r = {"muros": [{"coordinates": nueva, "movido_m": 1.2}, {"coordinates": LINEA, "movido_m": 0.0}]}
+    salida = aplicar_ajuste(muros, ["a", "b"], r)
+    assert salida[0]["coordinates"] == nueva and salida[0]["origen"] == "ajustado" and salida[0]["revisado"] is True
+    assert salida[1] == muros[1]  # sin escalón cerca: no se toca
+    assert salida[2] == muros[2]  # no se pidió
+    assert por_revisar(salida) == 0
+
+
+def test_send_admite_un_timeout_propio(monkeypatch):
+    import asyncio
+
+    from demeter.state import api
+
+    visto = {}
+
+    class Resp:
+        status_code = 200
+        content = b"{}"
+
+        def json(self):
+            return {}
+
+    async def pedir(method, path, token, **kwargs):
+        visto.update(kwargs)
+        return Resp()
+
+    monkeypatch.setattr(api, "_pedir", pedir)
+    asyncio.run(api.send("POST", "/x", "t", {"a": 1}, timeout=120))
+    assert visto == {"json": {"a": 1}, "timeout": 120}
+    visto.clear()
+    asyncio.run(api.send("POST", "/x", "t", {"a": 1}))
+    assert visto == {"json": {"a": 1}}
+
+
+# ---------------------------------------------------------------- paso «Gemelo 3D» (fase 4)
+def test_el_3d_va_entre_bancales_y_listo_y_necesita_la_parcela():
+    assert PASOS.index("bancales") < PASOS.index("gemelo") < PASOS.index("listo")
+    assert set(CON_PARCELA) == {"bancales", "gemelo", "listo"}
+
+
+def test_cuerpo_terreno_limpia_origen_y_muros_cortos():
+    muros = [
+        {"id": "a0", "coordinates": LINEA, "origen": "auto", "conf": 0.4, "revisado": False},
+        {"id": "m1", "coordinates": LINEA, "origen": "raro"},
+        {"id": "m2", "coordinates": LINEA[:1], "origen": "manual"},
+    ]
+    alturas = [{"punto": [-3.53, 36.75], "cota_m": "2.5"}, {"punto": None, "cota_m": 1}]
+    c = cuerpo_terreno(muros, alturas)
+    assert c == {
+        "muros": [{"coordinates": LINEA, "origen": "auto"}, {"coordinates": LINEA, "origen": "manual"}],
+        "alturas": [{"punto": [-3.53, 36.75], "cota_m": 2.5}],
+    }
+
+
+def test_muros_guardados_vuelven_al_editor_revisados():
+    m = muros_guardados({"muros": [{"coordinates": LINEA, "origen": "ajustado", "altura_m": 1.4}]})
+    assert m == [{"id": "g0", "coordinates": LINEA, "conf": 1.0, "origen": "ajustado", "revisado": True}]
+    assert muros_guardados({}) == []

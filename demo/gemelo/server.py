@@ -16,7 +16,7 @@ import bancales_cv  # detección automática de muros (mismo directorio)
 import dataset_io   # guardado de ejemplos etiquetados (Fase 1 del plan de mejora)
 import relieve      # capa de escalones e imán de muros (MDT02)
 
-PORT = 8765
+PORT = int(__import__("os").environ.get("PORT", 8765))
 UPSTREAM = {
     "/proxy/pnoa-wms": "https://www.ign.es/wms-inspire/pnoa-ma",
     "/proxy/mdt-wcs": "https://servicios.idee.es/wcs-inspire/mdt",

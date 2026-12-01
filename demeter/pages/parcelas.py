@@ -95,13 +95,18 @@ def _cabecera() -> rx.Component:
             ),
             class_name="parc-buscar",
         ),
-        # Dar de alta una parcela necesita POST /api/parcels y dibujar el contorno (C7).
-        rx.el.button(
-            "+ Añadir parcela",
-            type="button",
-            disabled=True,
-            title="Llegará con el mapa de la C7: falta el endpoint POST /api/parcels",
-            class_name="parc-btn parc-btn--verde",
+        # «Añadir parcela»: asistente con el mapa para dibujar el contorno (gemelo digital, fase 1).
+        # Solo admin y técnico pueden dar de alta parcelas; el lector ve el botón apagado.
+        rx.cond(
+            (AuthState.role == "admin") | (AuthState.role == "tecnico"),
+            rx.el.a("+ Añadir parcela", href="/parcelas/nueva", class_name="parc-btn parc-btn--verde"),
+            rx.el.button(
+                "+ Añadir parcela",
+                type="button",
+                disabled=True,
+                title="Solo un técnico o un admin puede añadir parcelas",
+                class_name="parc-btn parc-btn--verde",
+            ),
         ),
         class_name="parc-cab",
     )
