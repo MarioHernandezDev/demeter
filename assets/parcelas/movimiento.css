@@ -85,3 +85,39 @@ html:not(.parc-go) :is(.parc-num, .parc-spark) { animation-play-state: paused; }
    ========================================================================== */
 /* Capa SVG temporal sobre el mapa (la crea y la quita mapa.jsx) */
 .pm__trazo { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+/* ==========================================================================
+   5. Paleta de búsqueda, tachado de tareas y cabezal de la franja de 24 h
+   ========================================================================== */
+/* La paleta crece desde su esquina con blur y sus resultados caen en cascada */
+.parc-pal { transform-origin: 100% 0; scale: .94; translate: 0 -8px; filter: blur(6px);
+  transition: opacity var(--d2) var(--ease-out), scale var(--d2) var(--ease-out), translate var(--d2) var(--ease-out), filter var(--d2) var(--ease-out), visibility 0s linear var(--d2); }
+.parc-pal.is-abierta { scale: 1; translate: 0 0; filter: none; transition-delay: 0s; }
+.parc-pal__cab, .parc-pal__item, .parc-pal__vacio { opacity: 0; translate: 0 8px;
+  transition: opacity var(--d2) var(--ease-out), translate var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out); }
+.parc-pal.is-abierta :is(.parc-pal__cab, .parc-pal__item, .parc-pal__vacio) { opacity: 1; translate: 0 0; transition-delay: calc(20ms + var(--k, 0) * 30ms), calc(20ms + var(--k, 0) * 30ms), 0s; }
+.parc-pal__item:nth-child(2) { --k: 1; }
+.parc-pal__item:nth-child(3) { --k: 2; }
+.parc-pal__item:nth-child(4) { --k: 3; }
+.parc-pal__item:nth-child(5) { --k: 4; }
+.parc-pal__item:nth-child(6) { --k: 5; }
+.parc-pal__item:nth-child(7) { --k: 6; }
+/* El check ya se dibuja (parc-cb) y el tachado crece de izquierda a derecha, no aparece de golpe */
+.parc-tarea__txt { text-decoration: none; background: linear-gradient(var(--p-tinta), var(--p-tinta)) 0 62% / 0 1.5px no-repeat; transition: color var(--d3) var(--ease-out), background-size var(--d4) var(--ease-out); }
+.parc-tarea__txt.is-hecha { text-decoration-color: transparent; background-size: 100% 1.5px; }
+
+
+/* Cabezal de la franja de 24 h: sigue al ratón con inercia (el script mueve su transform) */
+.parc-cabezal { position: absolute; z-index: 40; left: 0; top: 0; width: 2px; margin-left: -1px; opacity: 0; pointer-events: none; transition: opacity var(--d2) var(--ease-out); will-change: transform; }
+.parc-cabezal::before { content: ""; position: absolute; inset: 0; border-radius: 1px; background: var(--p-tinta); opacity: .55; }
+.parc-cabezal.is-on { opacity: 1; }
+.parc-cabezal span { position: absolute; top: calc(100% + 3px); left: 50%; translate: -50% 0; padding: 4px 8px; border-radius: var(--p-pildora); background: var(--p-tinta); color: var(--p-papel);
+  font: 500 11px/1 var(--f-mono); white-space: nowrap; }
+
+/* Con el teclado (abrir la paleta con «/») no hay animación */
+html.parc-tecla :is(.parc-pal, .parc-pal__cab, .parc-pal__item, .parc-pal__vacio) { transition-duration: 0s !important; transition-delay: 0s !important; }
+@media (prefers-reduced-motion: reduce) {
+  .parc-pal { scale: 1; translate: none; filter: none; transition: opacity var(--d2) linear, visibility 0s linear var(--d2); }
+  .parc-pal__cab, .parc-pal__item, .parc-pal__vacio { translate: none; transition: opacity var(--d1) linear, background-color var(--d2) linear; transition-delay: 0s !important; }
+  .parc-tarea__txt { transition: color var(--d1) linear, background-size 1ms; }
+  .parc-cabezal, .parc-cabezal span { transition-duration: 1ms; }
+}

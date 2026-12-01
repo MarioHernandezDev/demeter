@@ -250,4 +250,72 @@
   }
   if (!vigilarLista()) { const o = observar(document.body, { childList: true, subtree: true }, () => { if (vigilarLista()) o.disconnect(); }); }
 
+  // ------------------------------------------------------------------ cabezal de la franja de 24 h y aguacate
+  // Cabezal: una línea que sigue al ratón con inercia sobre las casillas y dice a qué hora corresponde.
+  function cabezal() {
+    const main = $(".parc");
+    if (!main || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    const linea = document.createElement("div");
+    linea.className = "parc-cabezal";
+    linea.setAttribute("aria-hidden", "true");
+    linea.innerHTML = "<span></span>";
+    main.appendChild(linea);
+    limpiar.push(() => linea.remove());
+    const rot = linea.firstChild;
+    let objetivo = 0, x = 0, activo = false, raf = 0, filas = null;
+    const horas = (el) => $$(".parc-tira__horas", el);
+    const fotograma = () => {
+      raf = 0;
+      if (!filas) return;
+      x += (objetivo - x) * (quieto() ? 1 : .28);
+      linea.style.transform = `translateX(${x.toFixed(1)}px)`;
+      if (Math.abs(objetivo - x) > .3) raf = requestAnimationFrame(fotograma);
+    };
+    on(document, "pointermove", (e) => {
+      const panel = e.target.closest && e.target.closest(".parc-tira-panel:not(.parc-tira-panel--hoja)");
+      const hs = panel ? horas(panel) : [];
+      const cel = hs.length ? $$(".parc-hora", hs[0]) : [];
+      if (!panel || !hs.length || cel.length < 2) { if (activo) { activo = false; linea.classList.remove("is-on"); } return; }
+      const a = hs[0].getBoundingClientRect(), b = hs[hs.length - 1].getBoundingClientRect();
+      if (e.clientX < a.left || e.clientX > a.right || e.clientY < a.top - 8 || e.clientY > b.bottom + 8) { if (activo) { activo = false; linea.classList.remove("is-on"); } return; }
+      const i = Math.max(0, Math.min(cel.length - 1, Math.floor(((e.clientX - a.left) / a.width) * cel.length)));
+      const c = cel[i].getBoundingClientRect(), m = main.getBoundingClientRect();
+      objetivo = c.left + c.width / 2 - m.left;
+      linea.style.top = `${a.top - m.top - 6}px`;
+      linea.style.height = `${b.bottom - a.top + 12}px`;
+      const h = cel.length - 1 - i;
+      rot.textContent = h === 0 ? "ahora" : `hace ${h} h`;
+      if (!activo) { activo = true; x = objetivo; filas = hs; linea.classList.add("is-on"); }
+      filas = hs;
+      if (!raf) raf = requestAnimationFrame(fotograma);
+    });
+    on(document, "pointerleave", () => { activo = false; linea.classList.remove("is-on"); });
+    limpiar.push(() => cancelAnimationFrame(raf));
+  }
+  cabezal();
+
+  // Lo que se hace con el teclado (abrir la paleta con «/») se repite cientos de veces al día: sin animación.
+  // El ratón o el dedo la devuelven (movimiento.css, html.parc-tecla).
+  on(document, "keydown", () => raiz.classList.add("parc-tecla"), true);
+  on(document, "pointerdown", () => raiz.classList.remove("parc-tecla"), true);
+  limpiar.push(() => raiz.classList.remove("parc-tecla"));
+
+  // Aguacate: se balancea al completar todas las tareas de «Hoy toca». El `checked` llega del servidor,
+  // así que se mira un momento después del cambio.
+  let todasAntes = false;
+  const tareasHechas = () => { const t = $$(".parc-cajon input[name=tarea]"); return t.length > 0 && t.every((i) => i.checked); };
+  todasAntes = tareasHechas();
+  on(document, "change", (e) => {
+    if (!(e.target.closest && e.target.closest(".parc-tareas"))) return;
+    esperar(750).then(() => {
+      const ya = tareasHechas();
+      if (ya && !todasAntes && !quieto()) {
+        for (const av of $$(".parc-cajon__av, .parc-hoy img")) {
+          av.animate([{ transform: "rotate(0) scale(1)" }, { transform: "rotate(-16deg) scale(1.12)" }, { transform: "rotate(13deg) scale(1.12)" }, { transform: "rotate(-8deg)" }, { transform: "rotate(4deg)" }, { transform: "rotate(0)" }], { duration: 900, easing: EASE });
+        }
+      }
+      todasAntes = ya;
+    });
+  });
+
 })();
