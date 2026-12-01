@@ -55,4 +55,118 @@
     raiz.classList.add("parc-listo");
   });
 
+  // ------------------------------------------------------------------ revelado en semitono (Bayer 8×8)
+  // Un canvas sobre el mapa lo pinta a dos tonos (tinta y papel del tema) con la celda bajando 16 → 8 → 4 → 2 px
+  // y un fundido final (~1,1 s desde que el mapa está listo). Antes de que haya mapa se pinta un semitono
+  // procedural, para que la entrada empiece al instante y no se vea un hueco en blanco. Si el canvas del mapa
+  // no se puede leer (teselas sin CORS), se queda con el procedural.
+  const BAYER = (() => {
+    let b = [[0]];
+    for (let n = 1; n < 8; n *= 2) {
+      const m = n * 2, o = Array.from({ length: m }, () => Array(m));
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const v = b[y][x] * 4;
+        o[y][x] = v; o[y][x + n] = v + 2; o[y + n][x] = v + 3; o[y + n][x + n] = v + 1;
+      }
+      b = o;
+    }
+    return b;
+  })();
+  const semilla = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const ruido = (() => {
+    const N = 48, r = semilla(7), g = Array.from({ length: N * N }, r);
+    const at = (x, y) => g[(((y % N) + N) % N) * N + (((x % N) + N) % N)];
+    const s = (t) => t * t * (3 - 2 * t);
+    return (x, y) => {
+      const xi = Math.floor(x), yi = Math.floor(y), xf = s(x - xi), yf = s(y - yi);
+      const a = at(xi, yi) + (at(xi + 1, yi) - at(xi, yi)) * xf, b = at(xi, yi + 1) + (at(xi + 1, yi + 1) - at(xi, yi + 1)) * xf;
+      return a + (b - a) * yf;
+    };
+  })();
+  // Campo de luminancia procedural (sierra y bancales): u, v en 0..1, igual a cualquier tamaño de celda.
+  const procedural = (u, v, asp) => {
+    let f = 0, amp = .55, fr = 3;
+    for (let o = 0; o < 4; o++) { f += amp * ruido(u * fr * asp + 3.1 * o, v * fr + 1.7 * o); amp *= .5; fr *= 2; }
+    return .5 * f + .5 * (.5 + .5 * Math.sin((u * 4.2 + v * 2.6 + f * 2.4) * Math.PI * 2)) * .55;
+  };
+  const rgb = (css) => {
+    const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    c.fillStyle = "#808080"; c.fillStyle = (css || "").trim() || "#808080"; c.fillRect(0, 0, 1, 1);
+    const d = c.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2]];
+  };
+
+  function revelado() {
+    const cont = $(".parc-mapa");
+    if (!cont || quieto()) return;
+    const cv = document.createElement("canvas");
+    cv.className = "parc-reveal";
+    cv.setAttribute("aria-hidden", "true");
+    cont.appendChild(cv);
+    limpiar.push(() => cv.remove());
+    const g = cv.getContext("2d", { willReadFrequently: true });
+    const W = (cv.width = Math.max(2, Math.round(cont.clientWidth))), H = (cv.height = Math.max(2, Math.round(cont.clientHeight)));
+    let tomada = false; // true si se pudo leer el canvas de MapLibre
+    window.__parcReveal = { fuente: "procedural" };
+
+    // Luminancia por celda desde el canvas de MapLibre; null si no está listo o no se puede leer.
+    function desdeMapa(cw, ch) {
+      const mc = $(".parc-mapa .maplibregl-canvas");
+      if (!mc || !hayListo() || !mc.width) return null;
+      try {
+        const m = document.createElement("canvas"); m.width = cw; m.height = ch;
+        const mg = m.getContext("2d", { willReadFrequently: true });
+        mg.imageSmoothingQuality = "high";
+        mg.drawImage(mc, 0, 0, mc.width, mc.height, 0, 0, cw, ch);
+        const px = mg.getImageData(0, 0, cw, ch).data, L = new Float32Array(cw * ch);
+        for (let i = 0; i < L.length; i++) L[i] = (.2126 * px[i * 4] + .7152 * px[i * 4 + 1] + .0722 * px[i * 4 + 2]) / 255;
+        return L;
+      } catch (e) { return null; } // canvas «manchado» (CORS)
+    }
+    function paso(celda) {
+      const cw = Math.ceil(W / celda), ch = Math.ceil(H / celda);
+      let L = desdeMapa(cw, ch);
+      tomada = !!L;
+      if (!L) {
+        L = new Float32Array(cw * ch);
+        for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) L[y * cw + x] = procedural((x + .5) / cw, (y + .5) / ch, W / H);
+      }
+      window.__parcReveal.fuente = tomada ? "mapa" : "procedural";
+      const oscuro = raiz.classList.contains("dark");
+      const ord = Float32Array.from(L).sort();
+      const lo = ord[Math.floor(ord.length * (oscuro ? .45 : .01))], hi = ord[Math.floor(ord.length * (oscuro ? .995 : .5))];
+      const cs = getComputedStyle($(".parc") || raiz);
+      const tinta = rgb(cs.getPropertyValue("--p-tinta")), papel = rgb(cs.getPropertyValue("--p-papel"));
+      const img = g.createImageData(W, H), o = img.data;
+      for (let y = 0; y < H; y++) {
+        const cy = Math.floor(y / celda), by = BAYER[cy & 7];
+        for (let x = 0; x < W; x++) {
+          const cx = Math.floor(x / celda);
+          let v = (L[cy * cw + cx] - lo) / Math.max(.001, hi - lo);
+          v = Math.min(1, Math.max(0, v));
+          if (oscuro) v = 1 - v;
+          v = Math.pow(v, 1.25);
+          const k = (y * W + x) * 4, tinto = v < (by[cx & 7] + .5) / 64;
+          const c = tinto ? tinta : papel;
+          o[k] = c[0]; o[k + 1] = c[1]; o[k + 2] = c[2]; o[k + 3] = tinto ? (oscuro ? 120 : 150) : 255;
+        }
+      }
+      g.putImageData(img, 0, 0);
+    }
+    (async () => {
+      paso(16); // ya, antes de que se vaya la pantalla de carga: nada de blanco
+      await arranque;
+      if (!vivo) return;
+      await esperar(210);
+      paso(8);
+      await Promise.race([mapaListo, esperar(1400)]); // sin teselas (red caída) no se espera más: sigue el procedural
+      for (const c of [4, 2]) { if (!vivo) return; paso(c); await esperar(210); }
+      if (!vivo) return;
+      const f = cv.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: "linear", fill: "forwards" });
+      await f.finished.catch(() => {});
+      cv.remove();
+    })();
+  }
+  revelado();
+
 })();

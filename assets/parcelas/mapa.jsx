@@ -420,6 +420,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
       const avisar = () => {
         if (hecho) return;
         hecho = true;
+        if (caja.current) caja.current.dataset.listo = "1"; // parcelas.js lo mira si llega después del evento
         window.dispatchEvent(new CustomEvent("parc:mapa-listo"));
       };
       map.once("idle", avisar);
