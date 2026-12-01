@@ -187,3 +187,13 @@ def test_la_404_dice_pagina_y_solo_dice_parcela_si_la_direccion_es_de_una_parcel
     assert '<h1 class="h" data-404-titulo>Esta página <em>no existe.</em></h1>' in html
     js = (raiz / "assets" / "proto" / "mascota.js").read_text(encoding="utf-8")
     assert "/^\\/parcelas\\/.+/" in js and "has(\"parcela\")" in js and "Esta parcela " in js
+
+
+def test_en_tableta_la_barra_con_sesion_cabe_aunque_salga_usuarios():
+    """De 761 a 1000 px la barra aprieta el espaciado y del usuario deja solo la inicial (C6, #34)."""
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "app.css").read_text(encoding="utf-8")
+    bloque = css.split("@media (min-width: 761px) and (max-width: 1000px)", 1)[1].split("\n}\n", 1)[0]
+    assert "body.app .bar__user { font-size: 0" in bloque
+    assert "body.app .bar__nav a { padding: 0 11px" in bloque

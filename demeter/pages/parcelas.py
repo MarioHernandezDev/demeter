@@ -93,6 +93,7 @@ ICONOS: dict[str, tuple[tuple, ...]] = {
     ),
     "flecha": (("path", "M5 12h14M13 6l6 6-6 6"),),
     "der": (("path", "M9 6l6 6-6 6"),),
+    "izq": (("path", "M15 6l-6 6 6 6"),),
     "mira": (("circle", 12, 12, 6.5), ("path", "M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5")),
     "campana": (("path", "M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15zM10 21h4"),),
 }
@@ -904,16 +905,127 @@ def _cajon_hoy() -> rx.Component:
 
 
 def _demetreo() -> rx.Component:
-    """Si hay fincas fuera de margen, Demetreo lo dice en una burbuja sobre la franja de 24 h."""
-    urgente = S.visibles[0]
+    """Si hay fincas con avisos, Demetreo lo dice en una burbuja sobre la franja de 24 h y se ofrece a enseñarlas."""
+    b = S.burbuja
     return rx.cond(
-        S.cifras["fuera"] > 0,
+        b["hay"],
         rx.el.div(
             rx.el.img(src=DEMETREO, alt="", width=36, height=36),
-            rx.el.p(rx.el.b(urgente["nombre"]), " necesita que la mires: ", urgente["accion_titulo"]),
+            rx.el.p(rx.el.b(b["nombre"]), " necesita que la mires: ", b["titulo"]),
+            rx.el.button(
+                b["boton"],
+                _ic("flecha"),
+                type="button",
+                on_click=S.empezar_guia,
+                aria_label="Demetreo, enséñame los avisos",
+                class_name="parc-demetreo__ir",
+            ),
             class_name="parc-demetreo",
             role="note",
         ),
+    )
+
+
+# Teclado de la guía: ← → para pasar, Escape para salir. Se escucha en captura y con preventDefault para que
+# el Escape no cierre además la ficha del mapa (mapa.jsx no actúa si el evento ya está marcado).
+GUIA_TECLAS = """(() => {
+  if (window.__parcGuia) return; window.__parcGuia = true;
+  document.addEventListener('keydown', (e) => {
+    const g = document.querySelector('.parc-guia');
+    if (!g || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const t = e.target;
+    if (t && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable)) return;
+    const pulsar = (sel) => { const b = g.querySelector(sel); if (b && !b.disabled) { e.preventDefault(); b.click(); } };
+    if (e.key === 'ArrowRight') pulsar('[data-guia-boton="sig"]');
+    else if (e.key === 'ArrowLeft') pulsar('[data-guia-boton="ant"]');
+    else if (e.key === 'Escape') pulsar('[data-guia-boton="fin"]');
+  }, true);
+})();"""
+
+
+def _guia() -> rx.Component:
+    """El bocadillo de la guía de Demetreo: en cada paso, una finca con avisos (qué pasa y qué hacer) y al final el
+    cierre. El mapa vuela solo a la finca (``seleccionada``); Demetreo lo dibuja ``mascota.js`` en
+    ``[data-mascot-guia]`` con la cara de ``data-animo``, y ``parcelas.js`` anima el cambio de paso (``data-paso``)."""
+    g = S.guia
+    sig = rx.el.button(
+        rx.el.span("Siguiente"),
+        _ic("flecha"),
+        type="button",
+        on_click=S.guia_siguiente,
+        data_guia_boton="sig",
+        class_name="parc-btn parc-btn--acento parc-btn--sm",
+    )
+    return rx.el.section(
+        rx.el.div(
+            rx.el.div(
+                rx.el.span(g["etiqueta"], class_name="parc-guia__etq"),
+                rx.el.button(
+                    _ic("x"), type="button", on_click=S.terminar_guia, data_guia_boton="fin",
+                    aria_label="Terminar la guía", class_name="parc-icono parc-guia__x",
+                ),
+                class_name="parc-guia__cab",
+            ),
+            rx.el.div(
+                rx.el.h2(g["nombre"], class_name="parc-guia__nombre"),
+                rx.el.p(rx.cond(g["titulo"] != "", rx.el.b(g["titulo"], ". ")), g["texto"], class_name="parc-guia__texto"),
+                rx.cond(
+                    g["riego"] != "",
+                    rx.el.p(rx.el.span(_ic("gota"), class_name="parc-guia__gota"), g["riego"], class_name="parc-guia__riego"),
+                ),
+                rx.cond(g["ademas"] != "", rx.el.p(g["ademas"], class_name="parc-guia__ademas")),
+                class_name="parc-guia__cuerpo",
+                aria_live="polite",
+            ),
+            rx.el.div(
+                rx.el.ol(
+                    rx.foreach(S.guia_puntos, lambda p: rx.el.li(class_name=rx.cond(p["activo"], "is-activo", ""))),
+                    class_name="parc-guia__puntos",
+                    aria_hidden="true",
+                ),
+                rx.el.button(
+                    _ic("izq"), type="button", on_click=S.guia_anterior, disabled=g["primero"].to(bool), data_guia_boton="ant",
+                    aria_label="Aviso anterior", class_name="parc-icono parc-guia__ant",
+                ),
+                rx.cond(
+                    g["cierre"],
+                    rx.fragment(
+                        rx.cond(
+                            g["total"].to(int) > 0,
+                            rx.el.button(
+                                "Abrir «Hoy toca»", type="button", on_click=S.guia_hoy_toca,
+                                class_name="parc-btn parc-btn--linea parc-btn--sm",
+                            ),
+                        ),
+                        rx.el.button(
+                            "Terminar", type="button", on_click=S.terminar_guia, data_guia_boton="sig",
+                            class_name="parc-btn parc-btn--acento parc-btn--sm",
+                        ),
+                    ),
+                    rx.fragment(
+                        rx.cond(
+                            g["id"].to(int) > 0,
+                            rx.el.a(
+                                "Abrir su panel", href=f"/dashboard?parcela={g['id']}",
+                                class_name="parc-btn parc-btn--linea parc-btn--sm parc-guia__panel",
+                            ),
+                        ),
+                        sig,
+                    ),
+                ),
+                class_name="parc-guia__pie",
+            ),
+            class_name="parc-guia__bocadillo",
+        ),
+        rx.el.div(class_name="parc-guia__demetreo", data_mascot_guia="", aria_hidden="true"),
+        rx.el.div(hidden=True, on_mount=rx.call_script(GUIA_TECLAS)),
+        id="parc-guia",
+        role="dialog",
+        aria_label="Guía de Demetreo",
+        tab_index=-1,
+        data_paso=S.guia_paso.to_string(),
+        data_animo=g["animo"],
+        class_name="parc-guia parc-surf",
     )
 
 
@@ -994,11 +1106,12 @@ def parcelas() -> rx.Component:
             _capas(),
             _boton_hoy(),
             _cajon_hoy(),
-            rx.el.div(_demetreo(), _tira_panel(), class_name="parc-pie"),
+            rx.el.div(rx.cond(S.guia_activa, _guia(), _demetreo()), _tira_panel(), class_name="parc-pie"),
             rx.el.div(hidden=True, on_mount=rx.call_script(TECLAS)),
             rx.el.div(hidden=True, on_mount=rx.call_script(ARRANQUE_MOV), on_unmount=rx.call_script(PARADA_MOV)),
             _botones_hoja(),
             id="top",
+            data_guia=rx.cond(S.guia_activa, "1", "0"),  # mascota.js no saca su aviso de alerta en medio de la guía
             class_name=rx.cond(S.cajon_hoy, "parc parc-cajon-abierto", "parc"),
         ),
         # mascota.js pinta el aviso emergente de Demetreo cuando entra una alerta (.mpeek, fijo y por encima

@@ -765,3 +765,85 @@ def texto_pastilla(tareas_: list[dict]) -> str:
     if len(pendientes) == len(tareas_):
         return f"{_plural(len(tareas_), 'tarea', 'tareas')} · {avisos}"
     return f"{len(pendientes)} de {len(tareas_)} por hacer · {avisos}"
+
+
+# ---------------------------------------------------------------------------------------- guía de Demetreo
+# «Demetreo, enséñame los avisos»: la mascota recorre una a una las fincas con algún aviso, de la más urgente a la
+# menos, y en cada una cuenta qué pasa y qué hacer con los datos de su tarjeta. Al final, un paso de cierre.
+ANIMO_GUIA = {"alerta": "alerta", "sin_senal": "perdido"}  # cara de Demetreo (mascota.js); el cierre, «ok»
+
+
+def fincas_guia(fincas: list[dict]) -> list[int]:
+    """Los ids de las fincas que enseña la guía: activas, fuera de margen o sin señal, por urgencia."""
+    return [f["id"] for f in ordenar(fincas) if f["activa"] and f["estado"] in ANIMO_GUIA]
+
+
+def burbuja_guia(fincas: list[dict]) -> dict[str, Any]:
+    """La burbuja de Demetreo sobre la franja de 24 h, que invita a empezar la guía.
+
+    ``hay`` es falso si no hay avisos (no se pinta). ``nombre`` y ``titulo`` son de la finca más urgente;
+    ``boton``, el texto del botón según cuántas fincas hay que mirar.
+    """
+    ids = fincas_guia(fincas)
+    if not ids:
+        return {"hay": False, "nombre": "", "titulo": "", "boton": ""}
+    f = next(x for x in fincas if x["id"] == ids[0])
+    n = len(ids)
+    return {
+        "hay": True,
+        "nombre": f["nombre"],
+        "titulo": f["accion_titulo"],
+        "boton": "Enséñamelo" if n == 1 else f"Enséñame las {n}",
+    }
+
+
+def _ademas(f: dict) -> str:
+    """«Además, 2 sensores más fuera de margen y 1 sin señal.»: lo que no cabe en la frase principal."""
+    partes = []
+    if f["n_fuera"] > 1:
+        partes.append(f"{_plural(f['n_fuera'] - 1, 'sensor más', 'sensores más')} fuera de margen")
+    if f["estado"] == "alerta" and f["n_sin_senal"]:
+        partes.append(f"{f['n_sin_senal']} sin señal")
+    elif f["estado"] == "sin_senal" and f["n_sin_senal"] > 1:
+        partes.append(f"{_plural(f['n_sin_senal'] - 1, 'sensor más', 'sensores más')} sin señal")
+    return f"Además, {' y '.join(partes)}." if partes else ""
+
+
+def paso_guia(fincas: list[dict], ids: list[int], paso: int) -> dict[str, Any]:
+    """Lo que dice Demetreo en el paso ``paso`` de la guía (``ids``: las fincas de :func:`fincas_guia`).
+
+    Los pasos ``0 … len(ids) - 1`` son las fincas; ``len(ids)`` es el cierre. Los datos se leen de las tarjetas
+    actuales, así que si una finca vuelve al margen durante la guía, Demetreo lo dice. Claves: ``id`` (0 en el
+    cierre), ``animo``, ``etiqueta`` («Aviso 1 de 3 · Fuera de margen»), ``nombre``, ``titulo``, ``texto``,
+    ``riego``, ``ademas``, ``puntos`` (uno por paso, con ``activo``), ``primero``, ``cierre`` y ``total``.
+    """
+    total = len(ids)
+    paso = max(0, min(paso, total))
+    puntos = [{"activo": i == paso} for i in range(total + 1)] if total else []
+    base = {"id": 0, "riego": "", "ademas": "", "puntos": puntos, "primero": paso == 0, "total": total}
+    por_id = {f["id"]: f for f in fincas}
+    if paso == total:
+        if not total:
+            return {**base, "animo": "ok", "etiqueta": "Guía", "nombre": "Hoy todo está en margen 🌱",
+                    "titulo": "", "texto": "No hay ninguna finca con avisos. Vuelve cuando quieras.", "cierre": True}
+        vistas = "la finca" if total == 1 else f"las {total} fincas"
+        return {**base, "animo": "ok", "etiqueta": "Fin de la guía", "nombre": "Eso es todo por ahora",
+                "titulo": "", "cierre": True,
+                "texto": f"Ya has visto {vistas} con avisos. Cuando lo arregles, márcalo en «Hoy toca»."}
+    f = por_id.get(ids[paso])
+    etiqueta = f"Aviso {paso + 1} de {total}"
+    if not f:  # se ha dado de baja o ya no se ve: Demetreo no se inventa nada
+        return {**base, "animo": "perdido", "etiqueta": etiqueta, "nombre": "Esta finca ya no está",
+                "titulo": "", "texto": "Pasa a la siguiente.", "cierre": False}
+    return {
+        **base,
+        "id": f["id"],
+        "animo": ANIMO_GUIA.get(f["estado"], "ok"),
+        "etiqueta": f"{etiqueta} · {f['estado_txt']}",
+        "nombre": f["nombre"],
+        "titulo": f["accion_titulo"].rstrip("."),
+        "texto": f["accion_texto"],
+        "riego": f["riego_txt"] if f.get("riego_tipo") == "regar" else "",
+        "ademas": _ademas(f),
+        "cierre": False,
+    }
