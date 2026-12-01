@@ -199,3 +199,12 @@ html.dark .plano__finca, html.dark .plano__muro, html.dark .plano__escala line {
   .g3__vistas { right: 12px; bottom: 12px; }
   .cm .irr { grid-template-columns: 1fr; }
 }
+
+/* ---- capa: color real (por defecto) o blanco y negro */
+.cm-editar { display: inline-flex; align-items: center; height: 32px; margin-left: 6px; padding: 0 14px; border-radius: 99px; border: 1px solid rgba(18,24,26,.25); color: var(--ink); font: 500 13px "Mona Sans"; text-decoration: none; }
+.cm-editar:hover { background: rgba(255,255,255,.5); }
+html.dark .cm-editar { color: inherit; border-color: rgba(255,255,255,.25); }
+.plano--color .plano__finca { fill: rgba(122,160,84,.42); stroke: #3e5a22; }
+.plano--color .plano__muro { stroke: #8a6d45; opacity: .9; }
+.plano--color .plano__caja::before { background-image: linear-gradient(rgba(62,90,34,.12) 1px, transparent 1px), linear-gradient(90deg, rgba(62,90,34,.12) 1px, transparent 1px); }
+html.dark .plano--color .plano__finca { fill: rgba(122,160,84,.25); stroke: #a9cf86; }

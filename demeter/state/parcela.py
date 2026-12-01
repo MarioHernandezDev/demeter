@@ -104,6 +104,7 @@ class ParcelaState(rx.State):
     # ---- centro de mando: gemelo 3D o plano 2D
     gemelo_modo: str = ""  # "3d" | "2d" | "nada" ("" mientras se mira)
     gemelo_bancales: int = 0
+    capa: str = "color"  # "color" (color real) o "bn" (blanco y negro): 3D y plano 2D
     pines: list[dict[str, Any]] = []  # [{id, nombre, valor, clase, lon, lat}] sobre el gemelo
     plano_contorno: str = ""  # puntos del <polygon> en la caja de panel_vista (ANCHO × ALTO)
     plano_muros: list[str] = []
@@ -380,6 +381,11 @@ class ParcelaState(rx.State):
         sensor = self.router.url.query_parameters.get("sensor", "")
         destino = f"/dashboard?parcela={pid}" + (f"&sensor={sensor}" if sensor else "")
         return rx.redirect(destino)
+
+    @rx.event
+    def poner_capa(self, capa: str):
+        if capa in ("color", "bn"):
+            self.capa = capa
 
     @rx.event
     def mover_minutos(self, valor: str):

@@ -328,7 +328,7 @@ def _plano() -> rx.Component:
             rx.cond(S.puede_marcar, rx.el.a("haz su gemelo 3D", href="/parcelas/nueva?editar=" + S.pid.to_string()), "aún sin gemelo 3D"),
             class_name="plano__nota mono",
         ),
-        class_name="plano",
+        class_name=rx.cond(S.capa == "color", "plano plano--color", "plano"),
     )
 
 
@@ -344,6 +344,7 @@ def _centro() -> rx.Component:
                     parcela=S.pid,
                     version=0,
                     modo="panel",
+                    capa=S.capa,
                     sensores=S.pines,
                     sel=S.sensor_sel,
                     on_sensor=S.elegir_sensor,
@@ -456,25 +457,35 @@ def _lectura() -> rx.Component:
     )
 
 
+CAPAS = (("color", "Color real"), ("bn", "Blanco y negro"))
+
+
 def _capas() -> rx.Component:
-    """``.layers``: un botón por tipo de sensor y la leyenda con todos los sensores."""
+    """``.layers``: color real o blanco y negro (3D y plano), «Editar gemelo» y la leyenda de sensores."""
     return rx.el.div(
         rx.el.span("Capa", class_name="kick"),
-        rx.foreach(
-            S.tipos_capa,
-            lambda c: rx.el.button(
-                c["nombre"],
-                type="button",
-                aria_pressed=rx.cond(S.sel.nombre == c["nombre"], "true", "false"),
-                on_click=S.elegir_sensor(c["id"]),
+        *[
+            rx.el.button(texto, type="button", aria_pressed=rx.cond(S.capa == clave, "true", "false"), on_click=S.poner_capa(clave))
+            for clave, texto in CAPAS
+        ],
+        rx.cond(
+            S.puede_marcar & (S.pid > 0),
+            rx.el.a(
+                rx.cond(S.gemelo_modo == "3d", "Editar gemelo", "Hacer gemelo 3D"),
+                href="/parcelas/nueva?editar=" + S.pid.to_string(),
+                class_name="cm-editar",
+                title="Revisar muros, bancales y cotas del gemelo",
             ),
         ),
-        rx.el.div(
-            rx.foreach(
-                S.tarjetas,
-                lambda t: rx.el.span(rx.el.i(class_name="cm-ley " + t.clase), t.id, " · ", t.valor, " ", t.unidad),
+        rx.cond(
+            S.hay_sensores,
+            rx.el.div(
+                rx.foreach(
+                    S.tarjetas,
+                    lambda t: rx.el.span(rx.el.i(class_name="cm-ley " + t.clase), t.id, " · ", t.valor, " ", t.unidad),
+                ),
+                class_name="legend mono",
             ),
-            class_name="legend mono",
         ),
         class_name="layers glass",
         role="group",
@@ -594,7 +605,7 @@ def _riego() -> rx.Component:
 
 
 def _mando() -> rx.Component:
-    return rx.el.section(_centro(), _lectura(), rx.cond(S.hay_sensores, _capas()), _riego(), _clima(), class_name="cmd cm")
+    return rx.el.section(_centro(), _lectura(), rx.cond(S.gemelo_modo != "", _capas()), _riego(), _clima(), class_name="cmd cm")
 
 
 # ---------------------------------------------------------------- página

@@ -33,6 +33,7 @@ class Gemelo3D(rx.Component):
     version: Var[int]
     # modo="panel" (centro de /dashboard): solo mirar, maqueta de líneas y sensores flotando
     modo: Var[str]
+    capa: Var[str]  # panel: "color" (ortofoto, color real) o "bn" (blanco y negro)
     sensores: Var[list[dict]]  # [{id, nombre, valor, clase, lon, lat}]
     sel: Var[str]  # sensor elegido (su etiqueta va resaltada)
 
