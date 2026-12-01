@@ -164,3 +164,16 @@ def test_solo_son_publicas_la_portada_el_login_y_las_pantallas_de_cuenta():
 )
 def test_ver_el_panel_lleva_al_panel_o_al_login(con_sesion, esperado):
     assert destino_panel(con_sesion) == esperado
+
+
+def test_el_contador_de_alertas_es_una_pastilla_legible():
+    """El `[data-unread]` sigue ahí (los scripts del prototipo lo actualizan) y su CSS lo pinta como pastilla de 18 px."""
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "app.css").read_text(encoding="utf-8")
+    bloque = css[css.index(".bar__nav b, .tabs b {"):]
+    bloque = bloque[: bloque.index("}")]
+    for pieza in ("min-width: 18px", "height: 18px", "padding: 0 6px", "border-radius: 99px", "background: var(--warn)", "Geist Mono", "600 11.5px"):
+        assert pieza in bloque
+    assert ".bar__nav b:empty, .tabs b:empty { display: none; }" in css  # con 0 no se ve
+    assert "data_unread" in (Path(__file__).resolve().parent.parent / "demeter" / "components" / "layout.py").read_text(encoding="utf-8")
