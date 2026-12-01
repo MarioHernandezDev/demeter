@@ -657,4 +657,111 @@
     }
   }
   hoja();
+
+  // ------------------------------------------------------------------ guía de Demetreo
+  // React monta el bocadillo (.parc-guia) al empezar la guía y lo quita al terminar. Aquí, sin tocar sus nodos:
+  // Demetreo se dibuja en su hueco vacío ([data-mascot-guia], con mascota.js) y sube con un rebote; en cada paso
+  // cambia de cara (data-animo) y da un respingo, y el texto entra del lado hacia el que se avanza. Al cerrar, una
+  // copia del bocadillo (nodo propio, colgado de <main>) se va encogiendo. El foco entra en el bocadillo al abrirse
+  // y vuelve al botón de la burbuja al cerrarse.
+  function guia() {
+    const pie = $(".parc-pie"), main = $(".parc");
+    if (!pie || !main) return;
+    let actual = null, svg = null, pasoAnt = -1, ultimaCaja = null, obs = null;
+    const M = () => window.demeterMascota;
+    // Voz: con el altavoz encendido (data-voz="1"), Demetreo lee cada paso con la voz del navegador (Web Speech,
+    // sin internet ni servicios externos). Sin voz en el navegador, el botón no sale (html.sin-voz).
+    const voz = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined" ? window.speechSynthesis : null;
+    if (!voz) raiz.classList.add("sin-voz");
+    let dicho = "";
+    const texto = (g) => {
+      const de = (sel) => [...g.querySelectorAll(sel)].map((n) => {
+        const c = n.cloneNode(true);
+        c.querySelectorAll(".parc-guia__rot, svg").forEach((x) => x.remove());
+        return (c.innerText || "").replace(/\s+/g, " ").trim(); // se lee de una copia: no se toca el nodo de React
+      }).filter(Boolean);
+      const pasos = de(".parc-guia__pasos li");
+      return [...de(".parc-guia__nombre"), ...de(".parc-guia__texto"), ...de(".parc-guia__riego"), ...de(".parc-guia__ademas"),
+        ...de(".parc-guia__porque"), ...(pasos.length ? ["Qué hacer", ...pasos] : [])]
+        .map((t) => t.replace(/[.:]$/, "")).join(". ").replace(/🌱/g, "") + ".";
+    };
+    const hablar = (g) => {
+      if (!voz) return;
+      if (!g || g.dataset.voz !== "1") { if (dicho) voz.cancel(); dicho = ""; return; }
+      const t = texto(g);
+      if (t === dicho) return;
+      dicho = t;
+      voz.cancel();
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = "es-ES";
+      const voces = voz.getVoices();
+      u.voice = voces.find((v) => v.lang === "es-ES") || voces.find((v) => v.lang && v.lang.startsWith("es")) || null;
+      voz.speak(u);
+    };
+    const abrir = (g) => {
+      actual = g;
+      pasoAnt = +g.dataset.paso;
+      const host = $("[data-mascot-guia]", g);
+      if (host && M()) svg = M().dibujar(host, g.dataset.animo || "ok", "senal");
+      g.focus({ preventScroll: true });
+      obs = new MutationObserver(cambio);
+      obs.observe(g, { attributes: true, attributeFilter: ["data-paso", "data-animo", "data-voz"] });
+      hablar(g);
+      if (quieto()) return;
+      g.animate([{ opacity: 0, transform: "translateY(12px) scale(.97)" }, { opacity: 1, transform: "none" }],
+        { duration: 340, easing: EASE });
+      if (svg) svg.animate([
+        { opacity: 0, transform: "translateY(46%) rotate(-8deg)" },
+        { opacity: 1, transform: "translateY(-5%) rotate(2deg)", offset: .65 },
+        { opacity: 1, transform: "none" },
+      ], { duration: 680, delay: 90, easing: "cubic-bezier(.34, 1.32, .64, 1)", fill: "backwards" });
+    };
+    const cambio = () => {
+      const g = actual;
+      if (!g) return;
+      ultimaCaja = g.getBoundingClientRect();
+      if (svg && M()) M().animo(svg, g.dataset.animo || "ok");
+      hablar(g);
+      const p = +g.dataset.paso;
+      if (p === pasoAnt) return;
+      const dir = p > pasoAnt ? 1 : -1;
+      pasoAnt = p;
+      if (quieto()) return;
+      const cuerpo = $(".parc-guia__cuerpo", g);
+      if (cuerpo) cuerpo.animate([{ opacity: 0, transform: `translateX(${16 * dir}px)` }, { opacity: 1, transform: "none" }],
+        { duration: 280, easing: EASE });
+      if (svg) svg.animate([{ transform: "none" }, { transform: "translateY(-7%) rotate(-3deg)" }, { transform: "none" }],
+        { duration: 460, easing: "cubic-bezier(.34, 1.56, .64, 1)" });
+    };
+    const cerrar = (g) => {
+      if (obs) { obs.disconnect(); obs = null; }
+      hablar(null);
+      if (svg && M()) M().soltar(svg);
+      const caja = ultimaCaja;
+      actual = svg = null;
+      if (!quieto() && caja && caja.width) {
+        // la copia sale desde donde estaba (fija en la pantalla) y se encoge hacia la burbuja
+        const copia = g.cloneNode(true);
+        copia.removeAttribute("id");
+        copia.setAttribute("aria-hidden", "true");
+        copia.classList.add("parc-guia--copia");
+        Object.assign(copia.style, { position: "fixed", left: `${caja.left}px`, top: `${caja.top}px`, width: `${caja.width}px`, margin: "0", zIndex: "30", pointerEvents: "none" });
+        main.appendChild(copia);
+        copia.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(10px) scale(.96)" }],
+          { duration: 200, easing: EASE, fill: "forwards" }).finished.then(() => copia.remove(), () => copia.remove());
+        limpiar.push(() => copia.remove());
+      }
+      const dentro = !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
+      if (dentro) { const b = $(".parc-demetreo__ir"); if (b) b.focus({ preventScroll: true }); }
+    };
+    const mirar = () => {
+      const g = $(".parc-guia", pie);
+      if (g && g !== actual) { if (actual) cerrar(actual); abrir(g); ultimaCaja = g.getBoundingClientRect(); }
+      else if (!g && actual) cerrar(actual);
+    };
+    observar(pie, { childList: true }, mirar);
+    mirar();
+    limpiar.push(() => { if (svg && M()) M().soltar(svg); hablar(null); });
+  }
+  guia();
 })();

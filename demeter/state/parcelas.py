@@ -15,12 +15,14 @@ cada pocos segundos, cuando haya una forma cómoda de abrir uno por parcela desd
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
 import reflex as rx
 
+from demeter.state import api
 from demeter.state import parcelas_vista as vista
 from demeter.state.auth import AuthState
 
@@ -35,6 +37,16 @@ FONDOS = ("mapa", "satelite")
 FILTROS = ("todas", "avisos", "margen")
 VISTAS = ("mapa", "lista")  # heredado del selector Mapa/Lista del móvil; la hoja inferior lo sustituye
 HOJAS = ("asomada", "media", "completa")  # alturas de la hoja inferior del móvil, de menos a más
+
+
+@contextlib.asynccontextmanager
+async def _cliente():
+    """El cliente HTTP compartido de ``state/api.py`` (sin cerrarlo al salir).
+
+    Crear un ``httpx.AsyncClient`` en cada refresco carga los certificados SSL de golpe (0,3-0,4 s en Windows) y
+    bloquea todo el servidor: Reflex avisaba con «is blocking the event loop» cada pocos segundos.
+    """
+    yield api._cliente()
 
 
 async def _get(client: httpx.AsyncClient, url: str, headers: dict, **params) -> httpx.Response | None:
@@ -63,7 +75,7 @@ async def cargar_fincas(
     falla sale igualmente, con sus sensores «esperando datos». Con ``con_tira`` también pide el
     histórico de 24 h de cada sensor para la tira de la agenda; sin él, la tira sale vacía.
     """
-    async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+    async with _cliente() as client:
         r = await _get(client, f"{base}/api/parcels", headers, **({"include_inactive": "true"} if con_bajas else {}))
         if r is None:
             return [], "No se puede conectar con el servidor. Se reintentará en unos segundos."
@@ -131,6 +143,14 @@ class ParcelasState(rx.State):
     puede_marcar: bool = False  # admin y técnico pueden marcar alertas como leídas; el resto, no
     marcando: int = 0  # id de la alerta que se está marcando (0 = ninguna)
 
+    # guía de Demetreo («enséñame los avisos»): las fincas que recorre, fijadas al empezar para que un refresco que
+    # reordene la lista no cambie el orden a mitad, y el paso actual (-1 = guía cerrada; len(guia_ids) = cierre)
+    guia_ids: list[int] = []
+    guia_paso: int = -1
+    guia_hechas: list[int] = []  # fincas que se han dado por hechas en esta guía («Hecho, siguiente»)
+    # Demetreo lee en voz alta cada paso de la guía (lo hace parcelas.js con la voz del navegador); se recuerda
+    guia_voz: str = rx.LocalStorage("0", name="demeter_guia_voz")
+
     _vigilando: bool = False
     _tira_hace: float = 0.0  # time.monotonic() de la última vez que se pidió el histórico
 
@@ -195,6 +215,30 @@ class ParcelasState(rx.State):
         return vista.aviso_sin_senal([f for f in self.fincas if f["activa"]])
 
     @rx.var
+    def burbuja(self) -> dict:
+        """La burbuja de Demetreo que invita a la guía (de todas las fincas activas, vean o no el filtro)."""
+        return vista.burbuja_guia(self.fincas)
+
+    @rx.var
+    def guia_activa(self) -> bool:
+        return self.guia_paso >= 0
+
+    @rx.var
+    def guia(self) -> dict:
+        """Lo que dice Demetreo en el paso actual: ver ``vista.paso_guia``."""
+        return vista.paso_guia(self.fincas, self.guia_ids, max(self.guia_paso, 0), self.guia_hechas, self.puede_marcar)
+
+    @rx.var
+    def guia_puntos(self) -> list[dict]:
+        """Un punto por paso (fincas y cierre), con ``activo`` en el actual: el ``foreach`` necesita su tipo."""
+        return self.guia["puntos"]
+
+    @rx.var
+    def guia_pasos(self) -> list[str]:
+        """«Qué hacer» del paso actual, en orden (el ``foreach`` necesita su tipo)."""
+        return self.guia["pasos"]
+
+    @rx.var
     def hay_tiras(self) -> bool:
         """¿Alguna finca de las que se ven tiene lecturas en las últimas 24 h? Si no, la franja dice que no hay."""
         return any(f.get("tira") and not f.get("tira_vacia") for f in self.visibles)
@@ -232,9 +276,14 @@ class ParcelasState(rx.State):
         """``on_load`` de la página: carga y arranca la vigilancia."""
         self.seleccionada = 0  # al volver a la pantalla no se abre sola la ficha de la última visita
         self.resaltada = 0
+        self.guia_paso, self.guia_ids, self.guia_hechas = -1, [], []
         self.cargando = not self.fincas
         yield
         await self._recargar()
+        # /parcelas?guia=3: viene del «¿Qué hago?» del aviso de alerta; la guía se abre en esa finca
+        pedida = self.router.url.query_parameters.get("guia", "")
+        if pedida.isdigit() and not self.error:
+            self._empezar_guia(int(pedida))
         yield ParcelasState.vigilar
 
     @rx.event(background=True)
@@ -330,13 +379,91 @@ class ParcelasState(rx.State):
         self.paleta = False
         self.busca_movil = False
 
+    # ---------------------------------------------------------------- guía de Demetreo
+    def _ir_guia(self, paso: int) -> None:
+        """Lleva la guía al paso ``paso``: en una finca, el mapa vuela hasta ella, se resalta y abre su ficha."""
+        self.guia_paso = max(0, min(paso, len(self.guia_ids)))
+        if self.guia_paso < len(self.guia_ids):
+            self.seleccionada = self.resaltada = self.guia_ids[self.guia_paso]
+        else:  # cierre: la última finca se queda elegida, pero sin resaltar
+            self.resaltada = 0
+
+    @rx.event
+    def empezar_guia(self):
+        """«Enséñame los avisos»: recorre las fincas con avisos, de la más urgente a la menos."""
+        self._empezar_guia()
+
+    @rx.event
+    def alternar_voz(self):
+        """El altavoz del bocadillo: Demetreo lee (o deja de leer) cada paso en voz alta."""
+        self.guia_voz = "0" if self.guia_voz == "1" else "1"
+
+    def _empezar_guia(self, desde_finca: int = 0) -> None:
+        """Abre la guía; con ``desde_finca`` (el «¿Qué hago?» del aviso de alerta) empieza por esa finca."""
+        self.guia_ids = vista.fincas_guia(self.fincas)
+        self.guia_hechas = []
+        # Si un filtro esconde alguna, se quitan los filtros: el mapa solo pinta las fincas que se ven.
+        visibles = {f["id"] for f in self.visibles}
+        if any(i not in visibles for i in self.guia_ids):
+            self.filtro, self.cultivo, self.busqueda = "todas", "", ""
+        self.cajon_hoy = self.paleta = self.busca_movil = self.capas_abiertas = False
+        self.hoja = "asomada"  # en el móvil, que se vea el mapa
+        if desde_finca in self.guia_ids:  # esa primero y luego las demás, por urgencia
+            self.guia_ids = [desde_finca, *(i for i in self.guia_ids if i != desde_finca)]
+        self._ir_guia(0)
+
+    @rx.event
+    def guia_siguiente(self):
+        if self.guia_paso >= 0:
+            self._ir_guia(self.guia_paso + 1)
+
+    @rx.event
+    def guia_anterior(self):
+        if self.guia_paso > 0:
+            self._ir_guia(self.guia_paso - 1)
+
+    def _cerrar_guia(self) -> None:
+        self.guia_paso, self.guia_ids, self.guia_hechas = -1, [], []
+        self.resaltada = 0
+
+    @rx.event
+    async def guia_hecho(self):
+        """«Hecho, siguiente»: tacha en «Hoy toca» las tareas de la finca del paso (marca sus alertas como leídas,
+        igual que el check de la agenda) y pasa a la siguiente. Si la API no deja, se queda y lo dice."""
+        if not self.puede_marcar or not (0 <= self.guia_paso < len(self.guia_ids)):
+            return
+        fid = self.guia_ids[self.guia_paso]
+        finca = next((f for f in self.fincas if f["id"] == fid), None)
+        ids = vista.pendientes(finca) if finca else []
+        if ids:
+            self.marcando = ids[0]
+            yield
+            hechas = await self._marcar(ids, True)
+            self._tras_marcar(ids, hechas, True)
+            self.marcando = 0
+            if len(hechas) != len(ids):
+                return
+        self.guia_hechas = [*self.guia_hechas, fid]
+        self._ir_guia(self.guia_paso + 1)
+
+    @rx.event
+    def terminar_guia(self):
+        self._cerrar_guia()
+
+    @rx.event
+    def guia_hoy_toca(self):
+        """Botón del cierre: termina la guía y abre «Hoy toca» (en el móvil, la hoja entera, donde está la agenda)."""
+        self._cerrar_guia()
+        self.cajon_hoy = True
+        self.hoja = "completa"
+
     async def _marcar(self, ids: list[int], hecha: bool) -> set[int]:
         """PATCH ``/api/alerts/{id}`` de cada alerta (una tras otra) y devuelve las que la API aceptó."""
         auth = await self.get_state(AuthState)
         base = rx.config.get_config().api_url
         hechas: set[int] = set()
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+            async with _cliente() as client:
                 for i in ids:
                     r = await client.patch(f"{base}/api/alerts/{int(i)}", json={"acknowledged": bool(hecha)}, headers=auth.headers)
                     if r.status_code != 200:

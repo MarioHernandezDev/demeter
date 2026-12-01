@@ -683,6 +683,11 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
   function medidasFicha(id) {
     const m = marcas.current.get(id), fi = ficha.current;
     const movil = caja.current.clientWidth <= MOVIL_PX;
+    // La página puede esconder la ficha (la guía de Demetreo en tableta y móvil ya cuenta lo mismo en su bocadillo):
+    // con `--parc-ficha: oculta` la cámara solo encuadra el marcador.
+    if (getComputedStyle(caja.current).getPropertyValue("--parc-ficha").trim() === "oculta") {
+      return { W: 0, H: 0, tw: m?.el.offsetWidth || 120, th: m?.el.offsetHeight || 44 };
+    }
     return { W: fi?.el.offsetWidth || (movil ? 240 : 300), H: fi?.el.offsetHeight || (movil ? 230 : 300), tw: m?.el.offsetWidth || 120, th: m?.el.offsetHeight || 44 };
   }
   // Pone la ficha en ese lado de su marcador (el marcador de MapLibre es «center»: el desplazamiento lleva su centro).

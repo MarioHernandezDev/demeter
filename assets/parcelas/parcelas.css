@@ -609,3 +609,110 @@ input:disabled + .parc-cb { opacity: .55; }
   .parc-btn, .parc-icono, .parc-hoy, .parc-plegar { transition: none; }
   .parc-btn:active, .parc-icono:active, .parc-hoy:active, .parc-3d:active, .parc-seg button:active { transform: none; }
 }
+
+/* ==========================================================================
+   11. Guía de Demetreo («enséñame los avisos»)
+   La burbuja de arriba de la franja invita a la guía; al empezar, en su sitio sale el bocadillo con Demetreo de pie
+   encima, apuntando al mapa con el cetro. El mapa vuela solo a cada finca. parcelas.js anima la entrada, el cambio
+   de paso (el texto entra del lado hacia el que se avanza) y la salida; mascota.js le pone la cara de cada aviso.
+   ========================================================================== */
+.parc-demetreo { max-width: 460px; }
+/* La burbuja se queda a la izquierda de la columna de Capas: si la pantalla es baja, la leyenda de Capas llega casi
+   a la franja y la burbuja la taparía. En el móvil (sin esa columna) ocupa todo el ancho. */
+@media (min-width: 761px) { .parc-demetreo { margin-right: calc(var(--parc-capas) + var(--p-s3)); } }
+.parc-demetreo p { flex: 1 1 auto; min-width: 0; }
+.parc-demetreo__ir { flex: none; position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 12px; border-radius: var(--p-pildora);
+  background: var(--p-acento); color: var(--p-on-acento); font-weight: 600; font-size: 12.5px; white-space: nowrap;
+  transition: transform var(--d2) var(--ease-out), filter var(--d2) var(--ease-out); }
+.parc-demetreo__ir::after { content: ""; position: absolute; inset: -7px -4px; } /* objetivo táctil de 44 px */
+.parc-demetreo__ir .parc-ic { width: 14px; height: 14px; stroke-width: 2; transition: translate var(--d2) var(--ease-out); }
+.parc-demetreo__ir:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) {
+  .parc-demetreo__ir:hover { filter: brightness(1.07); }
+  .parc-demetreo__ir:hover .parc-ic { translate: 2px 0; }
+}
+
+.parc-guia { position: relative; align-self: flex-end; width: min(440px, 100%); margin-top: 92px; border-radius: var(--p-r3); outline: none; }
+.parc-guia:focus-visible { box-shadow: var(--p-sh-2), 0 0 0 3px color-mix(in srgb, var(--p-tinta) 30%, transparent); }
+.parc-guia__bocadillo { position: relative; z-index: 1; display: grid; gap: 10px; padding: 14px 14px 12px 18px; border-radius: inherit; background: var(--p-panel-s); }
+/* pico del bocadillo hacia Demetreo, que está encima, a la derecha */
+.parc-guia__bocadillo::before { content: ""; position: absolute; right: 58px; top: -7px; width: 14px; height: 14px; rotate: 45deg; border-radius: 3px 0 0 0; background: inherit; box-shadow: -1px -1px 0 var(--p-anillo); }
+.parc-guia__cab { display: flex; align-items: center; gap: var(--p-s2); min-height: 32px; padding-right: 100px; }
+.parc-guia__etq { font: 500 11px/1.2 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--p-suave); }
+.parc-guia[data-animo="alerta"] .parc-guia__etq { color: var(--p-acento); }
+.parc-guia__x { width: 32px; height: 32px; margin-left: auto; border-radius: 10px; box-shadow: none; position: absolute; top: 12px; right: 12px; }
+.parc-guia__x .parc-ic { width: 16px; height: 16px; }
+/* altavoz: Demetreo lee cada paso en voz alta (voz del navegador). Sin voz en el navegador, no sale. */
+.parc-guia__voz { position: absolute; top: 12px; right: 50px; width: 32px; height: 32px; border-radius: 10px; box-shadow: none; }
+.parc-guia__voz .parc-ic { width: 17px; height: 17px; }
+.parc-guia__voz[aria-pressed="true"] { background: var(--p-tinta); color: var(--p-papel, #fff); }
+.parc-guia__voz[aria-pressed="true"] .parc-ic path:not(:first-child) { animation: parc-onda 1.2s var(--ease-io) infinite alternate; }
+.parc-guia__voz[aria-pressed="true"] .parc-ic path:last-child { animation-delay: .2s; }
+@keyframes parc-onda { from { opacity: .35; } to { opacity: 1; } }
+html.sin-voz .parc-guia__voz { display: none; }
+.parc-guia__cuerpo { display: grid; gap: 6px; min-height: 84px; }
+.parc-guia__nombre { font-size: 21px; font-weight: 640; line-height: 1.15; letter-spacing: -.012em; text-wrap: balance; }
+.parc-guia__texto { font-size: 14px; line-height: 1.42; text-wrap: pretty; }
+.parc-guia__texto b { font-weight: 650; }
+.parc-guia[data-animo="alerta"] .parc-guia__texto b { color: var(--p-acento); }
+.parc-guia__riego { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: var(--p-r1); background: color-mix(in srgb, var(--p-humedo) 12%, transparent); font-size: 13px; line-height: 1.35; }
+.parc-guia__gota { flex: none; display: grid; color: var(--p-humedo); }
+.parc-guia__gota .parc-ic { width: 16px; height: 16px; }
+.parc-guia__ademas { font-size: 12.5px; color: var(--p-suave); }
+/* «Por qué importa» y «Qué hacer»: lo que añade la guía a la ficha */
+.parc-guia__rot { display: block; margin-bottom: 2px; font: 500 10.5px/1.2 var(--f-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--p-suave); }
+.parc-guia__porque { font-size: 13px; line-height: 1.4; color: var(--p-tinta-2, var(--p-tinta)); text-wrap: pretty; padding-top: 2px; }
+.parc-guia__hacer { padding-top: 2px; }
+.parc-guia__pasos { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; counter-reset: paso; }
+.parc-guia__pasos li { position: relative; padding-left: 24px; font-size: 13px; line-height: 1.38; text-wrap: pretty; counter-increment: paso; }
+.parc-guia__pasos li::before { content: counter(paso); position: absolute; left: 0; top: 1px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%;
+  background: color-mix(in srgb, var(--p-tinta) 9%, transparent); font: 600 10.5px/1 var(--f-mono); color: var(--p-tinta); }
+.parc-guia[data-animo="alerta"] .parc-guia__pasos li::before { background: color-mix(in srgb, var(--p-acento) 14%, transparent); color: var(--p-acento); }
+.parc-guia__hecha { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 4px 10px 4px 7px; border-radius: var(--p-pildora);
+  background: color-mix(in srgb, var(--p-verde-2) 16%, transparent); color: var(--p-verde-1); font-size: 12.5px; font-weight: 600; }
+.parc-guia__hecha .parc-ic { width: 14px; height: 14px; stroke-width: 2.2; }
+.parc-guia__puntos li.is-hecha { background: var(--p-verde-2); }
+.parc-guia__pie { display: flex; align-items: center; gap: var(--p-s2); padding-top: 2px; }
+.parc-guia__puntos { display: flex; align-items: center; gap: 5px; margin-right: auto; }
+.parc-guia__puntos li { width: 6px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--p-tinta) 22%, transparent);
+  transition: width var(--d3) var(--ease-out), background-color var(--d3) var(--ease-out); }
+.parc-guia__puntos li.is-activo { width: 18px; background: var(--p-tinta); }
+.parc-guia__ant { width: 36px; height: 36px; border-radius: 12px; }
+.parc-guia__ant .parc-ic { width: 16px; height: 16px; }
+.parc-guia__ant:disabled { opacity: .35; cursor: default; }
+.parc-guia__ant:disabled:active { transform: none; }
+.parc-guia .parc-btn--sm .parc-ic { width: 15px; height: 15px; stroke-width: 2; }
+/* Demetreo de pie sobre el bocadillo: los pies quedan detrás del borde (z-index) y el cetro apunta al mapa */
+.parc-guia__demetreo { position: absolute; z-index: 0; right: 4px; bottom: calc(100% - 26px); width: 148px; pointer-events: none; }
+.ag--guia { width: 100%; height: auto; transform-origin: 70% 100%; filter: drop-shadow(0 8px 10px rgba(18, 24, 26, .18)); }
+/* con la guía abierta las capas se apartan (como con el cajón) para dejar sitio a Demetreo, y la ficha del mapa
+   evita la columna del bocadillo (huecoLibre, en mapa.jsx, lee estas variables) */
+.parc[data-guia="1"] .parc-capas { opacity: 0; translate: 24px 0; pointer-events: none; }
+@media (min-width: 1181px) { .parc[data-guia="1"] { --parc-der: 480px; } }
+/* la ficha del mapa se esconde durante la guía en todos los tamaños: el bocadillo ya lo cuenta (y más) */
+.parc[data-guia="1"] { --parc-ficha: oculta; }
+.parc[data-guia="1"] .pm-ficha { display: none; }
+@media (max-width: 1180px) and (min-width: 761px) { .parc[data-guia="1"] { --parc-abajo: 480px; --parc-der: 16px; } .parc-guia { width: min(400px, 100%); } }
+
+@media (max-width: 760px) {
+  .parc[data-guia="1"] { --parc-abajo: 460px; }
+  .parc[data-guia="1"] .parc-pie { right: var(--p-s2); }
+  .parc-demetreo { flex-wrap: wrap; }
+  .parc-demetreo p { flex-basis: calc(100% - 46px); }
+  .parc-demetreo__ir { margin-left: 46px; }
+  .parc-guia { width: 100%; margin-top: 64px; }
+  .parc-guia__demetreo { width: 112px; bottom: calc(100% - 20px); }
+  .parc-guia__cab { padding-right: 76px; }
+  .parc-guia__bocadillo::before { right: 44px; }
+  .parc-guia__nombre { font-size: 19px; }
+  .parc-guia__cuerpo { min-height: 0; }
+  .parc-guia__panel { display: none; } /* en el móvil el panel se abre desde la ficha; aquí no cabe */
+  .parc-guia__porque { display: none; } /* en el móvil, directo a qué hacer */
+  .parc-guia__pasos li { font-size: 12.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .parc-demetreo__ir, .parc-demetreo__ir .parc-ic, .parc-guia__puntos li { transition: none; }
+  .parc-guia__voz .parc-ic path { animation: none !important; }
+  .parc-demetreo__ir:active { transform: none; }
+}
+html.dark .parc-guia__hecha { color: #a9cf86; }

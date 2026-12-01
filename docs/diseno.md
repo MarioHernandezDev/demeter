@@ -164,6 +164,42 @@ fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo)
   horas»). Con «reducir movimiento» la reproducción salta cada 400 ms y no hay mezcla de colores. En el móvil, al fijar
   una hora o reproducir la hoja baja a «asomada» para ver el mapa.
 - **Demetreo** (`mascota.js`) avisa en el mapa cuando hay una finca fuera de margen; en esta pantalla solo se oculta su pie.
+- **Aviso de alerta nueva** (todas las pantallas con sesión). `state/avisos.py` mira `GET /api/alerts` cada 10 s
+  desde el layout y, cuando el motor abre una alerta nueva, Demetreo se asoma por abajo (`mascota.js`) con la
+  misma frase que la tarjeta de la finca («Falta agua en Bancal 3 · El suelo está al 18 % (mínimo 25 %). Revisa el
+  riego.») y «Ver en el panel» de esa finca. Usa el margen que había cuando saltó. Si entran varias, «3 alertas
+  nuevas». Lo que ya había al entrar no se avisa. De paso pone el contador real de la barra en todas las pantallas.
+  Las alertas de ejemplo del prototipo solo salen en las pantallas sin datos de la API (botón «Simular alerta»).
+- **Guía de Demetreo** («enséñame los avisos», momento de la demo). Si alguna finca está fuera de margen o sin señal, la
+  burbuja de encima de la franja dice cuál es la más urgente y ofrece «Enséñame las N». Al pulsarla, en su sitio sale
+  un bocadillo con Demetreo de pie encima (pose «señal», apuntando al mapa con el cetro). Recorre una a una las fincas
+  con avisos, de la más urgente a la menos. En cada paso el mapa vuela a la finca, la resalta y abre su ficha, y
+  Demetreo dice qué pasa y qué hacer con los datos de su tarjeta (acción, riego si toca, «Además, …» con lo que no
+  cabe). Su cara cambia con el aviso: sudando si está fuera de margen y con la interrogación si no hay señal. Al final,
+  un cierre que manda a «Hoy toca».
+  - **Más que la ficha:** durante la guía la ficha del mapa se esconde (el bocadillo la sustituye) y Demetreo añade
+    **por qué importa** y **qué hacer, paso a paso**, según el tipo de sensor, lo que le pasa y el cultivo
+    (`vista.CONSEJOS`; con orden de riego de la API, sus litros y su hora). Son consejos generales de campo.
+  - **«Hecho, siguiente»** (admin y técnico): tacha en «Hoy toca» las tareas de esa finca (marca sus alertas como
+    leídas, como el check de la agenda) y pasa a la siguiente; «Saltar» pasa sin tachar. El cierre cuenta lo
+    resuelto («Has resuelto 2 de 3 avisos de hoy») y los puntos de lo hecho se pintan en verde.
+  - **Voz:** el altavoz del bocadillo hace que Demetreo lea cada paso en voz alta con la voz del navegador (Web
+    Speech, en español, sin servicios externos), para quien está en el campo con las manos ocupadas. Se recuerda
+    (`LocalStorage`); sin voz en el navegador el botón no sale.
+  - **Desde el aviso de alerta:** el botón «¿Qué hago?» del aviso de Demetreo abre `/parcelas?guia=<finca>` (sin
+    recargar) y la guía empieza por esa finca.
+  - **Datos:** solo interfaz, sin API nueva. `vista.fincas_guia` / `paso_guia` / `burbuja_guia` salen de las
+    tarjetas, y el estado guarda `guia_ids` (fijados al empezar, para que un refresco que reordene no cambie el
+    orden) y `guia_paso` (-1 = cerrada). Si un filtro esconde alguna finca con avisos, se quitan los filtros al empezar.
+  - **Movimiento:** `parcelas.js` dibuja a Demetreo en el hueco vacío `[data-mascot-guia]` (con
+    `window.demeterMascota`, de `mascota.js`). Sube con un rebote al abrir, da un respingo en cada paso, y el texto
+    entra del lado hacia el que se avanza. Al cerrar, una copia del bocadillo se encoge. No toca nodos de React.
+  - **Teclado:** ← → para pasar y Escape para salir (en captura, para que no cierre además la ficha). El foco entra
+    en el bocadillo y vuelve al botón de la burbuja.
+  - **Espacio:** mientras dura la guía las capas se apartan. En el escritorio la ficha evita la columna del bocadillo
+    (`--parc-der`); en tableta y móvil la ficha se esconde (`--parc-ficha: oculta`) porque el bocadillo ya lo cuenta.
+  - **Sin choques:** el aviso emergente de alerta de `mascota.js` espera a que termine la guía
+    (`<main data-guia="1">`). Con «reducir movimiento», saltos de cámara y cambios sin animación.
 - **Móvil:** el mapa llena la pantalla y la lista va en una hoja inferior (asomada, media, completa) en lugar del
   selector Mapa/Lista; capas tras un botón flotante; zoom con los dedos. Las tres alturas de la hoja cuentan desde el
   borde de arriba de las pestañas de la app (`--parc-tabs`) y «asomada» (`--parc-asoma`) deja ver el asa, el título y
