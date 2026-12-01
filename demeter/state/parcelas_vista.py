@@ -376,6 +376,115 @@ def marca_riego(riego: dict | None, snaps: list[dict], bloque: dict | None) -> d
     return no_regar if factores.get("soil_moisture_pct") is not None and hay_prevision else sin
 
 
+# ---------------------------------------------------------------------------------------- vista desde el sensor
+# Lo que enseña la ficha de abajo de la «vista desde el sensor» del mapa (mapa.jsx): las tres cifras grandes (la
+# lectura, el margen y desde cuándo está así) y la gráfica de las últimas 24 h con la franja del margen.
+SERIE_PUNTOS = 48  # puntos de la gráfica: las lecturas de 24 h se resumen en medias de media hora
+
+TEXTO_STATUS = {"LOW": "Por debajo del mínimo", "HIGH": "Por encima del máximo", "offline": "Sin señal", "ok": "En margen"}
+
+
+def _corto(texto_hace: str) -> str:
+    """«hace 42 min» → «42 min» (la etiqueta de debajo ya dice de qué es)."""
+    return texto_hace.removeprefix("hace ")
+
+
+def margen_sensor(bajo: float | None, alto: float | None, unidad: str) -> tuple[str, str]:
+    """La segunda cifra de la ficha y su etiqueta: «25–60 %» / «margen», «25 %» / «mínimo»…"""
+    if bajo is not None and alto is not None:
+        return f"{_num(bajo)}–{_num(alto, unidad)}", "margen"
+    if bajo is not None:
+        return _num(bajo, unidad), "mínimo"
+    if alto is not None:
+        return _num(alto, unidad), "máximo"
+    return "—", "sin margen"
+
+
+def fuera_desde(lecturas: list[dict] | None, bajo: float | None, alto: float | None) -> datetime | None:
+    """Cuándo empezó la racha de lecturas fuera de margen que sigue hasta ahora (None si la última está bien)."""
+    serie = sorted(
+        ((t, v) for r in lecturas or [] if (v := _valor(r)) is not None and (t := _fecha(r.get("timestamp")))),
+        key=lambda x: x[0],
+    )
+    inicio = None
+    for t, v in reversed(serie):
+        if (bajo is not None and v < bajo) or (alto is not None and v > alto):
+            inicio = t
+        else:
+            break
+    return inicio
+
+
+def _valor(r: dict) -> float | None:
+    """El valor numérico de una lectura; None si falta o no es un número."""
+    try:
+        return None if r.get("value") is None else float(r["value"])
+    except (TypeError, ValueError):
+        return None
+
+
+def _cubos_24h(lecturas: list[dict] | None, ahora: datetime) -> list[float | None] | None:
+    """Una media cada media hora de las últimas 24 h (None donde el sensor no habló). None si no hay ninguna lectura
+    utilizable dentro de la ventana."""
+    inicio = ahora - timedelta(hours=HORAS_TIRA)
+    paso = HORAS_TIRA * 3600 / SERIE_PUNTOS
+    cubos: list[list[float]] = [[] for _ in range(SERIE_PUNTOS)]
+    for r in lecturas or []:
+        t, v = _fecha(r.get("timestamp")), _valor(r)
+        if t is None or v is None or not (inicio <= t <= ahora):
+            continue
+        cubos[min(SERIE_PUNTOS - 1, int((t - inicio).total_seconds() // paso))].append(v)
+    if not any(cubos):
+        return None
+    return [round(sum(c) / len(c), 2) if c else None for c in cubos]
+
+
+def serie_sensor(lecturas: list[dict] | None, recientes: list[float] | None, ahora: datetime) -> list[float | None]:
+    """Valores de la gráfica, de antiguo a reciente. Con lecturas de 24 h: una media cada media hora (None donde el
+    sensor no habló, para que la línea se corte). Sin ellas (o sin ninguna dentro de las 24 h), las últimas lecturas
+    que da el panel."""
+    return _cubos_24h(lecturas, ahora) or [float(v) for v in recientes or [] if v is not None]
+
+
+def sensor_mapa(snap: dict, estado: str, lecturas: list[dict] | None, ahora: datetime) -> dict:
+    """Un sensor de la finca tal y como lo usan el mapa y la vista desde el sensor."""
+    sen, last = snap["sensor"], snap.get("last") or {}
+    unidad = sen.get("unit", "")
+    bajo, alto = sen.get("threshold_low"), sen.get("threshold_high")
+    margen, margen_lbl = margen_sensor(bajo, alto, unidad)
+    status = snap.get("status", "")
+    cubos = _cubos_24h(lecturas, ahora)
+    serie = cubos or [float(x) for x in snap.get("recent") or [] if x is not None]
+    # Tercera cifra: desde cuándo está así.
+    if estado == "alerta" and (t := fuera_desde(lecturas, bajo, alto)):
+        dura, dura_lbl = _corto(hace(t.isoformat(), ahora)), "fuera de margen"
+    elif estado == "sin_senal":
+        dura, dura_lbl = (_corto(hace(last.get("timestamp"), ahora)) if last else "—"), "sin enviar datos"
+    else:
+        dura, dura_lbl = (_corto(hace(last.get("timestamp"), ahora)) if last else "—"), "última lectura"
+    return {
+        "id": sen.get("id", ""),
+        "tipo": sen.get("type", ""),
+        "nombre": _tipo_legible(sen),
+        "zona": _zona(sen),
+        "lat": sen.get("latitude"),
+        "lon": sen.get("longitude"),
+        "valor": last.get("value"),
+        "valor_txt": _num(last.get("value"), unidad) if last else "—",
+        "unidad": unidad,
+        "bajo": bajo,
+        "alto": alto,
+        "estado": estado,
+        "estado_txt": TEXTO_STATUS.get(status, "Esperando datos"),
+        "margen": margen,
+        "margen_lbl": margen_lbl,
+        "dura": dura,
+        "dura_lbl": dura_lbl,
+        "serie": serie,
+        "serie_24h": cubos is not None,  # «Últimas 24 h» o «Últimas lecturas»
+    }
+
+
 # ---------------------------------------------------------------------------------------- finca
 def finca(
     parcela: dict, detalle: dict | None, panel: dict | None, riego: dict | None, ahora: datetime,
@@ -421,17 +530,7 @@ def finca(
     deposito = ultimo("nivel_deposito")
     ultima = max((s["last"]["timestamp"] for s in snaps if s.get("last")), default=None, key=lambda t: _fecha(t) or ahora)
     boundary = (detalle or {}).get("boundary")
-    sensores_mapa = [
-        {
-            "id": s["sensor"].get("id", ""),
-            "tipo": s["sensor"].get("type", ""),
-            "lat": s["sensor"].get("latitude"),
-            "lon": s["sensor"].get("longitude"),
-            "valor": (s.get("last") or {}).get("value"),
-            "estado": e,
-        }
-        for s, e in zip(snaps, estados)
-    ]
+    sensores_mapa = [sensor_mapa(s, e, (lecturas or {}).get(s["sensor"].get("id", "")), ahora) for s, e in zip(snaps, estados)]
     lluvia_txt = lluvia((panel or {}).get("weather"), ahora)
     bloque = bloque_riego(riego, snaps, lluvia_txt, ahora) if parcela.get("is_active", True) else None
     hacer = accion(snaps, riego, ahora, con_bloque=bool(bloque and bloque["tipo"] == "regar"))

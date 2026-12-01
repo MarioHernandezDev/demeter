@@ -1147,7 +1147,7 @@ def parcelas() -> rx.Component:
             _capas(),
             _boton_hoy(),
             _cajon_hoy(),
-            rx.el.div(rx.cond(S.guia_activa, _guia(), _demetreo()), _tira_panel(), class_name="parc-pie"),
+            rx.el.div(rx.cond(S.guia_activa, _guia(), rx.cond(S.seleccionada != 0, rx.fragment(), _demetreo())), _tira_panel(), class_name="parc-pie"),
             rx.el.div(hidden=True, on_mount=rx.call_script(TECLAS)),
             rx.el.div(hidden=True, on_mount=rx.call_script(ARRANQUE_MOV), on_unmount=rx.call_script(PARADA_MOV)),
             _botones_hoja(),
