@@ -14,9 +14,12 @@
 //    (blanco y negro, maqueta de líneas). Los sensores
 //    (`sensores`: [{id, nombre, valor, clase, lon, lat}]) flotan como etiquetas; pulsar una avisa con
 //    onSensor(id). No se tocan cotas.
+//  · Objetos de la finca (fase 6, modelos3d.js): árboles, invernaderos, tuberías y postes de sensores sobre
+//    la cota del terreno. `objetos` los manda el editor; sin él se piden los guardados (GET …/elementos).
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import * as modelos from "./modelos3d.js";
 
 const PASO_CM = 0.1;
 const PIEDRA = [0.86, 0.82, 0.74];
@@ -52,6 +55,7 @@ const fmtArea = (m2) => (m2 >= 10000 ? `${fmt(m2 / 10000, 2)} ha` : `${Math.roun
 
 export function Gemelo3D({
   api = "", token = "", parcela = 0, version = 0, modo = "editor", capa = "color", sensores = [], sel: sensorSel = "",
+  objetos = null, // elementos [lon, lat] (árboles, invernaderos, tuberías); null = los guardados en la API
   onAlturas, onResumen, onCaducada, onSensor,
 }) {
   const panel = modo === "panel";
@@ -291,6 +295,64 @@ export function Gemelo3D({
   }
   const claveSensores = (sensores || []).map((s) => `${s.id}:${s.lon}:${s.lat}`).join("|");
   useEffect(() => { situarSensores(); }, [claveSensores, estado]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- objetos de la finca (fase 6): árboles, invernaderos, tuberías y postes de los sensores.
+  // `objetos` (elementos GeoJSON [lon, lat]) los manda el editor mientras se edita; si no llega
+  // (centro de mando), se piden los guardados a la API.
+  const [guardados, setGuardados] = useState([]);
+  useEffect(() => {
+    if (objetos || !parcela || !token || estado !== "listo") return undefined;
+    const ctl = new AbortController();
+    fetch(`${api}/api/parcels/${parcela}/elementos`, { headers: { Authorization: `Bearer ${token}` }, signal: ctl.signal })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((lista) => setGuardados(Array.isArray(lista) ? lista : []))
+      .catch(() => {});
+    return () => ctl.abort();
+  }, [objetos, api, token, parcela, version, estado]);
+
+  const lista = objetos || guardados;
+  const claveObjetos = JSON.stringify(lista) + claveSensores;
+  useEffect(() => {
+    const t = t3.current, d = datos.current;
+    if (!t || !d || estado !== "listo") return undefined;
+    const ancho = (d.nx - 1) * d.res, alto = (d.ny - 1) * d.res;
+    const ex = t.exag || 1;
+    // [lon, lat] → [x, y, z] de la escena (y = suelo en el nodo más cercano, con la exageración)
+    const aEscena = (lon, lat) => {
+      const [e, n] = aUtm(Number(lon), Number(lat), d.epsg);
+      const cf = (e - d.x0) / d.res, ff = (d.y1 - n) / d.res;
+      const c = Math.min(d.nx - 1, Math.max(0, Math.round(cf))), f = Math.min(d.ny - 1, Math.max(0, Math.round(ff)));
+      return [cf * d.res - ancho / 2, d.z[f * d.nx + c] * ex, ff * d.res - alto / 2];
+    };
+    const grupo = new THREE.Group();
+    grupo.name = "objetos";
+    const listaArboles = [];
+    for (const el of lista || []) {
+      const g = el.geometry || {};
+      try {
+        if (el.type === "tree" && g.type === "Point") {
+          const [x, y, z] = aEscena(g.coordinates[0], g.coordinates[1]);
+          listaArboles.push({ x, y, z, cultivo: el.subtype, altura: el.height_m });
+        } else if (el.type === "greenhouse" && g.type === "Polygon") {
+          const pts = g.coordinates[0].slice(0, -1).map(([lon, lat]) => aEscena(lon, lat));
+          const base = Math.min(...pts.map((p) => p[1]));
+          grupo.add(modelos.invernadero(pts.map((p) => [p[0], p[2]]), base, el.height_m || 4, el.subtype || "multitunel"));
+        } else if (el.type === "pipe" && g.type === "LineString") {
+          const pts = g.coordinates.map(([lon, lat]) => aEscena(lon, lat)).map(([x, y, z]) => [x, y + 0.08, z]);
+          if (pts.length >= 2) grupo.add(modelos.tuberia(pts, el.subtype || "lateral"));
+        }
+      } catch (err) { /* un elemento raro no rompe la escena */ }
+    }
+    grupo.add(modelos.arboles(listaArboles));
+    for (const s of sens.current) {
+      if (s.lon == null || s.lat == null || s.lon === "" || s.lat === "") continue;
+      const p = modelos.sensor(s.tipo || s.clase);
+      p.position.set(...aEscena(s.lon, s.lat));
+      grupo.add(p);
+    }
+    t.scene.add(grupo);
+    return () => { t.scene.remove(grupo); modelos.liberar(grupo); };
+  }, [claveObjetos, estado, exag]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- capa del panel: color real (ortofoto) o blanco y negro
   useEffect(() => {

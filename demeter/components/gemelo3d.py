@@ -36,6 +36,7 @@ class Gemelo3D(rx.Component):
     capa: Var[str]  # panel: "color" (ortofoto, color real) o "bn" (blanco y negro)
     sensores: Var[list[dict]]  # [{id, nombre, valor, clase, lon, lat}]
     sel: Var[str]  # sensor elegido (su etiqueta va resaltada)
+    objetos: Var[list[dict]]  # elementos (árboles, invernaderos, tuberías) mientras se editan; sin él, los guardados
 
     on_sensor: rx.EventHandler[lambda sensor_id: [sensor_id]]
     on_alturas: rx.EventHandler[lambda datos: [datos]]
