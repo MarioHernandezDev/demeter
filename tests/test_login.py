@@ -79,10 +79,25 @@ def test_el_aguacate_y_su_carrera_escalan_con_la_altura_de_la_ventana():
     # el aguacate sale de la altura de la ventana: grande donde cabe (hasta 250 px) y más pequeño donde no (mínimo 110 px)
     assert ".pl-login { --av: clamp(110px, calc((100svh - 560px) / 1.25), 250px);" in css
     assert ".pl-login .pl4__runway { width: calc(var(--av) * 1.232); height: calc(var(--av) * 1.452);" in css
-    assert ".pl-login .pl4 { padding-top: calc(var(--barra) + 24px + var(--av) * .68);" in css  # hueco: barra + salto
+    assert "padding-top: calc(var(--barra) + 40px - var(--sube) + var(--av) * .68);" in css  # hueco: barra + salto
 
 
 def test_las_salidas_del_login_van_en_una_fila():
     """«Crear cuenta» y «¿Has olvidado tu contraseña?» comparten fila para no alargar la caja (y dejar el aguacate grande)."""
     html = str(pagina.login())
     assert "pl4__alt" in html and 'to:"/registro"' in html and 'to:"/recuperar"' in html
+
+
+def test_cada_pantalla_de_acceso_declara_el_alto_de_su_caja_y_el_css_lo_conoce():
+    """El aguacate y la subida del panel se calculan con el alto de la caja de cada pantalla (clase pl-caja-N)."""
+    import re
+
+    from demeter.pages import cuenta as paginas
+
+    css = (ASSETS / "login" / "login.css").read_text(encoding="utf-8")
+    conocidas = set(re.findall(r"\.pl-caja-(\d+) \{ --caja: \1px; \}", css))
+    pantallas = [pagina.login, paginas.registro, paginas.recuperar, paginas.restablecer, paginas.verificar,
+                 paginas.confirmar_correo]
+    for pantalla in pantallas:
+        usadas = set(re.findall(r"pl-caja-(\d+)", str(pantalla())))
+        assert usadas and usadas <= conocidas, f"{pantalla.__name__}: {usadas} no está en login.css ({conocidas})"

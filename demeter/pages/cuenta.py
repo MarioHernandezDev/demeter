@@ -129,6 +129,7 @@ def registro() -> rx.Component:
         _ayuda("Tu cuenta empieza en solo lectura: un administrador te cambia el rol cuando haga falta."),
         saludo="¡Bienvenido a Demeter!",
         pie=_pie(rx.el.span("¿Ya tienes cuenta?"), _volver("Entrar", "/login", flecha=False)),
+        caja=720,
     )
 
 
@@ -149,6 +150,7 @@ def recuperar() -> rx.Component:
         rx.cond(CuentaState.hecho, rx.fragment(_aviso(), _ayuda("Revisa también la carpeta de spam.")), formulario),
         saludo="Tranquilo, lo arreglamos",
         pie=_pie(_volver("Volver a entrar", "/login")),
+        caja=450,
     )
 
 
@@ -169,6 +171,7 @@ def restablecer() -> rx.Component:
         rx.cond(CuentaState.error != "", _enlace("Pedir otro enlace", "/recuperar")),
         saludo="¡Casi lo tienes!",
         pie=_pie(_volver("Volver a entrar", "/login")),
+        caja=535,
     )
 
 
@@ -194,6 +197,7 @@ def verificar() -> rx.Component:
         ),
         saludo="Un momento, compruebo tu enlace",
         pie=_pie(_volver("Volver a entrar", "/login")),
+        caja=390,
     )
 
 
@@ -208,6 +212,7 @@ def confirmar_correo() -> rx.Component:
         rx.cond(CuentaState.loading, rx.fragment(), _boton_enlace("Ir a entrar", "/login")),
         saludo="Un momento, compruebo tu enlace",
         pie=_pie(_volver("Volver al inicio", "/")),
+        caja=365,
     )
 
 

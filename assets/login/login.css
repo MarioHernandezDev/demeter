@@ -247,14 +247,32 @@ body.p-login .bar__cta--ghost { color: #fff; border-color: rgba(255, 255, 255, .
 .pl4__foot { display: grid; gap: 10px; justify-items: center; padding: 16px 32px 22px; background: var(--pl-ink); color: #dfe6cf; font: 13px var(--pl-sans); text-align: center; }
 @media (max-width: 520px) { .pl4__foot { padding: 14px 22px 20px; } }
 
-/* ---- tamaño del aguacate y de su carrera según la altura de la ventana (grande donde cabe, más pequeño donde no)
+/* alto de la caja de cada pantalla de acceso (lo pone login.acceso con la clase pl-caja-N) */
+.pl-caja-365 { --caja: 365px; }
+.pl-caja-390 { --caja: 390px; }
+.pl-caja-450 { --caja: 450px; }
+.pl-caja-465 { --caja: 465px; }
+.pl-caja-535 { --caja: 535px; }
+.pl-caja-720 { --caja: 720px; }
+
+/* ---- tamaño del aguacate y de su carrera según la altura de la ventana (grande donde cabe, más pequeño donde no).
+   --sube: en ventanas altas el panel sube un poco (hasta 42 px) para que el conjunto se vea centrado; en las bajas no,
+   porque ahí el hueco de arriba hace falta para el salto del aguacate.
    Con los botones nuevos la caja creció y, en una ventana de ~800 px, la carrera del aguacate (que salta por encima
    de su sitio final) subía por detrás de la barra fija y salía cortada por arriba. Todo sale de --av (el ancho
    del aguacate): la carrera es proporcional, y el hueco de arriba (el de la barra más lo que sobresale al saltar) también. */
-.pl-login { --av: clamp(110px, calc((100svh - 560px) / 1.25), 250px); --barra: 76px; }
+.pl-login {
+  --barra: 76px;
+  /* el aguacate crece hasta que el conjunto (barra + hueco + aguacate y su salto + caja) cabe en la ventana */
+  --av: clamp(110px, calc((100svh - 136px - var(--caja, 460px)) / 1.3), 225px);
+  /* lo que sobra de altura una vez colocado todo: con holgura, el panel sube un poco (hasta 42 px) para verse centrado;
+     sin ella (caja alta, ventana baja) no sube nada, porque el hueco de arriba hace falta para el salto */
+  --holgura: calc(100svh - 136px - 1.3 * var(--av) - var(--caja, 460px));
+  --sube: clamp(0px, calc(var(--holgura) * .6), 42px);
+}
 .pl-login .pl4__av { width: var(--av); margin-bottom: calc(var(--av) * -.06); }
 .pl-login .pl4__runway { width: calc(var(--av) * 1.232); height: calc(var(--av) * 1.452); margin-left: calc(var(--av) * -.616); }
-.pl-login .pl4 { padding-top: calc(var(--barra) + 24px + var(--av) * .68); padding-bottom: 20px; }
+.pl-login .pl4 { padding-top: calc(var(--barra) + 40px - var(--sube) + var(--av) * .68); padding-bottom: clamp(20px, calc((100svh - 800px) / 4), 40px); }
 @media (max-width: 760px) { .pl-login { --barra: 64px; } }
 
 /* la caja, un poco más compacta (conserva el aire; son 8-10 px menos por bloque) */
