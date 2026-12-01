@@ -131,6 +131,11 @@ class ParcelasState(rx.State):
     puede_marcar: bool = False  # admin y técnico pueden marcar alertas como leídas; el resto, no
     marcando: int = 0  # id de la alerta que se está marcando (0 = ninguna)
 
+    # guía de Demetreo («enséñame los avisos»): las fincas que recorre, fijadas al empezar para que un refresco que
+    # reordene la lista no cambie el orden a mitad, y el paso actual (-1 = guía cerrada; len(guia_ids) = cierre)
+    guia_ids: list[int] = []
+    guia_paso: int = -1
+
     _vigilando: bool = False
     _tira_hace: float = 0.0  # time.monotonic() de la última vez que se pidió el histórico
 
@@ -195,6 +200,25 @@ class ParcelasState(rx.State):
         return vista.aviso_sin_senal([f for f in self.fincas if f["activa"]])
 
     @rx.var
+    def burbuja(self) -> dict:
+        """La burbuja de Demetreo que invita a la guía (de todas las fincas activas, vean o no el filtro)."""
+        return vista.burbuja_guia(self.fincas)
+
+    @rx.var
+    def guia_activa(self) -> bool:
+        return self.guia_paso >= 0
+
+    @rx.var
+    def guia(self) -> dict:
+        """Lo que dice Demetreo en el paso actual: ver ``vista.paso_guia``."""
+        return vista.paso_guia(self.fincas, self.guia_ids, max(self.guia_paso, 0))
+
+    @rx.var
+    def guia_puntos(self) -> list[dict]:
+        """Un punto por paso (fincas y cierre), con ``activo`` en el actual: el ``foreach`` necesita su tipo."""
+        return self.guia["puntos"]
+
+    @rx.var
     def hay_tiras(self) -> bool:
         """¿Alguna finca de las que se ven tiene lecturas en las últimas 24 h? Si no, la franja dice que no hay."""
         return any(f.get("tira") and not f.get("tira_vacia") for f in self.visibles)
@@ -232,6 +256,7 @@ class ParcelasState(rx.State):
         """``on_load`` de la página: carga y arranca la vigilancia."""
         self.seleccionada = 0  # al volver a la pantalla no se abre sola la ficha de la última visita
         self.resaltada = 0
+        self.guia_paso, self.guia_ids = -1, []
         self.cargando = not self.fincas
         yield
         await self._recargar()
@@ -329,6 +354,52 @@ class ParcelasState(rx.State):
         self.hoja = "asomada"
         self.paleta = False
         self.busca_movil = False
+
+    # ---------------------------------------------------------------- guía de Demetreo
+    def _ir_guia(self, paso: int) -> None:
+        """Lleva la guía al paso ``paso``: en una finca, el mapa vuela hasta ella, se resalta y abre su ficha."""
+        self.guia_paso = max(0, min(paso, len(self.guia_ids)))
+        if self.guia_paso < len(self.guia_ids):
+            self.seleccionada = self.resaltada = self.guia_ids[self.guia_paso]
+        else:  # cierre: la última finca se queda elegida, pero sin resaltar
+            self.resaltada = 0
+
+    @rx.event
+    def empezar_guia(self):
+        """«Enséñame los avisos»: recorre las fincas con avisos, de la más urgente a la menos."""
+        self.guia_ids = vista.fincas_guia(self.fincas)
+        # Si un filtro esconde alguna, se quitan los filtros: el mapa solo pinta las fincas que se ven.
+        visibles = {f["id"] for f in self.visibles}
+        if any(i not in visibles for i in self.guia_ids):
+            self.filtro, self.cultivo, self.busqueda = "todas", "", ""
+        self.cajon_hoy = self.paleta = self.busca_movil = self.capas_abiertas = False
+        self.hoja = "asomada"  # en el móvil, que se vea el mapa
+        self._ir_guia(0)
+
+    @rx.event
+    def guia_siguiente(self):
+        if self.guia_paso >= 0:
+            self._ir_guia(self.guia_paso + 1)
+
+    @rx.event
+    def guia_anterior(self):
+        if self.guia_paso > 0:
+            self._ir_guia(self.guia_paso - 1)
+
+    def _cerrar_guia(self) -> None:
+        self.guia_paso, self.guia_ids = -1, []
+        self.resaltada = 0
+
+    @rx.event
+    def terminar_guia(self):
+        self._cerrar_guia()
+
+    @rx.event
+    def guia_hoy_toca(self):
+        """Botón del cierre: termina la guía y abre «Hoy toca» (en el móvil, la hoja entera, donde está la agenda)."""
+        self._cerrar_guia()
+        self.cajon_hoy = True
+        self.hoja = "completa"
 
     async def _marcar(self, ids: list[int], hecha: bool) -> set[int]:
         """PATCH ``/api/alerts/{id}`` de cada alerta (una tras otra) y devuelve las que la API aceptó."""
