@@ -28,7 +28,10 @@ PASOS = ("ubicar", "contorno", "datos", "bancales", "gemelo", "listo")
 TITULOS = {
     "ubicar": "Ubicar", "contorno": "Contorno", "datos": "Datos", "bancales": "Bancales", "gemelo": "3D", "listo": "Listo",
 }
-CON_PARCELA = ("bancales", "gemelo", "listo")  # pasos a los que solo se llega con la parcela creada
+CON_PARCELA = ("bancales", "gemelo", "listo")
+# Capas del editor de la finca (fase 6): «bancales» (muros) y las de elementos de assets/gemelo/elementos.jsx
+CAPAS_EDITOR = ("bancales", "arboles")
+TIPOS_ELEMENTOS = ("tree", "greenhouse", "pipe")  # los que guarda PUT /api/parcels/{id}/elementos  # pasos a los que solo se llega con la parcela creada
 TIMEOUT_DETECCION_S = 120  # la primera vez descarga la ortofoto del IGN: puede tardar
 UMBRAL_DUDA = 0.7  # por debajo de esta confianza un muro detectado se marca «por revisar»
 ZOOM_DIBUJO = 15.5  # por debajo no se distinguen los árboles: mejor acercarse antes de dibujar
@@ -88,6 +91,17 @@ def cuerpo_terreno(muros: list[dict], alturas: list[dict]) -> dict:
             if len(m.get("coordinates") or []) >= 2
         ],
         "alturas": [{"punto": a["punto"], "cota_m": float(a["cota_m"])} for a in alturas if a.get("punto")],
+    }
+
+
+def cuerpo_elementos(elementos: list[dict]) -> dict:
+    """Cuerpo de ``PUT /api/parcels/{id}/elementos``: solo los tipos editables y sus campos."""
+    return {
+        "elementos": [
+            {"type": e["type"], "subtype": e.get("subtype"), "height_m": e.get("height_m"), "geometry": e["geometry"]}
+            for e in elementos
+            if e.get("type") in TIPOS_ELEMENTOS and isinstance(e.get("geometry"), dict)
+        ]
     }
 
 
@@ -215,6 +229,14 @@ class ParcelaNuevaState(rx.State):
     n_bancales: int = 0
     desnivel_m: float = 0.0
 
+    # Editor por capas (fase 6)
+    capa: str = "bancales"
+    elementos: list[dict] = []  # árboles, invernaderos, tuberías que hay ahora en el editor
+    elementos_entrada: list[dict] = []  # lo que el estado le manda al editor
+    version_elementos: int = 0
+    cultivo_parcela: str = ""  # cultivo por defecto de los árboles nuevos
+    previa3d: bool = False  # vista previa 3D desde el editor
+
     # ---------------------------------------------------------------- derivados
     @rx.var
     def indice(self) -> int:
@@ -258,6 +280,14 @@ class ParcelaNuevaState(rx.State):
         return self.detectando or self.ajustando or self.guardando
 
     @rx.var
+    def n_arboles(self) -> int:
+        return sum(1 for e in self.elementos if e.get("type") == "tree")
+
+    @rx.var
+    def defecto_elemento(self) -> dict[str, str]:
+        return {"subtype": self.cultivo_parcela} if self.capa == "arboles" and self.cultivo_parcela else {}
+
+    @rx.var
     def desnivel_txt(self) -> str:
         return f"{self.desnivel_m:.1f} m".replace(".", ",")
 
@@ -291,9 +321,14 @@ class ParcelaNuevaState(rx.State):
         """Abre el editor de bancales con la parcela y los muros que ya tiene guardados."""
         token = (await self.get_state(AuthState)).token
         try:
-            p, gem = await api.get_many(token, (f"/api/parcels/{int(parcela_id)}", None), (f"/api/parcels/{int(parcela_id)}/gemelo", None))
+            p, gem, elems = await api.get_many(
+                token,
+                (f"/api/parcels/{int(parcela_id)}", None),
+                (f"/api/parcels/{int(parcela_id)}/gemelo", None),
+                (f"/api/parcels/{int(parcela_id)}/elementos", None),
+            )
         except api.ApiError as exc:  # pragma: no cover - get_many no lanza
-            p, gem = exc, exc
+            p, gem, elems = exc, exc, exc
         if isinstance(p, api.ApiError):
             if p.caducada:
                 return AuthState.sesion_caducada
@@ -305,7 +340,12 @@ class ParcelaNuevaState(rx.State):
         self.creada_id = int(p["id"])
         self.creada_nombre = p["name"]
         self.creada_area = float(p.get("area_m2") or 0)
+        self.cultivo_parcela = str(p.get("crop") or "")
         self.boundary = p["boundary"]
+        elementos = elems if isinstance(elems, list) else []
+        self.elementos = elementos
+        self.elementos_entrada = elementos
+        self.version_elementos += 1
         self.contorno_valido = True
         muros = muros_guardados(gem) if isinstance(gem, dict) else []
         self._mandar(muros)
@@ -422,6 +462,7 @@ class ParcelaNuevaState(rx.State):
         self.creada_id = int(p["id"])
         self.creada_nombre = p["name"]
         self.creada_area = float(p.get("area_m2") or 0)
+        self.cultivo_parcela = str(p.get("crop") or "")
         self.paso = "bancales"
         yield rx.toast.success(f"«{p['name']}» ya está en tus parcelas")
         yield ParcelaNuevaState.ver_capacidades
@@ -526,6 +567,26 @@ class ParcelaNuevaState(rx.State):
         yield rx.toast.success(f"{movidos} muro{'s' if movidos != 1 else ''} pegado{'s' if movidos != 1 else ''} al relieve")
 
     @rx.event
+    def cambiar_capa(self, capa: str):
+        if capa in CAPAS_EDITOR and not self.ocupado:
+            self.capa = capa
+            self.previa3d = False
+
+    @rx.event
+    def poner_elementos(self, datos: dict):
+        """El editor de elementos avisa de cada cambio: ``{elementos: [...]}``."""
+        nuevos = list(datos.get("elementos") or [])
+        if nuevos != self.elementos:
+            self.guardado = False
+        self.elementos = nuevos
+
+    @rx.event
+    def alternar_previa3d(self):
+        """2D ↔ 3D en el editor: el 3D enseña el terreno guardado con los elementos de ahora."""
+        if not self.ocupado:
+            self.previa3d = not self.previa3d
+
+    @rx.event
     def dibujar_a_mano(self):
         """«Dibujar a mano»: el editor del mapa pasa a la herramienta Dibujar."""
         if not self.ocupado:
@@ -547,6 +608,14 @@ class ParcelaNuevaState(rx.State):
             r = await api.send("PUT", f"/api/parcels/{int(self.creada_id)}/terreno", token, body, timeout=TIMEOUT_DETECCION_S)
         except api.ApiError as exc:
             return None, exc
+        try:
+            await api.send(
+                "PUT", f"/api/parcels/{int(self.creada_id)}/elementos?tipos={','.join(TIPOS_ELEMENTOS)}",
+                token, cuerpo_elementos(self.elementos), timeout=TIMEOUT_DETECCION_S,
+            )
+        except api.ApiError as exc:
+            return None, exc
+        self.elementos_entrada = list(self.elementos)
         self.guardado = True
         self.cambios_alturas = 0
         self.n_bancales = len(r.get("bancales") or [])

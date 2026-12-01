@@ -240,6 +240,77 @@ def _bancales() -> rx.Component:
     )
     return rx.fragment(
         rx.el.p("Paso 4 de 5", class_name="pn-eyebrow"),
+        _barra_capas(),
+        rx.cond(S.capa == "bancales", _cuerpo_bancales(detectar, a_mano), _cuerpo_arboles()),
+        rx.cond(S.aviso != "", rx.el.p(S.aviso, class_name="pn-error", role="alert")),
+        _acciones(
+            rx.cond(
+                (S.n_muros == 0) & (S.elementos.length() == 0),
+                rx.el.button("Saltar", type="button", on_click=S.terminar, disabled=S.ocupado, class_name="pn-btn pn-btn--linea"),
+            ),
+            rx.el.button(
+                rx.cond(S.guardando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(CUBO)),
+                rx.cond(S.guardando, "Guardando…", rx.cond(S.guardado, "Ver en 3D", "Guardar y ver en 3D")),
+                type="button",
+                on_click=S.guardar_y_ver,
+                disabled=S.ocupado,
+                class_name="pn-btn pn-btn--verde",
+            ),
+        ),
+        rx.cond(
+            (S.n_dudosos > 0) & ~S.ocupado,
+            rx.el.p("Quedan muros por revisar: puedes guardar igual y corregirlos más adelante.", class_name="pn-falta"),
+        ),
+    )
+
+
+def _barra_capas() -> rx.Component:
+    """Capas del editor de la finca (fase 6) y el conmutador 2D | 3D."""
+    def capa(clave: str, texto: str) -> rx.Component:
+        return rx.el.button(
+            texto, type="button", on_click=S.cambiar_capa(clave), disabled=S.ocupado,
+            aria_pressed=rx.cond(S.capa == clave, "true", "false"), class_name="pn-capa",
+        )
+
+    return rx.el.div(
+        rx.el.div(capa("bancales", "Bancales"), capa("arboles", "Árboles"), class_name="pn-capas", role="group", aria_label="Capas"),
+        rx.el.button(
+            rx.cond(S.previa3d, "2D", "3D"), type="button", on_click=S.alternar_previa3d, disabled=S.ocupado,
+            aria_pressed=rx.cond(S.previa3d, "true", "false"), class_name="pn-capa pn-capa--3d",
+            title=rx.cond(S.previa3d, "Volver al mapa para editar", "Ver en 3D (el terreno guardado con lo que estás poniendo)"),
+        ),
+        class_name="pn-barra-capas",
+    )
+
+
+def _cuerpo_arboles() -> rx.Component:
+    return rx.fragment(
+        rx.el.h2("Pon los árboles"),
+        rx.el.p(
+            "Toca el mapa para poner cada árbol sobre la ortofoto. Con «Revisar» puedes arrastrarlos para "
+            "colocarlos mejor y con «Borrar» quitarlos.",
+            class_name="pn-texto",
+        ),
+        rx.el.div(
+            rx.el.div(rx.el.small("Árboles"), rx.el.b(S.n_arboles), class_name="pn-dato"),
+            rx.el.div(rx.el.small("Cultivo"), rx.el.b(rx.cond(S.cultivo_parcela != "", S.cultivo_parcela, "—")), class_name="pn-dato"),
+            class_name="pn-datos",
+        ),
+        rx.el.details(
+            rx.el.summary("Atajos de teclado"),
+            rx.el.ul(
+                _kbd("V · P · B", "revisar · poner · borrar"),
+                _kbd("Supr", "quitar el árbol elegido"),
+                _kbd("Ctrl Z", "deshacer · Ctrl Y rehacer"),
+                class_name="pn-atajos",
+            ),
+            class_name="pn-plegable",
+        ),
+    )
+
+
+def _cuerpo_bancales(detectar: rx.Component, a_mano: rx.Component) -> rx.Component:
+    return rx.fragment(
         rx.el.h2("Marca los bancales"),
         rx.el.p(
             rx.cond(
@@ -263,7 +334,6 @@ def _bancales() -> rx.Component:
             rx.el.div(rx.el.small("Metros de muro"), rx.el.b(S.metros_muro), class_name="pn-dato"),
             class_name="pn-datos pn-datos--3",
         ),
-        rx.cond(S.aviso != "", rx.el.p(S.aviso, class_name="pn-error", role="alert")),
         rx.cond(
             S.hay_mdt02,
             rx.el.p(
@@ -285,24 +355,6 @@ def _bancales() -> rx.Component:
                 class_name="pn-atajos",
             ),
             class_name="pn-plegable",
-        ),
-        _acciones(
-            rx.cond(
-                S.n_muros == 0,
-                rx.el.button("Saltar", type="button", on_click=S.terminar, disabled=S.ocupado, class_name="pn-btn pn-btn--linea"),
-            ),
-            rx.el.button(
-                rx.cond(S.guardando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(CUBO)),
-                rx.cond(S.guardando, "Guardando…", rx.cond(S.guardado, "Ver en 3D", "Guardar y ver en 3D")),
-                type="button",
-                on_click=S.guardar_y_ver,
-                disabled=S.ocupado,
-                class_name="pn-btn pn-btn--verde",
-            ),
-        ),
-        rx.cond(
-            (S.n_dudosos > 0) & ~S.ocupado,
-            rx.el.p("Quedan muros por revisar: puedes guardar igual y corregirlos más adelante.", class_name="pn-falta"),
         ),
     )
 
@@ -462,12 +514,19 @@ def parcela_nueva() -> rx.Component:
                     ocupado=S.ocupado,
                     detectando=S.detectando,
                     dibujar=S.dibujar_pedido,
+                    capa=S.capa,
+                    elementos=S.elementos_entrada,
+                    elementos_actuales=S.elementos,
+                    version_elementos=S.version_elementos,
+                    defecto_elemento=S.defecto_elemento,
+                    on_elementos=S.poner_elementos,
                     on_muros=S.poner_muros,
                     on_iman=S.iman,
                 ),
                 rx.cond(
-                    S.paso == "gemelo",
+                    (S.paso == "gemelo") | ((S.paso == "bancales") & S.previa3d),
                     gemelo3d(
+                        objetos=S.elementos,
                         api=S.api_url,
                         token=AuthState.token,
                         parcela=S.creada_id,

@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { CapaMuros } from "./muros.jsx";
+import { CapaElementos } from "./elementos.jsx";
 
 const OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const PNOA =
@@ -167,6 +168,8 @@ export function EditorContorno({
   contorno = null, // contorno de la parcela ya creada (Polygon GeoJSON): el borrador se borró al crearla
   // paso «bancales» (fase 3): ver muros.jsx
   parcela = 0, muros = [], actuales = [], version = 0, iman = false, ocupado = false, detectando = false, dibujar = 0, onMuros, onIman,
+  // editor por capas (fase 6, elementos.jsx): «bancales» o una capa de elementos (árboles…)
+  capa = "bancales", elementos = [], elementosActuales = [], versionElementos = 0, defectoElemento = {}, onElementos,
 }) {
   const caja = useRef(null);
   const mapa = useRef(null);
@@ -648,7 +651,7 @@ export function EditorContorno({
       {listo && parcela ? (
         <CapaMuros
           mapa={mapa.current}
-          activo={paso === "bancales"}
+          activo={paso === "bancales" && capa === "bancales"}
           visible={paso === "bancales" || paso === "listo"}
           parcela={parcela}
           actuales={actuales}
@@ -660,6 +663,21 @@ export function EditorContorno({
           detectando={detectando}
           onMuros={onMuros}
           onIman={onIman}
+        />
+      ) : null}
+      {listo && parcela ? (
+        <CapaElementos
+          mapa={mapa.current}
+          capa={capa}
+          activo={paso === "bancales" && capa !== "bancales"}
+          visible={paso === "bancales" || paso === "listo"}
+          parcela={parcela}
+          actuales={elementosActuales}
+          entrada={elementos}
+          version={versionElementos}
+          defecto={defectoElemento}
+          ocupado={ocupado}
+          onElementos={onElementos}
         />
       ) : null}
 

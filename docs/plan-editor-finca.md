@@ -93,7 +93,7 @@ Commits:
 1. `feat(parcelas): aviso de detección orientativa y opción «Dibujar a mano» en el paso Bancales`
 2. `test(parcelas): reglas del aviso de detección (sin muros, muchos dudosos, zona grande)`
 
-### Fase 6 · Base del editor por capas y modelos 3D
+### Fase 6 · Base del editor por capas y modelos 3D ✅
 Objetivo: la infraestructura común, sin capas nuevas todavía (solo Bancales migrada).
 
 - `muros.jsx` → editor genérico de capas (`capas/bancales.js`, …) con dock, selección, deshacer y borrador
@@ -103,6 +103,12 @@ Objetivo: la infraestructura común, sin capas nuevas todavía (solo Bancales mi
   `GET` equivalente; validación de geometría por tipo; nuevos `ElementType`.
 - El visor 3D (asistente y centro de mando) acepta una lista de objetos y los coloca con la cota del terreno.
 - Conmutador 2D | 3D dentro del editor.
+
+Hecho así: en vez de reescribir el editor de muros (ya probado), el editor por capas monta dos piezas sobre
+el mismo mapa: `CapaMuros` (Bancales, sin cambios) y `CapaElementos` (genérica, `assets/gemelo/elementos.jsx`,
+configurada por capa en `CAPAS`). Para probar la capa genérica ya va una capa **Árboles básica** (poner, mover y
+borrar árboles sueltos); la fase 7 le añade filas, marco de plantación y cultivos. La página interna de piezas no
+se ha hecho: los modelos se ven en la vista previa 3D del editor.
 
 Commits:
 1. `refactor(gemelo): editor de muros → editor por capas (Bancales sin cambios)`
