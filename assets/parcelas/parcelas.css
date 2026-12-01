@@ -92,7 +92,7 @@ body.p-parcelas footer.mf { display: none; }
 .parc :where(h1, h2, h3) { font-weight: 600; letter-spacing: -.012em; text-wrap: balance; }
 .parc p { text-wrap: pretty; }
 .parc button, .parc input, .parc select { font: inherit; color: inherit; }
-.parc button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+:where(.parc) button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 .parc :focus-visible { outline: 2px solid var(--p-acento); outline-offset: 2px; border-radius: var(--p-r1); }
 .parc em { font-family: var(--f-serif); font-style: italic; font-weight: 400; font-size: 1.2em; letter-spacing: -.005em; line-height: 1; }
 .parc kbd { font: 500 11px/1 var(--f-mono); padding: 4px 6px; border-radius: 6px; background: var(--p-papel-2); box-shadow: 0 0 0 1px var(--p-linea); color: var(--p-suave); }

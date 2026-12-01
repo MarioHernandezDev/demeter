@@ -256,14 +256,14 @@ def _barra_mando() -> rx.Component:
         _resumen(),
         rx.el.span(class_name="parc-hueco"),
         _buscador(),
-        # Dar de alta una parcela necesita POST /api/parcels y dibujar el contorno (C7).
+        # El alta de parcela (C7, POST /api/parcels) se hace en otra rama: aquí el botón queda desactivado.
         rx.el.button(
             _ic("mas"),
             rx.el.span("Añadir parcela", class_name="parc-btn__t"),
             type="button",
             disabled=True,
             aria_label="Añadir parcela",
-            title="Llegará con el mapa de la C7: falta el endpoint POST /api/parcels",
+            title="Pendiente: el alta de parcela (C7, POST /api/parcels) llegará en otra rama",
             class_name="parc-btn parc-btn--acento parc-btn--anadir",
         ),
         class_name=rx.cond(S.busca_movil, "parc-cmd parc-surf is-buscando", "parc-cmd parc-surf"),
