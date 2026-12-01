@@ -370,6 +370,25 @@ def _cifra(f) -> rx.Component:
     return rx.cond(f["critico_num"].to(bool), rx.fragment(real, contado), plano)
 
 
+def _riego(f) -> rx.Component:
+    """Bloque destacado del riego: «Hoy: riega 1.200 L · bancal 3 · 10:35» o «No riegues: lluvia el jueves».
+
+    Solo sale con un consejo real de la API (regar o no regar); es una estimación, y lo dice. No hay enlace
+    «Ver riego →» porque la página de insights todavía no tiene ruta.
+    """
+    return rx.cond(
+        f["riego_tipo"].to(str) != "",
+        rx.el.div(
+            rx.el.span(_ic("gota"), class_name="parc-riego__ic", aria_hidden="true"),
+            rx.el.p(
+                rx.el.b(f["riego_txt"]),
+                rx.el.small(rx.cond(f["riego_nota"].to(str) != "", f["riego_nota"], "Estimado con la humedad y la previsión")),
+            ),
+            class_name=f"parc-riego parc-riego--{f['riego_tipo']}",
+        ),
+    )
+
+
 def _tarjeta(f) -> rx.Component:
     icono_accion = rx.match(
         f["accion_tono"], ("alerta", _ic("gota")), ("sin_senal", _ic("sinwifi")), ("sin_datos", _ic("sinwifi")), _ic("check")
@@ -421,6 +440,7 @@ def _tarjeta(f) -> rx.Component:
                 class_name="parc-card__crit",
             ),
         ),
+        _riego(f),
         rx.cond(
             f["en_aviso"].to(bool) & (f["estado"] == "sin_senal"),
             # El aviso de arriba ya dice qué revisar: aquí solo una línea discreta, sin repetir el mensaje largo.

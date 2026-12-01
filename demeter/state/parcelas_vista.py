@@ -9,8 +9,9 @@ Una «finca» es la tarjeta de una parcela. Sale de:
 - ``GET /api/parcels/{id}``: el contorno (``boundary``), si alguien lo ha dibujado.
 - ``GET /api/dashboard?parcel_id=``: el último valor y el estado de cada sensor, sus últimas
   20 lecturas (``recent``), las alertas y el clima real.
-- ``GET /api/parcels/{id}/irrigation``: el consejo de riego. Hoy solo tiene datos de ejemplo
-  para algunas fincas; si falta, la frase de qué hacer se saca de los sensores.
+- ``GET /api/parcels/{id}/irrigation``: el consejo de riego (``irrigate``, ``skip`` o ``wait``),
+  calculado con la humedad, las zonas y la previsión. Solo se enseña cuando es una orden
+  (:func:`bloque_riego`); si no, la frase de qué hacer se saca de los sensores.
 
 Nada se inventa: si un dato no llega, la tarjeta no lo enseña (ver ``docs/arquitectura.md``).
 """
@@ -228,11 +229,63 @@ def lluvia(weather: dict | None, ahora: datetime) -> str:
     return f"Sin lluvia en {max(1, len(horas) // 24)} días" if len(horas) >= 48 else f"Sin lluvia en {len(horas)} h"
 
 
-def accion(snaps: list[dict], riego: dict | None, ahora: datetime) -> dict:
+def _litros(valor: float) -> str:
+    """1200 → «1.200», 86.5 → «87»: punto de millar, sin decimales (a esta escala sobran)."""
+    return f"{round(valor):,}".replace(",", ".")
+
+
+def _dia(d: datetime, ahora: datetime) -> str:
+    dias = (d.astimezone(ZONA).date() - ahora.astimezone(ZONA).date()).days
+    return "Hoy" if dias <= 0 else "Mañana" if dias == 1 else f"El {DIAS[d.astimezone(ZONA).weekday()]}"
+
+
+def bloque_riego(riego: dict | None, snaps: list[dict], lluvia_txt: str, ahora: datetime) -> dict | None:
+    """El bloque «Hoy: riega 1.200 L · bancal 3 · 10:35» o «No riegues: lluvia el jueves» de la ficha.
+
+    Sale solo del consejo real de ``GET /api/parcels/{id}/irrigation``, que se calcula con la humedad
+    de los sensores, las zonas dibujadas y la previsión. Se enseña únicamente cuando el consejo es
+    una orden (``irrigate`` o ``skip``): con ``wait`` («aún no hace falta», «sin previsión», «sin
+    zonas») no hay nada que decir y la ficha queda como estaba. Tampoco se enseña si algún sensor de
+    humedad del suelo está sin señal: el consejo se apoyaría en una lectura vieja y no se riega a ciegas.
+
+    Devuelve ``None`` o ``{"tipo": "regar"|"no_regar", "texto", "nota", "estimado"}``. ``estimado`` es
+    siempre verdadero: es una recomendación calculada, no una orden programada. ``nota`` avisa de
+    depósitos justos.
+    """
+    if not riego or riego.get("action") not in ("irrigate", "skip"):
+        return None
+    if any(s["sensor"].get("type") == "humedad_suelo" and s.get("status") == "offline" for s in snaps):
+        return None
+    if riego["action"] == "skip":
+        if lluvia_txt.startswith("Lluvia"):
+            cuando = lluvia_txt[0].lower() + lluvia_txt[1:]
+        else:
+            f = riego.get("factors") or {}
+            datos = [t for t in (
+                f"{_num(f.get('rain_probability_pct'), '%')}" if f.get("rain_probability_pct") is not None else "",
+                f"{_num(f.get('rain_mm_24h'), 'mm')}" if f.get("rain_mm_24h") is not None else "",
+            ) if t]
+            cuando = "lluvia prevista" + (f" ({', '.join(datos)})" if datos else "")
+        return {"tipo": "no_regar", "texto": f"No riegues: {cuando}", "nota": "", "estimado": True}
+    zonas = riego.get("zones") or []
+    total = riego.get("total_liters") or sum(z.get("liters", 0) for z in zonas)
+    if not zonas or total <= 0:
+        return None
+    inicio = min((_fecha(z.get("start_at")) for z in zonas if _fecha(z.get("start_at"))), default=None)
+    partes = [f"{_dia(inicio, ahora) if inicio else 'Hoy'}: riega {_litros(total)} L"]
+    partes.append(zonas[0].get("zone_name") or "la zona" if len(zonas) == 1 else f"{len(zonas)} zonas")
+    if inicio:
+        partes.append(f"{inicio.astimezone(ZONA):%H:%M}")
+    nota = "" if riego.get("enough_water", True) else f"Depósitos justos: solo hay {_litros(riego.get('available_l') or 0)} L"
+    return {"tipo": "regar", "texto": " · ".join(partes), "nota": nota, "estimado": True}
+
+
+def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: bool = False) -> dict:
     """Qué hacer en la finca: título, frase y tono (``alerta``/``sin_senal``/``ok``/``sin_datos``).
 
     Si falta agua y la API de riego aconseja regar, se usa su frase (litros y hora); si no, la
-    frase se saca de los sensores.
+    frase se saca de los sensores. Con ``con_bloque`` la ficha ya enseña el bloque de riego aparte:
+    aquí solo queda el dato del suelo, sin repetir litros ni hora.
     """
     fuera = [s for s in snaps if s.get("status") in ("LOW", "HIGH")]
     sin_senal = [s for s in snaps if s.get("status") == "offline"]
@@ -246,8 +299,10 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime) -> dict:
         else:
             limite = f"máximo {_num(sensor.get('threshold_high'), unidad)}"
         if tipo == "humedad_suelo" and s["status"] == "LOW":
-            if riego and riego.get("action") == "irrigate" and riego.get("summary"):
+            if riego and riego.get("action") == "irrigate" and riego.get("summary") and not con_bloque:
                 return {"titulo": f"Regar {sitio}", "texto": riego["summary"], "tono": "alerta"}
+            if con_bloque:
+                return {"titulo": f"Regar {sitio}", "texto": f"El suelo está al {_num(valor, unidad)} ({limite}).", "tono": "alerta"}
             return {"titulo": f"Falta agua en {sitio}",
                     "texto": f"El suelo está al {_num(valor, unidad)} ({limite}). Revisa el riego.", "tono": "alerta"}
         nombre = NOMBRES_TIPO.get(tipo, tipo)
@@ -265,8 +320,8 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime) -> dict:
                 "tono": "sin_senal"}
     if not snaps or all(not s.get("last") for s in snaps):
         return {"titulo": "Esperando datos", "texto": "Los sensores aún no han enviado lecturas.", "tono": "sin_datos"}
-    # Con todo en margen no se usa la frase del riego: hoy sale de datos de ejemplo y podría
-    # contradecir a los sensores (p. ej. citar otra humedad).
+    # Con todo en margen no se usa la frase larga del riego (podría citar otra humedad que los sensores):
+    # el consejo, si es una orden, va aparte en su bloque (bloque_riego), con sus litros y su hora.
     return {"titulo": "Todo en margen.", "texto": "No hace falta hacer nada ahora.", "tono": "ok"}
 
 
@@ -324,7 +379,9 @@ def finca(
         }
         for s, e in zip(snaps, estados)
     ]
-    hacer = accion(snaps, riego, ahora)
+    lluvia_txt = lluvia((panel or {}).get("weather"), ahora)
+    bloque = bloque_riego(riego, snaps, lluvia_txt, ahora) if parcela.get("is_active", True) else None
+    hacer = accion(snaps, riego, ahora, con_bloque=bool(bloque and bloque["tipo"] == "regar"))
     return {
         "id": int(parcela["id"]),
         "nombre": parcela.get("name", ""),
@@ -361,7 +418,10 @@ def finca(
         "humedad": ultimo("humedad_suelo"),
         "deposito": deposito,
         "deposito_txt": f"Depósito · {_num(deposito, '%')}" if deposito is not None else "",
-        "lluvia_txt": lluvia((panel or {}).get("weather"), ahora),
+        "lluvia_txt": lluvia_txt,
+        "riego_tipo": bloque["tipo"] if bloque else "",  # «regar», «no_regar» o vacío (no se enseña)
+        "riego_txt": bloque["texto"] if bloque else "",
+        "riego_nota": bloque["nota"] if bloque else "",
         "hace_txt": hace(ultima, ahora),
         "en_aviso": False,  # lo pone etiquetar_aviso() con todas las fincas a la vista
         "sin_senal_txt": texto_sin_senal(estados.count("sin_senal"), len(snaps)),

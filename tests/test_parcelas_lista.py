@@ -97,3 +97,58 @@ def test_las_fincas_de_baja_no_cuentan_en_el_aviso():
     f = _apagada(1, 5, 5)
     f["activa"] = False
     assert v.aviso_sin_senal([f])["hay"] is False
+
+
+# ---------------------------------------------------------------------------------------- riego
+def _riego_irrigar(**kw):
+    base = {
+        "action": "irrigate", "summary": "Regar 1.234 L…", "total_liters": 1234.0, "available_l": 9000, "enough_water": True,
+        "factors": {}, "zones": [{"zone_name": "Bancal 3", "liters": 1234.0, "start_at": "2026-12-01T09:35:00Z"}],
+    }
+    return {**base, **kw}
+
+
+def test_el_riego_que_manda_regar_enseña_litros_zona_y_hora_de_madrid():
+    b = v.bloque_riego(_riego_irrigar(), [_snap("h1")], "", AHORA)
+    assert b["tipo"] == "regar" and b["texto"] == "Hoy: riega 1.234 L · Bancal 3 · 10:35" and b["estimado"] is True
+
+
+def test_varias_zonas_y_deposito_justo():
+    zonas = [{"zone_name": "A", "liters": 600, "start_at": "2026-12-01T09:35:00Z"}, {"zone_name": "B", "liters": 600, "start_at": "2026-12-01T10:05:00Z"}]
+    b = v.bloque_riego(_riego_irrigar(zones=zonas, total_liters=1200.0, enough_water=False, available_l=800), [], "", AHORA)
+    assert b["texto"] == "Hoy: riega 1.200 L · 2 zonas · 10:35"
+    assert b["nota"] == "Depósitos justos: solo hay 800 L"
+
+
+def test_un_riego_de_manana_lo_dice():
+    zonas = [{"zone_name": "A", "liters": 600, "start_at": "2026-12-02T06:00:00Z"}]
+    assert v.bloque_riego(_riego_irrigar(zones=zonas, total_liters=600.0), [], "", AHORA)["texto"].startswith("Mañana: riega 600 L")
+
+
+def test_no_riegues_cita_la_lluvia_de_la_prevision_o_los_datos_del_consejo():
+    skip = {"action": "skip", "summary": "…", "factors": {"rain_probability_pct": 80, "rain_mm_24h": 6.5}, "zones": []}
+    assert v.bloque_riego(skip, [], "Lluvia el jueves", AHORA)["texto"] == "No riegues: lluvia el jueves"
+    assert v.bloque_riego(skip, [], "", AHORA)["texto"] == "No riegues: lluvia prevista (80 %, 6,5 mm)"
+
+
+def test_esperar_o_sin_consejo_no_pinta_bloque():
+    assert v.bloque_riego({"action": "wait", "summary": "Sin zonas", "zones": []}, [], "", AHORA) is None
+    assert v.bloque_riego(None, [], "", AHORA) is None
+    assert v.bloque_riego(_riego_irrigar(zones=[], total_liters=0), [], "", AHORA) is None
+
+
+def test_no_se_riega_a_ciegas_con_la_humedad_del_suelo_sin_senal():
+    assert v.bloque_riego(_riego_irrigar(), [_snap("h1", estado="offline")], "", AHORA) is None
+
+
+def test_la_ficha_con_riego_no_repite_litros_y_hora_en_la_accion():
+    f = _finca(snaps=[_snap("h1", estado="LOW", valor=18)], riego=_riego_irrigar())
+    assert f["riego_tipo"] == "regar" and "1.234" in f["riego_txt"]
+    assert f["accion_titulo"].startswith("Regar") and "1.234" not in f["accion_texto"] and "18" in f["accion_texto"]
+
+
+def test_la_ficha_sin_orden_de_riego_queda_como_estaba():
+    f = _finca(snaps=[_snap("h1", estado="LOW", valor=18)], riego={"action": "wait", "summary": "x", "zones": []})
+    assert f["riego_tipo"] == "" and f["accion_texto"].endswith("Revisa el riego.")
+    ok = _finca(snaps=[_snap("h1")], riego=_riego_irrigar())
+    assert ok["accion_titulo"] == "Todo en margen."  # la frase larga del riego no sustituye a los sensores
