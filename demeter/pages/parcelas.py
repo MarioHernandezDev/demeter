@@ -651,6 +651,19 @@ def _demetreo() -> rx.Component:
 
 
 # ---------------------------------------------------------------------------------------- panel izquierdo / hoja
+def _botones_hoja() -> rx.Component:
+    """Un botón oculto por altura de la hoja: el script de arrastre (parcelas.js) pulsa el que toca al soltar
+    y así se llama a ``poner_hoja`` sin inventar otro canal con el servidor."""
+    return rx.fragment(
+        *[
+            rx.el.button(
+                type="button", id=f"parc-hoja-{h}", tab_index=-1, aria_hidden="true", on_click=S.poner_hoja(h), class_name="parc-oculto"
+            )
+            for h in ("asomada", "media", "completa")
+        ]
+    )
+
+
 def _panel_urgencia() -> rx.Component:
     return rx.el.aside(
         rx.el.button(
@@ -713,6 +726,7 @@ def parcelas() -> rx.Component:
             rx.el.div(_demetreo(), _tira_panel(), class_name="parc-pie"),
             rx.el.div(hidden=True, on_mount=rx.call_script(TECLAS)),
             rx.el.div(hidden=True, on_mount=rx.call_script(ARRANQUE_MOV), on_unmount=rx.call_script(PARADA_MOV)),
+            _botones_hoja(),
             id="top",
             class_name=rx.cond(S.cajon_hoy, "parc parc-cajon-abierto", "parc"),
         ),

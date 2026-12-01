@@ -121,3 +121,10 @@ html.parc-tecla :is(.parc-pal, .parc-pal__cab, .parc-pal__item, .parc-pal__vacio
   .parc-tarea__txt { transition: color var(--d1) linear, background-size 1ms; }
   .parc-cabezal, .parc-cabezal span { transition-duration: 1ms; }
 }
+/* ==========================================================================
+   6. Hoja del móvil arrastrable
+   ========================================================================== */
+@media (max-width: 760px) {
+  .parc-side__cab, .parc-asa { touch-action: none; } /* el dedo arrastra la hoja (parcelas.js), no desplaza la página */
+  .parc-side__cab { cursor: grab; }
+}

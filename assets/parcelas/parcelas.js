@@ -318,4 +318,93 @@
     });
   });
 
+  // ------------------------------------------------------------------ hoja inferior del móvil, arrastrable
+  // Pointer events sobre el asa y la cabecera: la hoja sigue al dedo con `transform` (la posición de reposo la
+  // pone el CSS con `translate` según la clase parc-side--{asomada|media|completa}). Al soltar, un muelle
+  // la lleva a la altura más cercana teniendo en cuenta la velocidad, y se avisa a Reflex pulsando el botón
+  // oculto de esa altura (#parc-hoja-*), que lanza `poner_hoja`.
+  function hoja() {
+    const lado = $(".parc-side");
+    if (!lado) return;
+    const estado = () => (/parc-side--(asomada|media|completa)/.exec(lado.className) || [])[1] || "asomada";
+    const topes = () => { const h = lado.offsetHeight; return { asomada: h - 82 - 88, media: h - 82 - innerHeight * .46, completa: 0 }; };
+    let arrastre = null, spring = 0;
+    const poner = (dy) => { lado.style.transform = dy ? `translateY(${dy.toFixed(1)}px)` : ""; };
+    const cancelar = () => { cancelAnimationFrame(spring); spring = 0; };
+    limpiar.push(() => { cancelar(); lado.style.transform = ""; lado.style.transition = ""; });
+
+    on(lado, "pointerdown", (e) => {
+      if (!movil() || arrastre || (e.pointerType === "mouse" && e.button !== 0)) return;
+      const asa = e.target.closest(".parc-asa, .parc-side__cab");
+      if (!asa) return;
+      cancelar();
+      const t = topes(), e0 = estado();
+      const actual = (/translateY\(([-\d.]+)px\)/.exec(lado.style.transform) || [0, 0])[1];
+      arrastre = { id: e.pointerId, asa, y0: e.clientY, base: t[e0], dy0: +actual, t, e0, ly: e.clientY, lt: performance.now(), v: 0, movido: false };
+      asa.setPointerCapture(e.pointerId);
+    });
+    on(lado, "pointermove", (e) => {
+      const a = arrastre;
+      if (!a || e.pointerId !== a.id) return;
+      const dyDedo = e.clientY - a.y0;
+      if (!a.movido && Math.abs(dyDedo) < 6) return;
+      a.movido = true;
+      let y = a.base + a.dy0 + dyDedo; // posición absoluta de la hoja
+      if (y < 0) y = y / 3; // goma en el tope de arriba
+      if (y > a.t.asomada) y = a.t.asomada + (y - a.t.asomada) / 3; // y en el de abajo
+      poner(y - a.base);
+      const ahora = performance.now();
+      a.v = .8 * a.v + .2 * ((e.clientY - a.ly) / Math.max(1, ahora - a.lt)); // px/ms suavizado
+      a.ly = e.clientY; a.lt = ahora; a.y = y;
+    });
+    const soltar = (e) => {
+      const a = arrastre;
+      if (!a || e.pointerId !== a.id) return;
+      arrastre = null;
+      if (!a.movido) return; // un toque: el clic del asa (alternar_hoja) hace su trabajo
+      // el arrastre no debe contar además como clic en el asa
+      const tragar = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      a.asa.addEventListener("click", tragar, { capture: true, once: true });
+      setTimeout(() => a.asa.removeEventListener("click", tragar, { capture: true }), 60);
+      const proy = a.y + a.v * 220; // hacia dónde iría con la inercia
+      let mejor = "asomada", d = 1e9;
+      for (const k of ["completa", "media", "asomada"]) { const dd = Math.abs(a.t[k] - proy); if (dd < d) { d = dd; mejor = k; } }
+      muelle(a, mejor);
+    };
+    on(lado, "pointerup", soltar);
+    on(lado, "pointercancel", soltar);
+
+    // Muelle amortiguado (sin librerías) desde la posición actual hasta la altura elegida.
+    function muelle(a, destino) {
+      const objetivo = a.t[destino] - a.base;
+      let x = +(/translateY\(([-\d.]+)px\)/.exec(lado.style.transform) || [0, 0])[1], vel = a.v * 1000; // px/s
+      const fin = () => {
+        const cambia = destino !== a.e0;
+        if (!cambia) { poner(0); return; }
+        // Reflex cambia la clase (y con ella el `translate` base): se apaga su transición y se suelta el
+        // transform en el mismo instante, para que no haya salto ni doble desplazamiento.
+        lado.style.transition = "none";
+        const o = new MutationObserver(() => { if (estado() === destino) listo(); });
+        const listo = () => { o.disconnect(); clearTimeout(t); poner(0); requestAnimationFrame(() => { lado.style.transition = ""; }); };
+        const t = setTimeout(listo, 900);
+        o.observe(lado, { attributes: true, attributeFilter: ["class"] });
+        limpiar.push(() => o.disconnect());
+        const boton = $(`#parc-hoja-${destino}`);
+        if (boton) boton.click(); else listo();
+      };
+      if (quieto()) { poner(objetivo); fin(); return; }
+      let t0 = performance.now();
+      const K = 320, C = 30; // rigidez y amortiguación (algo por debajo del amortiguamiento crítico: un asentamiento suave)
+      const paso = (ahora) => {
+        const dt = Math.min(.032, (ahora - t0) / 1000); t0 = ahora;
+        vel += (-K * (x - objetivo) - C * vel) * dt;
+        x += vel * dt;
+        poner(x);
+        if (Math.abs(x - objetivo) < .4 && Math.abs(vel) < 6) { poner(objetivo); spring = 0; fin(); return; }
+        spring = requestAnimationFrame(paso);
+      };
+      spring = requestAnimationFrame(paso);
+    }
+  }
+  hoja();
 })();
