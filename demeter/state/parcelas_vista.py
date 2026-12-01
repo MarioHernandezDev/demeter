@@ -59,6 +59,11 @@ LLUVIA_PROB = 60
 
 # Tamaño de la mini gráfica de cada tarjeta (viewBox del SVG).
 SPARK_W, SPARK_H = 160, 40
+# Si el sensor está sin señal, la línea se corta aquí (fracción del ancho) y el resto va punteado y gris:
+# «aquí no hay datos». Las lecturas de la API no traen hora por punto, así que no es una escala de tiempo.
+SPARK_HUECO = 0.28
+# Minutos sin lecturas a partir de los que un sensor cuenta como callado aunque la API no lo diga aún.
+OBSOLETO_MIN = 30
 
 
 # ---------------------------------------------------------------------------------------- fechas
@@ -142,15 +147,17 @@ def _sensor_critico(snaps: list[dict]) -> dict | None:
     return next((s for s in snaps if s.get("last")), snaps[0])
 
 
-def spark(valores: list[float], bajo: float | None = None, alto: float | None = None) -> dict:
+def spark(valores: list[float], bajo: float | None = None, alto: float | None = None, hueco: bool = False) -> dict:
     """Puntos de la mini gráfica (``<polyline points>``) y la altura de la línea del umbral.
 
     La escala incluye el umbral para que se vea cuánto falta. Con menos de 2 valores no hay
-    gráfica (``puntos`` vacío).
+    gráfica (``puntos`` vacío). Con ``hueco`` (sensor sin señal) la línea ocupa solo el principio
+    y ``hueco`` devuelve los dos extremos de un trazo punteado hasta el final: no se pinta como
+    si el último valor siguiera vigente.
     """
     vals = [float(v) for v in valores if v is not None]
     if len(vals) < 2:
-        return {"puntos": "", "umbral_y": -1}
+        return {"puntos": "", "umbral_y": -1, "hueco": ""}
     umbrales = [u for u in (bajo, alto) if u is not None]
     lo, hi = min(vals + umbrales), max(vals + umbrales)
     if hi - lo < 1e-9:
@@ -160,7 +167,8 @@ def spark(valores: list[float], bajo: float | None = None, alto: float | None = 
     def y(v: float) -> float:
         return round(SPARK_H - margen - (v - lo) / (hi - lo) * (SPARK_H - 2 * margen), 1)
 
-    paso = SPARK_W / (len(vals) - 1)
+    ancho = SPARK_W * (1 - SPARK_HUECO) if hueco else SPARK_W
+    paso = ancho / (len(vals) - 1)
     puntos = " ".join(f"{round(i * paso, 1)},{y(v)}" for i, v in enumerate(vals))
     # La línea del umbral que se está incumpliendo (o el mínimo si no hay ninguno roto).
     umbral = None
@@ -170,7 +178,32 @@ def spark(valores: list[float], bajo: float | None = None, alto: float | None = 
         umbral = alto
     elif bajo is not None:
         umbral = bajo
-    return {"puntos": puntos, "umbral_y": y(umbral) if umbral is not None else -1}
+    trazo = f"{round(ancho, 1)},{y(vals[-1])} {SPARK_W},{y(vals[-1])}" if hueco else ""
+    return {"puntos": puntos, "umbral_y": y(umbral) if umbral is not None else -1, "hueco": trazo}
+
+
+def desde_txt(texto: str | None, ahora: datetime) -> str:
+    """Desde cuándo no hay datos, en hora de Madrid: «las 09:30», «ayer 21:40» o «el 28/11 21:40»."""
+    d = _fecha(texto)
+    if d is None:
+        return ""
+    local, hoy = d.astimezone(ZONA), ahora.astimezone(ZONA).date()
+    dias = (hoy - local.date()).days
+    if dias <= 0:
+        return f"las {local:%H:%M}"
+    if dias == 1:
+        return f"ayer {local:%H:%M}"
+    return f"el {local:%d/%m} {local:%H:%M}"
+
+
+def obsoleto(snap: dict | None, ahora: datetime) -> bool:
+    """¿El sensor lleva rato sin hablar? La API ya lo marca ``offline``; además, más de ``OBSOLETO_MIN`` min."""
+    if not snap:
+        return False
+    if snap.get("status") == "offline":
+        return True
+    t = _fecha((snap.get("last") or {}).get("timestamp"))
+    return t is not None and (ahora - t) > timedelta(minutes=OBSOLETO_MIN)
 
 
 def lluvia(weather: dict | None, ahora: datetime) -> str:
@@ -259,14 +292,16 @@ def finca(
         valor = _num(last.get("value"), sen.get("unit", "")) if last else "sin datos"
         puntos.append({"estado": e, "titulo": f"{sen.get('id', '')} · {nombre} · {valor}"})
 
-    crit = {"nombre": "", "valor": "—", "alerta": False, "puntos": "", "umbral_y": -1}
+    crit = {"nombre": "", "valor": "—", "alerta": False, "puntos": "", "umbral_y": -1, "hueco": "", "desde": ""}
     if critico:
         sen, last = critico["sensor"], critico.get("last") or {}
+        callado = obsoleto(critico, ahora)
         crit = {
+            "desde": desde_txt(last.get("timestamp"), ahora) if callado else "",
             "nombre": NOMBRES_TIPO.get(sen.get("type", ""), sen.get("type", "")),
             "valor": _num(last.get("value"), sen.get("unit", "")) if last else "—",
             "alerta": critico.get("status") in ("LOW", "HIGH"),
-            **spark(critico.get("recent") or [], sen.get("threshold_low"), sen.get("threshold_high")),
+            **spark(critico.get("recent") or [], sen.get("threshold_low"), sen.get("threshold_high"), hueco=callado),
         }
 
     def ultimo(tipo: str) -> float | None:
@@ -318,6 +353,8 @@ def finca(
         "critico_alerta": crit["alerta"],
         "spark": crit["puntos"],
         "spark_umbral_y": crit["umbral_y"],
+        "spark_hueco": crit["hueco"],
+        "sin_datos_desde": crit["desde"],  # «las 09:30»; vacío si el sensor del dato grande habla
         "accion_titulo": hacer["titulo"],
         "accion_texto": hacer["texto"],
         "accion_tono": hacer["tono"],
@@ -326,6 +363,8 @@ def finca(
         "deposito_txt": f"Depósito · {_num(deposito, '%')}" if deposito is not None else "",
         "lluvia_txt": lluvia((panel or {}).get("weather"), ahora),
         "hace_txt": hace(ultima, ahora),
+        "en_aviso": False,  # lo pone etiquetar_aviso() con todas las fincas a la vista
+        "sin_senal_txt": texto_sin_senal(estados.count("sin_senal"), len(snaps)),
         "sensores": sensores_mapa,
         "tira": tira_24h([s["sensor"] for s in snaps], lecturas, ahora) if lecturas is not None else [],
         "tareas": tareas(parcela.get("name", ""), int(parcela["id"]), panel, riego),
@@ -372,6 +411,48 @@ def resumen(fincas: list[dict]) -> dict[str, Any]:
         "con_avisos": sum(f["estado"] in ("alerta", "sin_senal") for f in fincas),
         "en_margen": sum(f["estado"] == "ok" for f in fincas),
     }
+
+
+# ---------------------------------------------------------------------------------------- aviso de sin señal
+AVISO_MIN_SENSORES = 3  # una finca «apagada» tiene al menos 3 sensores sin señal…
+AVISO_MIN_FRACCION = 0.5  # …o la mitad de los suyos
+
+
+def finca_apagada(f: dict) -> bool:
+    """¿Tantos sensores callados que parece un fallo común (pasarela, baterías) y no un sensor suelto?"""
+    n, total = f.get("n_sin_senal", 0), f.get("n_sensores", 0)
+    return bool(f.get("activa", True)) and n > 0 and (n >= AVISO_MIN_SENSORES or n / total >= AVISO_MIN_FRACCION)
+
+
+def etiquetar_aviso(fincas: list[dict]) -> None:
+    """Marca ``en_aviso`` en las fincas cubiertas por el aviso único: su ficha no repite el mensaje largo."""
+    for f in fincas:
+        f["en_aviso"] = finca_apagada(f)
+
+
+def aviso_sin_senal(fincas: list[dict]) -> dict:
+    """El aviso único de arriba del panel: ``{"hay", "sensores", "fincas", "texto"}``.
+
+    Cuenta los sensores sin señal de las fincas «apagadas» (ver :func:`finca_apagada`). Sin ninguna
+    finca así, ``hay`` es falso y no se pinta nada.
+    """
+    afectadas = [f for f in fincas if finca_apagada(f)]
+    sensores = sum(f["n_sin_senal"] for f in afectadas)
+    if not afectadas:
+        return {"hay": False, "sensores": 0, "fincas": 0, "texto": ""}
+    uno, una = sensores == 1, len(afectadas) == 1
+    texto = (
+        f"{sensores} sensor{'' if uno else 'es'} sin señal en {len(afectadas)} finca{'' if una else 's'}: "
+        "revisa la pasarela o las baterías"
+    )
+    return {"hay": True, "sensores": sensores, "fincas": len(afectadas), "texto": texto}
+
+
+def texto_sin_senal(n: int, total: int) -> str:
+    """Línea discreta de una ficha cubierta por el aviso: «5 de 7 sensores sin señal»."""
+    if total <= 1:
+        return "Sensor sin señal"
+    return f"{n} de {total} sensores sin señal"
 
 
 # ---------------------------------------------------------------------------------------- 24 horas

@@ -333,6 +333,8 @@ def _spark(f) -> rx.Component:
             rx.el.svg.line(x1="0", x2="160", y1=f["spark_umbral_y"], y2=f["spark_umbral_y"], class_name="parc-spark__umbral"),
         ),
         rx.el.svg.polyline(points=f["spark"], class_name="parc-spark__linea"),
+        # Sensor sin señal: la línea se corta y el resto va punteado y gris (no se finge que siga habiendo datos).
+        rx.cond(f["spark_hueco"].to(str) != "", rx.el.svg.polyline(points=f["spark_hueco"], class_name="parc-spark__hueco")),
         view_box="0 0 160 40",
         preserve_aspect_ratio="none",
         class_name="parc-spark",
@@ -405,14 +407,29 @@ def _tarjeta(f) -> rx.Component:
                     ),
                     class_name="parc-card__cifra",
                 ),
-                rx.cond(f["spark"].to(str) != "", _spark(f)),
+                rx.cond(
+                    f["spark"].to(str) != "",
+                    rx.el.span(
+                        _spark(f),
+                        rx.cond(
+                            f["sin_datos_desde"].to(str) != "",
+                            rx.el.small("sin datos desde ", f["sin_datos_desde"], class_name="parc-spark__nota"),
+                        ),
+                        class_name="parc-spark-w",
+                    ),
+                ),
                 class_name="parc-card__crit",
             ),
         ),
-        rx.el.p(
-            icono_accion,
-            rx.el.span(rx.el.b(f["accion_titulo"]), rx.el.span(f["accion_texto"], class_name="parc-act__txt")),
-            class_name=f"parc-act parc-act--{f['accion_tono']}",
+        rx.cond(
+            f["en_aviso"].to(bool) & (f["estado"] == "sin_senal"),
+            # El aviso de arriba ya dice qué revisar: aquí solo una línea discreta, sin repetir el mensaje largo.
+            rx.el.p(_ic("sinwifi"), rx.el.span(f["sin_senal_txt"]), class_name="parc-act parc-act--discreta"),
+            rx.el.p(
+                icono_accion,
+                rx.el.span(rx.el.b(f["accion_titulo"]), rx.el.span(f["accion_texto"], class_name="parc-act__txt")),
+                class_name=f"parc-act parc-act--{f['accion_tono']}",
+            ),
         ),
         rx.el.p(
             rx.cond(
@@ -450,6 +467,25 @@ def _tarjeta(f) -> rx.Component:
 
 def _esqueleto() -> rx.Component:
     return rx.el.div(class_name="parc-card parc-card--esqueleto", aria_hidden="true")
+
+
+def _aviso_sin_senal() -> rx.Component:
+    """Un solo aviso cuando hay muchos sensores sin señal: «14 sensores sin señal en 3 fincas: revisa…»."""
+    return rx.cond(
+        S.aviso["hay"].to(bool),
+        rx.el.div(
+            _ic("sinwifi"),
+            rx.el.p(S.aviso["texto"].to(str)),
+            rx.el.button(
+                rx.cond(S.filtro == "avisos", "Ver todas", "Ver cuáles"),
+                type="button",
+                on_click=S.ver_sin_senal,
+                class_name="parc-aviso__btn",
+            ),
+            class_name="parc-aviso",
+            role="status",
+        ),
+    )
 
 
 def _filtros() -> rx.Component:
@@ -679,6 +715,7 @@ def _panel_urgencia() -> rx.Component:
             class_name="parc-side__cab",
         ),
         rx.el.div(_vivo(), _resumen(), class_name="parc-side__resumen"),
+        _aviso_sin_senal(),
         _filtros(),
         rx.el.div(
             rx.cond(

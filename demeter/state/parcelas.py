@@ -91,7 +91,9 @@ async def cargar_fincas(
             return vista.finca(p, ok(det), panel, ok(rie), datetime.now(timezone.utc), lecturas)
 
         fincas = await asyncio.gather(*(una(p) for p in parcelas))
-    return vista.ordenar(list(fincas)), ""
+    fincas = vista.ordenar(list(fincas))
+    vista.etiquetar_aviso(fincas)
+    return fincas, ""
 
 
 class ParcelasState(rx.State):
@@ -177,6 +179,11 @@ class ParcelasState(rx.State):
         return f"{pendientes} de {total} por hacer"
 
     @rx.var
+    def aviso(self) -> dict:
+        """Aviso único de «sin señal» (de todas las fincas activas, vean o no el filtro): ver ``vista.aviso_sin_senal``."""
+        return vista.aviso_sin_senal([f for f in self.fincas if f["activa"]])
+
+    @rx.var
     def hay_tiras(self) -> bool:
         return any(f.get("tira") for f in self.visibles)
 
@@ -238,6 +245,11 @@ class ParcelasState(rx.State):
     @rx.event
     def poner_filtro(self, valor: str):
         self.filtro = valor if valor in FILTROS else "todas"
+
+    @rx.event
+    def ver_sin_senal(self):
+        """«Ver cuáles» del aviso de sin señal: deja solo las fincas con avisos. Con el filtro ya puesto, lo quita."""
+        self.filtro = "todas" if self.filtro == "avisos" else "avisos"
 
     @rx.event
     def poner_cultivo(self, valor: str):

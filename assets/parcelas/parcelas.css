@@ -285,10 +285,14 @@ input:disabled + .parc-cb { opacity: .55; }
 .parc-cifra { display: inline-block; font: 500 34px/1 var(--f-mono); letter-spacing: -.035em; }
 .parc-cifra small { display: inline; margin: 0 0 0 3px; font-size: 16px; color: var(--p-suave); letter-spacing: 0; font-weight: 450; }
 .parc-card--alerta .parc-cifra { color: var(--p-acento); }
+.parc-spark-w { flex: none; display: grid; justify-items: end; gap: 4px; }
+.parc-spark-w .parc-spark__nota { font: 500 10.5px/1 var(--f-mono); color: var(--p-suave); white-space: nowrap; margin: 0; }
 .parc-spark { flex: none; width: 138px; height: 46px; overflow: visible; }
+/* sin señal: el trozo sin datos va punteado y gris, y la cifra se apaga (es la última que se supo, no la de ahora) */
+.parc-spark__hueco { fill: none; stroke: var(--p-suave); stroke-width: 1.5; stroke-dasharray: 2 4; stroke-linecap: round; opacity: .7; vector-effect: non-scaling-stroke; }
+.parc-card--sin_senal .parc-spark__linea { stroke: var(--p-suave); }
 .parc-spark__linea { fill: none; stroke: var(--p-ok); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .parc-card--alerta .parc-spark__linea { stroke: var(--p-acento); }
-.parc-card--sin_senal .parc-spark__linea { stroke: var(--p-tinta); }
 .parc-spark__umbral { stroke: var(--p-suave); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; vector-effect: non-scaling-stroke; }
 .parc-act { display: flex; align-items: flex-start; gap: 10px; padding: 9px var(--p-s3); border-radius: 12px; font-size: 13.5px; letter-spacing: -.005em; line-height: 1.25; }
 .parc-act .parc-ic { width: 17px; height: 17px; margin-top: 1px; }
@@ -298,6 +302,20 @@ input:disabled + .parc-cb { opacity: .55; }
 .parc-act--alerta { background: color-mix(in srgb, var(--p-acento) 11%, transparent); color: var(--p-acento); }
 .parc-act--ok { background: color-mix(in srgb, var(--p-ok) 11%, transparent); color: var(--p-ok-t); }
 .parc-act--sin_senal, .parc-act--sin_datos { background: color-mix(in srgb, var(--p-sin) 17%, transparent); color: var(--p-tinta); }
+/* sin señal cubierto por el aviso de arriba: una línea apagada, sin fondo ni mensaje largo */
+.parc-act--discreta { padding: 2px 2px; background: none; color: var(--p-suave); font-size: 12.5px; align-items: center; }
+.parc-act--discreta .parc-ic { margin-top: 0; width: 15px; height: 15px; }
+.parc-card--sin_senal .parc-cifra { color: var(--p-suave); }
+/* aviso único de sin señal, sobre los filtros del panel */
+.parc-aviso { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin: 2px 2px 0; padding: 8px 8px 8px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--p-sin) 17%, transparent); color: var(--p-tinta); font-size: 12.5px; line-height: 1.3; animation: parc-aparece var(--d3) var(--ease-out) both; }
+.parc-aviso .parc-ic { width: 16px; height: 16px; color: var(--p-suave); }
+.parc-aviso p { font-weight: 540; }
+.parc-aviso__btn { position: relative; height: 30px; padding: 0 10px; border-radius: 10px; font-weight: 600; font-size: 12.5px; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--p-linea);
+  transition: background-color var(--d2) var(--ease-out), transform var(--d2) var(--ease-out); }
+.parc-aviso__btn::after { content: ""; position: absolute; inset: -4px; }
+.parc-aviso__btn:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .parc-aviso__btn:hover { background: var(--p-hover); } }
 .parc-card__extra { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12px; color: var(--p-suave); }
 .parc-card__extra span { display: inline-flex; align-items: center; gap: 7px; }
 .parc-card__extra span:empty { display: none; }
@@ -507,7 +525,7 @@ input:disabled + .parc-cb { opacity: .55; }
 /* Movimiento reducido: sin desplazamientos ni animaciones continuas, solo cambios instantáneos o fundidos cortos */
 @media (prefers-reduced-motion: reduce) {
   .parc-vivo i::after, .parc-card--esqueleto, .parc-demetreo img, .parc-demetreo { animation: none; }
-  .parc-leyenda, .parc-capas.is-abierta { animation: none; }
+  .parc-leyenda, .parc-capas.is-abierta, .parc-aviso { animation: none; }
   .parc-seg__pulgar, .parc-3d__sw, .parc-3d__sw::after, .parc-cb, .parc-cb svg, .parc-plegar .parc-ic, .parc-card, .parc-tarea label, .parc-tarea__txt { transition-duration: 1ms; }
   .parc-cajon, .parc-tira-panel__cuerpo, .parc-pal, .parc-capas { transition: opacity var(--d1) linear, visibility 0s; translate: none; }
   .parc-side { transition: none; }
