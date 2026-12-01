@@ -277,25 +277,29 @@ function arm() { clearTimeout(timer); timer = setTimeout(hide, SHOW); }
 
 // Mientras Demetreo hace la guía de /parcelas (<main data-guia="1">) no sale otro Demetreo con una alerta: espera.
 const guiaAbierta = () => !!document.querySelector('[data-guia="1"]');
-function newAlert(force = false) {
-  if (guiaAbierta()) { setTimeout(() => newAlert(force), 1500); return; }
-  const a = NEW[i++ % NEW.length];
-  $$("[data-unread]").forEach((b) => (b.textContent = (parseInt(b.textContent, 10) || 0) + 1));
+// `real` es una alerta de la API ({k, t, s, href}, ver más abajo); sin ella, una de las de ejemplo de NEW (botón de
+// demo del pie). Las reales no tocan el contador: ese lo pone el estado de la app con el dato de la API.
+function newAlert(force = false, real = null) {
+  if (guiaAbierta()) { setTimeout(() => newAlert(force, real), 1500); return; }
+  const a = real || NEW[i++ % NEW.length];
+  const ir = real ? "Ver en el panel" : "Ver alerta";
+  if (!real) $$("[data-unread]").forEach((b) => (b.textContent = (parseInt(b.textContent, 10) || 0) + 1));
+  $(".mpeek__go", peek).href = (real && real.href) || "/alertas";
   if (peek.classList.contains("is-in")) {      // ya está a la vista: agrupa
     shown++; $(".mpeek__k", peek).textContent = `${shown} alertas nuevas`;
     $(".mpeek__more", peek).textContent = `+ ${a.t.toLowerCase()} · ${a.k}`;
-    $(".mpeek__go", peek).textContent = "Ver alertas";
+    $(".mpeek__go", peek).textContent = real ? ir : "Ver alertas";
     peekAg.classList.remove("is-jolt"); void peekAg.offsetWidth; peekAg.classList.add("is-jolt");
     arm(); return;
   }
   if (!force && Date.now() - store.get() < GAP) return; // hace poco que avisó: solo sube el contador
   store.set(Date.now());
   shown = 1;
-  $(".mpeek__k", peek).textContent = `Alerta nueva · ${a.k}`;
+  $(".mpeek__k", peek).textContent = real ? a.k : `Alerta nueva · ${a.k}`;
   $(".mpeek__t", peek).textContent = a.t;
   $(".mpeek__s", peek).textContent = a.s;
   $(".mpeek__more", peek).textContent = "";
-  $(".mpeek__go", peek).textContent = "Ver alerta";
+  $(".mpeek__go", peek).textContent = ir;
   peek.hidden = false; void peek.offsetWidth; peek.classList.add("is-in");
   arm();
 }
@@ -306,7 +310,29 @@ $(".mpeek__no", peek).addEventListener("click", hide);
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !peek.hidden) hide(); });
 $("[data-mascot-demo]")?.addEventListener("click", () => newAlert(true));
 
-// en el prototipo, el simulador de sensores "dispara" una alerta a los 8 s de entrar. Las páginas
-// con datos de la API (<body class="datos-reales">) no: sumaría una alerta inventada al contador.
-if (!document.body.classList.contains("datos-reales")) setTimeout(() => newAlert(false), 8000);
+// Alertas de verdad: las pantallas con sesión llevan un nodo oculto [data-aviso-real] que la app (AvisosState) rellena
+// con la última alerta nueva de la API. Cuando cambia su data-id, Demetreo se asoma con ella, siempre que esa
+// alerta no se haya contado ya en esta pestaña (al navegar se vuelve a pintar el nodo con la misma).
+const vistos = { get() { try { return +sessionStorage.getItem("mascota:aviso") || 0; } catch { return vistos._m || 0; } },
+                 set(v) { try { sessionStorage.setItem("mascota:aviso", v); } catch { vistos._m = v; } } };
+function avisoReal(n, obs) {
+  // Al cambiar de página este script se vuelve a ejecutar y el aviso de la vez anterior se quita del DOM: esa
+  // copia vieja deja de escuchar (si no, se quedaría la alerta y la nueva ya no la vería).
+  if (!peek.isConnected) { obs.disconnect(); return; }
+  const id = +n.dataset.id || 0;
+  if (id <= vistos.get()) return;
+  vistos.set(id);
+  newAlert(true, { k: n.dataset.k, t: n.dataset.t, s: n.dataset.s, href: n.dataset.href });
+}
+const nodoReal = () => $("[data-aviso-real]");
+if (nodoReal()) {
+  // la primera vez la alerta que ya traiga el nodo no es nueva (venía de otra pantalla, ya avisada o vieja)
+  vistos.set(Math.max(vistos.get(), +nodoReal().dataset.id || 0));
+  const obs = new MutationObserver((cambios) => cambios.forEach((c) => c.target.matches?.("[data-aviso-real]") && avisoReal(c.target, obs)));
+  obs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-id"] });
+}
+
+// En el prototipo, el simulador de sensores "dispara" una alerta de ejemplo a los 8 s de entrar. Las páginas con
+// datos de la API (<body class="datos-reales">) o con avisos de verdad ([data-aviso-real]) no: sería inventada.
+setTimeout(() => { if (!document.body.classList.contains("datos-reales") && !nodoReal()) newAlert(false); }, 8000);
 })();
