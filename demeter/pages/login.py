@@ -12,6 +12,7 @@ el fondo son solo decoración (``aria-hidden``) y viven en ``assets/login/``; el
 del formulario lo anuncia el ``<p role="alert">`` del error.
 """
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -173,13 +174,28 @@ def acceso(kicker: str, titulo: rx.Component, *cuerpo: rx.Component, saludo: str
     )
 
 
+def modo_demo() -> bool:
+    """¿Está activado el modo demo (``DEMETER_DEMO=1``)? Apagado por defecto: solo entonces el login enseña la cuenta de prueba.
+
+    Se lee al compilar la página, igual que el resto de ``DEMETER_*`` (ver ``.env.example``).
+    """
+    return os.environ.get("DEMETER_DEMO", "0").strip().lower() in ("1", "true", "yes", "si", "sí", "on")
+
+
+def _pie_demo() -> rx.Component | None:
+    """La franja «Demo: tecnico / demo1234» o nada: apagado no se pinta ni el contenedor (sin franja vacía)."""
+    if not modo_demo():
+        return None
+    return rx.el.div(rx.el.span("Demo: tecnico / demo1234", class_name="pl4__demo"), class_name="pl4__dash")
+
+
 @rx.page(route="/login", title="Entrar · Demeter", on_load=AuthState.redirect_if_logged_in)
 def login() -> rx.Component:
     return acceso(
         "Acceso · técnicos y agricultores",
         rx.el.h1("Entra a ", rx.el.em("tu panel."), class_name="pl4__h"),
         _formulario(),
-        pie=rx.el.div(rx.el.span("Demo: tecnico / demo1234", class_name="pl4__demo"), class_name="pl4__dash"),
+        pie=_pie_demo(),
     )
 
 
