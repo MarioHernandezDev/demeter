@@ -75,7 +75,7 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | PATCH `/api/sensors/{id}` | tecnico (umbrales: admin) | Umbrales / colocar en el mapa / activar. Solo cambia lo enviado; `null` vacía el campo; el mínimo debe ser menor que el máximo |
 | GET `/api/sensors/{id}/data?from&to&since&limit` | lector | Lecturas de la BD, de antigua a reciente. `from` y `to` (ISO 8601, **ambas incluidas**; sin zona = UTC; `from` > `to` da 422) y/o `since` (excluida). Con más de `limit` (1–1000, 100 por defecto) salen las más recientes de la ventana. Un lector no ve las de un sensor de baja |
 | GET `/api/sensors/{id}/history?range=24h\|7d\|30d` | lector | Histórico **agregado** para las gráficas: por tramo (10 min, 1 h o 6 h, alineados al reloj) mínimo, media, máximo y nº de lecturas, de antiguo a reciente, **sin los tramos vacíos** (un hueco es un hueco en los datos). Trae `summary` del rango (`min`, `avg`, `max`, `count`; `null` sin datos) y los umbrales, para enseñar «cómo fue la semana» junto a los límites. Sobre 600 000 lecturas tarda unos 45 ms |
-| POST `/api/sensors/{id}/data` | `X-API-Key` | Ingesta en vivo. `timestamp` opcional (si falta, hora de llegada; si viene, entre 24 h atrás y 5 min por delante, o 422). Repetida: `stored=false, duplicate=true`. Guarda la lectura y evalúa las alertas en una sola transacción; una lectura atrasada o de un sensor de baja se guarda pero no alerta. **El valor debe estar dentro del rango físico del tipo** (422 si no y no se guarda nada): temperatura -50 a 100 ºC; humedad del suelo y del ambiente y nivel de depósito 0 a 100 %; luminosidad 0 a 200 klx. Tras guardar, avisa por WebSocket (`/ws/parcels/{id}`) |
+| POST `/api/sensors/{id}/data` | `X-API-Key` | Ingesta en vivo. `timestamp` opcional (si falta, hora de llegada; si viene, entre 24 h atrás y 5 min por delante, o 422). Repetida: `stored=false, duplicate=true`. Guarda la lectura y evalúa las alertas en una sola transacción; una lectura atrasada o de un sensor de baja se guarda pero no alerta. **El valor debe estar dentro del rango físico del tipo** (422 si no y no se guarda nada): temperatura -50 a 100 ºC; humedad del suelo y del ambiente y nivel de depósito 0 a 100 %; luminosidad 0 a 200 klx. Tras guardar, avisa por WebSocket (`/ws/parcels/{id}`) y, si hay SMTP configurado, por correo a los administradores y técnicos (ver «Avisos por correo») |
 | POST `/api/sensors/{id}/data/batch` | `X-API-Key` | Carga de histórico: `{"readings": [{timestamp, value}, …]}`, 1 a 1000 por llamada, todo o nada, horas de 2000 en adelante. **No genera alertas**. Devuelve `received`, `stored`, `duplicates`. Una sola lectura fuera del rango físico rechaza todo el lote (422). No avisa por WebSocket |
 | GET `/api/dashboard?parcel_id=` | lector | Desde la BD: por sensor, último valor, `status` (`ok`/`LOW`/`HIGH`/`offline`/`sin_datos`) y `recent` (últimos 20 valores); las 5 alertas más recientes (activas primero); `unread_alerts` = todas las sin leer de la parcela. `weather` es el clima real (o `null` si no se pudo obtener) y `water` sigue siendo de ejemplo hasta el endpoint de agua |
 | WS `/api/ws/dashboard?parcel_id=&token=` | lector | El mismo resumen en vivo: se envía al conectar y cada vez que cambia algo (mira la BD cada 2 s). Ver «WebSocket» |
@@ -151,6 +151,22 @@ proxy hay que revisarlo. Qué hace cada pantalla de cuenta: `docs/cuenta-interfa
   resto del dashboard funciona). Nunca se inventa un clima. Tras un fallo no se reintenta durante 60 s.
 - Para una demo sin wifi: abrir la app **una vez con internet** antes, para que quede guardado.
 - Cambiar de servidor (p. ej. para pruebas): variable `DEMETER_WEATHER_URL`.
+
+## Avisos por correo
+
+Con `DEMETER_SMTP_HOST` configurado, cada alerta que se **abre** (lectura fuera de umbral por la ingesta, o
+sensor sin señal por el vigilante de `OFFLINE`) genera un correo con el diseño de la app (HTML con logo,
+más versión de texto):
+
+- **Agrupado:** las alertas que llegan juntas van en un solo correo, ordenadas por finca.
+- **Sin repetir:** la misma alerta (sensor + tipo) no vuelve a avisar hasta pasados `DEMETER_ALERT_EMAIL_COOLDOWN_MIN`
+  minutos (60 por defecto; la cuenta vive en memoria).
+- **Destinatarios:** `DEMETER_ALERT_EMAILS` (lista separada por comas) o, si no existe, los administradores y
+  técnicos activos con el correo verificado. Cada persona recibe su propio correo. Se saltan las direcciones
+  de ejemplo (`@demeter.example`, `example.com`…).
+- La ingesta no espera al servidor SMTP (el correo sale después de responder) y un fallo de correo nunca
+  rompe la ingesta. Los correos de cuenta (verificación, cambio de correo, restablecer contraseña) usan las
+  mismas plantillas (`demeter/services/correo_html.py`).
 
 ## WebSocket por parcela (eventos)
 
@@ -296,3 +312,20 @@ sus sesiones dejan de valer al instante.
 cuenta (`/verificar`), confirmar un correo nuevo (`/confirmar-correo`) y restablecer la contraseña
 (`/restablecer`). Los tres son tokens firmados con propósito, que **no valen como sesión**, y la interfaz
 necesita una página para cada uno que llame a su ruta con el `token` del enlace.
+
+## Probar el correo (SMTP) antes de la demo
+
+El correo (verificar la cuenta, confirmar un correo nuevo, restablecer la contraseña) solo sale de verdad
+si hay un servidor SMTP configurado. Con Gmail:
+
+1. En la cuenta de Google, activa la **verificación en 2 pasos** y crea una **contraseña de aplicación**
+   (Seguridad → Verificación en 2 pasos → Contraseñas de aplicaciones). Son 16 letras; valen con o sin espacios.
+2. Copia `.env.example` a `.env` y rellena `DEMETER_SMTP_HOST=smtp.gmail.com`, `DEMETER_SMTP_PORT=587`,
+   `DEMETER_SMTP_USER`, `DEMETER_SMTP_PASSWORD` y `DEMETER_PUBLIC_URL` (la dirección de la web, que va en los
+   enlaces). La app lee el `.env` al arrancar; `.env` no se sube a git.
+3. Comprueba que sale **antes** de la demo: `python -m demeter.services.correo tu-correo@ejemplo.com`. Enseña la
+   configuración (sin la contraseña), manda un mensaje de verdad y, si falla, dice por qué (contraseña de
+   aplicación incorrecta, servidor inalcanzable, destinatario rechazado). Termina con 0 si salió y 1 si no.
+
+Sin `DEMETER_SMTP_HOST` el correo **no sale**: el enlace aparece en el registro del servidor. Para una
+demo sin internet, `DEMETER_REQUIRE_VERIFIED_EMAIL=0` evita depender del correo.
