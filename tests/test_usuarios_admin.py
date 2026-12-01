@@ -269,3 +269,14 @@ def test_en_movil_la_pestana_de_usuarios_y_cuenta_es_ajustes():
     # con «/usuarios» activa, la pestaña marcada es Ajustes y en la barra de escritorio, el enlace «Usuarios»
     html = str(layout(barra="app", activa="/usuarios"))
     assert html.count('"aria-current":"page"') == 2
+
+
+def test_la_barra_de_la_app_se_lee_aunque_falte_la_clase_niebla():
+    """Sin `is-fog` el menú salía en blanco sobre gris claro. La tinta de la barra ya no depende de esa clase."""
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "tema.css").read_text(encoding="utf-8")
+    assert "body.app.has-tabs .bar { color: var(--ink); }" in css
+    assert "body.app.has-tabs .bar__nav a { color: var(--ink);" in css
+    # y en oscuro, el enlace de la página actual lleva texto oscuro sobre su fondo claro
+    assert 'html.dark body.app.has-tabs .bar__nav a[aria-current="page"] { background: var(--ink); color: #12181a;' in css
