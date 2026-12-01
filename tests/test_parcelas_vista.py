@@ -220,3 +220,37 @@ def test_la_api_da_tira_y_tareas():
     f = v.finca(costa, None, dash, None, datetime.now(timezone.utc), lect)
     assert len(f["tira"]) == 24 and f["tira"][-1]["estado"] in ("alerta", "sin_senal")
     assert any(t["texto"].startswith("Regar") for t in f["tareas"])
+
+
+def test_tira_24h_lleva_la_hora_local_y_el_dato_de_cada_hora():
+    lecturas = {"h001": [_lect(23.5, 40), _lect(0.5, 19)], "t001": [_lect(23.5, 20), _lect(0.5, 22)]}
+    tira = v.tira_24h([{**SUELO, "unit": "%"}, {**TEMP, "unit": "ºC"}], lecturas, AHORA)
+    # AHORA son las 10:00 UTC = 11:00 en Madrid en noviembre; la última casilla empieza una hora antes.
+    assert tira[23]["hm"] == "10:00" and tira[0]["hm"] == "11:00"
+    assert tira[23]["dato"] == "19 %"  # el sensor que peor estaba esa hora (humedad del suelo, fuera de margen)
+    assert tira[0]["dato"] == "40 %"  # todo en margen: el primer sensor
+    assert tira[10]["dato"] == "" and "sin lecturas" in tira[10]["titulo"]
+    assert "(10:00)" in tira[23]["titulo"] and tira[23]["titulo"].endswith("19 %")
+
+
+def test_una_finca_sin_ninguna_lectura_en_24_h_tiene_la_tira_vacia():
+    h = auth()
+    p = client.get("/api/parcels", headers=h).json()[0]
+    dash = client.get("/api/dashboard", params={"parcel_id": p["id"]}, headers=h).json()
+    sin = v.finca(p, None, dash, None, AHORA, lecturas={})
+    assert sin["tira_vacia"] is True and all(t["estado"] == "sin_datos" for t in sin["tira"])
+    con = v.finca(p, None, dash, None, AHORA, lecturas={"h001": [_lect(0.5, 40)]})
+    assert con["tira_vacia"] is False
+    assert v.finca(p, None, dash, None, AHORA)["tira_vacia"] is True  # sin pedir el histórico
+
+
+def test_riego_hoy_para_la_capa_del_mapa():
+    previsto = {"rain_probability_pct": 10.0, "rain_mm_24h": 0.0}
+    regar = {"action": "irrigate", "total_liters": 1234.4, "factors": {"soil_moisture_pct": 18, **previsto}}
+    assert v.riego_hoy(regar) == {"estado": "regar", "litros": 1234, "txt": "1.234 L"}
+    espera = {"action": "wait", "total_liters": 0, "factors": {"soil_moisture_pct": 48, **previsto}}
+    assert v.riego_hoy(espera)["estado"] == "no_regar" and v.riego_hoy(espera)["txt"] == "No regar"
+    # «Esperar» sin humedad del suelo o sin previsión es que la API no sabe: no se presenta como «no hace falta».
+    assert v.riego_hoy({"action": "wait", "total_liters": 0, "factors": {"soil_moisture_pct": None, **previsto}})["estado"] == "sin_dato"
+    assert v.riego_hoy({"action": "wait", "total_liters": 0, "factors": {"soil_moisture_pct": 48}})["estado"] == "sin_dato"
+    assert v.riego_hoy(None)["estado"] == "sin_dato"

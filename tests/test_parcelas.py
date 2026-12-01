@@ -184,7 +184,7 @@ def test_el_movimiento_va_en_archivos_propios(html):
     assert css.count("prefers-reduced-motion") >= 3  # la entrada, las cifras y la paleta tienen su fundido corto
     assert "html.parc-tecla" in css  # lo que se hace con el teclado no se anima
     # No se escribe en el texto de los nodos de las fichas (React los repinta): solo WAAPI y nodos propios.
-    assert ".parc-card" in js and "textContent" not in js.replace("rot.textContent", "")
+    assert ".parc-card" in js and "textContent" not in js.replace("rot.textContent", "").replace("rotFijo.textContent", "")
 
 
 def test_cifras_que_cuentan_y_fichas_con_clave_estable(html):
@@ -201,3 +201,52 @@ def test_la_hoja_del_movil_se_arrastra_y_avisa_a_reflex(html):
     for h in ("asomada", "media", "completa"):
         assert f"parc-hoja-{h}" in html, h  # botones ocultos que el script pulsa al soltar
     assert "setPointerCapture" in js and "pointercancel" in js and "muelle" in js
+
+
+# ---------------------------------------------------------------- viaje en el tiempo, riego y móvil
+def test_la_capa_de_riego_hoy_esta_en_el_control_la_leyenda_y_el_mapa(html):
+    assert "riego" in estado.CAPAS and ("riego", "Riego hoy") in pagina.CAPAS
+    assert [t for _, t in pagina.LEYENDAS["riego"]] == ["Regar hoy", "No hace falta", "Sin dato"]
+    jsx = (ASSETS / "parcelas" / "mapa.jsx").read_text(encoding="utf-8")
+    assert '"riego"' in jsx and "riego_estado" in jsx and "riego_txt" in jsx
+    # Las clases de color de la leyenda existen en el CSS.
+    css = (ASSETS / "parcelas" / "parcelas.css").read_text(encoding="utf-8")
+    for clase, _ in pagina.LEYENDAS["riego"]:
+        assert f".parc-ley--{clase}" in css
+
+
+def test_la_franja_es_un_deslizador_con_reproducir_y_ahora(html):
+    for texto in ("Reproducir", "Pausar", "Ahora", 'role:"slider"', "aria-valuetext", "aria-valuemax"):
+        assert texto in html, texto
+    assert 'data-viaje:"alternar"' in html.replace(" ", "") or "data-viaje" in html
+    assert "Sin lecturas en 24 h" in html and "parc-tira__nada" in html  # fila de una finca sin lecturas
+    assert "data-hm" in html  # la hora local de cada casilla, para la etiqueta del viaje
+
+
+def test_el_viaje_en_el_tiempo_es_del_cliente_y_el_mapa_lo_escucha():
+    from demeter.components.mapa_parcelas import MapaParcelas
+
+    js = (ASSETS / "parcelas" / "parcelas.js").read_text(encoding="utf-8")
+    jsx = (ASSETS / "parcelas" / "mapa.jsx").read_text(encoding="utf-8")
+    css = (ASSETS / "parcelas" / "movimiento.css").read_text(encoding="utf-8")
+    # parcelas.js emite la hora y atiende las órdenes; el mapa la escucha y repinta con `tira`, sin servidor.
+    assert 'new CustomEvent("parc:hora"' in js and "parc:viaje-orden" in js
+    assert '"parc:hora"' in jsx and "f.tira" in jsx and "feature-state" in jsx
+    assert "hora_vista" not in MapaParcelas.get_fields()  # ninguna prop del servidor: no hay ida y vuelta
+    # Accesibilidad y teclado del deslizador.
+    for tecla in ("ArrowLeft", "ArrowRight", '" "', "Escape", "aria-valuenow", "aria-valuetext"):
+        assert tecla in js, tecla
+    assert "prefers-reduced-motion" in css and "SALTO_QUIETO_MS" in js  # reducir movimiento: hora a hora cada 400 ms
+    # El refresco de 10 s no devuelve el mapa al presente: las etiquetas se pintan con la hora fijada.
+    assert "horaRef.current" in jsx
+    # Una regla de CSS por hora para apagar las horas futuras.
+    assert all(f'html[data-parc-h="{h}"]' in css for h in range(23))
+
+
+def test_la_hoja_del_movil_cuenta_desde_las_pestanas():
+    css = (ASSETS / "parcelas" / "parcelas.css").read_text(encoding="utf-8")
+    js = (ASSETS / "parcelas" / "parcelas.js").read_text(encoding="utf-8")
+    assert "--parc-tabs" in css and "--parc-asoma" in css
+    assert "calc(100% - var(--parc-tabs) - var(--parc-asoma))" in css  # «asomada» nunca queda tras las pestañas
+    assert "82px" not in css.split("@media (max-width: 760px)")[-1]
+    assert "--parc-asoma" in js and '".tabs"' in js  # los topes del arrastre usan las mismas medidas
