@@ -81,12 +81,13 @@
 .mpeek__t { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
 .mpeek__s { margin: 4px 0 0; font-size: 14px; line-height: 1.4; color: rgba(255,255,255,.78); }
 .mpeek__more { margin: 6px 0 0; font-size: 12px; color: #ffb48a; } .mpeek__more:empty { display: none; }
-.mpeek__act { display: flex; gap: 8px; margin-top: 12px; }
-.mpeek__go, .mpeek__no { display: inline-flex; align-items: center; white-space: nowrap; height: 32px; padding: 0 14px; border-radius: 99px; font: 500 13px "Mona Sans", sans-serif; cursor: pointer; transition: transform .16s var(--ease), background-color .15s ease; }
+.mpeek__act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mpeek__otro[hidden] { display: none; }
+.mpeek__go, .mpeek__no, .mpeek__otro { display: inline-flex; align-items: center; white-space: nowrap; height: 32px; padding: 0 14px; border-radius: 99px; font: 500 13px "Mona Sans", sans-serif; cursor: pointer; transition: transform .16s var(--ease), background-color .15s ease; }
 .mpeek__go { background: #fff; color: var(--ink); border: 0; }
-.mpeek__no { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.35); }
-.mpeek__no:hover { background: rgba(255,255,255,.1); }
-.mpeek__go:active, .mpeek__no:active { transform: scale(.97); }
+.mpeek__no, .mpeek__otro { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.35); }
+.mpeek__no:hover, .mpeek__otro:hover { background: rgba(255,255,255,.1); }
+.mpeek__go:active, .mpeek__no:active, .mpeek__otro:active { transform: scale(.97); }
 
 /* ---------------------------------------------------------------- página 404 */
 .e404 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; min-height: calc(100svh - 240px); }

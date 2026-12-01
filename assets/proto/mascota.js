@@ -261,7 +261,7 @@ peek.className = "mpeek"; peek.hidden = true;
 peek.innerHTML = `
   <div class="mpeek__bubble" role="status" aria-live="polite">
     <p class="mpeek__k mono"></p><p class="mpeek__t"></p><p class="mpeek__s"></p><p class="mpeek__more mono"></p>
-    <div class="mpeek__act"><a class="mpeek__go" href="/alertas">Ver alerta</a><button type="button" class="mpeek__no">Ahora no</button></div>
+    <div class="mpeek__act"><a class="mpeek__go" href="/alertas">Ver alerta</a><a class="mpeek__otro" href="/alertas" hidden>Ver en el panel</a><button type="button" class="mpeek__no">Ahora no</button></div>
   </div>
   <div class="mpeek__pit">${aguacate("alerta", "ag--peek", "senal")}</div>`;
 document.body.appendChild(peek);
@@ -282,9 +282,15 @@ const guiaAbierta = () => !!document.querySelector('[data-guia="1"]');
 function newAlert(force = false, real = null) {
   if (guiaAbierta()) { setTimeout(() => newAlert(force, real), 1500); return; }
   const a = real || NEW[i++ % NEW.length];
-  const ir = real ? "Ver en el panel" : "Ver alerta";
+  // Con una alerta real, el botón principal es «¿Qué hago?»: abre la guía de Parcelas en esa finca (qué pasa, por
+  // qué importa y qué hacer, con «Hecho, siguiente»); «Ver en el panel» queda como segunda opción.
+  const pid = real ? new URL(real.href || "/", location.origin).searchParams.get("parcela") : null;
+  const ir = pid ? "¿Qué hago?" : real ? "Ver en el panel" : "Ver alerta";
   if (!real) $$("[data-unread]").forEach((b) => (b.textContent = (parseInt(b.textContent, 10) || 0) + 1));
-  $(".mpeek__go", peek).href = (real && real.href) || "/alertas";
+  $(".mpeek__go", peek).href = pid ? `/parcelas?guia=${pid}` : (real && real.href) || "/alertas";
+  const otro = $(".mpeek__otro", peek);
+  otro.hidden = !pid;
+  if (pid) otro.href = real.href;
   if (peek.classList.contains("is-in")) {      // ya está a la vista: agrupa
     shown++; $(".mpeek__k", peek).textContent = `${shown} alertas nuevas`;
     $(".mpeek__more", peek).textContent = `+ ${a.t.toLowerCase()} · ${a.k}`;
@@ -307,6 +313,15 @@ peek.addEventListener("pointerenter", () => clearTimeout(timer));
 peek.addEventListener("pointerleave", arm);
 peek.addEventListener("focusin", () => clearTimeout(timer));
 $(".mpeek__no", peek).addEventListener("click", hide);
+// Los enlaces del aviso navegan dentro de la app (React Router escucha popstate), sin recargar la página.
+peek.addEventListener("click", (e) => {
+  const enlace = e.target.closest("a[href]");
+  if (!enlace || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  hide();
+  history.pushState({}, "", enlace.getAttribute("href"));
+  dispatchEvent(new PopStateEvent("popstate"));
+});
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !peek.hidden) hide(); });
 $("[data-mascot-demo]")?.addEventListener("click", () => newAlert(true));
 
