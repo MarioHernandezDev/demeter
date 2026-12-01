@@ -247,14 +247,14 @@ body.p-login .bar__cta--ghost { color: #fff; border-color: rgba(255, 255, 255, .
 .pl4__foot { display: grid; gap: 10px; justify-items: center; padding: 16px 32px 22px; background: var(--pl-ink); color: #dfe6cf; font: 13px var(--pl-sans); text-align: center; }
 @media (max-width: 520px) { .pl4__foot { padding: 14px 22px 20px; } }
 
-/* ---- tamaño del aguacate y de su carrera según la altura de la ventana
+/* ---- tamaño del aguacate y de su carrera según la altura de la ventana (grande donde cabe, más pequeño donde no)
    Con los botones nuevos la caja creció y, en una ventana de ~800 px, la carrera del aguacate (que salta por encima
    de su sitio final) subía por detrás de la barra fija y salía cortada por arriba. Todo sale de --av (el ancho
    del aguacate): la carrera es proporcional, y el hueco de arriba (el de la barra más lo que sobresale al saltar) también. */
-.pl-login { --av: clamp(110px, 19svh, 250px); --barra: 76px; }
+.pl-login { --av: clamp(110px, calc((100svh - 560px) / 1.25), 250px); --barra: 76px; }
 .pl-login .pl4__av { width: var(--av); margin-bottom: calc(var(--av) * -.06); }
 .pl-login .pl4__runway { width: calc(var(--av) * 1.232); height: calc(var(--av) * 1.452); margin-left: calc(var(--av) * -.616); }
-.pl-login .pl4 { padding-top: calc(var(--barra) + var(--av) * .95); padding-bottom: 20px; }
+.pl-login .pl4 { padding-top: calc(var(--barra) + 24px + var(--av) * .68); padding-bottom: 20px; }
 @media (max-width: 760px) { .pl-login { --barra: 64px; } }
 
 /* la caja, un poco más compacta (conserva el aire; son 8-10 px menos por bloque) */
