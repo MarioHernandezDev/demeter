@@ -126,7 +126,8 @@ def test_filtros():
 
 def test_accion_sin_senal_y_en_margen():
     a = v.accion([_snap("a003", "humedad_ambiente", "offline", 50, ts="2026-11-26T09:46:00Z")], None, AHORA)
-    assert a["tono"] == "sin_senal" and "a003" in a["texto"] and "14 min" in a["texto"]
+    assert a["tono"] == "sin_senal" and "14 min" in a["texto"]
+    assert a["texto"].startswith("El sensor de humedad ambiente (Bancal 3) no envía datos") and "a003" not in a["texto"]
     a = v.accion([_snap("h002", "humedad_suelo", "ok", 41, 25, 60)], None, AHORA)
     assert a == {"titulo": "Todo en margen.", "texto": "No hace falta hacer nada ahora.", "tono": "ok"}
 
@@ -206,7 +207,8 @@ def test_tareas_una_por_alerta_activa():
     ts = v.tareas("Finca La Costa", 1, panel, {"action": "irrigate", "summary": "Riega 2.400 L antes de las 11:00."})
     assert [t["alerta_id"] for t in ts] == [7, 8]  # la resuelta no es tarea
     assert ts[0]["texto"] == "Regar Bancal 3 · Finca La Costa" and ts[0]["cuando"].startswith("Riega")
-    assert ts[1]["texto"].startswith("Revisar el sensor a003") and ts[1]["hecha"] is True
+    assert ts[1]["texto"].startswith("Revisar el sensor de humedad ambiente (Invernadero)") and "a003" not in ts[1]["texto"]
+    assert ts[1]["hecha"] is True
     assert [t["alerta_id"] for t in v.ordenar_tareas(list(reversed(ts)))] == [7, 8]
 
 
@@ -284,3 +286,19 @@ def test_ficha_y_mapa_dicen_lo_mismo_del_riego():
     assert regar["riego_tipo"] == "regar" and regar["riego_marca"] == "regar" and "1.234" in regar["riego_txt"]
     skip = _marca({"action": "skip", "summary": "x", "zones": [], "factors": {"rain_mm_24h": 6.0}})
     assert skip["riego_tipo"] == "no_regar" and skip["riego_marca"] == "no_regar"
+
+
+def test_el_agricultor_no_ve_codigos_de_sensor():
+    """Fichas, «Hoy toca» y avisos hablan de la zona o del tipo («Humedad del suelo»); el código (a001) solo va al final del `title` de los puntos."""
+    sin_nombre = _snap("a001", "humedad_ambiente", "offline", 50, ts="2026-11-26T09:46:00Z", desc="")
+    a = v.accion([sin_nombre], None, AHORA)
+    assert a["texto"].startswith("El sensor de humedad ambiente no envía datos") and "a001" not in a["texto"]
+    fuera = v.accion([_snap("t001", "temperatura", "HIGH", 40, 5, 35, desc="")], None, AHORA)
+    assert fuera["titulo"] == "Temperatura alta" and "t001" not in fuera["titulo"] + fuera["texto"]
+    agua = v.accion([_snap("h001", "humedad_suelo", "LOW", 19, 25, 60, desc="")], None, AHORA)
+    assert agua["titulo"] == "Falta agua en el suelo"
+    ts = v.tareas("F", 1, {"sensors": [{"sensor": {"id": "a001", "type": "humedad_ambiente", "description": ""}}],
+                           "alerts": [{"id": 1, "sensor_id": "a001", "type": "OFFLINE", "acknowledged": False, "resolved_at": None}]}, None)
+    assert ts[0]["texto"].startswith("Revisar el sensor de humedad ambiente") and "a001" not in ts[0]["texto"]
+    f = v.finca({"id": 1, "name": "F"}, None, {"sensors": [_snap("t001", "temperatura", "ok", 21, 5, 35, desc="Estación norte")]}, None, AHORA)
+    assert f["puntos"][0]["titulo"] == "Temperatura · Estación norte · 21 % · t001"  # el código, al final
