@@ -35,6 +35,7 @@ from demeter.state.parcelas import ParcelasState as S
 
 HOJA = "/parcelas/parcelas.css"
 HOJA_MAPA = "/parcelas/mapa.css"  # marcadores, ficha flotante y controles del mapa
+HOJA_MOV = "/parcelas/movimiento.css"  # entrada, cifras que cuentan, paleta y hoja del móvil
 DEMETREO = "/login/img/demetreo-1.webp"
 
 CAPAS = (("estado", "Estado"), ("humedad", "Humedad del suelo"), ("depositos", "Depósitos"), ("sin_senal", "Sin señal"))
@@ -80,6 +81,22 @@ ICONOS: dict[str, tuple[tuple, ...]] = {
 }
 
 # Atajos del teclado y cierre del cajón con Escape (se registran una sola vez por pestaña).
+# Carga assets/parcelas/parcelas.js (entrada, revelado del mapa, FLIP, cabezal, hoja arrastrable). Las animaciones
+# de movimiento.css esperan pausadas hasta que el script pone html.parc-go; si no llegara a cargar, un plazo de
+# seguridad lo pone igual para que nada se quede escondido.
+ARRANQUE_MOV = """(() => {
+  const r = document.documentElement;
+  r.classList.remove('parc-go', 'parc-listo');
+  clearTimeout(window.__parcGoT);
+  window.__parcGoT = setTimeout(() => r.classList.add('parc-go'), 5000);
+  import(`/parcelas/parcelas.js?v=${Date.now()}`).catch(() => r.classList.add('parc-go'));
+})();"""
+PARADA_MOV = """(() => {
+  clearTimeout(window.__parcGoT);
+  if (window.__parcMov) window.__parcMov.destruir();
+  document.documentElement.classList.remove('parc-go', 'parc-listo');
+})();"""
+
 TECLAS = """(() => {
   if (window.__parcTeclas) return; window.__parcTeclas = true;
   document.addEventListener('keydown', (e) => {
@@ -455,8 +472,9 @@ def _filtros() -> rx.Component:
 
 
 # ---------------------------------------------------------------------------------------- 24 horas y «Hoy toca»
-def _celda(t) -> rx.Component:
-    return rx.el.li(class_name=f"parc-hora parc-hora--{t['estado']}", title=t["titulo"])
+def _celda(t, i) -> rx.Component:
+    # ``--c`` (la columna) escalona el barrido de la entrada, de izquierda a derecha.
+    return rx.el.li(class_name=f"parc-hora parc-hora--{t['estado']}", title=t["titulo"], style={"--c": i})
 
 
 def _fila_tira(f) -> rx.Component:
@@ -667,6 +685,7 @@ def parcelas() -> rx.Component:
         *prototipo.hojas(),
         rx.el.link(rel="stylesheet", href=HOJA),
         rx.el.link(rel="stylesheet", href=HOJA_MAPA),
+        rx.el.link(rel="stylesheet", href=HOJA_MOV),
         rx.el.main(
             _mapa(),
             _barra_mando(),
@@ -677,6 +696,7 @@ def parcelas() -> rx.Component:
             _cajon_hoy(),
             rx.el.div(_demetreo(), _tira_panel(), class_name="parc-pie"),
             rx.el.div(hidden=True, on_mount=rx.call_script(TECLAS)),
+            rx.el.div(hidden=True, on_mount=rx.call_script(ARRANQUE_MOV), on_unmount=rx.call_script(PARADA_MOV)),
             id="top",
             class_name=rx.cond(S.cajon_hoy, "parc parc-cajon-abierto", "parc"),
         ),
