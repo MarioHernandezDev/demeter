@@ -78,7 +78,8 @@ def _formulario() -> rx.Component:
         id="pl4-username",
         name="username",
         auto_complete="username",
-        default_value="tecnico",
+        # En modo demo el usuario de prueba ya viene escrito; fuera de él, el campo sale vacío.
+        default_value="tecnico" if modo_demo() else "",
         spell_check=False,
         auto_capitalize="none",
         aria_invalid=invalido,
