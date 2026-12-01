@@ -177,3 +177,13 @@ def test_el_contador_de_alertas_es_una_pastilla_legible():
         assert pieza in bloque
     assert ".bar__nav b:empty, .tabs b:empty { display: none; }" in css  # con 0 no se ve
     assert "data_unread" in (Path(__file__).resolve().parent.parent / "demeter" / "components" / "layout.py").read_text(encoding="utf-8")
+
+
+def test_la_404_dice_pagina_y_solo_dice_parcela_si_la_direccion_es_de_una_parcela():
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parent.parent
+    html = (raiz / "demeter" / "pages" / "plantillas" / "no_encontrada.html").read_text(encoding="utf-8")
+    assert '<h1 class="h" data-404-titulo>Esta página <em>no existe.</em></h1>' in html
+    js = (raiz / "assets" / "proto" / "mascota.js").read_text(encoding="utf-8")
+    assert "/^\\/parcelas\\/.+/" in js and "has(\"parcela\")" in js and "Esta parcela " in js
