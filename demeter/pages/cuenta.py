@@ -77,6 +77,14 @@ def _enlace(texto: str, href: str) -> rx.Component:
     return rx.el.a(texto, href=href, class_name="pl4__link")
 
 
+def _volver(texto: str, href: str, flecha: bool = True) -> rx.Component:
+    """Botón secundario (píldora con borde) para salir de la pantalla: «← Volver a entrar»."""
+    return rx.el.a(
+        rx.cond(flecha, rx.el.span("←", aria_hidden="true"), rx.fragment()), texto,
+        href=href, class_name="pl4__ghost pl4__ghost--full",
+    )
+
+
 def _form(on_submit, *hijos: rx.Component) -> rx.Component:
     return rx.el.form(*hijos, on_submit=on_submit, class_name="pl4__form", no_validate=True)
 
@@ -91,8 +99,8 @@ def _ayuda(texto: str) -> rx.Component:
 
 
 def _pie(*hijos: rx.Component) -> rx.Component:
-    """La franja oscura de abajo de la caja (la del «Demo: tecnico / demo1234» del login)."""
-    return rx.el.div(*hijos, class_name="pl4__dash")
+    """La franja oscura de abajo de la caja (la del «Demo: tecnico / demo1234» del login), con su salida."""
+    return rx.el.div(*hijos, class_name="pl4__foot")
 
 
 # ---------------------------------------------------------------- registro
@@ -119,7 +127,7 @@ def registro() -> rx.Component:
         rx.cond(~CuentaState.registro_abierto, cerrado, rx.cond(CuentaState.hecho, hecho, formulario)),
         _ayuda("Tu cuenta empieza en solo lectura: un administrador te cambia el rol cuando haga falta."),
         saludo="¡Bienvenido a Demeter!",
-        pie=_pie(rx.el.span("¿Ya tienes cuenta?", class_name="pl4__demo"), _enlace("Entrar", "/login")),
+        pie=_pie(rx.el.span("¿Ya tienes cuenta?"), _volver("Entrar", "/login", flecha=False)),
     )
 
 
@@ -139,7 +147,7 @@ def recuperar() -> rx.Component:
         _ayuda("Escribe el correo de tu cuenta y te enviamos un enlace para elegir otra. Vale 1 hora."),
         rx.cond(CuentaState.hecho, rx.fragment(_aviso(), _ayuda("Revisa también la carpeta de spam.")), formulario),
         saludo="Tranquilo, lo arreglamos",
-        pie=_pie(_enlace("Volver a entrar", "/login")),
+        pie=_pie(_volver("Volver a entrar", "/login")),
     )
 
 
@@ -159,7 +167,7 @@ def restablecer() -> rx.Component:
         rx.cond(CuentaState.hecho, rx.fragment(_aviso(), _boton_enlace("Entrar", "/login")), formulario),
         rx.cond(CuentaState.error != "", _enlace("Pedir otro enlace", "/recuperar")),
         saludo="¡Casi lo tienes!",
-        pie=_pie(_enlace("Volver a entrar", "/login")),
+        pie=_pie(_volver("Volver a entrar", "/login")),
     )
 
 
@@ -184,7 +192,7 @@ def verificar() -> rx.Component:
             rx.cond(CuentaState.hecho, _aviso(), reenviar),
         ),
         saludo="Un momento, compruebo tu enlace",
-        pie=_pie(_enlace("Volver a entrar", "/login")),
+        pie=_pie(_volver("Volver a entrar", "/login")),
     )
 
 
@@ -198,7 +206,7 @@ def confirmar_correo() -> rx.Component:
         _aviso(),
         rx.cond(CuentaState.loading, rx.fragment(), _boton_enlace("Ir a entrar", "/login")),
         saludo="Un momento, compruebo tu enlace",
-        pie=_pie(_enlace("Volver al inicio", "/")),
+        pie=_pie(_volver("Volver al inicio", "/")),
     )
 
 

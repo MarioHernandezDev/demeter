@@ -144,7 +144,8 @@ if (wrap && svg) {
   // 5) Enviar y error
   if (form) on(form, "submit", () => {
     passFocus = false; userFocus = false; brows(); hands(); lookAt(180, 145);
-    if (user.value.trim() && pass.value) { play("avocado-happy"); setMouth("happy"); say("¡Entrando!", 1600); }
+    // Con los datos puestos (los campos que existan en esta pantalla) se alegra.
+    if ((!user || user.value.trim()) && (!pass || pass.value)) { play("avocado-happy"); setMouth("happy"); say("¡Entrando!", 1600); }
   });
   if (err) {
     const watcher = new MutationObserver(() => {

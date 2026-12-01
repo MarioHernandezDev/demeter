@@ -117,11 +117,9 @@ def _formulario() -> rx.Component:
             AuthState.error.contains("verificar"),
             rx.el.a("Reenviar el correo de verificación", href="/verificar", class_name="pl4__link"),
         ),
-        rx.el.div(
-            rx.el.a("¿Has olvidado tu contraseña?", href="/recuperar", class_name="pl4__link"),
-            rx.el.a("Crear cuenta", href="/registro", class_name="pl4__link"),
-            class_name="pl4__links",
-        ),
+        # Crear cuenta es una acción de verdad (botón secundario); olvidar la contraseña, un enlace discreto.
+        rx.el.a("Crear cuenta", href="/registro", class_name="pl4__ghost pl4__ghost--full"),
+        rx.el.a("¿Has olvidado tu contraseña?", href="/recuperar", class_name="pl4__link pl4__link--centro"),
         on_submit=AuthState.login,
         class_name="pl4__form",
         no_validate=True,
