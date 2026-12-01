@@ -201,3 +201,31 @@ def test_con_pendiente_o_sin_saberla_no_avisa_de_llano():
 
 def test_en_llano_tras_detectar_vuelven_los_avisos_normales():
     assert consejo_deteccion(True, 0, 0, 120, pendiente=1.0)["texto"].startswith("No he encontrado")
+
+
+# ---------------------------------------------------------------- capa Árboles (fase 7)
+from demeter.state.parcela_nueva import anillos_bancales, con_cultivo, densidad_txt, metros  # noqa: E402
+
+
+def test_metros_del_marco():
+    assert metros("4,5", 4) == 4.5 and metros("6", 4) == 6.0
+    assert metros("0.2", 4) == 1.0 and metros("80", 4) == 20.0  # acotado
+    assert metros("", 4) == 4 and metros(None, 6) == 6  # vacío o raro: se queda como estaba
+
+
+def test_anillos_de_los_bancales():
+    anillo = [[-3.53, 36.75], [-3.52, 36.75], [-3.52, 36.76], [-3.53, 36.75]]
+    gem = {"bancales": [{"contorno": {"coordinates": [anillo]}}, {"contorno": {"coordinates": [anillo[:2]]}}, {}]}
+    assert anillos_bancales(gem) == [anillo]
+    assert anillos_bancales({}) == []
+
+
+def test_densidad():
+    assert densidad_txt(250, 10_000) == "250 /ha"
+    assert densidad_txt(33, 2_000) == "165 /ha"
+    assert densidad_txt(0, 10_000) == "—" and densidad_txt(10, 0) == "—"
+
+
+def test_cultivo_a_todos_solo_toca_arboles():
+    tubo = {"type": "pipe", "subtype": "principal"}
+    assert con_cultivo([{"type": "tree", "subtype": "mango"}, tubo], "olivo") == [{"type": "tree", "subtype": "olivo"}, tubo]
