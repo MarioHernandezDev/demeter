@@ -53,7 +53,7 @@ html.dark :is(.pill--ink, .pill[aria-pressed="true"], .chip[aria-pressed="true"]
   .c-tip, .t-dot span, .bar__user span, .tw__pin.is-sel, .irr__go, .bar__cta:not(.bar__cta--ghost), .bar__nav a[aria-current="page"], .act1__go,
   .tabs a[aria-current="page"], .mpeek__go, .alerts-scope .btn:not(.btn--ghost)) { color: #12181a; }
 html.dark :is(.c-tip small, .t-dot span small, .tw__pin.is-sel span) { color: #56626a; }
-html.dark :is(.tw__pin.is-sel.is-warn b, .bar__nav a[aria-current="page"] b, .tabs a[aria-current="page"] b) { color: #b33a12; }
+html.dark .tw__pin.is-sel.is-warn b { color: #b33a12; }
 html.dark .irr__go:is(.is-busy, .is-done) { color: #fff; }
 
 /* sensor sin señal y esperando datos (app.css): el gris sigue siendo solo de puntos y líneas;

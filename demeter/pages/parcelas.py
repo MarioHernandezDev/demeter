@@ -769,7 +769,7 @@ def _tira_panel(hoja: bool = False) -> rx.Component:
         rx.cond(S.hay_tiras, _controles_viaje()),
         rx.el.ul(
             *[rx.el.li(rx.el.i(class_name=f"parc-hora parc-hora--{c}", aria_hidden="true"), t) for c, t in (
-                ("ok", "En margen"), ("cerca", "Cerca del límite"), ("alerta", "Fuera de margen"),
+                ("ok", "En margen"), ("cerca", "Cerca del margen"), ("alerta", "Fuera de margen"),
                 ("sin_senal", "Sensor callado"), ("sin_datos", "Sin lecturas"),
             )],
             class_name="parc-tira__leyenda",

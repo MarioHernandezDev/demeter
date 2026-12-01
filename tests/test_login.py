@@ -70,3 +70,31 @@ def test_la_barra_de_la_portada_no_tiene_anclas_rotas():
     for href, _ in ANCLAS_PORTADA:
         if href.startswith("#"):
             assert f'id="{href[1:]}"' in portada, href
+
+
+def test_la_cuenta_de_demo_solo_sale_con_demeter_demo(monkeypatch):
+    """«Demo: tecnico / demo1234» y su franja (pl4__dash) solo existen con DEMETER_DEMO=1; apagado no queda ni el contenedor."""
+    monkeypatch.delenv("DEMETER_DEMO", raising=False)
+    assert pagina.modo_demo() is False
+    apagado = str(pagina.login())
+    assert "demo1234" not in apagado and "pl4__dash" not in apagado and "pl4__demo" not in apagado
+    for valor in ("0", "", "no", "false"):
+        monkeypatch.setenv("DEMETER_DEMO", valor)
+        assert pagina.modo_demo() is False and "demo1234" not in str(pagina.login())
+    for valor in ("1", "true", "SI", " on "):
+        monkeypatch.setenv("DEMETER_DEMO", valor)
+        encendido = str(pagina.login())
+        assert pagina.modo_demo() is True and "Demo: tecnico / demo1234" in encendido and "pl4__dash" in encendido
+
+
+def test_el_modo_demo_esta_documentado_en_env_example():
+    ejemplo = (Path(__file__).resolve().parent.parent / ".env.example").read_text(encoding="utf-8")
+    assert "DEMETER_DEMO=0" in ejemplo and "modo demo" in ejemplo.lower()
+
+
+def test_el_usuario_de_prueba_solo_viene_escrito_en_modo_demo(monkeypatch):
+    """Fuera del modo demo el campo Usuario sale vacío; con DEMETER_DEMO=1 trae «tecnico» para ir rápido en la demo."""
+    monkeypatch.delenv("DEMETER_DEMO", raising=False)
+    assert 'defaultValue:"tecnico"' not in str(pagina.login())
+    monkeypatch.setenv("DEMETER_DEMO", "1")
+    assert 'defaultValue:"tecnico"' in str(pagina.login())
