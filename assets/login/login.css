@@ -251,10 +251,10 @@ body.p-login .bar__cta--ghost { color: #fff; border-color: rgba(255, 255, 255, .
    Con los botones nuevos la caja creció y, en una ventana de ~800 px, la carrera del aguacate (que salta por encima
    de su sitio final) subía por detrás de la barra fija y salía cortada por arriba. Todo sale de --av (el ancho
    del aguacate): la carrera es proporcional, y el hueco de arriba (el de la barra más lo que sobresale al saltar) también. */
-.pl-login { --av: clamp(110px, 21svh, 250px); --barra: 76px; }
+.pl-login { --av: clamp(110px, 19svh, 250px); --barra: 76px; }
 .pl-login .pl4__av { width: var(--av); margin-bottom: calc(var(--av) * -.06); }
 .pl-login .pl4__runway { width: calc(var(--av) * 1.232); height: calc(var(--av) * 1.452); margin-left: calc(var(--av) * -.616); }
-.pl-login .pl4 { padding-top: calc(var(--barra) + var(--av) * .76); padding-bottom: 20px; }
+.pl-login .pl4 { padding-top: calc(var(--barra) + var(--av) * .95); padding-bottom: 20px; }
 @media (max-width: 760px) { .pl-login { --barra: 64px; } }
 
 /* la caja, un poco más compacta (conserva el aire; son 8-10 px menos por bloque) */
