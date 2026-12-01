@@ -33,7 +33,20 @@ from demeter.state.types import LoginResponse, Role
 LOGIN_ROUTE = "/login"
 HOME_AFTER_LOGIN = "/dashboard"
 # Páginas que se ven sin sesión. Todo lo demás exige haber entrado.
-PUBLIC_ROUTES = frozenset({"/", LOGIN_ROUTE})
+# ``/registro``, ``/recuperar``, ``/restablecer``, ``/verificar`` y ``/confirmar-correo`` son las
+# pantallas de cuenta (demeter/pages/cuenta.py); los tres últimos son los destinos de los enlaces de
+# los correos, que se abren sin sesión (o desde otro navegador).
+PUBLIC_ROUTES = frozenset({"/", LOGIN_ROUTE, "/registro", "/recuperar", "/restablecer", "/verificar",
+                           "/confirmar-correo"})
+
+
+def _detalle(resp: httpx.Response) -> str:
+    """El ``detail`` (texto) de una respuesta de error de la API, o vacío."""
+    try:
+        detail = resp.json().get("detail", "")
+    except ValueError:
+        return ""
+    return detail if isinstance(detail, str) else ""
 
 
 def destino_panel(con_sesion: bool) -> str:
@@ -113,6 +126,10 @@ class AuthState(rx.State):
 
         self.error = ""
         self.loading = True
+        try:
+            ip = self.router.session.client_ip or ""
+        except AttributeError:
+            ip = ""
         yield  # pinta «Entrando…» antes de esperar a la API
 
         # El backend de Reflex llama a su propia API (misma app, /api montada en él).
@@ -121,6 +138,8 @@ class AuthState(rx.State):
                 resp = await client.post(
                     f"{rx.config.get_config().api_url}/api/auth/login",
                     json={"username": username, "password": password},
+                    # La IP real del navegador: el bloqueo por intentos es por persona, no de toda la app.
+                    headers={"X-Forwarded-For": ip} if ip else {},
                 )
         except httpx.HTTPError:
             self.loading = False
@@ -130,6 +149,11 @@ class AuthState(rx.State):
         if resp.status_code == 401:
             self.loading = False
             self.error = "Usuario o contraseña incorrectos."
+            return
+        if resp.status_code in (403, 429):
+            # 403: falta verificar el correo; 429: demasiados intentos. La API explica cuál, en español.
+            self.loading = False
+            self.error = _detalle(resp) or "No se ha podido iniciar la sesión."
             return
         if resp.status_code != 200:
             self.loading = False

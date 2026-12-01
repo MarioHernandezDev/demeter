@@ -86,9 +86,9 @@ def _barra_app(activa: str) -> list[rx.Component]:
         rx.el.a(
             rx.el.span(AuthState.inicial),
             AuthState.username,
-            href="/ajustes",
+            href="/cuenta",
             class_name="bar__user",
-            aria_label="Cuenta",
+            aria_label="Mi cuenta",
         ),
         rx.el.button("Salir", type="button", on_click=AuthState.logout, class_name="bar__cta bar__cta--ghost"),
     ]

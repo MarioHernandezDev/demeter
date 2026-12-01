@@ -169,6 +169,7 @@ predicción 404, consejo `wait`). Lo que llena la base de datos es el simulador 
 | `DEMETER_REGISTRATION` | `0` cierra el registro propio y la creación de cuentas por Google | `1` |
 | `DEMETER_REQUIRE_VERIFIED_EMAIL` | `0` deja entrar sin verificar el correo | `1` |
 | `DEMETER_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM` | Correo saliente; sin host el enlace sale en el registro | no definidas |
+| `DEMETER_ALERT_EMAILS`, `DEMETER_ALERT_EMAIL_COOLDOWN_MIN` | Quién recibe el correo de las alertas y cada cuántos minutos puede repetirse la misma | admins y técnicos verificados; `60` |
 | `DEMETER_GOOGLE_CLIENT_ID` | ID de cliente OAuth de Google; sin él no hay «Entrar con Google» | no definida |
 | `DEMETER_WEATHER_URL` | Servidor del clima | Open-Meteo |
 | `DEMETER_WEATHER_CACHE` | Fichero donde se guarda el último clima | `data/clima_cache.json` |

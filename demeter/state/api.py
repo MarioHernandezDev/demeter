@@ -65,8 +65,11 @@ def _cliente() -> httpx.AsyncClient:
     return cliente
 
 
-def _cabeceras(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"} if token else {}
+def _cabeceras(token: str, ip: str = "") -> dict[str, str]:
+    cabeceras = {"Authorization": f"Bearer {token}"} if token else {}
+    if ip:  # la IP real del navegador, para que los límites de intentos sean por persona (ver _client_ip)
+        cabeceras["X-Forwarded-For"] = ip
+    return cabeceras
 
 
 def _detalle(resp: httpx.Response) -> str:
@@ -77,9 +80,9 @@ def _detalle(resp: httpx.Response) -> str:
     return detail if isinstance(detail, str) else str(detail)
 
 
-async def _pedir(method: str, path: str, token: str, **kwargs: Any) -> httpx.Response:
+async def _pedir(method: str, path: str, token: str, ip: str = "", **kwargs: Any) -> httpx.Response:
     try:
-        return await _cliente().request(method, path, headers=_cabeceras(token), **kwargs)
+        return await _cliente().request(method, path, headers=_cabeceras(token, ip), **kwargs)
     except httpx.HTTPError as exc:
         raise ApiError(0, "No se puede conectar con el servidor") from exc
 
@@ -103,13 +106,17 @@ async def get_many(token: str, *peticiones: tuple[str, dict[str, Any] | None]) -
 
 
 async def send(
-    method: str, path: str, token: str, json: dict[str, Any] | None = None, timeout: float | None = None
+    method: str, path: str, token: str, json: dict[str, Any] | None = None, timeout: float | None = None,
+    ip: str = "",
 ) -> Any:
     """``POST``/``PATCH``/``DELETE`` con el token. Devuelve el JSON (o ``None`` sin cuerpo).
 
     ``timeout`` (segundos) sustituye al de siempre (``TIMEOUT_S``) en llamadas que tardan, como
-    la detección de bancales del gemelo digital."""
+    la detección de bancales del gemelo digital. Sin sesión (registro, recuperar contraseña…) se
+    pasa ``token=""``; ``ip`` es la del navegador (para los límites de intentos de la API)."""
     extra = {"timeout": timeout} if timeout is not None else {}
+    if ip:
+        extra["ip"] = ip
     resp = await _pedir(method, path, token, json=json, **extra)
     if resp.status_code >= 300:
         raise ApiError(resp.status_code, _detalle(resp))

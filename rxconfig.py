@@ -5,6 +5,11 @@ import os
 import reflex as rx
 from reflex.plugins.sitemap import SitemapPlugin
 
+from demeter.entorno import cargar
+
+# Lee el fichero .env (sin pisar lo que ya esté definido en el entorno) antes de configurar nada.
+cargar()
+
 # En `reflex run`, Reflex reinicia el backend cuando cambia un archivo del proyecto. Ignora los
 # *.db, pero no el demeter.db-journal que SQLite crea en data/ en cada escritura: cada lectura
 # del simulador reiniciaba el backend y, con él, el secreto JWT aleatorio (se cerraban todas las
