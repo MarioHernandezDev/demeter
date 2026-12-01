@@ -321,7 +321,7 @@ const TXT_ESTADO = { alerta: "ALERTA", sin_senal: "SIN SEÑAL", ok: "EN MARGEN",
 // Capas cuyo marcador enseña un valor (se pinta más fuerte que el resto de datos cortos).
 const CAPAS_VALOR = ["humedad", "depositos", "riego"];
 // Texto corto de cada hora de la franja cuando esa hora no trae un valor propio.
-const TXT_HORA = { ok: "OK", cerca: "cerca del límite", alerta: "fuera de margen", sin_senal: "algún sensor callado", sin_datos: "sin lecturas" };
+const TXT_HORA = { ok: "OK", cerca: "cerca del margen", alerta: "fuera de margen", sin_senal: "algún sensor callado", sin_datos: "sin lecturas" };
 // Estado de la finca en la hora `h` de su franja (0 = la más antigua, 23 = la última hora); sin franja, «sin datos».
 const estadoEn = (f, h) => (f.tira && f.tira[h] ? f.tira[h].estado : "sin_datos");
 

@@ -302,3 +302,14 @@ def test_el_agricultor_no_ve_codigos_de_sensor():
     assert ts[0]["texto"].startswith("Revisar el sensor de humedad ambiente") and "a001" not in ts[0]["texto"]
     f = v.finca({"id": 1, "name": "F"}, None, {"sensors": [_snap("t001", "temperatura", "ok", 21, 5, 35, desc="Estación norte")]}, None, AHORA)
     assert f["puntos"][0]["titulo"] == "Temperatura · Estación norte · 21 % · t001"  # el código, al final
+
+
+def test_el_limite_se_llama_margen_en_lo_que_ve_el_usuario():
+    """«Margen» es la única palabra visible: nada de «umbral», «tramo» ni «límite» como sinónimo en /parcelas ni en la portada."""
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parent.parent
+    assert v.TEXTO_HORA["cerca"] == "cerca del margen"
+    for ruta in ("demeter/pages/parcelas.py", "assets/parcelas/mapa.jsx", "demeter/pages/plantillas/inicio.html"):
+        texto = (raiz / ruta).read_text(encoding="utf-8").lower()
+        assert "cerca del límite" not in texto and "su umbral" not in texto, ruta

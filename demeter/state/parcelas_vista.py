@@ -589,10 +589,10 @@ def texto_sin_senal(n: int, total: int) -> str:
 
 # ---------------------------------------------------------------------------------------- 24 horas
 HORAS_TIRA = 24
-CERCA = 0.10  # «cerca del límite»: a menos de un 10 % del rango del umbral
+CERCA = 0.10  # «cerca del margen»: a menos de un 10 % del rango del umbral
 TEXTO_HORA = {
     "ok": "en margen",
-    "cerca": "cerca del límite",
+    "cerca": "cerca del margen",
     "alerta": "fuera de margen",
     "sin_senal": "algún sensor callado",
     "sin_datos": "sin lecturas",
