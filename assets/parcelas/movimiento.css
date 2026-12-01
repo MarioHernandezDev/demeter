@@ -76,9 +76,9 @@ html:not(.parc-go) :is(.parc-num, .parc-spark) { animation-play-state: paused; }
   .parc-num, .parc-spark { animation: none; transition: none; }
 }
 /* ==========================================================================
-   3. Revelado del mapa en semitono
+   3. Revelado del mapa: niebla de semitono que se abre desde el centro
    ========================================================================== */
-/* Canvas del revelado (lo crea y lo quita el script) */
+/* Canvas de la niebla de semitono (lo crea y lo quita el script): baja resolución, escalado sin suavizar */
 .parc-reveal { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; image-rendering: pixelated; }
 /* ==========================================================================
    4. Contornos que se dibujan

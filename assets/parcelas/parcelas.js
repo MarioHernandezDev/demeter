@@ -48,14 +48,17 @@
     });
     plazos.add(setTimeout(res, 6000)); // por si la pantalla de carga nunca avisa
   });
-  let entrando = true;
-  arranque.then(async () => {
-    if (!vivo) return;
+  let entrando = true, entradaSuelta = false;
+  // Suelta la cascada de paneles (idempotente). Con revelado la llama él cuando el frente lleva ~40 %; sin él, al irse la carga.
+  const soltarEntrada = async () => {
+    if (entradaSuelta || !vivo) return;
+    entradaSuelta = true;
     raiz.classList.add("parc-go");
     await esperar(2600);
     entrando = false;
     raiz.classList.add("parc-listo");
-  });
+  };
+  arranque.then(() => { if (vivo && !hayRevelado) soltarEntrada(); });
 
   // ------------------------------------------------------------------ marcadores que brotan
   // Solo la primera tanda (o los de una finca nueva): escala desde la base, uno tras otro, sobre la píldora
@@ -103,11 +106,14 @@
     soltar(!vivo);
   });
 
-  // ------------------------------------------------------------------ revelado en semitono (Bayer 8×8)
-  // Un canvas sobre el mapa lo pinta a dos tonos (tinta y papel del tema) con la celda bajando 16 → 8 → 4 → 2 px
-  // y un fundido final (~1,1 s desde que el mapa está listo). Antes de que haya mapa se pinta un semitono
-  // procedural, para que la entrada empiece al instante y no se vea un hueco en blanco. Si el canvas del mapa
-  // no se puede leer (teselas sin CORS), se queda con el procedural.
+  // ------------------------------------------------------------------ niebla de semitono
+  // Un canvas de baja resolución (celda fina de 2 px, escalado sin suavizar) cubre el mapa con un velo de papel
+  // y puntos de tinta con alfa baja (tramado Bayer 8×8). Mientras no hay mapa legible el dibujo es procedural:
+  // curvas de nivel finas de un campo de ruido suave más una trama muy leve; si el canvas de MapLibre ya se
+  // puede leer cuando empieza, el tramado sale de su luminancia. Al irse la pantalla de carga un frente
+  // circular avanza desde el centro hacia los bordes (~800 ms, salida fuerte): dentro de él el mapa queda
+  // nítido; fuera, la niebla se afina con la celda bajando 8 → 4 → 2 px y se disuelve. Es una animación por
+  // tiempo: no espera al mapa y siempre termina quitando el canvas.
   const BAYER = (() => {
     let b = [[0]];
     for (let n = 1; n < 8; n *= 2) {
@@ -131,91 +137,141 @@
       return a + (b - a) * yf;
     };
   })();
-  // Campo de luminancia procedural (sierra y bancales): u, v en 0..1, igual a cualquier tamaño de celda.
-  const procedural = (u, v, asp) => {
-    let f = 0, amp = .55, fr = 3;
-    for (let o = 0; o < 4; o++) { f += amp * ruido(u * fr * asp + 3.1 * o, v * fr + 1.7 * o); amp *= .5; fr *= 2; }
-    return .5 * f + .5 * (.5 + .5 * Math.sin((u * 4.2 + v * 2.6 + f * 2.4) * Math.PI * 2)) * .55;
-  };
+  const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const rgb = (css) => {
     const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     c.fillStyle = "#808080"; c.fillStyle = (css || "").trim() || "#808080"; c.fillRect(0, 0, 1, 1);
     const d = c.getImageData(0, 0, 1, 1).data;
     return [d[0], d[1], d[2]];
   };
+  // Densidad procedural: curvas de nivel finas de un campo de ruido suave (cada 5.ª, «maestra», algo más marcada)
+  // más una trama de relleno muy leve. El grosor se mide en píxeles con el gradiente del campo, así que las
+  // líneas son finas aunque el terreno sea llano o empinado.
+  function densidadProcedural(w, h) {
+    const F = new Float32Array(w * h), asp = w / h;
+    let mn = 9, mx = -9;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = (x + .5) / w, v = (y + .5) / h;
+      let f = 0, amp = .6, fr = 2.1;
+      for (let o = 0; o < 3; o++) { f += amp * ruido(u * fr * asp + 3.1 * o, v * fr + 1.7 * o); amp *= .45; fr *= 2.1; }
+      F[y * w + x] = f; if (f < mn) mn = f; if (f > mx) mx = f;
+    }
+    const NIV = 14, k = NIV / Math.max(.001, mx - mn), D = new Float32Array(w * h);
+    const L = (x, y) => (F[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))] - mn) * k;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const l = L(x, y), gx = (L(x + 1, y) - L(x - 1, y)) / 2, gy = (L(x, y + 1) - L(x, y - 1)) / 2;
+      const grad = Math.max(.03, Math.hypot(gx, gy));
+      const dist = (.5 - Math.abs(l - Math.floor(l) - .5)) / grad; // píxeles hasta la curva más cercana
+      const maestra = Math.round(l) % 5 === 0;
+      const linea = (1 - suave(maestra ? .5 : .35, maestra ? 1.3 : .9, dist)) * (maestra ? 1 : .8);
+      D[y * w + x] = Math.max(linea, .035 + .05 * ((F[y * w + x] - mn) * k / NIV));
+    }
+    return D;
+  }
+  // Densidad desde el canvas de MapLibre (más oscuro = más tinta; al revés en el tema oscuro). null si no se puede leer.
+  function densidadMapa(w, h, oscuro) {
+    const mc = $(".parc-mapa .maplibregl-canvas");
+    if (!mc || !hayListo() || !mc.width) return null;
+    try {
+      const m = document.createElement("canvas"); m.width = w; m.height = h;
+      const mg = m.getContext("2d", { willReadFrequently: true });
+      mg.imageSmoothingQuality = "high";
+      mg.drawImage(mc, 0, 0, mc.width, mc.height, 0, 0, w, h);
+      const px = mg.getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+      for (let i = 0; i < L.length; i++) L[i] = (.2126 * px[i * 4] + .7152 * px[i * 4 + 1] + .0722 * px[i * 4 + 2]) / 255;
+      const ord = Float32Array.from(L).sort();
+      const lo = ord[Math.floor(ord.length * (oscuro ? .45 : .01))], hi = ord[Math.floor(ord.length * (oscuro ? .995 : .5))];
+      for (let i = 0; i < L.length; i++) {
+        let v = Math.min(1, Math.max(0, (L[i] - lo) / Math.max(.001, hi - lo)));
+        if (oscuro) v = 1 - v;
+        L[i] = Math.pow(1 - v, 1.25) * .7;
+      }
+      return L;
+    } catch (e) { return null; } // canvas «manchado» (teselas sin CORS)
+  }
 
+  // Devuelve true si va a haber revelado (entonces él suelta la entrada de los paneles); false si no hace falta.
   function revelado() {
     const cont = $(".parc-mapa");
-    if (!cont || quieto()) return;
+    if (!cont || quieto()) return false;
+    const W = cont.clientWidth, H = cont.clientHeight, CEL = 2, DUR = 800;
+    if (W < 40 || H < 40) return false;
+    const w = Math.ceil(W / CEL), h = Math.ceil(H / CEL);
     const cv = document.createElement("canvas");
     cv.className = "parc-reveal";
     cv.setAttribute("aria-hidden", "true");
+    cv.width = w; cv.height = h;
+    const g = cv.getContext("2d");
+    if (!g) return false;
     cont.appendChild(cv);
-    limpiar.push(() => cv.remove());
-    const g = cv.getContext("2d", { willReadFrequently: true });
-    const W = (cv.width = Math.max(2, Math.round(cont.clientWidth))), H = (cv.height = Math.max(2, Math.round(cont.clientHeight)));
-    let tomada = false; // true si se pudo leer el canvas de MapLibre
-    window.__parcReveal = { fuente: "procedural" };
+    let raf = 0, fin = false;
+    const quitar = () => { fin = true; cancelAnimationFrame(raf); cv.remove(); };
+    limpiar.push(quitar);
 
-    // Luminancia por celda desde el canvas de MapLibre; null si no está listo o no se puede leer.
-    function desdeMapa(cw, ch) {
-      const mc = $(".parc-mapa .maplibregl-canvas");
-      if (!mc || !hayListo() || !mc.width) return null;
-      try {
-        const m = document.createElement("canvas"); m.width = cw; m.height = ch;
-        const mg = m.getContext("2d", { willReadFrequently: true });
-        mg.imageSmoothingQuality = "high";
-        mg.drawImage(mc, 0, 0, mc.width, mc.height, 0, 0, cw, ch);
-        const px = mg.getImageData(0, 0, cw, ch).data, L = new Float32Array(cw * ch);
-        for (let i = 0; i < L.length; i++) L[i] = (.2126 * px[i * 4] + .7152 * px[i * 4 + 1] + .0722 * px[i * 4 + 2]) / 255;
-        return L;
-      } catch (e) { return null; } // canvas «manchado» (CORS)
-    }
-    function paso(celda) {
-      const cw = Math.ceil(W / celda), ch = Math.ceil(H / celda);
-      let L = desdeMapa(cw, ch);
-      tomada = !!L;
-      if (!L) {
-        L = new Float32Array(cw * ch);
-        for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) L[y * cw + x] = procedural((x + .5) / cw, (y + .5) / ch, W / H);
-      }
-      window.__parcReveal.fuente = tomada ? "mapa" : "procedural";
-      const oscuro = raiz.classList.contains("dark");
-      const ord = Float32Array.from(L).sort();
-      const lo = ord[Math.floor(ord.length * (oscuro ? .45 : .01))], hi = ord[Math.floor(ord.length * (oscuro ? .995 : .5))];
-      const cs = getComputedStyle($(".parc") || raiz);
-      const tinta = rgb(cs.getPropertyValue("--p-tinta")), papel = rgb(cs.getPropertyValue("--p-papel"));
-      const img = g.createImageData(W, H), o = img.data;
-      for (let y = 0; y < H; y++) {
-        const cy = Math.floor(y / celda), by = BAYER[cy & 7];
-        for (let x = 0; x < W; x++) {
-          const cx = Math.floor(x / celda);
-          let v = (L[cy * cw + cx] - lo) / Math.max(.001, hi - lo);
-          v = Math.min(1, Math.max(0, v));
-          if (oscuro) v = 1 - v;
-          v = Math.pow(v, 1.25);
-          const k = (y * W + x) * 4, tinto = v < (by[cx & 7] + .5) / 64;
-          const c = tinto ? tinta : papel;
-          o[k] = c[0]; o[k + 1] = c[1]; o[k + 2] = c[2]; o[k + 3] = tinto ? (oscuro ? 120 : 150) : 255;
+    const oscuro = raiz.classList.contains("dark");
+    const cs = getComputedStyle($(".parc") || raiz);
+    const tinta = rgb(cs.getPropertyValue("--p-tinta")), papel = rgb(cs.getPropertyValue("--p-papel"));
+    const ALFA = oscuro ? .26 : .30, VELO = .96;
+    let dens, fuente;
+    const preparar = () => {
+      const dm = densidadMapa(w, h, oscuro);
+      fuente = dm ? "mapa" : "procedural";
+      dens = dm || densidadProcedural(w, h);
+      window.__parcReveal = { fuente };
+    };
+    preparar();
+
+    const img = g.createImageData(w, h), px = new Uint32Array(img.data.buffer);
+    const cx0 = W / 2, cy0 = H / 2, rmax = Math.hypot(cx0, cy0), banda = rmax * .34;
+    const paquete = (r, gg, b, a) => ((a << 24) | (b << 16) | (gg << 8) | r) >>> 0;
+    // p: avance del frente (0 = todo con niebla, 1 = todo despejado)
+    function dibujar(p) {
+      const R = p * (rmax + banda), r0 = R - banda;
+      for (let y = 0; y < h; y++) {
+        const dy = (y + .5) * CEL - cy0;
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x, dx = (x + .5) * CEL - cx0, d = Math.sqrt(dx * dx + dy * dy);
+          if (d <= r0) { px[i] = 0; continue; }
+          const a = suave(0, 1, (d - r0) / banda);           // 1 = niebla entera, 0 = despejado
+          // El dibujo (líneas finas de 2 px, tramado fino) es siempre el mismo; lo que se va disolviendo es su
+          // máscara, en celdas de 8, 4 y 2 px según lo lejos que esté el frente.
+          const lv = a > .62 ? 2 : a > .3 ? 1 : 0, X = x >> lv, Y = y >> lv;
+          const tinto = dens[i] > (BAYER[y & 7][x & 7] + .5) / 64 && a > (BAYER[Y & 7][X & 7] + .5) / 64;
+          const A = VELO * a;
+          if (!tinto) { px[i] = paquete(papel[0], papel[1], papel[2], Math.round(255 * A)); continue; }
+          const ia = ALFA * (.7 + .3 * a), oa = ia + A * (1 - ia), k = A * (1 - ia);
+          px[i] = paquete(
+            Math.round((tinta[0] * ia + papel[0] * k) / oa), Math.round((tinta[1] * ia + papel[1] * k) / oa),
+            Math.round((tinta[2] * ia + papel[2] * k) / oa), Math.round(255 * oa));
         }
       }
       g.putImageData(img, 0, 0);
     }
-    (async () => {
-      paso(16); // ya, antes de que se vaya la pantalla de carga: nada de blanco
-      await arranque;
-      if (!vivo) return;
-      await esperar(210);
-      paso(8);
-      await Promise.race([mapaListo, esperar(1400)]); // sin teselas (red caída) no se espera más: sigue el procedural
-      for (const c of [4, 2]) { if (!vivo) return; paso(c); await esperar(210); }
-      if (!vivo) return;
-      const f = cv.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: "linear", fill: "forwards" });
-      await f.finished.catch(() => {});
-      cv.remove();
-    })();
+    dibujar(0); // ya, tapado por la pantalla de carga: al irse ella no hay hueco
+
+    let t0 = 0, suelta = false;
+    const cuadro = (ahora) => {
+      if (fin || !vivo) return;
+      if (!t0) t0 = ahora;
+      const t = Math.min(1, (ahora - t0) / DUR), p = 1 - Math.pow(1 - t, 3); // salida fuerte
+      dibujar(p);
+      // la cascada de paneles entra cuando el frente ya ha recorrido ~40 %
+      if (!suelta && p >= .4) { suelta = true; soltarEntrada(); }
+      if (t < 1) raf = requestAnimationFrame(cuadro); else quitar();
+    };
+    arranque.then(() => {
+      if (fin || !vivo) return;
+      if (fuente === "procedural" && hayListo()) { // el mapa pudo quedar listo mientras duraba la pantalla de carga
+        const dm = densidadMapa(w, h, oscuro);
+        if (dm) { dens = dm; fuente = "mapa"; window.__parcReveal = { fuente }; }
+      }
+      raf = requestAnimationFrame(cuadro);
+      // por si la pestaña está oculta y el navegador no da fotogramas: nunca se queda la niebla ni la entrada sin soltar
+      plazos.add(setTimeout(() => { soltarEntrada(); quitar(); }, DUR + 1800));
+    });
+    return true;
   }
-  revelado();
+  const hayRevelado = (() => { try { return revelado(); } catch (e) { return false; } })();
 
   // ------------------------------------------------------------------ lista de fichas: destello al cambiar la lectura
   // y reordenación FLIP. Un observador mira la lista; en cada tanda de cambios compara, por finca (data-id),
