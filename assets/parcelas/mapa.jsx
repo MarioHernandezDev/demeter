@@ -214,7 +214,9 @@ function relleno(caja, conFicha, extra = 0, alto = 0) {
   return {
     top, bottom,
     left: Math.min(px("--parc-izq", 16) + extra, w * 0.45),
-    right: Math.min(px("--parc-der", 16) + extra, w * 0.3),
+    // Con ficha, la columna derecha también reserva media ficha (150 px) y el hueco de los botones de zoom y centrar
+    // (≈ 80 px): la finca destacada nunca deja su tarjeta encima de esos controles. En el móvil no hay sitio.
+    right: conFicha && !movil ? Math.min(px("--parc-der", 16) + extra + 240, w * 0.42) : Math.min(px("--parc-der", 16) + extra, w * 0.3),
   };
 }
 
