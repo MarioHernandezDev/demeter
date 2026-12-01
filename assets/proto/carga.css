@@ -53,3 +53,22 @@ html.dm-listo::after { animation-play-state: paused; }
   @keyframes dm-carga-latido { from { opacity: .55; } to { opacity: 1; } }
   html.dm-listo::after { animation: none; } /* si no, el latido mandaría sobre opacity: 0 */
 }
+
+/* Al cambiar de pestaña dentro de la app (carga.js): sin pantalla completa. Una barra fina arriba, que solo
+   aparece si la página nueva tarda más de un cuarto de segundo, y la página nueva entra con un fundido corto. */
+body::after {
+  content: ""; position: fixed; z-index: 2147482000; left: 0; top: 0; height: 2px; width: 100%;
+  background: linear-gradient(90deg, transparent, var(--carga-texto) 30%, var(--carga-texto) 70%, transparent);
+  transform-origin: 0 50%; opacity: 0; pointer-events: none;
+}
+html.dm-navegando body::after { animation: dm-nav-barra 1.4s cubic-bezier(.2, .7, .3, 1) .25s infinite; }
+@keyframes dm-nav-barra {
+  0% { opacity: .9; transform: translateX(-60%) scaleX(.4); }
+  100% { opacity: .9; transform: translateX(110%) scaleX(.6); }
+}
+html.dm-entra .dm-shell > :not(header):not(.tabs) { animation: dm-entra .26s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes dm-entra { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  html.dm-navegando body::after { animation: none; opacity: .6; transform: none; }
+  html.dm-entra .dm-shell > :not(header):not(.tabs) { animation: none; }
+}
