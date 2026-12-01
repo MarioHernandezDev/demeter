@@ -120,8 +120,12 @@ def _formulario() -> rx.Component:
             rx.el.a("Reenviar el correo de verificación", href="/verificar", class_name="pl4__link"),
         ),
         # Crear cuenta es una acción de verdad (botón secundario); olvidar la contraseña, un enlace discreto.
-        rx.el.a("Crear cuenta", href="/registro", class_name="pl4__ghost pl4__ghost--full"),
-        rx.el.a("¿Has olvidado tu contraseña?", href="/recuperar", class_name="pl4__link pl4__link--centro"),
+        # Las dos salidas en una sola fila (el botón secundario y el enlace), para no alargar la caja.
+        rx.el.div(
+            rx.el.a("Crear cuenta", href="/registro", class_name="pl4__ghost"),
+            rx.el.a("¿Has olvidado tu contraseña?", href="/recuperar", class_name="pl4__link"),
+            class_name="pl4__alt",
+        ),
         on_submit=AuthState.login,
         class_name="pl4__form",
         no_validate=True,
@@ -129,12 +133,17 @@ def _formulario() -> rx.Component:
 
 
 def acceso(kicker: str, titulo: rx.Component, *cuerpo: rx.Component, saludo: str = "¡Hola! Listo para entrar",
-           pie: rx.Component | None = None) -> rx.Component:
+           pie: rx.Component | None = None, caja: int = 460) -> rx.Component:
     """La escena de acceso completa: fondo Aurora, Demetreo y la caja de cristal con ``cuerpo`` dentro.
 
     La usan ``/login`` y las pantallas de cuenta (``demeter/pages/cuenta.py``), para que registrarse o recuperar
     la contraseña tengan el mismo aspecto que entrar. Demetreo mira por los campos ``pl4-username`` y
     ``pl4-password`` y comenta el ``<p id="pl4-err">`` si existen; ninguno es obligatorio.
+
+    ``caja`` es el alto aproximado (en px, en escritorio) de la caja de esa pantalla. El CSS lo usa para decidir qué tan
+    grande puede ser el aguacate y cuánto puede subir el panel sin que su salto quede por detrás de la barra: una caja
+    alta (el registro) deja menos sitio que una baja (confirmar el correo). Si cambia la caja, se actualiza aquí y se
+    añade el valor a la lista de ``pl-caja-N`` de ``assets/login/login.css``.
     """
     return layout(
         rx.el.link(rel="stylesheet", href="/proto/proto.css"),
@@ -159,7 +168,9 @@ def acceso(kicker: str, titulo: rx.Component, *cuerpo: rx.Component, saludo: str
                 ),
                 class_name="pl4",
             ),
-            class_name="pl-login",
+            # ``pl-caja-N``: el alto de la caja de esta pantalla (ver login.css). Va en una clase y no en un estilo en
+            # línea porque el script del fondo reescribe el atributo ``style`` de este elemento.
+            class_name=f"pl-login pl-caja-{caja}",
             id="top",
         ),
         prototipo.preparar("p-login", niebla=False, scripts=()),
@@ -197,6 +208,8 @@ def login() -> rx.Component:
         rx.el.h1("Entra a ", rx.el.em("tu panel."), class_name="pl4__h"),
         _formulario(),
         pie=_pie_demo(),
+        # Con la franja «Demo: …» la caja mide ~465 px; sin ella (lo normal), ~425.
+        caja=465 if modo_demo() else 425,
     )
 
 

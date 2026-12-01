@@ -73,6 +73,39 @@ def test_la_barra_de_la_portada_no_tiene_anclas_rotas():
             assert f'id="{href[1:]}"' in portada, href
 
 
+def test_el_aguacate_y_su_carrera_escalan_con_la_altura_de_la_ventana():
+    """La carrera del aguacate salta por encima de su sitio: si la caja crece (botones nuevos) o la ventana es baja,
+    subía por detrás de la barra fija y salía cortada. Todo sale de --av y deja hueco arriba para la barra."""
+    css = (ASSETS / "login" / "login.css").read_text(encoding="utf-8")
+    # el aguacate sale de la altura de la ventana y del alto de la caja: grande donde cabe (hasta 225 px) y más pequeño
+    # donde no (mínimo 110 px)
+    assert "--av: clamp(110px, calc((100svh - 136px - var(--caja, 460px)) / 1.3), 225px);" in css
+    assert "--sube: clamp(0px, calc(var(--holgura) * .6), 42px);" in css  # el panel sube solo si sobra altura
+    assert ".pl-login .pl4__runway { width: calc(var(--av) * 1.232); height: calc(var(--av) * 1.452);" in css
+    assert "padding-top: calc(var(--barra) + 40px - var(--sube) + var(--av) * .68);" in css  # hueco: barra + salto
+
+
+def test_las_salidas_del_login_van_en_una_fila():
+    """«Crear cuenta» y «¿Has olvidado tu contraseña?» comparten fila para no alargar la caja (y dejar el aguacate grande)."""
+    html = str(pagina.login())
+    assert "pl4__alt" in html and 'to:"/registro"' in html and 'to:"/recuperar"' in html
+
+
+def test_cada_pantalla_de_acceso_declara_el_alto_de_su_caja_y_el_css_lo_conoce():
+    """El aguacate y la subida del panel se calculan con el alto de la caja de cada pantalla (clase pl-caja-N)."""
+    import re
+
+    from demeter.pages import cuenta as paginas
+
+    css = (ASSETS / "login" / "login.css").read_text(encoding="utf-8")
+    conocidas = set(re.findall(r"\.pl-caja-(\d+) \{ --caja: \1px; \}", css))
+    pantallas = [pagina.login, paginas.registro, paginas.recuperar, paginas.restablecer, paginas.verificar,
+                 paginas.confirmar_correo]
+    for pantalla in pantallas:
+        usadas = set(re.findall(r"pl-caja-(\d+)", str(pantalla())))
+        assert usadas and usadas <= conocidas, f"{pantalla.__name__}: {usadas} no está en login.css ({conocidas})"
+
+
 def test_la_cuenta_de_demo_solo_sale_con_demeter_demo(monkeypatch):
     """«Demo: tecnico / demo1234» y su franja (pl4__dash) solo existen con DEMETER_DEMO=1; apagado no queda ni el contenedor."""
     monkeypatch.delenv("DEMETER_DEMO", raising=False)

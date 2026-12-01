@@ -246,3 +246,62 @@ body.p-login .bar__cta--ghost { color: #fff; border-color: rgba(255, 255, 255, .
 }
 .pl4__foot { display: grid; gap: 10px; justify-items: center; padding: 16px 32px 22px; background: var(--pl-ink); color: #dfe6cf; font: 13px var(--pl-sans); text-align: center; }
 @media (max-width: 520px) { .pl4__foot { padding: 14px 22px 20px; } }
+
+/* alto de la caja de cada pantalla de acceso (lo pone login.acceso con la clase pl-caja-N) */
+.pl-caja-365 { --caja: 365px; }
+.pl-caja-390 { --caja: 390px; }
+.pl-caja-425 { --caja: 425px; }
+.pl-caja-450 { --caja: 450px; }
+.pl-caja-465 { --caja: 465px; }
+.pl-caja-535 { --caja: 535px; }
+.pl-caja-720 { --caja: 720px; }
+
+/* ---- tamaño del aguacate y de su carrera según la altura de la ventana (grande donde cabe, más pequeño donde no).
+   --sube: en ventanas altas el panel sube un poco (hasta 42 px) para que el conjunto se vea centrado; en las bajas no,
+   porque ahí el hueco de arriba hace falta para el salto del aguacate.
+   Con los botones nuevos la caja creció y, en una ventana de ~800 px, la carrera del aguacate (que salta por encima
+   de su sitio final) subía por detrás de la barra fija y salía cortada por arriba. Todo sale de --av (el ancho
+   del aguacate): la carrera es proporcional, y el hueco de arriba (el de la barra más lo que sobresale al saltar) también. */
+.pl-login {
+  --barra: 76px;
+  /* el aguacate crece hasta que el conjunto (barra + hueco + aguacate y su salto + caja) cabe en la ventana */
+  --av: clamp(110px, calc((100svh - 136px - var(--caja, 460px)) / 1.3), 225px);
+  /* lo que sobra de altura una vez colocado todo: con holgura, el panel sube un poco (hasta 42 px) para verse centrado;
+     sin ella (caja alta, ventana baja) no sube nada, porque el hueco de arriba hace falta para el salto */
+  --holgura: calc(100svh - 136px - 1.3 * var(--av) - var(--caja, 460px));
+  --sube: clamp(0px, calc(var(--holgura) * .6), 42px);
+}
+.pl-login .pl4__av { width: var(--av); margin-bottom: calc(var(--av) * -.06); }
+.pl-login .pl4__runway { width: calc(var(--av) * 1.232); height: calc(var(--av) * 1.452); margin-left: calc(var(--av) * -.616); }
+.pl-login .pl4 { padding-top: calc(var(--barra) + 40px - var(--sube) + var(--av) * .68); padding-bottom: clamp(20px, calc((100svh - 800px) / 4), 40px); }
+@media (max-width: 760px) { .pl-login { --barra: 64px; } }
+
+/* la caja, un poco más compacta (conserva el aire; son 8-10 px menos por bloque) */
+.pl-login .pl4__body { gap: 12px; padding: 30px 32px 20px; }
+.pl-login .pl4__h { font-size: clamp(34px, 5.4svh, 44px); }
+.pl-login .pl4__form { gap: 12px; }
+.pl-login .pl4 .pl-input { height: 48px; border-radius: 14px; }
+.pl-login .pl4__btn { height: 50px; }
+.pl-login .pl4__ghost { height: 44px; }
+.pl4__dash { padding: 10px 32px; }
+.pl4__foot { padding: 12px 32px 16px; }
+@media (max-width: 520px) { .pl-login .pl4__body { padding: 26px 22px 18px; } }
+
+/* «Crear cuenta» y «¿Has olvidado tu contraseña?» en una fila */
+.pl4__alt { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.pl4__alt .pl4__ghost { width: auto; flex: none; padding: 0 22px; }
+.pl4__alt .pl4__link { flex: 1 1 auto; text-align: right; }
+/* el mensaje de error solo ocupa sitio cuando hay mensaje */
+.pl-login .pl-err { min-height: 0; }
+.pl-login .pl-err:empty { display: none; }
+/* en escritorio, el bocadillo va al lado del aguacate y no encima: gana ~30 px de altura para dejarlo más grande */
+@media (min-width: 900px) {
+  .pl-login .pl4__right { padding-top: 0; }
+  .pl-login .pl4__bubble { top: 14%; left: calc(50% + var(--av) * .46); transform: translate(0, 8px); }
+  .pl-login .pl4__bubble.is-on { transform: translate(0, 0); }
+}
+@media (max-width: 520px) {
+  .pl4__alt { flex-wrap: nowrap; }
+  .pl4__alt .pl4__ghost { padding: 0 16px; font-size: 14px; }
+  .pl4__alt .pl4__link { font-size: 12.5px; white-space: nowrap; }
+}
