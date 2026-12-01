@@ -166,6 +166,12 @@ def _sensor_critico(snaps: list[dict]) -> dict | None:
     return next((s for s in snaps if s.get("last")), snaps[0])
 
 
+def _sensor_aviso(snaps: list[dict]) -> dict | None:
+    """El sensor del que habla :func:`accion`: el primero fuera de margen o, si no hay, el primero sin señal."""
+    return next((x for x in snaps if x.get("status") in ("LOW", "HIGH")), None) or \
+        next((x for x in snaps if x.get("status") == "offline"), None)
+
+
 def spark(valores: list[float], bajo: float | None = None, alto: float | None = None, hueco: bool = False) -> dict:
     """Puntos de la mini gráfica (``<polyline points>``) y la altura de la línea del umbral.
 
@@ -429,6 +435,7 @@ def finca(
     lluvia_txt = lluvia((panel or {}).get("weather"), ahora)
     bloque = bloque_riego(riego, snaps, lluvia_txt, ahora) if parcela.get("is_active", True) else None
     hacer = accion(snaps, riego, ahora, con_bloque=bool(bloque and bloque["tipo"] == "regar"))
+    aviso = _sensor_aviso(snaps)
     tira = tira_24h([s["sensor"] for s in snaps], lecturas, ahora) if lecturas is not None else []
     hoy_riego = marca_riego(riego if parcela.get("is_active", True) else None, snaps, bloque)
     return {
@@ -464,6 +471,10 @@ def finca(
         "accion_titulo": hacer["titulo"],
         "accion_texto": hacer["texto"],
         "accion_tono": hacer["tono"],
+        # el sensor del aviso (el mismo que usa la acción): de qué tipo es y qué le pasa, para la guía
+        "aviso_tipo": (aviso or {}).get("sensor", {}).get("type", ""),
+        "aviso_estado": (aviso or {}).get("status", ""),
+        "aviso_zona": _zona((aviso or {}).get("sensor", {})),
         "humedad": ultimo("humedad_suelo"),
         "deposito": deposito,
         "deposito_txt": f"Depósito · {_num(deposito, '%')}" if deposito is not None else "",
@@ -773,6 +784,99 @@ def texto_pastilla(tareas_: list[dict]) -> str:
 ANIMO_GUIA = {"alerta": "alerta", "sin_senal": "perdido"}  # cara de Demetreo (mascota.js); el cierre, «ok»
 
 
+# Lo que la guía añade a la ficha: por qué importa el aviso y qué hacer, paso a paso, según el tipo de sensor y lo
+# que le pasa (LOW: por debajo del margen, HIGH: por encima, offline: sin señal). {cultivo} y {sitio} se rellenan
+# con los de la finca. Son consejos generales de campo, no un diagnóstico: el técnico manda.
+CONSEJOS: dict[tuple[str, str], dict[str, Any]] = {
+    ("humedad_suelo", "LOW"): {
+        "porque": "Con el suelo seco, el {cultivo} deja de crecer y, si además hace calor, puede tirar flor y fruto.",
+        "pasos": ["Comprueba que el goteo de {sitio} riega: goteros, filtro y presión.",
+                  "Riega hoy, mejor a primera hora o al atardecer.",
+                  "Vuelve a mirar el sensor en un par de horas."],
+    },
+    ("humedad_suelo", "HIGH"): {
+        "porque": "Con el suelo encharcado las raíces se ahogan y aparecen hongos; el aguacate lo sufre mucho.",
+        "pasos": ["Para o retrasa el próximo riego.",
+                  "Busca una fuga o un gotero que se haya quedado abierto en {sitio}.",
+                  "Mira que el agua drena y no se queda en charcos."],
+    },
+    ("temperatura", "HIGH"): {
+        "porque": "Con tanto calor el {cultivo} pierde agua muy rápido y la fruta se puede quemar.",
+        "pasos": ["Si es invernadero, abre la ventilación o pon el sombreo.",
+                  "Asegúrate de que el riego llega: el calor seca antes el suelo.",
+                  "Deja podas y tratamientos para cuando refresque."],
+    },
+    ("temperatura", "LOW"): {
+        "porque": "El frío frena el {cultivo} y, cerca de 0 °C, puede helar brotes y fruta.",
+        "pasos": ["Si puede helar, riega antes de la noche: el suelo húmedo guarda el calor.",
+                  "Cierra el invernadero o cubre las plantas jóvenes.",
+                  "Vigila la temperatura de madrugada."],
+    },
+    ("humedad_ambiente", "HIGH"): {
+        "porque": "Con tanta humedad en el aire salen hongos en hojas y fruta.",
+        "pasos": ["Ventila: abre las ventanas si es invernadero.",
+                  "No riegues por aspersión hasta que baje.",
+                  "Revisa hojas y frutos por si salen manchas."],
+    },
+    ("humedad_ambiente", "LOW"): {
+        "porque": "Con el aire tan seco el {cultivo} transpira de más y se estresa aunque el suelo esté bien.",
+        "pasos": ["Comprueba que el suelo tiene agua suficiente.",
+                  "En invernadero, sombrea en las horas centrales."],
+    },
+    ("luminosidad", "LOW"): {
+        "porque": "Con poca luz la planta hace menos fotosíntesis y crece menos.",
+        "pasos": ["Si es invernadero, limpia la cubierta o quita el sombreo.",
+                  "Si es un día nublado, no hace falta hacer nada: vigílalo unos días."],
+    },
+    ("luminosidad", "HIGH"): {
+        "porque": "Tanta luz directa puede quemar hojas y fruta.",
+        "pasos": ["Pon malla de sombreo en las horas centrales.",
+                  "Asegúrate de que el riego llega."],
+    },
+    ("nivel_deposito", "LOW"): {
+        "porque": "Si el depósito se vacía, el riego se para sin avisar.",
+        "pasos": ["Rellena el depósito o abre la toma de agua.",
+                  "Comprueba que la bomba no se ha quedado en seco."],
+    },
+    ("nivel_deposito", "HIGH"): {
+        "porque": "El depósito está casi lleno y puede rebosar.",
+        "pasos": ["Cierra la entrada de agua.",
+                  "Revisa la boya o el sensor de nivel."],
+    },
+}
+CONSEJO_SIN_SENAL: dict[str, Any] = {
+    "porque": "Mientras {el_sensor} no envíe datos no sabrás si {lo_que_mide} está bien; el resto de la finca sigue vigilado.",
+    "pasos": ["Mira si tiene batería y la luz encendida.",
+              "Comprueba que no se ha soltado ni lo tapan tierra, agua o ramas.",
+              "Si en una hora sigue sin enviar, avisa al técnico."],
+}
+
+
+def consejo(f: dict) -> dict[str, Any]:
+    """Por qué importa el aviso de la finca y qué hacer (``porque`` y ``pasos``); vacío si no hay aviso."""
+    tipo, estado = f.get("aviso_tipo", ""), f.get("aviso_estado", "")
+    cultivo = f.get("cultivo") or "cultivo"
+    sitio = f.get("aviso_zona") or "la finca"
+    if estado == "offline":
+        sensor = {"type": tipo, "description": f.get("aviso_zona", "")}
+        base, datos = CONSEJO_SIN_SENAL, {"el_sensor": _el_sensor(sensor),
+                                         "lo_que_mide": f"la {NOMBRES_TIPO.get(tipo, 'medida').lower()}"}
+    else:
+        base, datos = CONSEJOS.get((tipo, estado)), {}
+        if not base:
+            return {"porque": "", "pasos": []}
+    datos.update(cultivo=cultivo, sitio=sitio)
+    pasos = list(base["pasos"])
+    if (tipo, estado) == ("humedad_suelo", "LOW") and f.get("riego_tipo") == "regar" and f.get("riego_txt"):
+        pasos[1] = f["riego_txt"]  # con orden de riego de la API, sus litros y su hora en vez del consejo general
+    return {"porque": base["porque"].format(**datos), "pasos": [p.format(**datos) for p in pasos]}
+
+
+def pendientes(f: dict) -> list[int]:
+    """Los ids de las alertas de «Hoy toca» de la finca que aún no están tachadas."""
+    return [a["id"] for t in f.get("tareas", []) for a in t["alertas"] if not a["hecha"]]
+
+
 def fincas_guia(fincas: list[dict]) -> list[int]:
     """Los ids de las fincas que enseña la guía: activas, fuera de margen o sin señal, por urgencia."""
     return [f["id"] for f in ordenar(fincas) if f["activa"] and f["estado"] in ANIMO_GUIA]
@@ -809,27 +913,43 @@ def _ademas(f: dict) -> str:
     return f"Además, {' y '.join(partes)}." if partes else ""
 
 
-def paso_guia(fincas: list[dict], ids: list[int], paso: int) -> dict[str, Any]:
+def paso_guia(
+    fincas: list[dict], ids: list[int], paso: int, hechas: list[int] | None = None, puede_marcar: bool = False,
+) -> dict[str, Any]:
     """Lo que dice Demetreo en el paso ``paso`` de la guía (``ids``: las fincas de :func:`fincas_guia`).
 
     Los pasos ``0 … len(ids) - 1`` son las fincas; ``len(ids)`` es el cierre. Los datos se leen de las tarjetas
-    actuales, así que si una finca vuelve al margen durante la guía, Demetreo lo dice. Claves: ``id`` (0 en el
-    cierre), ``animo``, ``etiqueta`` («Aviso 1 de 3 · Fuera de margen»), ``nombre``, ``titulo``, ``texto``,
-    ``riego``, ``ademas``, ``puntos`` (uno por paso, con ``activo``), ``primero``, ``cierre`` y ``total``.
+    actuales, así que si una finca vuelve al margen durante la guía, Demetreo lo dice. ``hechas``: las fincas que ya
+    se dieron por hechas en esta guía. Claves: ``id`` (0 en el cierre), ``animo``, ``etiqueta`` («Aviso 1 de 3 ·
+    Fuera de margen»), ``nombre``, ``titulo``, ``texto``, ``porque``, ``pasos``, ``riego``, ``ademas``, ``puntos``
+    (uno por paso, con ``activo`` y ``hecha``), ``primero``, ``cierre``, ``total``, ``puede_hecho`` (hay tareas que
+    tachar y el usuario puede) y ``hecha`` (esta finca ya se dio por hecha).
     """
+    hechas = hechas or []
     total = len(ids)
     paso = max(0, min(paso, total))
-    puntos = [{"activo": i == paso} for i in range(total + 1)] if total else []
-    base = {"id": 0, "riego": "", "ademas": "", "puntos": puntos, "primero": paso == 0, "total": total}
+    puntos = [{"activo": i == paso, "hecha": i < total and ids[i] in hechas} for i in range(total + 1)] if total else []
+    base = {"id": 0, "riego": "", "ademas": "", "porque": "", "pasos": [], "puntos": puntos, "primero": paso == 0,
+            "total": total, "puede_hecho": False, "hecha": False}
     por_id = {f["id"]: f for f in fincas}
     if paso == total:
         if not total:
             return {**base, "animo": "ok", "etiqueta": "Guía", "nombre": "Hoy todo está en margen 🌱",
                     "titulo": "", "texto": "No hay ninguna finca con avisos. Vuelve cuando quieras.", "cierre": True}
-        vistas = "la finca" if total == 1 else f"las {total} fincas"
-        return {**base, "animo": "ok", "etiqueta": "Fin de la guía", "nombre": "Eso es todo por ahora",
-                "titulo": "", "cierre": True,
-                "texto": f"Ya has visto {vistas} con avisos. Cuando lo arregles, márcalo en «Hoy toca»."}
+        n = len([i for i in ids if i in hechas])
+        if n == total:
+            texto = ("Has resuelto el aviso de hoy." if total == 1 else f"Has resuelto los {total} avisos de hoy.") + \
+                " Si vuelve a pasar algo, te aviso."
+            nombre = "¡Todo hecho!"
+        elif n:
+            texto = f"Has resuelto {n} de {total} avisos de hoy. Lo que queda está en «Hoy toca»."
+            nombre = "Eso es todo por ahora"
+        else:
+            vistas = "la finca" if total == 1 else f"las {total} fincas"
+            texto = f"Ya has visto {vistas} con avisos. Cuando lo arregles, márcalo en «Hoy toca»."
+            nombre = "Eso es todo por ahora"
+        return {**base, "animo": "ok", "etiqueta": "Fin de la guía", "nombre": nombre, "titulo": "", "cierre": True,
+                "texto": texto}
     f = por_id.get(ids[paso])
     etiqueta = f"Aviso {paso + 1} de {total}"
     if not f:  # se ha dado de baja o ya no se ve: Demetreo no se inventa nada
@@ -843,7 +963,11 @@ def paso_guia(fincas: list[dict], ids: list[int], paso: int) -> dict[str, Any]:
         "nombre": f["nombre"],
         "titulo": f["accion_titulo"].rstrip("."),
         "texto": f["accion_texto"],
-        "riego": f["riego_txt"] if f.get("riego_tipo") == "regar" else "",
+        # el riego va como paso de «qué hacer» cuando falta agua; si no, en su línea aparte
+        "riego": f["riego_txt"] if f.get("riego_tipo") == "regar" and f.get("aviso_tipo") != "humedad_suelo" else "",
         "ademas": _ademas(f),
+        **consejo(f),
+        "puede_hecho": puede_marcar and bool(pendientes(f)) and f["id"] not in hechas,
+        "hecha": f["id"] in hechas,
         "cierre": False,
     }
