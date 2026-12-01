@@ -1,4 +1,5 @@
 """Reglas del asistente «Añadir parcela» que no necesitan servidor."""
+import pytest
 
 from demeter.api import schemas as s
 from demeter.api.geo import rectangle
@@ -125,3 +126,40 @@ def test_muros_guardados_vuelven_al_editor_revisados():
     m = muros_guardados({"muros": [{"coordinates": LINEA, "origen": "ajustado", "altura_m": 1.4}]})
     assert m == [{"id": "g0", "coordinates": LINEA, "conf": 1.0, "origen": "ajustado", "revisado": True}]
     assert muros_guardados({}) == []
+
+
+# ---------------------------------------------------------------- aviso de la detección (fase 5)
+from demeter.api.geo import rectangle  # noqa: E402
+from demeter.state.parcela_nueva import LADO_DETECTOR_M, consejo_deteccion, lado_m  # noqa: E402
+
+
+def test_lado_del_contorno():
+    assert lado_m(rectangle(36.75, -3.53, 300, 120).model_dump()) == pytest.approx(300, abs=2)
+    assert lado_m({}) == 0
+
+
+def test_antes_de_detectar_avisa_de_que_es_orientativa_y_ofrece_dibujar():
+    c = consejo_deteccion(False, 0, 0, 120)
+    assert c["nivel"] == "info" and c["a_mano"] and "orientativa" in c["texto"]
+
+
+def test_parcela_demasiado_grande_recomienda_a_mano_aunque_se_haya_detectado():
+    for detectado in (False, True):
+        c = consejo_deteccion(detectado, 10, 0, LADO_DETECTOR_M + 1)
+        assert c["nivel"] == "aviso" and c["a_mano"] and str(LADO_DETECTOR_M) in c["texto"]
+
+
+def test_sin_muros_detectados_recomienda_a_mano():
+    c = consejo_deteccion(True, 0, 0, 120)
+    assert c["nivel"] == "aviso" and c["a_mano"] and "No he encontrado" in c["texto"]
+
+
+def test_muchos_dudosos_recomienda_revisar_o_dibujar():
+    c = consejo_deteccion(True, 10, 4, 120)
+    assert c["nivel"] == "aviso" and c["a_mano"] and "4 de 10" in c["texto"]
+    assert consejo_deteccion(True, 10, 3, 120)["nivel"] == "info"  # 30 % justo: aún vale
+
+
+def test_buena_deteccion_solo_recuerda_revisar():
+    c = consejo_deteccion(True, 20, 1, 120)
+    assert c["nivel"] == "info" and not c["a_mano"]
