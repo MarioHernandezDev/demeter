@@ -152,8 +152,10 @@ def test_la_app_registra_todas_las_rutas():
     assert {"/", "/login", "/dashboard", "/parcelas", "/alertas", "/ajustes", "404"} <= rutas
 
 
-def test_solo_inicio_y_login_son_publicas():
-    assert PUBLIC_ROUTES == {"/", LOGIN_ROUTE}
+def test_solo_son_publicas_la_portada_el_login_y_las_pantallas_de_cuenta():
+    """Las de cuenta se abren sin sesión: registrarse, recuperar la contraseña y los enlaces de los correos."""
+    assert PUBLIC_ROUTES == {"/", LOGIN_ROUTE, "/registro", "/recuperar", "/restablecer", "/verificar",
+                             "/confirmar-correo"}
 
 
 @pytest.mark.parametrize(

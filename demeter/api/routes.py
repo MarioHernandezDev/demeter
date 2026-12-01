@@ -66,8 +66,23 @@ def health():
     return s.Health(version=VERSION)
 
 
+_LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
 def _client_ip(request: Request) -> str:
-    return request.client.host if request.client else "desconocida"
+    """La IP de quien hace la petición, para los límites de intentos.
+
+    La interfaz (el backend de Reflex) llama a esta API desde la misma máquina, así que sin más todos
+    los usuarios compartirían la IP 127.0.0.1 y un solo visitante agotaría el límite de todos. Por eso,
+    **solo cuando la petición llega desde la propia máquina**, se acepta la IP real que reenvía la
+    interfaz en ``X-Forwarded-For``. Desde fuera esa cabecera se ignora: nadie puede falsearla para
+    saltarse el límite.
+    """
+    host = request.client.host if request.client else "desconocida"
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    if host in _LOOPBACK and forwarded:
+        return forwarded[:64]
+    return host
 
 
 def _env_flag(name: str, default: bool) -> bool:

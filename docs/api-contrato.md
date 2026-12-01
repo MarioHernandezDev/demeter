@@ -112,6 +112,13 @@ sensor de tipo `nivel_deposito`, rol `lector`, y modelos nuevos de terreno, agua
 7. **Umbrales**: ¿solo admin los edita? (el contrato lo asume así).
 8. **Reflex**: falta enganchar con `api_transformer` cuando Mario H. suba el esqueleto.
 
+## IP y límites de intentos
+
+Los límites (login, registro, recuperar contraseña…) cuentan por IP. La interfaz llama a la API desde la misma
+máquina y reenvía la IP real del navegador en `X-Forwarded-For`; la API **solo la acepta si la petición llega
+desde `localhost`**. Desde fuera la cabecera se ignora, así que no sirve para saltarse el límite. Detrás de un
+proxy hay que revisarlo. Qué hace cada pantalla de cuenta: `docs/cuenta-interfaz.md`.
+
 ## WebSocket del dashboard
 
 `ws://<servidor>/api/ws/dashboard?parcel_id=1&token=<JWT del login>`
