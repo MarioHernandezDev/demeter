@@ -293,6 +293,10 @@ class CuentaState(rx.State):
     async def abrir_cuenta(self):
         """``on_load`` de ``/cuenta`` (privada): carga tus datos."""
         self._limpiar()
+        # Nada de la cuenta anterior: el estado vive mientras la pestaña esté abierta, y si se cierra sesión y se
+        # entra con otra cuenta, aún tendría los datos de la primera hasta que llegue la respuesta.
+        self.perfil_usuario = self.perfil_correo = self.perfil_rol = ""
+        self.perfil_verificado = self.correo_pendiente = False
         auth = await self.get_state(AuthState)
         if not auth.is_authenticated:
             return rx.redirect(f"{LOGIN_ROUTE}?next=/cuenta")

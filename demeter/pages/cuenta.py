@@ -221,12 +221,18 @@ ROL_AYUDA = {
 }
 
 
+# Los datos de «mi cuenta» los pone el estado. Que el navegador (o un gestor de contraseñas) los rellene por su
+# cuenta (el usuario guardado del login, el correo de su perfil…) haría que la pantalla enseñara datos de otra
+# persona o de otra cuenta. `data-*` son las marcas que respetan los gestores de contraseñas habituales.
+SIN_AUTORRELLENO = {"data-lpignore": "true", "data-1p-ignore": "true", "data-form-type": "other"}
+
+
 def _campo_app(etiqueta: str, id_: str, nombre: str, tipo: str = "text", auto: str = "off", **atributos) -> rx.Component:
     return rx.el.div(
         rx.el.label(etiqueta, html_for=id_),
         rx.el.input(
             id=id_, name=nombre, type=tipo, auto_complete=auto, spell_check=False, auto_capitalize="none",
-            aria_describedby="cu-msg", **atributos,
+            aria_describedby="cu-msg", custom_attrs=SIN_AUTORRELLENO, **atributos,
         ),
         class_name="cu-field",
     )
@@ -283,8 +289,8 @@ def _contenido_cuenta() -> rx.Component:
     datos = _tarjeta(
         "Tus datos",
         rx.el.form(
-            _campo_app("Usuario", "cta-username", "username", auto="username", default_value=CuentaState.perfil_usuario),
-            _campo_app("Correo", "cta-email", "email", "email", "email", default_value=CuentaState.perfil_correo),
+            _campo_app("Usuario", "cta-username", "username", default_value=CuentaState.perfil_usuario),
+            _campo_app("Correo", "cta-email", "email", "email", default_value=CuentaState.perfil_correo),
             rx.cond(
                 CuentaState.correo_pendiente,
                 rx.el.p("Falta confirmar el correo nuevo: abre el enlace que te hemos enviado. Mientras, sigue "
@@ -293,6 +299,9 @@ def _contenido_cuenta() -> rx.Component:
             ),
             _boton_app("Guardar cambios", "Guardando…"),
             on_submit=CuentaState.guardar_perfil, class_name="cu-form", no_validate=True,
+            # Se vuelve a crear cuando llegan los datos (y si cambia la cuenta): así los campos nunca se quedan
+            # con lo que hubiera antes ni con lo que haya rellenado el navegador.
+            key=CuentaState.perfil_usuario + "|" + CuentaState.perfil_correo,
         ),
     )
     clave = _tarjeta(

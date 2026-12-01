@@ -9,6 +9,7 @@ import reflex as rx
 
 from demeter.components import prototipo
 from demeter.components.layout import layout
+from demeter.pages.cuenta import SIN_AUTORRELLENO
 from demeter.state.cuenta import PASSWORD_MAX, PASSWORD_MIN
 from demeter.state.usuarios import ROL_ETIQUETA, ROLES, UsuariosState as S
 
@@ -107,7 +108,8 @@ def _fila(u) -> rx.Component:
 def _campo(etiqueta: str, id_: str, nombre: str, tipo: str = "text", auto: str = "off") -> rx.Component:
     return rx.el.div(
         rx.el.label(etiqueta, html_for=id_),
-        rx.el.input(id=id_, name=nombre, type=tipo, auto_complete=auto, spell_check=False, auto_capitalize="none"),
+        rx.el.input(id=id_, name=nombre, type=tipo, auto_complete=auto, spell_check=False, auto_capitalize="none",
+                    custom_attrs=SIN_AUTORRELLENO),
         class_name="cu-field",
     )
 
