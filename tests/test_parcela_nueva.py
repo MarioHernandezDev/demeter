@@ -181,3 +181,23 @@ def test_cuerpo_elementos_solo_tipos_editables_y_sus_campos():
         {"type": "tree", "geometry": None},
     ])
     assert c == {"elementos": [{"type": "tree", "subtype": "mango", "height_m": 4, "geometry": punto}]}
+
+
+# ---------------------------------------------------------------- parcela llana (fase 5b)
+from demeter.state.parcela_nueva import LLANO_PCT  # noqa: E402
+
+
+def test_parcela_llana_avisa_de_que_quiza_no_tiene_bancales():
+    c = consejo_deteccion(False, 0, 0, 120, pendiente=2.0)
+    assert c["nivel"] == "aviso" and c["sin_bancales"] and not c["a_mano"]
+    assert "casi plana" in c["texto"] and "2,0 %" in c["texto"]
+
+
+def test_con_pendiente_o_sin_saberla_no_avisa_de_llano():
+    assert not consejo_deteccion(False, 0, 0, 120, pendiente=LLANO_PCT).get("sin_bancales")
+    assert not consejo_deteccion(False, 0, 0, 120, pendiente=None).get("sin_bancales")
+    assert not consejo_deteccion(False, 0, 0, 120).get("sin_bancales")
+
+
+def test_en_llano_tras_detectar_vuelven_los_avisos_normales():
+    assert consejo_deteccion(True, 0, 0, 120, pendiente=1.0)["texto"].startswith("No he encontrado")
