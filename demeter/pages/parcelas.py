@@ -436,6 +436,7 @@ def _tarjeta(f) -> rx.Component:
             rx.el.a("Abrir panel", rx.el.span("→", aria_hidden="true"), href=f"/dashboard?parcela={f['id']}", class_name="parc-btn parc-btn--tinta"),
             class_name="parc-card__acciones",
         ),
+        key=f["id"],  # nodo estable por finca: al reordenar, React mueve la ficha (y el FLIP la sigue)
         data_id=f["id"],
         tab_index=0,
         on_mouse_enter=S.resaltar(f["id"]),

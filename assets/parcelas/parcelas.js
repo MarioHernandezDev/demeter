@@ -203,4 +203,51 @@
   }
   revelado();
 
+  // ------------------------------------------------------------------ lista de fichas: destello al cambiar la lectura
+  // y reordenación FLIP. Un observador mira la lista; en cada tanda de cambios compara, por finca (data-id),
+  // la posición y la lectura con la tanda anterior. Si Reflex reutiliza nodos y solo cambia su contenido, se
+  // sigue viendo bien: se anima el nodo que ahora lleva esa finca desde donde estaba.
+  const antes = new Map(); // id → { y, h, v }
+  let primeraLectura = true;
+  function instantanea(lista) {
+    const m = new Map();
+    for (const c of $$(".parc-card[data-id]:not(.parc-card--esqueleto)", lista)) {
+      const num = $(".parc-num", c);
+      m.set(c.dataset.id, { nodo: c, y: c.offsetTop, h: c.offsetHeight, v: num ? `${num.style.getPropertyValue("--e")}.${num.style.getPropertyValue("--d")}` : "" });
+    }
+    return m;
+  }
+  function colocar(lista) {
+    const ahora = instantanea(lista);
+    if (!primeraLectura && !entrando) {
+      for (const [id, a] of ahora) {
+        const p = antes.get(id);
+        if (!p) continue;
+        const dy = p.y - a.y;
+        if (Math.abs(dy) > 1 && !quieto()) {
+          // FLIP: el nodo ya está en su sitio nuevo; se le «devuelve» al viejo y se suelta
+          a.nodo.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(.77, 0, .175, 1)" });
+        }
+        if (p.v && a.v && p.v !== a.v) {
+          // Lectura nueva: destello suave de la ficha (el número cambia solo con el odómetro CSS)
+          a.nodo.animate([{ backgroundColor: "color-mix(in srgb, var(--p-acento) 16%, var(--p-card))" }, { backgroundColor: "var(--p-card)" }], { duration: quieto() ? 160 : 900, easing: "ease-out" });
+        }
+      }
+    }
+    primeraLectura = false;
+    antes.clear();
+    for (const [id, a] of ahora) antes.set(id, { y: a.y, h: a.h, v: a.v });
+  }
+  function vigilarLista() {
+    const lista = $(".parc-side__lista");
+    if (!lista) return false;
+    let pendiente = 0;
+    const cuando = () => { if (!pendiente) pendiente = requestAnimationFrame(() => { pendiente = 0; if (vivo) colocar(lista); }); };
+    observar(lista, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "data-id"], characterData: true }, cuando);
+    limpiar.push(() => cancelAnimationFrame(pendiente));
+    colocar(lista);
+    return true;
+  }
+  if (!vigilarLista()) { const o = observar(document.body, { childList: true, subtree: true }, () => { if (vigilarLista()) o.disconnect(); }); }
+
 })();
