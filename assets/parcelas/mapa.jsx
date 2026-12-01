@@ -17,8 +17,11 @@
 //    actualiza los datos y las etiquetas siguen mostrando la hora fijada.
 //  · Marcadores HTML por diferencia: un Map id → marcador. Solo se crean los nuevos, se quitan los que
 //    desaparecen y el resto se actualiza en sitio (así el pulso y la ficha no parpadean en cada refresco).
-//  · La ficha flotante es un marcador más, sobre la finca destacada. Al cambiar `seleccionada` la cámara vuela
-//    hasta ella dejándola en el hueco libre entre los paneles (--parc-izq/der/arr/abajo del CSS).
+//  · La ficha flotante es un marcador más y solo existe si el usuario ha elegido una finca (`seleccionada` > 0:
+//    clic en su marcador o en el mapa, «Ver en el mapa», buscador). Se cierra con su ×, con Escape o con un clic en el
+//    mapa vacío, y entonces se avisa con onSeleccionar(0). Al elegir, la cámara vuela hasta la finca dejándola en el
+//    hueco libre entre los paneles (--parc-izq/der/arr/abajo del CSS) y la ficha se pone en el lado (arriba, abajo,
+//    derecha o izquierda del marcador) que menos tapa a los demás marcadores y que cabe en ese hueco: ver `mejorLado`.
 //    `resaltada` (ratón o foco en la lista) solo resalta: no mueve la cámara.
 //  · Relieve: sombreado suave siempre y, con «3D», el terreno levantado y la cámara inclinada.
 //  · Ganchos para el JS de animaciones: el canvas (.maplibregl-canvas, preserveDrawingBuffer), el evento
@@ -239,26 +242,77 @@ function dibujarContornos(map, caja, fincas, P) {
 
 // ------------------------------------------------------------------------------------------ cámara
 // Los paneles flotan sobre el mapa (que ocupa toda la pantalla): lo que se ve de verdad es el hueco libre,
-// y lo define el CSS (--parc-izq, --parc-der, --parc-arr y --parc-abajo en .parc). Con la ficha abierta hace
-// falta además sitio por encima del punto (la ficha y la etiqueta). Si el mapa es pequeño se recorta.
-function relleno(caja, conFicha, extra = 0, alto = 0) {
+// y lo define el CSS (--parc-izq, --parc-der, --parc-arr y --parc-abajo en .parc). Si el mapa es pequeño se recorta.
+function relleno(caja, extra = 0) {
   const h = caja?.clientHeight || 560;
   const w = caja?.clientWidth || 900;
   const css = caja ? getComputedStyle(caja) : null;
   const px = (n, d) => parseFloat(css?.getPropertyValue(n)) || d;
-  const movil = w <= MOVIL_PX;
-  // Alto de la ficha + la etiqueta y el tallo (≈ 66 px). Se mide la ficha abierta; si aún no hay, se estima.
-  const fichaH = (alto || (h < 700 ? 230 : movil ? 260 : 300)) + 66;
   const bottom = Math.min(px("--parc-abajo", 70), h * 0.4);
-  let top = px("--parc-arr", 24) + (conFicha ? fichaH : extra);
-  top = Math.max(0, Math.min(top, h - bottom - 120));
   return {
-    top, bottom,
+    top: Math.max(0, Math.min(px("--parc-arr", 24) + extra, h - bottom - 120)),
+    bottom,
     left: Math.min(px("--parc-izq", 16) + extra, w * 0.45),
-    // Con ficha, la columna derecha también reserva media ficha (150 px) y el hueco de los botones de zoom y centrar
-    // (≈ 80 px): la finca destacada nunca deja su tarjeta encima de esos controles. En el móvil no hay sitio.
-    right: conFicha && !movil ? Math.min(px("--parc-der", 16) + extra + 240, w * 0.42) : Math.min(px("--parc-der", 16) + extra, w * 0.3),
+    right: Math.min(px("--parc-der", 16) + extra, w * 0.3),
   };
+}
+
+// El hueco libre del mapa como rectángulo en píxeles del contenedor.
+function huecoLibre(caja) {
+  const h = caja.clientHeight, w = caja.clientWidth;
+  const css = getComputedStyle(caja);
+  const px = (n, d) => parseFloat(css.getPropertyValue(n)) || d;
+  // La ficha puede subir hasta justo debajo de la barra de mando aunque los botones flotantes del móvil (capas, centrar)
+  // ocupen un lado: --parc-ficha-arr (solo la define el móvil) manda sobre --parc-arr.
+  return { x0: px("--parc-izq", 16), y0: px("--parc-ficha-arr", px("--parc-arr", 24)), x1: w - px("--parc-der", 16), y1: h - px("--parc-abajo", 70) };
+}
+
+// ------------------------------------------------------------------------------------------ colocación de la ficha
+// La ficha puede ir arriba, abajo, a la derecha o a la izquierda de su marcador. Se elige el lado donde menos tapa a los
+// demás marcadores (área de solape en px²) y donde cabe en el hueco libre (lo que se sale se castiga el triple). Con
+// empate gana el orden de LADOS: arriba primero (donde siempre ha estado), luego abajo y los costados.
+const LADOS = ["arriba", "abajo", "derecha", "izquierda"];
+const GAP_FICHA = 16; // aire entre la ficha y el marcador
+const area = (r) => Math.max(0, r.x1 - r.x0) * Math.max(0, r.y1 - r.y0);
+const cruce = (a, b) => area({ x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) });
+const mover = (r, x, y) => ({ x0: r.x0 + x, y0: r.y0 + y, x1: r.x1 + x, y1: r.y1 + y });
+const unir = (a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
+// Marcador (etiqueta + tallo, anclado abajo en el punto de la finca) y ficha, relativos a ese punto. `tw`,`th`: tamaño de la etiqueta.
+const rectEtiqueta = (tw, th) => ({ x0: -tw / 2, y0: -th, x1: tw / 2, y1: 0 });
+function rectFicha(lado, W, H, tw, th) {
+  const cy = -th + 16; // altura del centro de la pastilla (32 px) en el marcador
+  if (lado === "arriba") return { x0: -W / 2, y0: -th - GAP_FICHA - H, x1: W / 2, y1: -th - GAP_FICHA };
+  if (lado === "abajo") return { x0: -W / 2, y0: 12, x1: W / 2, y1: 12 + H };
+  if (lado === "derecha") return { x0: tw / 2 + GAP_FICHA, y0: cy - H / 2, x1: tw / 2 + GAP_FICHA + W, y1: cy + H / 2 };
+  return { x0: -tw / 2 - GAP_FICHA - W, y0: cy - H / 2, x1: -tw / 2 - GAP_FICHA, y1: cy + H / 2 };
+}
+// Elige el lado. `p`: dónde estará el punto de la finca (px del contenedor) si es un valor fijo; si es null, el punto
+// se pone donde mejor deje el conjunto marcador + ficha dentro del hueco libre (la cámara irá hasta ahí).
+// `otros`: marcadores de las demás fincas, { dx, dy, w, h } con (dx, dy) = su punto relativo al de la elegida.
+// `actual`: el lado que ya tiene la ficha (quedarse en él vale 300 px², para que no cambie por poca cosa).
+function mejorLado({ W, H, tw, th, libre, otros, p, actual }) {
+  let mejor = null;
+  for (const [orden, lado] of LADOS.entries()) {
+    const rf = rectFicha(lado, W, H, tw, th);
+    let q = p;
+    if (!q) {
+      // Centra el conjunto en el hueco y, si cabe, lo mete entero.
+      const c = unir(rf, rectEtiqueta(tw, th));
+      const clamp = (v, a, b) => (a > b ? (a + b) / 2 : Math.min(b, Math.max(a, v)));
+      q = {
+        x: clamp((libre.x0 + libre.x1) / 2 - (c.x0 + c.x1) / 2, libre.x0 - c.x0, libre.x1 - c.x1),
+        y: clamp((libre.y0 + libre.y1) / 2 - (c.y0 + c.y1) / 2, libre.y0 - c.y0, libre.y1 - c.y1),
+      };
+    }
+    const fr = mover(rf, q.x, q.y);
+    const sale = area(fr) - cruce(fr, libre);
+    const holgada = { x0: fr.x0 - 6, y0: fr.y0 - 6, x1: fr.x1 + 6, y1: fr.y1 + 6 };
+    let solape = 0;
+    for (const o of otros) solape += cruce(holgada, mover({ x0: -o.w / 2, y0: -o.h, x1: o.w / 2, y1: 0 }, q.x + o.dx, q.y + o.dy));
+    const puntos = solape + 3 * sale + orden * 200 + (lado === actual ? -300 : 0);
+    if (!mejor || puntos < mejor.puntos) mejor = { lado, p: q, puntos, solape, sale };
+  }
+  return mejor;
 }
 
 // ------------------------------------------------------------------------------------------ marcadores
@@ -373,6 +427,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
   const marcas = useRef(new Map()); // id → { marker, el }
   const ficha = useRef(null); // { id, marker, el }
   const encuadrado = useRef(false);
+  const volando = useRef(false); // la cámara va hacia la finca elegida: el lado de la ficha ya está decidido
   const selAnterior = useRef(0); // última selección del usuario ya atendida por la cámara
   const estadosPuestos = useRef(new Set()); // ids con feature-state de capa
   const estadosMarcados = useRef({ dest: 0, hl: 0 });
@@ -385,10 +440,9 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
   const [listo, setListo] = useState(false);
   const [sinWebgl, setSinWebgl] = useState(false);
   const [sinRelieve, setSinRelieve] = useState(false); // no llegaron las teselas de elevación
-  const [cerrada, setCerrada] = useState(false); // ficha cerrada con su botón (hasta elegir otra finca)
   // Últimos valores para los manejadores que se crean una sola vez.
   const vivo = useRef({});
-  vivo.current = { fincas, destacada, seleccionada, resaltada, capa, fondo, tresd, elegir: onSeleccionar, cerrada };
+  vivo.current = { fincas, destacada, seleccionada, resaltada, capa, fondo, tresd, elegir: onSeleccionar };
 
   const ordenOeste = (lista) => [...lista].filter(conCoords).sort((a, b) => a.lon - b.lon);
 
@@ -517,9 +571,17 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
       if (map.getTerrain()) map.setTerrain(null);
       if (map.getLayer("sombras")) map.setLayoutProperty("sombras", "visibility", "none");
     });
-    const elegir = (id) => { setCerrada(false); vivo.current.elegir?.(id); };
+    const elegir = (id) => vivo.current.elegir?.(id);
     map.on("click", "fincas-punto", (e) => elegir(e.features[0].properties.id));
     map.on("click", "fincas-relleno", (e) => elegir(e.features[0].properties.id));
+    // Un clic en el mapa vacío (ni en una finca, ni en un marcador, ni en la ficha) cierra la ficha.
+    map.on("click", (e) => {
+      if (!vivo.current.seleccionada) return;
+      const t = e.originalEvent && e.originalEvent.target;
+      if (t && t.closest && t.closest(".pm-tag, .pm-ficha")) return;
+      if (map.queryRenderedFeatures(e.point, { layers: ["fincas-punto", "fincas-relleno"] }).length) return;
+      elegir(0);
+    });
     for (const id of ["fincas-punto", "fincas-relleno"]) {
       map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
       map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
@@ -567,7 +629,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
       let m = marcas.current.get(f.id);
       if (!m) {
         const el = crearEtiqueta(f);
-        el.addEventListener("click", () => { setCerrada(false); vivo.current.elegir?.(f.id); });
+        el.addEventListener("click", () => vivo.current.elegir?.(f.id));
         m = { el, marker: new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([f.lon, f.lat]).addTo(map) };
         marcas.current.set(f.id, m);
         nuevos.push(el);
@@ -582,15 +644,10 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
     if (nuevos.length) window.dispatchEvent(new CustomEvent("parc:marcadores", { detail: { nodos: nuevos } }));
     if (!encuadrado.current) {
       const b = limites(fincas);
-      const dest = fincas.find((x) => x.id === vivo.current.destacada && conCoords(x));
       if (b) {
         map.resize();
-        if (dest && caja.current.clientWidth <= MOVIL_PX) {
-          // En el móvil no hay hueco para ver todas las fincas con la ficha abierta: se empieza en la más urgente.
-          map.jumpTo({ center: [dest.lon, dest.lat], zoom: 12, padding: relleno(caja.current, true) });
-        } else {
-          map.fitBounds(b, { padding: relleno(caja.current, !!dest, dest ? 170 : 40, ficha.current?.el.offsetHeight || 0), maxZoom: 13, duration: 0 });
-        }
+        // Sin ficha abierta no hace falta dejar sitio por encima: se ven todas las fincas en el hueco libre.
+        map.fitBounds(b, { padding: relleno(caja.current, 40), maxZoom: 13, duration: 0 });
         encuadrado.current = true;
         selAnterior.current = vivo.current.seleccionada;
       }
@@ -611,49 +668,127 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
     }
   }, [fincas, listo]);
 
-  // Clases que dependen de la selección (marcador elevado de la destacada y de la resaltada).
+  // Clases que dependen de la selección (marcador elevado de la elegida y de la resaltada).
   function marcarClases() {
-    const { destacada: d, resaltada: r } = vivo.current;
+    const { seleccionada: d, resaltada: r } = vivo.current;
     for (const [id, m] of marcas.current) {
-      m.el.classList.toggle("is-open", id === d && !vivo.current.cerrada);
+      m.el.classList.toggle("is-open", id === d);
       m.el.classList.toggle("is-hl", id === r);
       m.el.style.zIndex = id === d || id === r ? "3" : "1";
     }
   }
 
-  // Ficha flotante de la destacada: se sustituye al cambiar de finca y se actualiza en sitio si es la misma.
+  // ---------------------------------------------------------------- ficha: colocación
+  // Tamaño de la ficha y de la etiqueta de la finca `id` (medidos; si aún no hay nodo, una estimación).
+  function medidasFicha(id) {
+    const m = marcas.current.get(id), fi = ficha.current;
+    const movil = caja.current.clientWidth <= MOVIL_PX;
+    return { W: fi?.el.offsetWidth || (movil ? 240 : 300), H: fi?.el.offsetHeight || (movil ? 230 : 300), tw: m?.el.offsetWidth || 120, th: m?.el.offsetHeight || 44 };
+  }
+  // Pone la ficha en ese lado de su marcador (el marcador de MapLibre es «center»: el desplazamiento lleva su centro).
+  function ponerLado(lado) {
+    const fi = ficha.current;
+    if (!fi) return;
+    const { W, H, tw, th } = medidasFicha(fi.id);
+    const r = rectFicha(lado, W, H, tw, th);
+    fi.lado = lado;
+    fi.marker.setOffset([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2]);
+    fi.el.dataset.lado = lado; // el CSS orienta la entrada y la salida desde el marcador
+  }
+  // Los marcadores de las demás fincas relativos a `f`, con sus posiciones escaladas (zoom al que va a llegar la cámara).
+  function vecinos(f, escala) {
+    const p0 = mapa.current.project([f.lon, f.lat]);
+    const out = [];
+    for (const [id, m] of marcas.current) {
+      if (id === f.id) continue;
+      const q = mapa.current.project(m.marker.getLngLat());
+      out.push({ dx: (q.x - p0.x) * escala, dy: (q.y - p0.y) * escala, w: m.el.offsetWidth, h: m.el.offsetHeight });
+    }
+    return out;
+  }
+  // Con la cámara ya quieta: si hay otro lado que tape claramente menos, la ficha pasa a él (sin mover la cámara).
+  function reubicar() {
+    const fi = ficha.current, map = mapa.current;
+    if (!fi || !map || volando.current) return;
+    const f = vivo.current.fincas.find((x) => x.id === fi.id && conCoords(x));
+    if (!f) return;
+    const p = map.project([f.lon, f.lat]);
+    const r = mejorLado({ ...medidasFicha(f.id), libre: huecoLibre(caja.current), otros: vecinos(f, 1), p: { x: p.x, y: p.y }, actual: fi.lado });
+    ponerLado(r.lado); // también al quedarse: el alto de la ficha pudo cambiar al cargar las fuentes
+  }
+  // Quita la ficha (con una salida corta; con «reducir movimiento», de golpe).
+  function quitarFicha() {
+    const fi = ficha.current;
+    if (!fi) return;
+    ficha.current = null;
+    fi.medida?.disconnect();
+    if (quieto()) { fi.marker.remove(); return; }
+    fi.el.classList.add("is-sale");
+    setTimeout(() => fi.marker.remove(), 170);
+  }
+
+  // Ficha flotante de la finca elegida: se sustituye al cambiar de finca y se actualiza en sitio si es la misma.
+  // Sin elección (`seleccionada` = 0) no hay ficha.
   useEffect(() => {
     const map = mapa.current;
     if (!map || !listo) return;
-    const f = fincas.find((x) => x.id === destacada && conCoords(x));
-    if (!f || cerrada) {
-      if (ficha.current) { ficha.current.marker.remove(); ficha.current = null; }
+    const f = seleccionada > 0 ? fincas.find((x) => x.id === seleccionada && conCoords(x)) : null;
+    if (!f) {
+      quitarFicha();
     } else if (ficha.current?.id !== f.id) {
-      if (ficha.current) ficha.current.marker.remove();
-      const { envoltorio, el } = crearFicha(() => setCerrada(true));
+      quitarFicha();
+      const { envoltorio, el } = crearFicha(() => vivo.current.elegir?.(0));
       actualizarFicha(el, f);
-      const marker = new maplibregl.Marker({ element: envoltorio, anchor: "bottom", offset: [0, -62] }).setLngLat([f.lon, f.lat]).addTo(map);
+      const marker = new maplibregl.Marker({ element: envoltorio, anchor: "center" }).setLngLat([f.lon, f.lat]).addTo(map);
       marker.getElement().style.zIndex = "4";
-      ficha.current = { id: f.id, marker, el };
+      ficha.current = { id: f.id, marker, el, lado: "arriba" };
+      // Si la ficha cambia de alto (fuentes que llegan, un texto más largo), su desplazamiento se recalcula.
+      const medida = new ResizeObserver(() => { if (ficha.current && ficha.current.el === el) ponerLado(ficha.current.lado); });
+      medida.observe(el);
+      ficha.current.medida = medida;
+      ponerLado("arriba");
+      if (encuadrado.current && selAnterior.current === seleccionada) reubicar(); // sin vuelo de cámara: la finca ya está donde está
     } else {
       actualizarFicha(ficha.current.el, f);
       ficha.current.marker.setLngLat([f.lon, f.lat]);
+      ponerLado(ficha.current.lado); // por si ha cambiado el alto de la ficha
     }
     marcarClases();
-  }, [fincas, destacada, cerrada, listo]);
+  }, [fincas, seleccionada, listo]);
 
-  useEffect(() => { setCerrada(false); }, [destacada]);
+  // Escape cierra la ficha (si el foco no está escribiendo en un campo).
+  useEffect(() => {
+    const tecla = (e) => {
+      if (e.key !== "Escape" || !vivo.current.seleccionada || e.defaultPrevented) return;
+      const t = e.target;
+      // En un campo con texto, Escape es de ese campo; en uno vacío (el buscador suele tener el foco) cierra la ficha.
+      if (t && t.closest && t.closest("textarea, select, [contenteditable='true']")) return;
+      if (t && t.tagName === "INPUT" && t.value) return;
+      vivo.current.elegir?.(0);
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, []);
 
   // Cámara: vuela SOLO cuando el usuario elige («Ver en el mapa», clic en un marcador o en la paleta), es decir,
-  // cuando cambia `seleccionada`. Si `destacada` cambia sola (p. ej. un refresco reordena por urgencia), la ficha
-  // se actualiza pero la cámara no se mueve.
+  // cuando cambia `seleccionada`. Un refresco que reordene las fincas por urgencia no la mueve.
   useEffect(() => {
     const map = mapa.current;
     if (!map || !listo || !encuadrado.current || selAnterior.current === seleccionada) return;
     selAnterior.current = seleccionada;
     const f = fincas.find((x) => x.id === seleccionada && conCoords(x));
     if (!f) return;
-    const opc = { center: [f.lon, f.lat], zoom: Math.min(15, Math.max(map.getZoom(), 13)), padding: relleno(caja.current, true, 0, ficha.current?.el.offsetHeight || 0) };
+    // El lado de la ficha se decide ANTES de volar, con las posiciones que tendrán los marcadores al llegar (mismo
+    // desplazamiento que el punto de la finca, escalado por el cambio de zoom), y la cámara deja la finca justo donde
+    // el conjunto marcador + ficha queda centrado en el hueco libre. Al terminar se comprueba con las posiciones reales.
+    const zoomFinal = Math.min(15, Math.max(map.getZoom(), 13));
+    const r = mejorLado({ ...medidasFicha(f.id), libre: huecoLibre(caja.current), otros: vecinos(f, Math.pow(2, zoomFinal - map.getZoom())), p: null, actual: null });
+    ponerLado(r.lado);
+    // Relleno de la cámara con el que el centro del mapa cae en r.p (el punto de la finca).
+    const ax = 2 * r.p.x - caja.current.clientWidth, ay = 2 * r.p.y - caja.current.clientHeight;
+    const opc = { center: [f.lon, f.lat], zoom: zoomFinal, padding: { left: Math.max(0, ax), right: Math.max(0, -ax), top: Math.max(0, ay), bottom: Math.max(0, -ay) } };
+    volando.current = true;
+    map.once("moveend", () => { volando.current = false; reubicar(); });
     if (quieto()) map.jumpTo(opc);
     else map.flyTo({ ...opc, curve: 1.4, duration: 1200, essential: true });
   }, [seleccionada, listo]);
@@ -669,11 +804,11 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
     };
     poner(antes.dest, { dest: false });
     poner(antes.hl, { hl: false });
-    poner(destacada, { dest: true });
+    poner(seleccionada, { dest: true });
     poner(resaltada, { hl: true });
-    estadosMarcados.current = { dest: destacada, hl: resaltada };
+    estadosMarcados.current = { dest: seleccionada, hl: resaltada };
     marcarClases();
-  }, [destacada, resaltada, listo, fincas]);
+  }, [seleccionada, resaltada, listo, fincas]);
 
   // Cambio de capa «en ola»: de oeste a este, una finca tras otra (con reducir movimiento, de golpe).
   useEffect(() => {
@@ -741,7 +876,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
   const centrar = () => {
     const b = mapa.current && limites(vivo.current.fincas);
     if (!b) return;
-    const opc = { padding: relleno(caja.current, false, 40), maxZoom: 13 };
+    const opc = { padding: relleno(caja.current, 40), maxZoom: 13 };
     mapa.current.resize();
     if (quieto()) mapa.current.fitBounds(b, { ...opc, duration: 0 });
     else mapa.current.fitBounds(b, opc);

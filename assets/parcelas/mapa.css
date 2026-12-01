@@ -24,7 +24,8 @@
 html.dark .parc .maplibregl-ctrl-attrib-button { filter: invert(1); }
 
 /* ---------------------------------------------------------------- marcadores: pastilla + tallo hasta el suelo */
-.pm-tag { position: relative; display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; background: none; cursor: pointer; color: var(--p-tinta); font: inherit;
+/* sin `position`: MapLibre da `absolute` a los marcadores (con `relative` cada marcador bajaba 44 px más que el anterior) */
+.pm-tag { display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; background: none; cursor: pointer; color: var(--p-tinta); font: inherit;
   transition: opacity var(--d3) var(--ease-out); transition-delay: calc(var(--k, 0) * 70ms); }
 .pm-tag.is-apagada { opacity: .3; }
 .pm-tag__pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 10px; border-radius: var(--p-pildora); background: var(--p-panel-s); box-shadow: var(--p-sh-2);
@@ -52,10 +53,17 @@ html.dark .parc .maplibregl-ctrl-attrib-button { filter: invert(1); }
 .pm-tag--alerta .pm-tag__punto::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--p-acento); animation: pm-anillo 1.9s var(--ease-out) infinite; }
 @keyframes pm-anillo { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(3.1); opacity: 0; } }
 
-/* ---------------------------------------------------------------- ficha flotante de la finca destacada */
+/* ---------------------------------------------------------------- ficha flotante de la finca elegida */
 .pm-card { position: relative; width: 300px; padding: var(--p-s2); border-radius: var(--p-r3); background: var(--p-panel-s); color: var(--p-tinta); font-family: var(--f-ui);
-  box-shadow: var(--p-sh-2); cursor: default; animation: pm-ficha var(--d3) var(--ease-out) both; transform-origin: 50% 100%; }
-@keyframes pm-ficha { from { opacity: 0; transform: translateY(8px) scale(.965); } }
+  box-shadow: var(--p-sh-2); cursor: default; animation: pm-ficha var(--d3) var(--ease-out) both; transform-origin: 50% 100%; --fx: 0px; --fy: 8px; }
+/* La ficha nace del marcador, esté en el lado que esté (mapa.jsx pone data-lado según dónde molesta menos) */
+.pm-card[data-lado="abajo"] { transform-origin: 50% 0; --fy: -8px; }
+.pm-card[data-lado="derecha"] { transform-origin: 0 50%; --fx: -8px; --fy: 0px; }
+.pm-card[data-lado="izquierda"] { transform-origin: 100% 50%; --fx: 8px; --fy: 0px; }
+@keyframes pm-ficha { from { opacity: 0; transform: translate(var(--fx), var(--fy)) scale(.965); } }
+/* Al cerrarla o cambiar de finca: salida corta (más rápida que la entrada) y sin recibir clics */
+.pm-card.is-sale { pointer-events: none; animation: pm-ficha-sale 140ms var(--ease-out) both; }
+@keyframes pm-ficha-sale { to { opacity: 0; transform: translate(var(--fx), var(--fy)) scale(.97); } }
 .pm-card--alerta { box-shadow: 0 0 0 1.5px var(--p-acento), var(--p-sh-2); }
 .pm-card__foto { position: relative; height: 104px; border-radius: var(--p-r2); overflow: hidden; background: var(--p-verde-1); outline: 1px solid var(--p-contorno-img); outline-offset: -1px; }
 .pm-card__foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -104,7 +112,7 @@ html.dark .parc .maplibregl-ctrl-attrib-button { filter: invert(1); }
   .pm-card__meta { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pm-tag--alerta .pm-tag__pill::after, .pm-tag--alerta .pm-tag__punto::after, .pm-tag.is-cambia .pm-tag__dato, .pm-card { animation: none; }
+  .pm-tag--alerta .pm-tag__pill::after, .pm-tag--alerta .pm-tag__punto::after, .pm-tag.is-cambia .pm-tag__dato, .pm-card, .pm-card.is-sale { animation: none; }
   .pm-tag, .pm-tag__pill, .pm-tag__punto, .pm__boton, .pm__zoom button, .pm-card__go { transition: none; }
   .pm-tag:active .pm-tag__pill, .pm__boton:active, .pm__zoom button:active { transform: none; }
 }
