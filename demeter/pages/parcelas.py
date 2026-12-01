@@ -349,6 +349,25 @@ def _etiqueta_estado(f) -> rx.Component:
     )
 
 
+def _cifra(f) -> rx.Component:
+    """El número grande de la ficha: el de verdad (``parc-sr``) para lectores de pantalla y, si es un número,
+    uno decorativo que cuenta desde 0 al entrar y hace de cuentakilómetros al cambiar (CSS ``@property``).
+    Los enteros y decimales van como variables ``--e`` y ``--d``; no se toca el texto del nodo."""
+    dec = f["critico_dec"].to(str)
+    real = rx.el.span(
+        f["critico_ent"], rx.cond(dec != "", rx.fragment(",", dec)), class_name="parc-sr"
+    )
+    contado = rx.el.span(
+        rx.el.i(class_name="parc-num__e"),
+        rx.cond(dec != "", rx.fragment(rx.el.span(",", class_name="parc-dc"), rx.el.i(class_name="parc-num__d"))),
+        class_name="parc-num",
+        aria_hidden="true",
+        style={"--e": f["critico_ent"], "--d": rx.cond(dec != "", dec, "0")},
+    )
+    plano = rx.fragment(f["critico_ent"], rx.cond(dec != "", rx.fragment(rx.el.span(",", class_name="parc-dc"), dec)))
+    return rx.cond(f["critico_num"].to(bool), rx.fragment(real, contado), plano)
+
+
 def _tarjeta(f) -> rx.Component:
     icono_accion = rx.match(
         f["accion_tono"], ("alerta", _ic("gota")), ("sin_senal", _ic("sinwifi")), ("sin_datos", _ic("sinwifi")), _ic("check")
@@ -380,11 +399,7 @@ def _tarjeta(f) -> rx.Component:
                 rx.el.span(
                     rx.el.small(f["critico_nombre"]),
                     rx.el.b(
-                        f["critico_ent"],
-                        rx.cond(
-                            f["critico_dec"].to(str) != "",
-                            rx.fragment(rx.el.span(",", class_name="parc-dc"), f["critico_dec"]),
-                        ),
+                        _cifra(f),
                         rx.el.small(f["critico_uni"]),
                         class_name="parc-cifra",
                     ),

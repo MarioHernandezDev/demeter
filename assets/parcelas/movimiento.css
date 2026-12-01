@@ -51,3 +51,27 @@ html.parc-listo .pm-ficha .pm-card { animation-delay: 0ms; }
     animation: parc-fundido 160ms linear 0ms backwards; }
   .pm-ficha .pm-card { animation-delay: 0ms; }
 }
+/* ==========================================================================
+   2. Cifras que cuentan (con odómetro al cambiar) y sparklines que se dibujan
+   ========================================================================== */
+/* Cifras que cuentan. El número de verdad va en .parc-sr; el que se ve es decorativo y lo pintan dos
+   contadores CSS con las propiedades registradas --e (entero) y --d (decimal). Al entrar cuentan desde 0 y,
+   si llega una lectura nueva (React cambia el estilo inline), la transición las recorre como un cuentakilómetros.
+   La coma decimal es un hueco propio (.parc-dc), igual que en el resto de cifras. */
+@property --e { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@property --d { syntax: "<integer>"; inherits: false; initial-value: 0; }
+.parc-num { display: inline-flex; align-items: baseline; font-variant-numeric: tabular-nums; counter-reset: ent var(--e) dec var(--d);
+  transition: --e 700ms var(--ease-out), --d 700ms var(--ease-out); animation: parc-cuenta 860ms var(--ease-out) calc(var(--cd, 0ms) + 170ms) backwards; }
+.parc-num__e::before { content: counter(ent); }
+.parc-num__d::before { content: counter(dec); }
+.parc-num i { font-style: normal; }
+@keyframes parc-cuenta { from { --e: 0; --d: 0; } }
+
+/* Sparklines que se dibujan de izquierda a derecha (el recorte deja margen para el grosor del trazo) */
+.parc-spark { animation: parc-traza 900ms var(--ease-out) calc(var(--cd, 0ms) + 260ms) backwards; }
+@keyframes parc-traza { from { clip-path: inset(-4px 100% -4px -4px); } to { clip-path: inset(-4px -4px -4px -4px); } }
+
+html:not(.parc-go) :is(.parc-num, .parc-spark) { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .parc-num, .parc-spark { animation: none; transition: none; }
+}

@@ -313,6 +313,7 @@ def finca(
         "critico_valor": crit["valor"],
         "critico_ent": partes_valor(crit["valor"])["ent"],
         "critico_dec": partes_valor(crit["valor"])["dec"],
+        "critico_num": bool(re.fullmatch(r"-?\d+", partes_valor(crit["valor"])["ent"])),  # ¿hay cifra que contar?
         "critico_uni": partes_valor(crit["valor"])["uni"],
         "critico_alerta": crit["alerta"],
         "spark": crit["puntos"],
