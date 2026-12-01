@@ -14,6 +14,7 @@ import reflex as rx
 
 from demeter.components import prototipo
 from demeter.components.editor_contorno import editor_contorno
+from demeter.components.gemelo3d import gemelo3d
 from demeter.components.layout import layout
 from demeter.pages.parcelas import FUENTES
 from demeter.state.auth import AuthState
@@ -33,6 +34,7 @@ def _icono(d: str, tam: int = 18) -> rx.Component:
 CHECK = '<path d="m5 12 5 5 9-10"/>'
 FLECHA = '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'
 ATRAS = '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>'
+CUBO = '<path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/>'
 CERRAR = '<path d="M6 6l12 12M18 6 6 18"/>'
 BRILLO = '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'
 
@@ -66,7 +68,7 @@ def _kbd(tecla: str, texto: str) -> rx.Component:
 
 def _ubicar() -> rx.Component:
     return rx.fragment(
-        rx.el.p("Paso 1 de 4", class_name="pn-eyebrow"),
+        rx.el.p("Paso 1 de 5", class_name="pn-eyebrow"),
         rx.el.h2("¿Dónde está tu parcela?"),
         rx.el.p(
             "Busca el municipio o el paraje y acerca el mapa hasta que veas bien tus árboles. "
@@ -93,7 +95,7 @@ def _ubicar() -> rx.Component:
 
 def _contorno() -> rx.Component:
     return rx.fragment(
-        rx.el.p("Paso 2 de 4", class_name="pn-eyebrow"),
+        rx.el.p("Paso 2 de 5", class_name="pn-eyebrow"),
         rx.el.h2("Dibuja el borde"),
         rx.el.p(
             "Toca el mapa en cada esquina de la parcela, siguiendo la linde. "
@@ -145,7 +147,7 @@ def _chip(valor: str, texto: str) -> rx.Component:
 
 def _datos() -> rx.Component:
     return rx.el.form(
-        rx.el.p("Paso 3 de 4", class_name="pn-eyebrow"),
+        rx.el.p("Paso 3 de 5", class_name="pn-eyebrow"),
         rx.el.h2("Ponle nombre"),
         rx.el.p(rx.fragment("Superficie dibujada: ", rx.el.b(S.area_txt), "."), class_name="pn-texto"),
         rx.el.label(
@@ -208,7 +210,7 @@ def _bancales() -> rx.Component:
         class_name=rx.cond(S.detectado, "pn-btn pn-btn--linea pn-btn--ancho", "pn-btn pn-btn--verde pn-btn--ancho pn-btn--grande"),
     )
     return rx.fragment(
-        rx.el.p("Paso 4 de 4", class_name="pn-eyebrow"),
+        rx.el.p("Paso 4 de 5", class_name="pn-eyebrow"),
         rx.el.h2("Marca los bancales"),
         rx.el.p(
             rx.cond(
@@ -255,17 +257,76 @@ def _bancales() -> rx.Component:
             class_name="pn-plegable",
         ),
         _acciones(
+            rx.cond(
+                S.n_muros == 0,
+                rx.el.button("Saltar", type="button", on_click=S.terminar, disabled=S.ocupado, class_name="pn-btn pn-btn--linea"),
+            ),
             rx.el.button(
-                rx.cond(S.n_muros > 0, "Terminar", "Saltar por ahora"), _icono(FLECHA),
+                rx.cond(S.guardando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(CUBO)),
+                rx.cond(S.guardando, "Guardando…", rx.cond(S.guardado, "Ver en 3D", "Guardar y ver en 3D")),
                 type="button",
-                on_click=S.terminar,
+                on_click=S.guardar_y_ver,
                 disabled=S.ocupado,
-                class_name=rx.cond(S.n_muros > 0, "pn-btn pn-btn--verde", "pn-btn pn-btn--linea"),
+                class_name="pn-btn pn-btn--verde",
             ),
         ),
         rx.cond(
             (S.n_dudosos > 0) & ~S.ocupado,
-            rx.el.p("Quedan muros por revisar: puedes terminar igual y corregirlos más adelante.", class_name="pn-falta"),
+            rx.el.p("Quedan muros por revisar: puedes guardar igual y corregirlos más adelante.", class_name="pn-falta"),
+        ),
+    )
+
+
+def _gemelo() -> rx.Component:
+    return rx.fragment(
+        rx.el.p("Paso 5 de 5", class_name="pn-eyebrow"),
+        rx.el.h2("Tu gemelo digital"),
+        rx.el.p(
+            "Así queda la finca con sus bancales a la altura real del terreno (relieve del IGN). "
+            "Gira la vista y toca un bancal para ajustar su cota si no coincide con la realidad.",
+            class_name="pn-texto",
+        ),
+        rx.el.div(
+            rx.el.div(rx.el.small("Bancales"), rx.el.b(S.n_bancales), class_name="pn-dato"),
+            rx.el.div(rx.el.small("Desnivel"), rx.el.b(S.desnivel_txt), class_name="pn-dato"),
+            rx.el.div(rx.el.small("Muros"), rx.el.b(S.n_muros), class_name="pn-dato"),
+            class_name="pn-datos pn-datos--3",
+        ),
+        rx.cond(S.aviso != "", rx.el.p(S.aviso, class_name="pn-error", role="alert")),
+        rx.cond(
+            S.cambios_alturas > 0,
+            rx.el.div(
+                rx.el.p(rx.el.b("Has cambiado cotas. "), "Guárdalas para que queden en la parcela."),
+                rx.el.button(
+                    rx.cond(S.guardando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(CHECK)),
+                    rx.cond(S.guardando, "Guardando…", "Guardar cotas"),
+                    type="button", on_click=S.guardar_alturas, disabled=S.ocupado,
+                    class_name="pn-btn pn-btn--verde pn-btn--ancho",
+                ),
+                class_name="pn-pendiente",
+            ),
+        ),
+        rx.el.details(
+            rx.el.summary("Cómo moverse"),
+            rx.el.ul(
+                _kbd("Arrastrar", "girar la vista"),
+                _kbd("Rueda", "acercar y alejar (pellizco en el móvil)"),
+                _kbd("Clic dcho.", "desplazar"),
+                _kbd("↑ ↓", "subir o bajar 10 cm el bancal elegido"),
+                class_name="pn-atajos",
+            ),
+            class_name="pn-plegable",
+        ),
+        _acciones(
+            _atras("bancales"),
+            rx.el.button(
+                "Terminar", _icono(FLECHA),
+                type="button", on_click=S.terminar, disabled=S.ocupado, class_name="pn-btn pn-btn--verde",
+            ),
+        ),
+        rx.cond(
+            (S.cambios_alturas > 0) & ~S.ocupado,
+            rx.el.p("Si terminas sin guardar, las cotas cambiadas no se guardan.", class_name="pn-falta"),
         ),
     )
 
@@ -273,7 +334,13 @@ def _bancales() -> rx.Component:
 def _listo() -> rx.Component:
     return rx.fragment(
         rx.el.div(_icono(CHECK, 30), class_name="pn-hecho", aria_hidden="true"),
-        rx.el.h2(rx.fragment("«", S.creada_nombre, "» ya está en tus parcelas")),
+        rx.el.h2(
+            rx.cond(
+                S.editando,
+                rx.fragment("Gemelo de «", S.creada_nombre, "» al día"),
+                rx.fragment("«", S.creada_nombre, "» ya está en tus parcelas"),
+            )
+        ),
         rx.el.p(
             rx.fragment(
                 "Superficie: ", rx.el.b(S.creada_area_txt),
@@ -282,21 +349,31 @@ def _listo() -> rx.Component:
             ),
             class_name="pn-texto",
         ),
-        rx.el.div(
-            rx.el.span("Muy pronto", class_name="pn-pronto__tag"),
-            rx.el.b("Gemelo 3D"),
-            rx.el.p(
-                rx.cond(
-                    S.n_muros > 0,
-                    "Tus muros quedan como borrador en este navegador. Muy pronto podrás ver la finca en 3D, "
-                    "con la altura de cada bancal, y guardarla.",
-                    "Muy pronto podrás ver la finca en 3D, con sus bancales y la altura de cada uno.",
+        rx.cond(
+            S.guardado,
+            rx.el.div(
+                rx.el.span("Guardado", class_name="pn-pronto__tag"),
+                rx.el.b("Gemelo digital"),
+                rx.el.p(
+                    rx.fragment(
+                        S.n_bancales, " bancales · desnivel ", S.desnivel_txt,
+                        ". Puedes cambiarlo cuando quieras con «Editar gemelo» en el panel de la parcela.",
+                    ),
                 ),
+                class_name="pn-pronto",
             ),
-            class_name="pn-pronto",
+            rx.el.div(
+                rx.el.span("Sin gemelo", class_name="pn-pronto__tag"),
+                rx.el.b("Gemelo digital"),
+                rx.el.p("Puedes hacerlo más adelante con «Editar gemelo» en el panel de la parcela."),
+                class_name="pn-pronto",
+            ),
         ),
         _acciones(
-            rx.el.button("Añadir otra", type="button", on_click=S.otra, class_name="pn-btn pn-btn--linea"),
+            rx.cond(
+                ~S.editando,
+                rx.el.button("Añadir otra", type="button", on_click=S.otra, class_name="pn-btn pn-btn--linea"),
+            ),
             rx.el.a(
                 "Abrir el panel", _icono(FLECHA),
                 href="/dashboard?parcela=" + S.creada_id.to_string(),
@@ -309,7 +386,7 @@ def _listo() -> rx.Component:
 def _panel() -> rx.Component:
     return rx.el.aside(
         rx.el.div(
-            rx.el.h1("Nueva parcela"),
+            rx.el.h1(rx.cond(S.editando, "Editar gemelo", "Nueva parcela")),
             rx.el.a(_icono(CERRAR), href="/parcelas", class_name="pn-cerrar", aria_label="Cancelar y volver a parcelas", title="Volver a parcelas"),
             class_name="pn-panel__cab",
         ),
@@ -317,7 +394,8 @@ def _panel() -> rx.Component:
         rx.el.div(
             rx.match(
                 S.paso,
-                ("contorno", _contorno()), ("datos", _datos()), ("bancales", _bancales()), ("listo", _listo()),
+                ("contorno", _contorno()), ("datos", _datos()), ("bancales", _bancales()), ("gemelo", _gemelo()),
+                ("listo", _listo()),
                 _ubicar(),
             ),
             class_name="pn-panel__cuerpo",
@@ -348,12 +426,25 @@ def parcela_nueva() -> rx.Component:
                     contorno=S.boundary,
                     parcela=S.creada_id,
                     muros=S.muros_entrada,
+                    actuales=S.muros,
                     version=S.version,
                     iman=S.hay_mdt02,
                     ocupado=S.ocupado,
                     detectando=S.detectando,
                     on_muros=S.poner_muros,
                     on_iman=S.iman,
+                ),
+                rx.cond(
+                    S.paso == "gemelo",
+                    gemelo3d(
+                        api=S.api_url,
+                        token=AuthState.token,
+                        parcela=S.creada_id,
+                        version=S.version3d,
+                        on_alturas=S.poner_alturas,
+                        on_resumen=S.poner_resumen,
+                        on_caducada=AuthState.sesion_caducada,
+                    ),
                 ),
                 class_name="pn-mapa",
             ),

@@ -52,6 +52,16 @@ def _cabecera() -> rx.Component:
             rx.el.span(S.resumen),
             rx.cond(S.actualizado != "", rx.el.span("Actualizado ", S.actualizado, class_name="mono")),
             rx.cond(S.en_vivo, rx.el.span(rx.el.i(), "En directo", class_name="pd-vivo")),
+            # Gemelo digital (fase 4): revisar los muros de bancal y ver la finca en 3D. Solo admin y técnico.
+            rx.cond(
+                S.puede_marcar & (S.pid > 0),
+                rx.el.a(
+                    "Editar gemelo",
+                    href="/parcelas/nueva?editar=" + S.pid.to_string(),
+                    class_name="pd-gemelo",
+                    title="Revisar los bancales y ver la finca en 3D",
+                ),
+            ),
             class_name="pd-cab__meta",
         ),
         class_name="pd-cab",

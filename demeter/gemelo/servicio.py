@@ -269,3 +269,114 @@ def longitud_m(puntos_lonlat) -> float:
     """Longitud de una polilínea ``[[lon, lat], ...]`` en metros (útil para resúmenes y pruebas)."""
     p = a_utm(puntos_lonlat)
     return sum(math.dist(a, b) for a, b in zip(p, p[1:]))
+
+
+# ---------------------------------------------------------------------------------- gemelo (fase 4)
+def _relieve_para(rej) -> tuple:
+    """MDT02 si cubre la zona; si no, el MDT de 5 m del IGN."""
+    from demeter.gemelo import deteccion, mdt_fino
+
+    fino = mdt_fino.cargar(rej.x0, rej.y0, rej.x1, rej.y1, margen=5) if mdt_fino.hojas() else None
+    return fino if fino is not None else _ign(deteccion.mdt, rej.x0, rej.y0, rej.x1, rej.y1)
+
+
+def punto_dentro(anillo_lonlat) -> list[float]:
+    """Un punto ``[lon, lat]`` que cae seguro dentro del polígono (el más alejado de su borde)."""
+    from demeter.gemelo import regiones
+
+    poly = a_utm(anillo_lonlat)
+    rej = regiones.rejilla_para(poly, margen_m=1.0, res=0.5)
+    x, y = regiones.punto_interior(rej, regiones.mascara(rej, poly))
+    return a_lonlat([[x, y]])[0]
+
+
+def construir_gemelo(boundary: dict, muros: list[list[list[float]]], alturas: list[dict] | None = None):
+    """El gemelo (:class:`demeter.gemelo.regiones.Gemelo`) de un contorno y sus muros ``[[lon, lat], ...]``.
+
+    ``alturas``: ``[{"punto": [lon, lat], "cota_m": 2.5}]`` fijadas a mano."""
+    from demeter.gemelo import regiones
+
+    zona(boundary)  # mismo límite de tamaño que el detector
+    poly = a_utm(anillo(boundary))
+    rej = regiones.rejilla_para(poly)
+    dem = _relieve_para(rej)
+    muros_utm = [a_utm(m) for m in muros if len(m) >= 2]
+    fijas = []
+    for a in alturas or []:
+        (x, y), = a_utm([a["punto"]])
+        fijas.append((x, y, float(a["cota_m"])))
+    with _Turno():
+        return regiones.construir(poly, muros_utm, dem, fijas, res=rej.res)
+
+
+def resumen_gemelo(gem, muros: list[dict]) -> dict:
+    """El gemelo en ``[lon, lat]``: muros con su altura y bancales con su contorno y su cota."""
+    return {
+        "muros": [
+            {"coordinates": m["coordinates"], "origen": m.get("origen", "manual"), "altura_m": h}
+            for m, h in zip(muros, gem.alturas_muros)
+        ],
+        "bancales": [
+            {
+                "indice": b.indice,
+                "contorno": {"type": "Polygon", "coordinates": [a_lonlat(b.anillo_utm)]},
+                "area_m2": b.area_m2,
+                "cota_m": b.cota_m,
+                "manual": b.manual,
+                "punto": a_lonlat([b.punto_utm])[0],
+            }
+            for b in gem.bancales
+            if len(b.anillo_utm) >= 4
+        ],
+        "desnivel_m": gem.desnivel_m,
+    }
+
+
+def escena(gem) -> dict:
+    """Lo que necesita el visor 3D: la superficie ya escalonada y qué bancal es cada celda.
+
+    ``z`` (float32) y ``etiquetas`` (int16, −1 = muro o fuera) van en base64 little-endian, fila a
+    fila de norte a sur; el nodo (fila r, columna c) está en ``(x0 + c·res, y1 − r·res)`` UTM.
+    ``dentro`` (uint8) marca las celdas de la finca. La ortofoto de la misma caja sale de
+    ``ortofoto_escena_jpeg``."""
+    import numpy as np
+
+    rej = gem.rejilla
+    b64 = lambda a, t: base64.b64encode(np.ascontiguousarray(a, t).tobytes()).decode("ascii")  # noqa: E731
+    return {
+        "x0": rej.x0, "y1": rej.y1, "res": rej.res, "nx": rej.nx, "ny": rej.ny, "epsg": 25830,
+        "z": b64(gem.z, "<f4"),
+        "etiquetas": b64(gem.etiquetas, "<i2"),
+        "dentro": b64(gem.mascara, "u1"),
+        "zmin": float(gem.z.min()), "zmax": float(gem.z.max()),
+        "desnivel_m": gem.desnivel_m,
+        "bancales": [
+            {"indice": b.indice, "cota_m": b.cota_m, "area_m2": b.area_m2, "manual": b.manual,
+             "punto": a_lonlat([b.punto_utm])[0]}
+            for b in gem.bancales
+        ],
+    }
+
+
+def rejilla_de(boundary: dict):
+    """La rejilla de la escena de un contorno (la misma que usa ``construir_gemelo``)."""
+    from demeter.gemelo import regiones
+
+    zona(boundary)
+    return regiones.rejilla_para(a_utm(anillo(boundary)))
+
+
+def ortofoto_escena_jpeg(rej, ancho: int = 2048, calidad: int = 86) -> bytes:
+    """Ortofoto de exactamente la caja de la escena (de nodo a nodo): la textura del 3D."""
+    import numpy as np
+    from PIL import Image
+
+    from demeter.gemelo import deteccion
+
+    ancho = max(64, min(int(ancho), ANCHO_ORTO_MAX))
+    w_m = rej.x1 - rej.x0
+    px = max(w_m / ancho, 0.1)
+    img = _ign(deteccion.ortho, rej.x0, rej.y0, rej.x1, rej.y1, px=px)
+    buf = io.BytesIO()
+    Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)).save(buf, "JPEG", quality=calidad)
+    return buf.getvalue()

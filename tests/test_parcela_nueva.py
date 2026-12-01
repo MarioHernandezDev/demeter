@@ -3,7 +3,8 @@
 from demeter.api import schemas as s
 from demeter.api.geo import rectangle
 from demeter.state.parcela_nueva import (
-    PASOS, UMBRAL_DUDA, aplicar_ajuste, cuerpo, cultivo_final, faltan, formato_area, muros_de_deteccion, por_revisar,
+    CON_PARCELA, PASOS, UMBRAL_DUDA, aplicar_ajuste, cuerpo, cuerpo_terreno, cultivo_final, faltan, formato_area, muros_de_deteccion,
+    muros_guardados, por_revisar,
 )
 
 
@@ -98,3 +99,29 @@ def test_send_admite_un_timeout_propio(monkeypatch):
     visto.clear()
     asyncio.run(api.send("POST", "/x", "t", {"a": 1}))
     assert visto == {"json": {"a": 1}}
+
+
+# ---------------------------------------------------------------- paso «Gemelo 3D» (fase 4)
+def test_el_3d_va_entre_bancales_y_listo_y_necesita_la_parcela():
+    assert PASOS.index("bancales") < PASOS.index("gemelo") < PASOS.index("listo")
+    assert set(CON_PARCELA) == {"bancales", "gemelo", "listo"}
+
+
+def test_cuerpo_terreno_limpia_origen_y_muros_cortos():
+    muros = [
+        {"id": "a0", "coordinates": LINEA, "origen": "auto", "conf": 0.4, "revisado": False},
+        {"id": "m1", "coordinates": LINEA, "origen": "raro"},
+        {"id": "m2", "coordinates": LINEA[:1], "origen": "manual"},
+    ]
+    alturas = [{"punto": [-3.53, 36.75], "cota_m": "2.5"}, {"punto": None, "cota_m": 1}]
+    c = cuerpo_terreno(muros, alturas)
+    assert c == {
+        "muros": [{"coordinates": LINEA, "origen": "auto"}, {"coordinates": LINEA, "origen": "manual"}],
+        "alturas": [{"punto": [-3.53, 36.75], "cota_m": 2.5}],
+    }
+
+
+def test_muros_guardados_vuelven_al_editor_revisados():
+    m = muros_guardados({"muros": [{"coordinates": LINEA, "origen": "ajustado", "altura_m": 1.4}]})
+    assert m == [{"id": "g0", "coordinates": LINEA, "conf": 1.0, "origen": "ajustado", "revisado": True}]
+    assert muros_guardados({}) == []

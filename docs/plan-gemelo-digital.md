@@ -167,9 +167,22 @@ según prefiera el equipo).
 | 1 | Alta de parcela | `POST /api/parcels` + tests; botón activo; asistente con pasos ①②③ (sin terreno) | Se crea una parcela dibujando su contorno y aparece en el mapa | ✅ |
 | 2 | Motor en la app | Paquete `demeter/gemelo/`, router `/api/gemelo`, caché IGN, tests con ortofoto/MDT de fixture (sin red) | `pytest` pasa offline; la demo sigue funcionando | ✅ |
 | 3 | Editor de bancales | Paso ④ completo: detectar, revisar, dibujar, borrar, imán, deshacer | Corregir una parcela real en < 5 min sin leer instrucciones | ✅ |
-| 4 | Gemelo 3D y guardado | Paso ⑤⑥, `regiones.py`, `PUT /terreno`, «Editar gemelo» desde el panel | Se guarda, se recarga y se ve igual |  |
+| 4 | Gemelo 3D y guardado | Paso ⑤⑥, `regiones.py`, `PUT /terreno`, «Editar gemelo» desde el panel | Se guarda, se recarga y se ve igual | ✅ |
 | 5 | Base para entrenar | Consentimiento, `POST /ejemplos`, registro de versiones del modelo (§5) | Cada corrección aceptada queda guardada como ejemplo |  |
 | 6 | Pulido | Móvil, modo oscuro, accesibilidad, rendimiento (< 3 s detección si se puede), textos | Revisión en móvil real y Lighthouse sin errores de accesibilidad |  |
+
+### Notas de la fase 4 (hecha)
+
+- Bancales en el servidor (`demeter/gemelo/regiones.py`): el contorno se parte por los muros sobre una rejilla UTM
+  de 0,5–1 m; cota de cada bancal = media del relieve real (corrige el desnivel subestimado del plan de mejora);
+  altura de cada muro = salto entre los bancales que separa; polígonos simplificados.
+- Guardado sin tablas nuevas: `terrain_elements` con `wall` (origen en `subtype`) y `terrace` (cota en `height_m`,
+  `subtype = manual` si se fijó a mano). `PUT /api/parcels/{id}/terreno` sustituye el gemelo entero.
+- Visor 3D (`assets/gemelo/vista3d.jsx`, three.js): pide la escena y la ortofoto directamente a la API con el token;
+  elegir un bancal, ±10 cm, «Automática», vista inicial / planta y relieve ×2.
+- «Editar gemelo» en el panel de la parcela abre el asistente en «Bancales» con lo guardado (`?editar=ID`).
+- Probado con el IGN real en una finca de Motril: 57 muros → 77 bancales, 74 m de desnivel; cotas a mano que se conservan.
+- Pendiente: árboles y caminos en el 3D; deshacer en el 3D; que la vista 3D sea también de solo lectura en el panel.
 
 ### Notas de la fase 3 (hecha)
 

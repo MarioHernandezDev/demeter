@@ -943,6 +943,41 @@ def create_element(parcel_id: int, body: s.ElementCreate) -> s.TerrainElement:
         return _element(row)
 
 
+def replace_elements(parcel_id: int, types: tuple[str, ...], elements: list[s.ElementCreate]) -> list[s.TerrainElement]:
+    """Sustituye TODOS los elementos de esos ``types`` de la parcela por ``elements``, en una transacción.
+
+    Lo usa el gemelo digital para guardar de una vez sus muros (``wall``) y bancales
+    (``terrace``): o queda el gemelo nuevo entero o el anterior, nunca una mezcla. Los demás tipos
+    (árboles, caminos) no se tocan. Parcela inexistente: ``NotFoundError``.
+    """
+    with conexion.open_session() as session:
+        _require_parcel(session, parcel_id)
+        viejos = session.exec(
+            select(TerrainElement).where(TerrainElement.parcel_id == parcel_id, TerrainElement.type.in_(types))
+        ).all()
+        for row in viejos:
+            session.delete(row)
+        filas = [
+            TerrainElement(parcel_id=parcel_id, type=e.type, subtype=e.subtype,
+                           geometry=e.geometry.model_dump_json(), height_m=e.height_m)
+            for e in elements
+        ]
+        session.add_all(filas)
+        session.commit()
+        return [_element(row) for row in filas]
+
+
+def elements_of(parcel_id: int, types: tuple[str, ...]) -> list[s.TerrainElement]:
+    """Los elementos de esos ``types`` de la parcela, por orden de ``id``."""
+    with conexion.open_session() as session:
+        filas = session.exec(
+            select(TerrainElement)
+            .where(TerrainElement.parcel_id == parcel_id, TerrainElement.type.in_(types))
+            .order_by(TerrainElement.id)
+        ).all()
+        return [_element(row) for row in filas]
+
+
 def delete_element(element_id: int) -> bool:
     """Borra un elemento del terreno. ``True`` si lo borró, ``False`` si no existía.
 

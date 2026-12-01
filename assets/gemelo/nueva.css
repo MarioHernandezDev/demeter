@@ -319,3 +319,36 @@ html.dark .em-pop__btn--ok { color: #121f06; }
   .em-escaner__barrido { animation: none; top: 0; height: 100%; background: rgba(143,212,106,.08); }
   .em-pop { animation: none; }
 }
+
+/* ================================================================ paso «Gemelo 3D» (fase 4) */
+.g3 { position: absolute; inset: 0; z-index: 5; background: #c9dcea; }
+html.dark .g3 { background: #1b2420; }
+.g3__lienzo { position: absolute; inset: 0; touch-action: none; }
+.g3__lienzo canvas { display: block; cursor: grab; }
+.g3__lienzo canvas:active { cursor: grabbing; }
+.g3__aviso {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 18px 26px; border-radius: 20px; background: var(--p-cristal); box-shadow: var(--p-sombra); text-align: center; max-width: 80%;
+}
+.g3__aviso small { color: var(--p-suave); font-size: 12px; }
+.g3__aviso--mal b { color: var(--p-alerta); }
+.g3__herramientas {
+  position: absolute; top: 16px; right: 16px; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 18px;
+  background: var(--p-cristal); box-shadow: var(--p-sombra); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+}
+.g3__herramientas .ec__icono { width: 84px; height: 38px; }
+.g3__herramientas .ec__icono span { font-size: 11px; color: var(--p-tinta); }
+.g3__herramientas .ec__icono[aria-pressed="true"] span { color: inherit; }
+/* tarjeta del bancal elegido: arriba a la izquierda, sin pisar la barra de vista de la derecha */
+.g3__pop { left: 16px; transform: none; animation: none; max-width: calc(100% - 136px); flex-wrap: wrap; }
+.g3__ayuda { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
+.pn-pendiente { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: rgba(242,177,52,.14); }
+.pn-pendiente p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--p-suave); }
+.pn-pendiente b { color: var(--p-tinta); }
+@media (max-width: 900px) {
+  .pn--gemelo .pn-panel { max-height: 46svh; }
+  .g3__ayuda { display: none; }
+  .g3__herramientas { top: 12px; right: 12px; }
+  .g3__herramientas .ec__icono { width: 70px; height: 34px; }
+  .g3__pop { top: 12px; left: 12px; transform: none; max-width: calc(100% - 110px); flex-wrap: wrap; }
+}

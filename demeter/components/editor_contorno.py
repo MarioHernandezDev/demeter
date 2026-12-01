@@ -36,6 +36,7 @@ class EditorContorno(rx.Component):
     # Paso «bancales» (fase 3, assets/gemelo/muros.jsx)
     parcela: Var[int]  # id de la parcela creada: clave del borrador de muros en el navegador
     muros: Var[list[dict]]  # muros que manda el estado (detección, imán)…
+    actuales: Var[list[dict]]  # los muros que tiene ahora el estado: de aquí arranca el editor al montarse
     version: Var[int]  # …cada vez que sube, el editor los toma como nuevos (con deshacer)
     iman: Var[bool]  # hay MDT02 en la zona: enseñar el imán
     ocupado: Var[bool]

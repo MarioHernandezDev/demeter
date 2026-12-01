@@ -11,6 +11,8 @@
 .pd-cab__lugar { margin: 6px 0 0; color: var(--dm-tinta-suave); }
 .pd-cab__meta { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; grid-column: 1 / -1; font-size: 14px; }
 .pd-cab__meta .mono { color: var(--dm-tinta-suave); }
+.pd-gemelo { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--dm-linea); color: inherit; text-decoration: none; font-weight: 500; }
+.pd-gemelo:hover { background: rgba(127,127,127,.12); }
 .pd-cab select { height: 36px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--dm-linea); background: transparent; color: inherit; font: inherit; }
 
 .pd-estado { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: 99px; background: var(--dm-papel-2); font-size: 13px; font-weight: 600; }

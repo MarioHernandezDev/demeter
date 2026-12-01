@@ -106,9 +106,15 @@ function prepararCapas(map) {
 }
 
 // ------------------------------------------------------------------------------- componente
-export function CapaMuros({ mapa, activo, visible, parcela = 0, entrada = [], version = 0, iman = false, ocupado = false, detectando = false, onMuros, onIman }) {
+export function CapaMuros({ mapa, activo, visible, parcela = 0, actuales = [], entrada = [], version = 0, iman = false, ocupado = false, detectando = false, onMuros, onIman }) {
+  // De dónde arranca (por orden): los muros que tiene ahora el estado de Reflex (sobrevive a recargar
+  // la página), el borrador del navegador si el estado se perdió (reinicio del servidor) y, si no,
+  // lo último que mandó el estado. Una lista vacía no cuenta: nunca tapa a otra con muros.
   const inicial = useRef(null);
-  if (inicial.current === null) inicial.current = leerBorrador(parcela) || entrada || [];
+  if (inicial.current === null) {
+    const llenos = (x) => (Array.isArray(x) && x.length ? x : null);
+    inicial.current = llenos(actuales) || llenos(leerBorrador(parcela)) || entrada || [];
+  }
   const [muros, setMuros] = useState(inicial.current);
   const [herramienta, setHerramienta] = useState("revisar");
   const [sel, setSel] = useState(null);
@@ -118,7 +124,7 @@ export function CapaMuros({ mapa, activo, visible, parcela = 0, entrada = [], ve
   const [mensaje, setMensaje] = useState(0);
   const pasado = useRef([]);
   const futuro = useRef([]);
-  const versionVista = useRef(leerBorrador(parcela) ? version : 0);
+  const versionVista = useRef(version); // lo que haya mandado el estado hasta ahora ya está en `inicial`
   const cb = useRef({});
   cb.current = { onMuros, onIman };
   const est = useRef({});
