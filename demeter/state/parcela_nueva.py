@@ -115,6 +115,7 @@ def muros_guardados(gemelo: dict) -> list[dict]:
 
 LADO_DETECTOR_M = 450  # el detector no trabaja con zonas más grandes (demeter/gemelo/servicio.py)
 PROPORCION_DUDOSOS = 0.3  # con más de un 30 % de muros dudosos, mejor revisar o dibujar a mano
+LLANO_PCT = 5.0  # por debajo de esta pendiente media lo normal es que no haya bancales (fase 5b)
 
 
 def lado_m(boundary: dict) -> int:
@@ -129,12 +130,19 @@ def lado_m(boundary: dict) -> int:
     return round(max(ancho, alto))
 
 
-def consejo_deteccion(detectado: bool, n_auto: int, n_dudosos: int, lado: int) -> dict:
-    """El aviso del paso «Bancales» sobre la detección automática (fase 5).
+def consejo_deteccion(detectado: bool, n_auto: int, n_dudosos: int, lado: int, pendiente: float | None = None) -> dict:
+    """El aviso del paso «Bancales» sobre la detección automática (fases 5 y 5b).
 
-    ``{"nivel": "info" | "aviso", "texto": ..., "a_mano": bool}``; ``a_mano`` = ofrecer «Dibujar a
-    mano» como salida. Sin nada que decir: ``{}``.
+    ``{"nivel": "info" | "aviso", "texto": ..., "a_mano": bool, "sin_bancales": bool}``; ``a_mano`` =
+    ofrecer «Dibujar a mano»; ``sin_bancales`` = ofrecer «No tiene bancales» (parcela casi plana).
+    ``pendiente``: pendiente media en % (``None`` si no se sabe). Sin nada que decir: ``{}``.
     """
+    if pendiente is not None and pendiente < LLANO_PCT and not detectado:
+        return {
+            "nivel": "aviso", "a_mano": False, "sin_bancales": True,
+            "texto": f"Tu parcela es casi plana ({pendiente:.1f} % de pendiente media): es muy posible que no "
+                     "tenga bancales. Si no los tiene, pulsa «No tiene bancales» y sigue con los árboles.".replace(".", ",", 1),
+        }
     if lado > LADO_DETECTOR_M:
         return {
             "nivel": "aviso", "a_mano": True,
@@ -216,6 +224,9 @@ class ParcelaNuevaState(rx.State):
     n_auto: int = 0  # muros que encontró la última detección (para el aviso)
     detectado_ahora: bool = False  # se ha detectado en esta sesión (no cuentan los muros ya guardados)
     dibujar_pedido: int = 0  # al subir, el editor activa la herramienta Dibujar
+    pendiente_pct: float = -1.0  # pendiente media de la parcela (%); −1 = no se sabe (fase 5b)
+    confirmar_llano: bool = False  # se está preguntando «¿seguro que tiene bancales?»
+    llano_confirmado: bool = False  # ya dijo que sí: no se vuelve a preguntar
     hay_mdt02: bool = False
     aviso: str = ""
 
@@ -272,8 +283,12 @@ class ParcelaNuevaState(rx.State):
 
     @rx.var
     def consejo(self) -> dict[str, str]:
-        c = consejo_deteccion(self.detectado_ahora, self.n_auto, por_revisar(self.muros), lado_m(self.boundary))
-        return {"nivel": c.get("nivel", ""), "texto": c.get("texto", ""), "a_mano": "si" if c.get("a_mano") else ""}
+        pendiente = self.pendiente_pct if self.pendiente_pct >= 0 else None
+        c = consejo_deteccion(self.detectado_ahora, self.n_auto, por_revisar(self.muros), lado_m(self.boundary), pendiente)
+        return {
+            "nivel": c.get("nivel", ""), "texto": c.get("texto", ""),
+            "a_mano": "si" if c.get("a_mano") else "", "sin_bancales": "si" if c.get("sin_bancales") else "",
+        }
 
     @rx.var
     def ocupado(self) -> bool:
@@ -482,6 +497,8 @@ class ParcelaNuevaState(rx.State):
             self.hay_mdt02 = False
             return
         self.hay_mdt02 = bool(cap.get("mdt02"))
+        p = cap.get("pendiente_pct")
+        self.pendiente_pct = float(p) if p is not None else -1.0
 
     @rx.event
     def poner_muros(self, datos: dict):
@@ -510,10 +527,33 @@ class ParcelaNuevaState(rx.State):
             self.aviso = f"No se ha podido {que} ({exc.detail or exc.status})."
         return None
 
+    @rx.var
+    def llano(self) -> bool:
+        return 0 <= self.pendiente_pct < LLANO_PCT
+
+    @rx.event
+    def detectar_igualmente(self):
+        """«Sí, detectar» en una parcela llana."""
+        self.llano_confirmado = True
+        self.confirmar_llano = False
+        return ParcelaNuevaState.detectar
+
+    @rx.event
+    def sin_bancales(self):
+        """«No tiene bancales»: se deja la capa de bancales vacía y se sigue con los árboles."""
+        self.confirmar_llano = False
+        if not self.muros:
+            self.capa = "arboles"
+        return rx.toast.info("Sin bancales: ahora puedes poner los árboles")
+
     @rx.event
     async def detectar(self):
         if self.ocupado or not self.boundary:
             return
+        if self.llano and not self.llano_confirmado:
+            self.confirmar_llano = True  # parcela casi plana: primero «¿seguro que tiene bancales?»
+            return
+        self.confirmar_llano = False
         self.detectando = True
         self.aviso = ""
         yield

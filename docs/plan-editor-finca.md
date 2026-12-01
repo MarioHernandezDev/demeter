@@ -93,6 +93,21 @@ Commits:
 1. `feat(parcelas): aviso de detección orientativa y opción «Dibujar a mano» en el paso Bancales`
 2. `test(parcelas): reglas del aviso de detección (sin muros, muchos dudosos, zona grande)`
 
+### Fase 5b · Parcela llana: «¿seguro que tiene bancales?» (pequeña) ✅
+Objetivo: en terreno casi plano lo normal es que no haya bancales, y el detector solo puede equivocarse.
+
+- El servidor calcula la **pendiente media** de la parcela con el MDT del IGN (o el MDT02 si lo hay) y la
+  devuelve en `GET /api/gemelo/capacidades` (`pendiente_pct`; `null` si el IGN no responde).
+- Si es **casi plana (< 5 %)**, Demetreo avisa: «Tu parcela es casi plana (2 % de pendiente media): es muy posible
+  que no tenga bancales». Botón **«No tiene bancales»**, que salta a la capa Árboles.
+- **Antes de detectar en una parcela llana se pide confirmación**: «¿Seguro que tiene bancales?» con
+  «Sí, detectar» y «No tiene bancales». Dibujarlos a mano sigue disponible sin preguntar.
+
+Commits:
+1. `feat(gemelo): pendiente media de la parcela en /api/gemelo/capacidades`
+2. `feat(parcelas): aviso de parcela llana y confirmación antes de detectar bancales`
+3. `test(gemelo): pendiente media y reglas del aviso de parcela llana`
+
 ### Fase 6 · Base del editor por capas y modelos 3D ✅
 Objetivo: la infraestructura común, sin capas nuevas todavía (solo Bancales migrada).
 
@@ -207,6 +222,7 @@ Commit: `chore(gemelo): pulido del editor de la finca (móvil, rendimiento y doc
 | Fase | Qué | Tamaño | Depende de |
 |---|---|---|---|
 | 5 | Aviso detección | S | — |
+| 5b | Parcela llana: ¿seguro que tiene bancales? | S | 5 |
 | 6 | Base por capas + modelos 3D | L | — |
 | 7 | Árboles | M | 6 |
 | 8 | Invernaderos | M | 6 |

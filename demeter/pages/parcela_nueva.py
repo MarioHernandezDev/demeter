@@ -211,6 +211,13 @@ def _consejo() -> rx.Component:
             rx.el.div(
                 rx.el.p(S.consejo["texto"]),
                 rx.cond(
+                    S.consejo["sin_bancales"] != "",
+                    rx.el.button(
+                        "No tiene bancales", type="button", on_click=S.sin_bancales, disabled=S.ocupado,
+                        class_name="pn-btn pn-btn--linea pn-btn--mini",
+                    ),
+                ),
+                rx.cond(
                     (S.consejo["a_mano"] != "") & S.detectado_ahora,
                     rx.el.button(
                         _icono(LAPIZ), "Dibujar a mano",
@@ -323,6 +330,21 @@ def _cuerpo_bancales(detectar: rx.Component, a_mano: rx.Component) -> rx.Compone
             class_name="pn-texto",
         ),
         _consejo(),
+        rx.cond(
+            S.confirmar_llano,
+            rx.el.div(
+                rx.el.p(rx.el.b("¿Seguro que tiene bancales? "), "En una parcela tan llana el detector suele encontrar "
+                        "muros que no existen."),
+                rx.el.div(
+                    rx.el.button("Sí, detectar", type="button", on_click=S.detectar_igualmente, disabled=S.ocupado,
+                                 class_name="pn-btn pn-btn--linea"),
+                    rx.el.button("No tiene bancales", type="button", on_click=S.sin_bancales, disabled=S.ocupado,
+                                 class_name="pn-btn pn-btn--verde"),
+                    class_name="pn-dos",
+                ),
+                class_name="pn-pendiente", role="alertdialog", aria_label="Confirmar la detección",
+            ),
+        ),
         rx.el.div(detectar, rx.cond(~S.detectado_ahora, a_mano), class_name="pn-dos"),
         rx.el.div(
             rx.el.div(rx.el.small("Muros"), rx.el.b(S.n_muros), class_name="pn-dato"),
