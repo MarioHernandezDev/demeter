@@ -153,3 +153,70 @@ def test_mascota_js_dibuja_a_demetreo_en_la_guia_y_espera_para_avisar():
     js = (RAIZ / "assets" / "proto" / "mascota.js").read_text(encoding="utf-8")
     assert "demeterMascota" in js
     assert "guiaAbierta" in js  # el aviso emergente de alerta espera a que termine la guía
+
+
+# ---------------------------------------------------------------- qué hacer y «Hecho, siguiente»
+def _con_aviso(f, tipo, estado, zona="Bancal 3", tareas=None):
+    return {**f, "aviso_tipo": tipo, "aviso_estado": estado, "aviso_zona": zona, "tareas": tareas or []}
+
+
+def test_la_guia_dice_por_que_importa_y_que_hacer_segun_el_sensor_y_el_cultivo():
+    seco = v.consejo(_con_aviso(FINCAS[1], "humedad_suelo", "LOW"))
+    assert "aguacate" in seco["porque"] and len(seco["pasos"]) == 3
+    assert "Bancal 3" in seco["pasos"][0]
+    assert seco["pasos"][1] == "Riega hoy 1.200 L a las 10:30."  # con orden de riego, la de la API
+    hongos = v.consejo(_con_aviso(FINCAS[2], "humedad_ambiente", "HIGH"))
+    assert "hongos" in hongos["porque"] and hongos["pasos"][0].startswith("Ventila")
+    callado = v.consejo(_con_aviso(FINCAS[0], "temperatura", "offline", "Invernadero"))
+    assert "el sensor de temperatura (Invernadero)" in callado["porque"] and "batería" in callado["pasos"][0]
+    assert v.consejo({**FINCAS[2], "aviso_tipo": "", "aviso_estado": ""}) == {"porque": "", "pasos": []}
+
+
+def test_todos_los_consejos_se_pueden_rellenar():
+    for (tipo, estado) in v.CONSEJOS:
+        c = v.consejo(_con_aviso(FINCAS[1], tipo, estado))
+        assert c["porque"] and c["pasos"] and "{" not in c["porque"] + "".join(c["pasos"])
+
+
+def _tarea(*ids, hecha=False):
+    return {"clave": "x", "alertas": [{"id": i, "hecha": hecha} for i in ids]}
+
+
+def test_hecho_solo_si_hay_tareas_pendientes_y_permiso_y_el_cierre_cuenta_lo_resuelto():
+    fincas = [_con_aviso(FINCAS[1], "humedad_suelo", "LOW", tareas=[_tarea(10, 11)]),
+              _con_aviso(FINCAS[0], "humedad_suelo", "offline", tareas=[_tarea(12, hecha=True)])]
+    assert v.pendientes(fincas[0]) == [10, 11] and v.pendientes(fincas[1]) == []
+    assert v.paso_guia(fincas, [2, 1], 0, [], True)["puede_hecho"]
+    assert not v.paso_guia(fincas, [2, 1], 0, [], False)["puede_hecho"]  # el lector no tacha
+    assert not v.paso_guia(fincas, [2, 1], 1, [], True)["puede_hecho"]  # nada que tachar
+    p = v.paso_guia(fincas, [2, 1], 0, [2], True)
+    assert p["hecha"] and not p["puede_hecho"]
+    cierre = v.paso_guia(fincas, [2, 1], 2, [2], True)
+    assert "Has resuelto 1 de 2" in cierre["texto"] and [x["hecha"] for x in cierre["puntos"]] == [True, False, False]
+    todo = v.paso_guia(fincas, [2, 1], 2, [2, 1], True)
+    assert todo["nombre"] == "¡Todo hecho!" and "los 2 avisos" in todo["texto"]
+
+
+def test_hecho_siguiente_tacha_las_tareas_de_la_finca_y_pasa(s, monkeypatch):
+    E = estado.ParcelasState
+    s.fincas = [_con_aviso(f, "humedad_suelo", "LOW", tareas=[_tarea(20 + f["id"])]) if f["id"] in (1, 2) else f
+                for f in s.fincas]
+    s.puede_marcar = True
+    pedidas = []
+
+    async def marcar(self, ids, hecha):
+        pedidas.append(list(ids))
+        return set(ids)
+
+    monkeypatch.setattr(E, "_marcar", marcar)
+    monkeypatch.setattr(E, "_tras_marcar", lambda self, p, h, hecha: None)
+    E.empezar_guia.fn(s)
+
+    async def correr():
+        async for _ in E.guia_hecho.fn(s):
+            pass
+
+    import asyncio
+
+    asyncio.run(correr())
+    assert pedidas == [[22]] and s.guia_hechas == [2] and s.guia_paso == 1
