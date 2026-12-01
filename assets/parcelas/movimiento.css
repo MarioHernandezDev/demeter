@@ -114,12 +114,13 @@ html:not(.parc-go) :is(.parc-num, .parc-spark) { animation-play-state: paused; }
   font: 500 11px/1 var(--f-mono); white-space: nowrap; }
 
 /* Con el teclado (abrir la paleta con «/») no hay animación */
-html.parc-tecla :is(.parc-pal, .parc-pal__cab, .parc-pal__item, .parc-pal__vacio) { transition-duration: 0s !important; transition-delay: 0s !important; }
+html.parc-tecla :is(.parc-pal, .parc-pal__cab, .parc-pal__item, .parc-pal__vacio, .parc-cultivo__pop) { transition-duration: 0s !important; transition-delay: 0s !important; }
 @media (prefers-reduced-motion: reduce) {
   .parc-pal { scale: 1; translate: none; filter: none; transition: opacity var(--d2) linear, visibility 0s linear var(--d2); }
   .parc-pal__cab, .parc-pal__item, .parc-pal__vacio { translate: none; transition: opacity var(--d1) linear, background-color var(--d2) linear; transition-delay: 0s !important; }
   .parc-tarea__txt { transition: color var(--d1) linear, background-size 1ms; }
   .parc-cabezal, .parc-cabezal span { transition-duration: 1ms; }
+  .parc-cultivo__pop { scale: 1; transition: opacity var(--d1) linear, visibility 0s linear var(--d1); }
 }
 /* ==========================================================================
    6. Hoja del móvil arrastrable

@@ -109,6 +109,7 @@ class ParcelasState(rx.State):
     cultivo: str = ""
     busqueda: str = ""
     ver_bajas: bool = False
+    cultivo_abierto: bool = False  # popover del selector de cultivo desplegado
     modo_lista: bool = False  # «Por urgencia» en filas compactas (Lista) en vez de fichas completas
 
     # Mapa.
@@ -149,6 +150,14 @@ class ParcelasState(rx.State):
     @rx.var
     def cultivos(self) -> list[str]:
         return sorted({f["cultivo"] for f in self.fincas if f["cultivo"]})
+
+    @rx.var
+    def cultivo_opciones(self) -> list[dict]:
+        return vista.opciones_cultivo(self.fincas, self.filtro, self.busqueda, self.cultivo)
+
+    @rx.var
+    def cultivo_nombre(self) -> str:
+        return self.cultivo.capitalize() if self.cultivo else "Todos"
 
     @rx.var
     def destacada(self) -> int:
@@ -260,6 +269,14 @@ class ParcelasState(rx.State):
     @rx.event
     def poner_cultivo(self, valor: str):
         self.cultivo = "" if valor in ("", "todos") else valor
+
+    @rx.event
+    def alternar_cultivo(self):
+        self.cultivo_abierto = not self.cultivo_abierto
+
+    @rx.event
+    def cerrar_cultivo(self):
+        self.cultivo_abierto = False
 
     @rx.event
     def poner_busqueda(self, valor: str):

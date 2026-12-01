@@ -461,6 +461,25 @@ def filtrar(fincas: list[dict], estado: str = "todas", cultivo: str = "", texto:
     return out
 
 
+def opciones_cultivo(fincas: list[dict], estado: str = "todas", texto: str = "", cultivo: str = "") -> list[dict]:
+    """Las filas del selector de cultivo: «Todos» y cada cultivo con su número de fincas.
+
+    El recuento aplica el filtro de estado y la búsqueda pero **no** el de cultivo (si no, al elegir uno los demás
+    saldrían a cero y no se sabría qué hay). Cada fila: ``valor`` (lo que recibe ``poner_cultivo``), ``nombre``,
+    ``n`` y ``marcada``.
+    """
+    base = filtrar(fincas, estado, "", texto)
+    nombres = sorted({f["cultivo"] for f in fincas if f["cultivo"]}, key=str.lower)
+    filas = [{"valor": "todos", "nombre": "Todos", "n": len(base), "marcada": not cultivo}]
+    for c in nombres:
+        filas.append({
+            "valor": c, "nombre": c.capitalize(),
+            "n": sum(f["cultivo"].lower() == c.lower() for f in base),
+            "marcada": c.lower() == (cultivo or "").lower(),
+        })
+    return filas
+
+
 def resumen(fincas: list[dict]) -> dict[str, Any]:
     """Cifras de la cabecera: cuántas fincas, sensores y cuántos con avisos."""
     return {

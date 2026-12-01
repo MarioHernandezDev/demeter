@@ -554,6 +554,107 @@ def _aviso_sin_senal() -> rx.Component:
     )
 
 
+def _icono_cultivo(valor) -> rx.Component:
+    """Icono de cada cultivo en el selector (aguacate, mango, tomate, «Todos»); un cultivo sin icono lleva una hoja."""
+    def svg(*hijos, color: str) -> rx.Component:
+        return rx.el.svg(*hijos, view_box="0 0 24 24", class_name="parc-cultivo__i", aria_hidden="true", style={"color": color})
+
+    P, C = rx.el.svg.path, rx.el.svg.circle
+    return rx.match(
+        valor,
+        ("todos", svg(C(cx="12", cy="12", r="8"), C(cx="12", cy="12", r="3", fill="currentColor", fill_opacity=".35", stroke="none"), color="var(--p-tinta)")),
+        ("aguacate", svg(
+            P(d="M13.2 3.6c1.3 0 2.2 1 2.6 2.3.5 1.8 1.1 3 2.3 4.4 1.2 1.4 1.9 2.8 1.9 4.6A7.2 7.2 0 0 1 12.8 22 7.2 7.2 0 0 1 5.6 14.9c0-1.8.6-3 1.8-4.3 1.3-1.4 1.8-2.6 2.2-4.4.3-1.4 1.2-2.6 3.6-2.6z", fill="currentColor", fill_opacity=".18"),
+            C(cx="12.6", cy="15", r="3", fill="var(--p-campo)", fill_opacity=".55", stroke="none"), color="var(--p-verde-2)")),
+        ("mango", svg(
+            rx.el.svg.ellipse(cx="12", cy="13.6", rx="6", ry="8", transform="rotate(38 12 13.6)", fill="currentColor", fill_opacity=".2"),
+            P(d="M13.4 6.2c.2-1.6 1.4-2.8 3.4-3-.1 1.9-1.2 3.1-3.1 3.4", stroke="var(--p-ok)", fill="var(--p-ok)", fill_opacity=".3"), color="var(--p-seco)")),
+        ("tomate", svg(
+            P(d="M12 6.4c5 0 8.2 3 8.2 7 0 4.2-3.6 7.2-8.2 7.2S3.8 17.6 3.8 13.4c0-4 3.2-7 8.2-7z", fill="currentColor", fill_opacity=".18"),
+            P(d="M12 6.4V3.6M8.2 7.2 12 9.2l3.8-2M9.4 5.6 12 6.4l2.6-.8", stroke="var(--p-ok)"), color="var(--p-acento)")),
+        svg(P(d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14z", fill="currentColor", fill_opacity=".18"), P(d="M5 19l7-7"), color="var(--p-verde-2)"),
+    )
+
+
+# Con el popover abierto, al abrirlo con el ratón o el teclado el foco pasa a la opción elegida (se reintenta un momento:
+# el desplegable aparece cuando llega el cambio de estado). Las flechas, Escape y el clic fuera los gestiona CULTIVO_TECLAS.
+ENFOCAR_CULTIVO = """(() => {
+  const b = document.querySelector('.parc-cultivo__btn');
+  if (!b || b.getAttribute('aria-expanded') !== 'false') return;
+  let n = 0;
+  const t = setInterval(() => {
+    const o = document.querySelector('.parc-cultivo__op[aria-selected="true"]') || document.querySelector('.parc-cultivo__op');
+    if (o && b.getAttribute('aria-expanded') === 'true') { o.focus(); clearInterval(t); }
+    else if (++n > 15) clearInterval(t);
+  }, 40);
+})();"""
+VOLVER_AL_BOTON = "document.querySelector('.parc-cultivo__btn')?.focus();"
+CULTIVO_TECLAS = """(() => {
+  if (window.__parcCultivo) return; window.__parcCultivo = true;
+  const boton = () => document.querySelector('.parc-cultivo__btn[aria-expanded="true"]');
+  const ops = () => Array.from(document.querySelectorAll('.parc-cultivo__op'));
+  const cerrar = (foco) => { const b = boton(); if (!b) return; b.click(); if (foco) b.focus(); };
+  document.addEventListener('keydown', (e) => {
+    if (!boton()) return;
+    const o = ops(), i = o.indexOf(document.activeElement);
+    const ir = (k) => { e.preventDefault(); o[(k + o.length) % o.length]?.focus(); };
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrar(true); }
+    else if (e.key === 'ArrowDown') ir(i + 1);
+    else if (e.key === 'ArrowUp') ir(i < 0 ? -1 : i - 1);
+    else if (e.key === 'Home') ir(0);
+    else if (e.key === 'End') ir(-1);
+    else if (e.key === 'Tab') cerrar(false);
+  }, true);
+  document.addEventListener('pointerdown', (e) => { if (boton() && !e.target.closest('.parc-cultivo')) cerrar(false); }, true);
+})();"""
+
+
+def _selector_cultivo() -> rx.Component:
+    """Selector de cultivo propio (botón + popover con el estilo del atlas) en lugar del ``<select>`` nativo.
+
+    Cada fila: icono, nombre, nº de fincas y ✓ en la elegida (``S.cultivo_opciones``). Elige con ``poner_cultivo``.
+    Teclado y clic fuera: ``CULTIVO_TECLAS``; la animación de apertura está en movimiento.css.
+    """
+    def fila(o) -> rx.Component:
+        return rx.el.button(
+            _icono_cultivo(o["valor"].to(str)),
+            rx.el.span(o["nombre"]),
+            rx.el.span(o["n"].to_string(), class_name="n"),
+            _ic("check"),
+            type="button",
+            role="option",
+            id=rx.Var.create("parc-cultivo-") + o["valor"].to(str),
+            aria_selected=rx.cond(o["marcada"].to(bool), "true", "false"),
+            tab_index=-1,
+            on_click=[S.poner_cultivo(o["valor"]), S.cerrar_cultivo, rx.call_script(VOLVER_AL_BOTON)],
+            class_name="parc-cultivo__op",
+        )
+
+    return rx.el.div(
+        rx.el.button(
+            "Cultivo:",
+            rx.el.b(S.cultivo_nombre),
+            _ic("chev"),
+            type="button",
+            aria_haspopup="listbox",
+            aria_expanded=rx.cond(S.cultivo_abierto, "true", "false"),
+            aria_controls="parc-cultivo-lista",
+            on_click=[rx.call_script(ENFOCAR_CULTIVO), S.alternar_cultivo],
+            class_name="parc-campo parc-cultivo__btn",
+        ),
+        rx.el.div(
+            rx.el.p("Cultivo", class_name="parc-cultivo__cab", aria_hidden="true"),
+            rx.foreach(S.cultivo_opciones, fila),
+            id="parc-cultivo-lista",
+            role="listbox",
+            aria_label="Cultivo",
+            class_name=rx.cond(S.cultivo_abierto, "parc-cultivo__pop is-abierta", "parc-cultivo__pop"),
+        ),
+        rx.el.div(hidden=True, on_mount=rx.call_script(CULTIVO_TECLAS)),
+        class_name="parc-cultivo",
+    )
+
+
 def _filtros() -> rx.Component:
     c = S.cifras
     return rx.el.div(
@@ -562,18 +663,7 @@ def _filtros() -> rx.Component:
             contadores={"todas": c["fincas"], "avisos": c["con_avisos"], "margen": c["en_margen"]},
         ),
         rx.el.div(
-            rx.el.label(
-                "Cultivo:",
-                rx.el.select(
-                    rx.el.option("Todos", value="todos"),
-                    rx.foreach(S.cultivos, lambda cu: rx.el.option(cu.capitalize(), value=cu)),
-                    value=rx.cond(S.cultivo == "", "todos", S.cultivo),
-                    on_change=S.poner_cultivo,
-                    aria_label="Cultivo",
-                ),
-                _ic("chev"),
-                class_name="parc-campo",
-            ),
+            _selector_cultivo(),
             rx.cond(
                 AuthState.is_admin,
                 rx.el.label(

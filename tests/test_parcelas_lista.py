@@ -258,3 +258,44 @@ def test_la_lista_y_el_flip_conocen_el_modo(html):
     assert "dataset.modo" in (raiz / "parcelas.js").read_text(encoding="utf-8")
     css = (raiz / "parcelas.css").read_text(encoding="utf-8")
     assert ".parc-fila__btn" in css and "height: 52px" in css
+
+
+# ---------------------------------------------------------------------------------------- selector de cultivo
+def _tres():
+    return [
+        _finca(1, "A", [_snap("a")], cultivo="aguacate"),
+        _finca(2, "B", [_snap("b", estado="LOW", valor=10)], cultivo="mango"),
+        _finca(3, "C", [_snap("c")], cultivo="aguacate"),
+    ]
+
+
+def test_los_recuentos_por_cultivo_salen_de_las_fincas_sin_filtrar_por_cultivo():
+    filas = v.opciones_cultivo(_tres())
+    assert [(f["valor"], f["n"]) for f in filas] == [("todos", 3), ("aguacate", 2), ("mango", 1)]
+    assert filas[0]["marcada"] and not filas[1]["marcada"]
+    # elegir un cultivo no pone a cero a los demás
+    filas = v.opciones_cultivo(_tres(), cultivo="mango")
+    assert [(f["n"], f["marcada"]) for f in filas] == [(3, False), (2, False), (1, True)]
+
+
+def test_los_recuentos_respetan_el_filtro_de_estado_y_la_busqueda():
+    assert [f["n"] for f in v.opciones_cultivo(_tres(), estado="avisos")] == [1, 0, 1]
+    assert [f["n"] for f in v.opciones_cultivo(_tres(), texto="aguacate")] == [2, 2, 0]
+
+
+def test_el_selector_de_cultivo_es_propio_y_accesible(html):
+    from pathlib import Path
+
+    from demeter.state import parcelas as estado
+
+    assert "<select" not in html.lower() and "parc-cultivo__btn" in html and "parc-cultivo__op" in html
+    assert 'role:"listbox"' in html.replace(" ", "") and "aria-haspopup" in html and "aria-selected" in html
+    assert all(hasattr(estado.ParcelasState, n) for n in ("alternar_cultivo", "cerrar_cultivo", "poner_cultivo"))
+    from demeter.pages import parcelas as pagina
+
+    for tecla in ("Escape", "ArrowDown", "ArrowUp", "pointerdown"):
+        assert tecla in pagina.CULTIVO_TECLAS
+    css = (Path(__file__).resolve().parent.parent / "assets" / "parcelas" / "parcelas.css").read_text(encoding="utf-8")
+    assert "width: 248px" in css and "scale: .96" in css and "rotate: 180deg" in css
+    mov = (Path(__file__).resolve().parent.parent / "assets" / "parcelas" / "movimiento.css").read_text(encoding="utf-8")
+    assert ".parc-cultivo__pop" in mov  # sin animación con el teclado (html.parc-tecla)
