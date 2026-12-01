@@ -115,7 +115,9 @@ async def send(
     la detección de bancales del gemelo digital. Sin sesión (registro, recuperar contraseña…) se
     pasa ``token=""``; ``ip`` es la del navegador (para los límites de intentos de la API)."""
     extra = {"timeout": timeout} if timeout is not None else {}
-    resp = await _pedir(method, path, token, ip, json=json, **extra)
+    if ip:
+        extra["ip"] = ip
+    resp = await _pedir(method, path, token, json=json, **extra)
     if resp.status_code >= 300:
         raise ApiError(resp.status_code, _detalle(resp))
     return resp.json() if resp.content else None
