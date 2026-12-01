@@ -21,6 +21,14 @@ class User(SQLModel, table=True):
             "password_hash IS NOT NULL OR google_sub IS NOT NULL",
             name="ck_users_tiene_credencial",
         ),
+        # Una solicitud de rol solo tiene sentido en quien AÚN no tiene el rol:
+        # solo se puede pedir ser técnico y solo lo pide un lector. Con esta
+        # restricción es imposible que quede una solicitud huérfana (por
+        # ejemplo, de alguien que ya es admin), aunque falle algún código.
+        sa.CheckConstraint(
+            "requested_role IS NULL OR (requested_role = 'tecnico' AND role = 'lector')",
+            name="ck_users_solicitud_rol",
+        ),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -48,5 +56,14 @@ class User(SQLModel, table=True):
     google_sub: str | None = Field(default=None, unique=True, index=True)
 
     role: str
+
+    # «Quiero ser técnico»: lo marca la persona al registrarse y SOLO es un aviso
+    # para el administrador; no concede ningún permiso (la decisión 30 sigue
+    # igual: toda cuenta nueva es lector hasta que un admin le sube el rol).
+    # Vacío = sin solicitud. Solo puede valer ``tecnico`` y solo en un lector
+    # (``ck_users_solicitud_rol``). Se cierra al subir el rol, al dar de baja
+    # o al descartarla; dejar al usuario como lector NO la cierra.
+    requested_role: str | None = Field(default=None)
+
     is_active: bool = Field(default=True)
     created_at: datetime = Field(default_factory=ahora_utc)
