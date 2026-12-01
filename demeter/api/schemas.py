@@ -235,6 +235,28 @@ class ParcelCreate(BaseModel):
         return self
 
 
+class ParcelDelete(BaseModel):
+    """Cuerpo de ``DELETE /api/parcels/{id}``: el nombre de la parcela, escrito para confirmar que se quiere
+    borrar para siempre (sin mirar mayúsculas ni espacios de los extremos)."""
+
+    confirm: str = Field(min_length=1, max_length=100)
+
+
+class ParcelFootprint(BaseModel):
+    """Lo que se perdería al borrar una parcela (``GET /api/parcels/{id}/delete-preview``)."""
+
+    parcel_id: int
+    name: str
+    sensors: int = 0
+    readings: int = 0
+    alerts: int = 0
+    irrigations: int = 0
+    elements: int = 0
+    zones: int = 0
+    tanks: int = 0
+    transactions: int = 0
+
+
 class ParcelUpdate(BaseModel):
     """Cuerpo de ``PATCH /api/parcels/{id}`` (solo admin). Dar de baja no borra nada.
 

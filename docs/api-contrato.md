@@ -40,7 +40,7 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 - m², litros, euros. Ids de sensor en texto (`"t001"`); el resto, enteros.
 - Errores: 401 sin token/credenciales, 403 sin permiso, 404 no existe, 409 conflicto con el estado
   (p. ej. editar una parcela dada de baja), 422 datos inválidos, 503 BD sin preparar.
-- Dar de baja es **desactivar, no borrar**. Una parcela de baja solo la ve un admin (al resto le da
+- Dar de baja es **desactivar, no borrar**. La única excepción es eliminar una parcela a propósito (`DELETE /api/parcels/{id}`, escribiendo su nombre): eso sí borra todo y no se deshace. Una parcela de baja solo la ve un admin (al resto le da
   404) y al desactivarla se desactivan todos sus sensores; al reactivarla se reactivan todos.
 
 ## Endpoints
@@ -70,6 +70,8 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | GET `/api/parcels` · `/api/parcels/{id}` | lector | Parcelas (`?include_inactive=true` solo admin) |
 | POST `/api/parcels` | tecnico | **Añadir parcela**: `{"name", "location", "crop", "boundary"?, "latitude"?, "longitude"?}` → 201 con la parcela (activa, propietario = quien la crea). **El centro y los m² los calcula el servidor** del contorno (centro de masas); con contorno, un centro enviado se ignora. Sin contorno hay que dar `latitude` y `longitude`. No crea sensores ni depósitos. 409 si ya tienes una parcela **activa** con ese nombre (sin mirar mayúsculas ni espacios de más; una de baja libera el nombre); 422 si falta el contorno y el centro, el contorno no encierra superficie o los datos no valen; 403 si eres lector |
 | PATCH `/api/parcels/{id}` | admin | Dar de baja o reactivar (`{"is_active": false}`), con todos sus sensores. Reactivar da 409 si ya usas ese nombre en otra parcela activa. **409** al reactivarla si otra parcela activa del mismo propietario ya usa su nombre |
+| GET `/api/parcels/{id}/delete-preview` | tecnico (propietario) · admin | Qué se perdería al eliminarla: `sensors`, `readings`, `alerts`, `irrigations`, `elements`, `zones`, `tanks`, `transactions`, y su `name` (para la confirmación) |
+| DELETE `/api/parcels/{id}` | tecnico (propietario) · admin | **Elimina la parcela para siempre**, con sus sensores, lecturas, alertas, riegos, zonas, depósitos, elementos del terreno (gemelo incluido) y movimientos, en una transacción. **No se puede deshacer** (lo reversible es la baja, `PATCH`). Cuerpo `{"confirm": "<nombre de la parcela>"}` (sin mirar mayúsculas): si no coincide, 422. Un técnico solo puede eliminar las suyas (403); un admin, cualquiera, también de baja. 204 |
 | PUT `/api/parcels/{id}/boundary` | tecnico | Contorno dibujado (calcula m²). 409 si está de baja; 422 si el contorno no es válido o el repositorio lo rechaza (contorno y superficie van juntos, rangos) |
 | GET `/api/parcels/{id}/sensors` | lector | Sensores (los de baja solo los ve admin o tecnico) |
 | PATCH `/api/sensors/{id}` | tecnico (admin y técnico; el lector recibe 403) | Umbrales / colocar en el mapa / activar. Solo cambia lo enviado; `null` vacía el campo; el mínimo debe ser menor que el máximo |

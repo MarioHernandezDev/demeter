@@ -35,6 +35,7 @@ ADMIN = {
     ("POST", "/api/users/{user_id}/password-reset"),
 }
 EDITOR = {
+    ("DELETE", "/api/parcels/{parcel_id}"), ("GET", "/api/parcels/{parcel_id}/delete-preview"),
     ("POST", "/api/parcels"), ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
     ("POST", "/api/gemelo/detectar"), ("POST", "/api/gemelo/ajustar"),
     ("PUT", "/api/parcels/{parcel_id}/terreno"),
@@ -128,7 +129,7 @@ def test_la_ingesta_no_acepta_un_token_de_usuario(method, path):
     assert call(method, path, auth("admin")).status_code == 401
 
 
-@pytest.mark.parametrize("method,path", [r for r in all_routes() if r[0] == "GET" and r not in PUBLIC | ADMIN])
+@pytest.mark.parametrize("method,path", [r for r in all_routes() if r[0] == "GET" and r not in PUBLIC | ADMIN | EDITOR])
 def test_un_lector_puede_leer_todo_lo_que_es_de_lectura(method, path):
     # 404: ese id no existe (o no hay MDT02); 503: clima sin internet; 502: IGN sin internet;
     # 422 solo en el gemelo 3D: la parcela del seed no tiene un contorno que sirva para hacerlo

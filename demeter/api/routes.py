@@ -648,6 +648,39 @@ def get_parcel(parcel_id: int, user: s.User = ANY):
     return _visible_parcel(parcel_id, user)[0]
 
 
+def _deletable_parcel(parcel_id: int, user: s.User) -> s.ParcelDetail:
+    """La parcela, si ``user`` puede borrarla: un admin cualquiera; un técnico, solo las suyas."""
+    parcel, _ = _visible_parcel(parcel_id, user)
+    if user.role == "admin":
+        return parcel
+    if user.role == "tecnico" and repo.parcel_owner(parcel_id) == user.id:
+        return parcel
+    raise HTTPException(403, "Solo un admin o el técnico propietario puede eliminar esta parcela")
+
+
+@router.get("/parcels/{parcel_id}/delete-preview", response_model=s.ParcelFootprint, tags=["parcelas"])
+def parcel_delete_preview(parcel_id: int, user: s.User = EDITOR):
+    """Qué se borraría con ``DELETE /parcels/{id}``: para enseñarlo en la confirmación."""
+    parcel = _deletable_parcel(parcel_id, user)
+    return s.ParcelFootprint(parcel_id=parcel_id, name=parcel.name, **repo.parcel_footprint(parcel_id))
+
+
+@router.delete("/parcels/{parcel_id}", status_code=204, tags=["parcelas"])
+def delete_parcel(parcel_id: int, body: s.ParcelDelete, user: s.User = EDITOR):
+    """Elimina una parcela **para siempre**, con sus sensores, lecturas, alertas, riegos, zonas,
+    depósitos, elementos del terreno y movimientos. **No se puede deshacer** (para algo reversible,
+    la baja: ``PATCH /parcels/{id}``).
+
+    - Un admin puede borrar cualquiera (también las dadas de baja); un técnico, solo las suyas (403).
+    - ``confirm`` tiene que ser el nombre de la parcela (422 si no coincide): evita borrar la que no es.
+    """
+    parcel = _deletable_parcel(parcel_id, user)
+    if body.confirm.strip().casefold() != parcel.name.strip().casefold():
+        raise HTTPException(422, "Para eliminarla escribe exactamente el nombre de la parcela")
+    if not repo.delete_parcel(parcel_id):
+        raise HTTPException(404, "Parcela no encontrada")
+
+
 @router.patch("/parcels/{parcel_id}", response_model=s.Parcel, tags=["parcelas"])
 def update_parcel(parcel_id: int, body: s.ParcelUpdate, _: s.User = ADMIN):
     """Da de baja o reactiva una parcela y, con ella, todos sus sensores.
