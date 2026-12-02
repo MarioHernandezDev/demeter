@@ -121,6 +121,7 @@ def _parcel(row: Parcel) -> s.Parcel:
         longitude=row.longitude,
         area_m2=row.area_m2,
         is_active=row.is_active,
+        water_source=row.water_source or "deposito",
     )
 
 
@@ -910,6 +911,83 @@ def _tanks(session: Session, parcel_id: int) -> list[s.Tank]:
             longitude=row.longitude,
         ))
     return tanks
+
+
+def set_water_source(parcel_id: int, source: str) -> None:
+    """Cambia de dónde sale el agua de la parcela (``deposito`` o ``red``). ``NotFoundError`` si no existe."""
+    if source not in ("deposito", "red"):
+        raise ValueError(f"Origen del agua desconocido: {source}")
+    with conexion.open_session() as session:
+        row = session.get(Parcel, parcel_id)
+        if row is None:
+            raise NotFoundError(f"La parcela {parcel_id} no existe")
+        row.water_source = source
+        session.commit()
+
+
+def _check_level_sensor(session: Session, parcel_id: int, sensor_id: str | None) -> None:
+    # El sensor de un depósito tiene que ser de nivel y de la misma parcela.
+    if sensor_id is None:
+        return
+    sensor = session.get(Sensor, sensor_id)
+    if sensor is None or sensor.parcel_id != parcel_id or sensor.type != "nivel_deposito":
+        raise ValueError(f"{sensor_id} no es un sensor de nivel de depósito de esta parcela")
+
+
+def _tank(session: Session, tank_id: int) -> s.Tank:
+    row = session.get(Tank, tank_id)
+    return next(t for t in _tanks(session, row.parcel_id) if t.id == tank_id)
+
+
+def create_tank(parcel_id: int, body: s.TankCreate) -> s.Tank:
+    """Da de alta un depósito con su capacidad. Parcela inexistente: ``NotFoundError``; sensor que
+    no es de nivel o de otra parcela: ``ValueError``."""
+    with conexion.open_session() as session:
+        _require_parcel(session, parcel_id)
+        _check_level_sensor(session, parcel_id, body.level_sensor_id)
+        row = Tank(parcel_id=parcel_id, name=body.name.strip() or "Depósito", capacity_l=body.capacity_l,
+                   latitude=body.latitude, longitude=body.longitude, level_sensor_id=body.level_sensor_id)
+        session.add(row)
+        session.commit()
+        return _tank(session, row.id)
+
+
+def tank_parcel(tank_id: int) -> int | None:
+    """La parcela del depósito, o ``None`` si no existe."""
+    with conexion.open_session() as session:
+        row = session.get(Tank, tank_id)
+        return row.parcel_id if row else None
+
+
+def update_tank(tank_id: int, changes: dict) -> s.Tank | None:
+    """Cambia SOLO los campos que vienen en ``changes`` (como ``update_sensor``). ``None`` si no existe."""
+    unknown = set(changes) - {"name", "capacity_l", "latitude", "longitude", "level_sensor_id"}
+    if unknown:
+        raise ValueError(f"Campos no editables en un depósito: {sorted(unknown)}")
+    for campo in ("name", "capacity_l"):
+        if campo in changes and changes[campo] is None:
+            raise ValueError(f"{campo} no puede quedar vacío")
+    with conexion.open_session() as session:
+        row = session.get(Tank, tank_id)
+        if row is None:
+            return None
+        if "level_sensor_id" in changes:
+            _check_level_sensor(session, row.parcel_id, changes["level_sensor_id"])
+        for field, value in changes.items():
+            setattr(row, field, value.strip() if field == "name" else value)
+        session.commit()
+        return _tank(session, tank_id)
+
+
+def delete_tank(tank_id: int) -> bool:
+    """Quita un depósito (no tiene historial propio: el nivel es del sensor, que se queda)."""
+    with conexion.open_session() as session:
+        row = session.get(Tank, tank_id)
+        if row is None:
+            return False
+        session.delete(row)
+        session.commit()
+        return True
 
 
 def tanks(parcel_id: int) -> list[s.Tank]:

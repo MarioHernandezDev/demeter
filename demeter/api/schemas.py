@@ -31,6 +31,7 @@ SensorType = Literal[
 AlertType = Literal["LOW", "HIGH", "OFFLINE"]
 SensorStatus = Literal["ok", "LOW", "HIGH", "offline", "sin_datos"]
 ZoneType = Literal["crop", "no_crop"]
+WaterSource = Literal["deposito", "red"]  # depósito o balsa propios, o agua de red (pública o regantes)
 # ``wall``: muro de bancal (LineString, ``height_m`` = su altura). Lo guarda el gemelo digital junto con
 # los ``terrace`` (Polygon, ``height_m`` = cota de la plataforma sobre el bancal más bajo).
 # ``greenhouse``: invernadero (Polygon, ``height_m`` = altura a la cumbrera, ``subtype`` = su tipo) y
@@ -210,6 +211,7 @@ class Parcel(BaseModel):
     longitude: Optional[float] = None
     area_m2: Optional[float] = None
     is_active: bool = True  # False = dada de baja (solo la ve un admin)
+    water_source: WaterSource = "deposito"  # de dónde sale el agua de riego
 
 
 class ParcelCreate(BaseModel):
@@ -245,6 +247,12 @@ class ParcelUpdate(BaseModel):
     """
 
     is_active: bool
+
+
+class WaterSourceUpdate(BaseModel):
+    """Cuerpo de ``PATCH /api/parcels/{id}/water-source``."""
+
+    water_source: WaterSource
 
 
 class ParcelDetail(Parcel):
@@ -544,6 +552,27 @@ class WaterShare(BaseModel):
     reason: str = ""
 
 
+class TankCreate(BaseModel):
+    """Cuerpo de ``POST /api/parcels/{id}/tanks``: un depósito o balsa con su tamaño."""
+
+    name: str = Field(default="Depósito", min_length=1, max_length=60)
+    capacity_l: float = Field(gt=0, le=100_000_000, allow_inf_nan=False)  # hasta 100 000 m³ (una balsa grande)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    level_sensor_id: Optional[str] = None  # su sensor «Nivel de depósito» (``d004``), de la misma parcela
+
+
+class TankUpdate(BaseModel):
+    """Cuerpo de ``PATCH /api/tanks/{id}``. Solo se cambian los campos enviados; ``level_sensor_id``
+    a ``null`` lo deja sin sensor."""
+
+    name: Optional[str] = Field(default=None, min_length=1, max_length=60)
+    capacity_l: Optional[float] = Field(default=None, gt=0, le=100_000_000, allow_inf_nan=False)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    level_sensor_id: Optional[str] = None
+
+
 class WaterSummary(BaseModel):
     """Agua disponible de una parcela. ``GET /api/parcels/{id}/water``."""
 
@@ -553,6 +582,7 @@ class WaterSummary(BaseModel):
     level_pct: float
     tanks: list[Tank] = Field(default_factory=list)
     distribution: list[WaterShare] = Field(default_factory=list)  # propuesta de reparto
+    water_source: WaterSource = "deposito"  # con ``red`` no hay límite de agua guardada
 
 
 class DashboardSummary(BaseModel):

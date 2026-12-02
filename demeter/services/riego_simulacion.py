@@ -66,6 +66,7 @@ def simulate(
     available_l: float,
     capacity_l: float,
     flow_l_min: float = DEFAULT_FLOW_L_MIN,
+    agua_red: bool = False,
 ) -> Simulation:
     """Qué pasa si se riega ``minutes`` una zona de ``area_m2``. ``ValueError`` con datos imposibles."""
     if not (0 < minutes <= MAX_MINUTES):
@@ -91,8 +92,9 @@ def simulate(
         needed_mm = missing / 100.0 * depth / APPLICATION_EFFICIENCY
         suggested = math.ceil(needed_mm * area_m2 / flow_l_min)
 
-    enough = liters <= available_l + 1e-9
-    tank_after = max(0.0, available_l - liters)
+    # Con agua de red (pública o de regantes) no hay depósito que se vacíe: siempre hay agua.
+    enough = agua_red or liters <= available_l + 1e-9
+    tank_after = available_l if agua_red else max(0.0, available_l - liters)
 
     warnings: list[str] = []
     if moisture_before is None:
@@ -103,6 +105,8 @@ def simulate(
         )
     if after is not None and moisture_before is not None and after >= 100.0 and moisture_before + gain > 100.0:
         warnings.append("La estimación llega a saturación (100 %): el agua sobrante se perdería.")
+    if agua_red:
+        warnings.append("Agua de red: no se descuenta de ningún depósito; comprueba tu turno o el contador.")
     if not enough:
         warnings.append(
             f"No hay agua para tanto tiempo: pides {liters:.0f} L y hay {available_l:.0f} L en los depósitos."

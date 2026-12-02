@@ -49,4 +49,9 @@ class Parcel(SQLModel, table=True):
     # historial de sensores y lecturas de esa parcela.
     is_active: bool = Field(default=True)
 
+    # De dónde sale el agua de riego (fase 9b): ``deposito`` (depósito o balsa propios: los litros
+    # que quedan los dice el sensor de nivel) o ``red`` (agua pública o comunidad de regantes, sin
+    # depósito: no se limita el riego por agua guardada).
+    water_source: str = Field(default="deposito")
+
     created_at: datetime = Field(default_factory=ahora_utc)
