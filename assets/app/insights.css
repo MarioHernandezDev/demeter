@@ -1,0 +1,77 @@
+/* Página de Insights (/insights?parcela=ID, #6 e idea #58).
+   Va sobre parcela.css y usa las variables --dm-* de demeter/theme.py (con su versión oscura en
+   assets/proto/tema.css). Todo acotado con el prefijo .in- para no tocar otras pantallas. */
+
+.in .sec { gap: 16px; }
+.in-nota { margin: 0; font-size: 13px; color: var(--dm-tinta-suave); }
+.in-cifra { margin: 0; font: 500 clamp(26px, 3vw, 38px)/1.05 var(--dm-fuente-sans); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+
+/* ---- tonos (riego, alerta, lluvia…) */
+.in-tono--riego .in-riego__t, .in-tono--alerta .in-g__aviso, .in-tono--alerta .in-cifra { color: var(--dm-acento); }
+.in-tono--lluvia .in-riego__t { color: var(--dm-ok-texto, var(--dm-ok)); }
+.in-tono--ok .in-cifra { color: var(--dm-ok-texto, var(--dm-ok)); }
+
+/* ---- 1. riego */
+.in-riego { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; padding: 22px; }
+.in-riego__consejo { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.in-riego__t { margin: 0; font: 500 clamp(24px, 2.6vw, 32px)/1.1 var(--dm-fuente-sans); letter-spacing: -.02em; }
+.in-riego__txt { margin: 0; line-height: 1.5; max-width: 60ch; }
+.in-factores { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin: 0; align-content: start; }
+.in-factor { display: grid; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--dm-papel-2); }
+.in-factor dt { font-size: 12px; color: var(--dm-tinta-suave); }
+.in-factor dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---- tablas */
+.in-tabla__caja { overflow-x: auto; }
+.in-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.in-tabla th { text-align: left; font: 11px var(--dm-fuente-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--dm-tinta-suave); font-weight: 500; padding: 8px 10px; border-bottom: 1px solid var(--dm-linea); }
+.in-tabla td { padding: 10px; border-bottom: 1px solid var(--dm-linea); vertical-align: top; }
+.in-tabla .mono { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.in-razon { color: var(--dm-tinta-suave); min-width: 22ch; }
+
+/* ---- 2. gráficas de predicción */
+.in-graficas { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.in-g { display: grid; gap: 10px; padding: 16px; min-width: 0; }
+.in-g__h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.in-g__h b { display: block; font-size: 15px; }
+.in-g__h small { color: var(--dm-tinta-suave); font-size: 12px; }
+.in-g__tend { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.in-g__svg { width: 100%; height: 110px; display: block; overflow: visible; }
+.in-g__banda { fill: color-mix(in srgb, var(--dm-tinta) 12%, transparent); stroke: none; }
+.in-g__linea { fill: none; stroke: var(--dm-tinta); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.in-g__umbral { stroke: var(--dm-acento); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.in-g__cruce { fill: var(--dm-acento); stroke: var(--dm-papel-2); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.in-g__eje { display: flex; justify-content: space-between; font-size: 12px; color: var(--dm-tinta-suave); }
+.in-g__aviso { margin: 0; font-size: 14px; }
+
+/* ---- 3. cobertura de sensores */
+.in-cob { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; padding: 22px; align-items: center; }
+.in-cob__fila { display: flex; justify-content: space-between; font-size: 14px; margin-top: 8px; }
+.in-cob__barra, .in-cat__barra { height: 8px; border-radius: 4px; background: var(--dm-linea); overflow: hidden; margin-top: 6px; }
+.in-cob__barra i, .in-cat__barra i { display: block; height: 100%; border-radius: 4px; background: var(--dm-tinta-suave); }
+.in-cob__barra--prop i, .in-cat__barra--ingreso i { background: var(--dm-ok); }
+.in-cat__barra--gasto i { background: var(--dm-acento); }
+
+/* ---- 4. economía */
+.in-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.in-seg__b { height: 30px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--dm-linea); background: transparent; color: inherit; font: 13px var(--dm-fuente-sans); cursor: pointer; }
+.in-seg__b[aria-pressed="true"] { background: var(--dm-tinta); color: var(--dm-papel-2); border-color: var(--dm-tinta); }
+.in-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.in-kpi { display: grid; gap: 8px; padding: 18px; align-content: start; }
+.in-eco { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+.in-cats { list-style: none; margin: 0; padding: 18px; display: grid; gap: 12px; }
+.in-cat { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; font-size: 14px; }
+.in-cat .in-cat__barra { grid-column: 1 / -1; }
+.in-imp { text-align: right; }
+.in-imp--ingreso { color: var(--dm-ok-texto, var(--dm-ok)); }
+.in-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; padding: 18px; align-items: end; }
+.in-campo { display: grid; gap: 4px; font-size: 13px; color: var(--dm-tinta-suave); }
+.in-campo input, .in-campo select { height: 38px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--dm-linea); background: var(--dm-papel-2); color: var(--dm-tinta); font: 15px var(--dm-fuente-sans); min-width: 0; }
+.in-form__botones { display: flex; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 760px) {
+  .in-riego, .in-cob, .in-eco { grid-template-columns: 1fr; }
+  .in-kpis { grid-template-columns: 1fr; }
+  .in-factores { grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .in * { transition: none !important; } }
