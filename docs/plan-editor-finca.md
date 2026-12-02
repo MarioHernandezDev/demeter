@@ -199,7 +199,7 @@ Commits:
 3. `feat(gemelo): sensores en 3D con su valor en directo`
 4. `test(api): alta de sensores, códigos únicos, permisos y parcela de baja`
 
-### Fase 9b · De dónde sale el agua: depósito o red
+### Fase 9b · De dónde sale el agua: depósito o red ✅
 
 En la Costa Tropical el agua de riego llega de dos formas: de un **depósito o balsa** propios (y entonces
 importa cuántos litros quedan) o **directamente de la red** (agua pública o comunidad de regantes, por
