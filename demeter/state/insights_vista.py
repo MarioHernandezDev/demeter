@@ -90,6 +90,10 @@ def grafica_prediccion(pred: dict[str, Any], sensor: dict[str, Any], ahora: date
             dia = "hoy" if cuando.date() == hoy else "mañana" if cuando.date() == hoy + timedelta(days=1) else f"el {cuando.day}/{cuando.month}"
         aviso = f"Se espera {lado} {dia} a las {hora(cruce['at'])} ({num(cruce['value'], dec)} {unidad})".replace("  ", " ")
         tono = "alerta"
+    elif low is not None and vals[0] < low:
+        aviso, tono = f"Ya está por debajo de su mínimo ({num(low, dec)} {unidad}): mira sus avisos", "alerta"
+    elif high is not None and vals[0] > high:
+        aviso, tono = f"Ya está por encima de su máximo ({num(high, dec)} {unidad}): mira sus avisos", "alerta"
     else:
         aviso, tono = "No se espera que salga de su margen en 24 h", "ok"
     return {

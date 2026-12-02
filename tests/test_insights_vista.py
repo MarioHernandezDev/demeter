@@ -47,6 +47,11 @@ def test_cruce_de_umbral_se_marca_y_se_cuenta():
     assert "por debajo de su mínimo hoy a las 18:00" in g["aviso"]  # 17:00 UTC = 18:00 en Madrid
 
 
+def test_si_ya_esta_fuera_de_margen_lo_dice():
+    g = grafica_prediccion(prediccion([22 - i * 0.5 for i in range(24)]), SENSOR, T0)  # mínimo 25
+    assert g["tono"] == "alerta" and g["aviso"].startswith("Ya está por debajo de su mínimo (25 %)")
+
+
 def test_sin_puntos_avisa():
     g = grafica_prediccion({"points": []}, SENSOR, T0)
     assert not g["hay"] and "Sin datos" in g["aviso"]
