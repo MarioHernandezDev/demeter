@@ -16,6 +16,7 @@ from demeter.components.gemelo3d import gemelo3d
 from demeter.components.layout import layout
 from demeter.pages.parcela_nueva import CHECK, HOJA, _icono
 from demeter.pages.parcelas import FUENTES
+from demeter.services.catalogo_finca import CATEGORIAS
 from demeter.state.auth import AuthState
 from demeter.state.editar_finca import EditarFincaState as S
 
@@ -23,10 +24,17 @@ HOJA_FINCA = "/gemelo/finca.css"
 
 
 def _tarjeta(t: rx.Var) -> rx.Component:
+    activo = t["activo"] != ""
     return rx.el.button(
-        rx.el.b(t["titulo"]), rx.el.small(t["texto"]),
-        type="button", on_click=S.elegir_tarjeta(t["clave"]),
-        aria_pressed=rx.cond(S.tarjeta == t["clave"], "true", "false"), class_name="pn-agua__opcion ef-tarjeta",
+        rx.html(t["icono"], class_name="ef-tarjeta__dibujo"),
+        rx.el.span(
+            rx.el.b(t["titulo"]),
+            rx.el.small(rx.cond(activo, t["texto"], t["fase"])),
+            class_name="ef-tarjeta__txt",
+        ),
+        type="button", on_click=S.elegir_tarjeta(t["clave"]), disabled=~activo,
+        title=rx.cond(activo, t["texto"], "Llega con la " + t["fase"].to(str).lower()),
+        aria_pressed=rx.cond(S.tarjeta == t["clave"], "true", "false"), class_name="ef-tarjeta",
     )
 
 
@@ -34,6 +42,11 @@ def _grupo(nombre: str) -> rx.Component:
     return rx.el.section(
         rx.el.h3(nombre),
         rx.el.div(rx.foreach(S.catalogo, lambda t: rx.cond(t["grupo"] == nombre, _tarjeta(t))), class_name="ef-tarjetas"),
+        rx.cond(
+            (nombre == "Plantación") & (S.cultivo_tarjeta != "") & (S.n_arboles > 0),
+            rx.el.button("Pasar todos los árboles a ", S.cultivo_tarjeta, type="button", on_click=S.cultivo_a_todos,
+                         class_name="pn-btn pn-btn--linea pn-btn--mini ef-todos"),
+        ),
         class_name="ef-grupo",
     )
 
@@ -72,8 +85,7 @@ def _panel() -> rx.Component:
                 class_name="pn-datos",
             ),
             _elegido(),
-            _grupo("Árboles"),
-            _grupo("Zonas"),
+            *[_grupo(c) for c in CATEGORIAS],
             rx.cond(S.fallo != "", rx.el.div(
                 rx.el.p(S.fallo),
                 rx.el.button("Reintentar", type="button", on_click=S.guardar, class_name="pn-btn pn-btn--linea pn-btn--mini"),

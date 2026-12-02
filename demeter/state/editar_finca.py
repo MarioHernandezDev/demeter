@@ -17,18 +17,16 @@ import math
 import reflex as rx
 
 from demeter.api.geo import forma_medidas
+from demeter.services.catalogo_finca import ELEMENTOS
 from demeter.state import api
 from demeter.state.auth import AuthState
 from demeter.state.parcela_nueva import (
-    CULTIVOS_ZONA, ROLES_EDITORES, TIMEOUT_DETECCION_S, TIPOS_ELEMENTOS, TIPOS_ZONA, anadir_arboles,
+    ROLES_EDITORES, TIMEOUT_DETECCION_S, TIPOS_ELEMENTOS, TIPOS_ZONA, anadir_arboles, con_cultivo,
     cuerpo_elementos, cuerpo_zonas, cultivo_por_defecto, zonas_como_elementos,
 )
 
-# Catálogo de esta fase: clave «tree:<cultivo>» o «zone:<tipo>» → (título, texto). Los dibujitos, en la fase 4.
-CATALOGO = {
-    **{f"tree:{c}": (c.capitalize(), "Un árbol donde toques") for c in CULTIVOS_ZONA["arboles"]},
-    **{f"zone:{t}": (v[0], f"Zona de 20 × 20 m · {v[1]}") for t, v in TIPOS_ZONA.items()},
-}
+# Lo que ya se puede colocar aquí (services/catalogo_finca.py): clave «tree:<cultivo>» o «zone:<tipo>» → (nombre, texto)
+CATALOGO = {e["clave"]: (e["nombre"], e["descripcion"]) for e in ELEMENTOS if e["activo"]}
 LADO_ZONA_M = 20.0  # una zona nueva sale cuadrada; su forma fina se ajusta en el 2D
 RADIO_ELEGIR_M = 2.5  # tocar a menos de esto de un árbol lo elige
 
@@ -129,8 +127,14 @@ class EditarFincaState(rx.State):
 
     @rx.var
     def catalogo(self) -> list[dict[str, str]]:
-        return [{"clave": k, "titulo": t, "texto": x, "grupo": "Árboles" if k.startswith("tree") else "Zonas"}
-                for k, (t, x) in CATALOGO.items()]
+        """Todas las tarjetas; las que aún no se colocan aquí van con la fase que las trae."""
+        return [{"clave": e["clave"], "titulo": e["nombre"], "texto": e["descripcion"], "grupo": e["categoria"],
+                 "icono": e["icono"], "activo": "si" if e["activo"] else "", "fase": e["fase"]} for e in ELEMENTOS]
+
+    @rx.var
+    def cultivo_tarjeta(self) -> str:
+        """El cultivo de la tarjeta de árbol elegida (para «Pasar todos los árboles a…»)."""
+        return self.tarjeta.split(":", 1)[1] if self.tarjeta.startswith("tree:") else ""
 
     @rx.var
     def marca(self) -> list[float]:
@@ -220,6 +224,16 @@ class EditarFincaState(rx.State):
             self.cambios = True
             return None
         self.elegido = elemento_en(self.elementos, lon, lat)
+        return None
+
+    @rx.event
+    def cultivo_a_todos(self):
+        """Todos los árboles pasan al cultivo de la tarjeta elegida (``con_cultivo``)."""
+        c = self.cultivo_tarjeta
+        if c and self.n_arboles:
+            self.elementos = con_cultivo(self.elementos, c)
+            self.cambios = True
+            return rx.toast.success(f"Todos los árboles son ahora {c}")
         return None
 
     @rx.event
