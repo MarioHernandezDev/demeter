@@ -257,3 +257,31 @@ def test_anadir_arboles_no_toca_otros_elementos():
     tubo = {"type": "pipe", "geometry": {"type": "LineString", "coordinates": [[LON0, LAT0], [LON0 + 0.001, LAT0]]}}
     nueva, n = anadir_arboles([tubo], [[LON0, LAT0]], "")
     assert n == 1 and nueva[0] == tubo and nueva[1]["subtype"] is None
+
+
+# ---------------------------------------------------------------- sensores a mano (fase 9)
+from demeter.state.parcela_nueva import plan_sensores, sensores_como_elementos  # noqa: E402
+
+
+def _sensor(codigo, lon, lat, tipo="humedad_suelo"):
+    e = {"type": "sensor", "subtype": tipo, "geometry": {"type": "Point", "coordinates": [lon, lat]}}
+    return {**e, "id": codigo} if codigo else e
+
+
+def test_sensores_de_la_api_al_editor():
+    api = [{"id": "h001", "type": "humedad_suelo", "latitude": 36.7, "longitude": -3.5, "is_active": True},
+           {"id": "t001", "type": "temperatura", "latitude": None, "longitude": None, "is_active": True},
+           {"id": "a001", "type": "humedad_ambiente", "latitude": 36.7, "longitude": -3.5, "is_active": False}]
+    assert sensores_como_elementos(api) == [_sensor("h001", -3.5, 36.7) | {"height_m": None}]
+
+
+def test_plan_sensores_altas_movidos_y_bajas():
+    guardados = {"h001": [-3.5, 36.7], "h002": [-3.51, 36.71], "t001": [-3.52, 36.72]}
+    elementos = [
+        {"type": "tree", "geometry": {"type": "Point", "coordinates": [-3.5, 36.7]}},
+        _sensor("h001", -3.5, 36.7),  # igual: nada
+        _sensor("h002", -3.515, 36.71),  # movido
+        _sensor(None, -3.53, 36.73, "temperatura"),  # nuevo
+    ]
+    assert plan_sensores(elementos, guardados) == {"nuevos": [3], "movidos": [("h002", -3.515, 36.71)], "quitados": ["t001"]}
+    assert plan_sensores([], {}) == {"nuevos": [], "movidos": [], "quitados": []}

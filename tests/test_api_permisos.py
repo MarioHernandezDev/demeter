@@ -38,6 +38,7 @@ EDITOR = {
     ("POST", "/api/parcels"), ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
     ("POST", "/api/gemelo/detectar"), ("POST", "/api/gemelo/ajustar"), ("POST", "/api/gemelo/arboles"),
     ("PUT", "/api/parcels/{parcel_id}/terreno"),
+    ("POST", "/api/parcels/{parcel_id}/sensors"),
     ("PUT", "/api/parcels/{parcel_id}/elementos"),
     ("POST", "/api/parcels/{parcel_id}/zones"), ("POST", "/api/parcels/{parcel_id}/elements"),
     ("DELETE", "/api/elements/{element_id}"), ("POST", "/api/parcels/{parcel_id}/transactions"),
