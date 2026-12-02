@@ -1,0 +1,102 @@
+"""Chatbot de Demetreo (árbol de decisiones): que el árbol esté bien hecho y las frases con datos."""
+
+import pytest
+
+from demeter.services.chatbot import ARBOL, DATOS, INICIO, destinos, texto_dato
+
+
+def alcanzables():
+    vistos, pendientes = set(), [INICIO]
+    while pendientes:
+        n = pendientes.pop()
+        if n not in vistos:
+            vistos.add(n)
+            pendientes += destinos(ARBOL[n])
+    return vistos
+
+
+# ---------------------------------------------------------------- el árbol
+
+
+def test_todas_las_opciones_llevan_a_un_nodo_que_existe():
+    rotos = [(n, d) for n, nodo in ARBOL.items() for d in destinos(nodo) if d not in ARBOL]
+    assert rotos == []
+
+
+def test_no_hay_callejones_sin_salida():
+    assert [n for n, nodo in ARBOL.items() if not nodo.opciones] == []
+
+
+def test_desde_cualquier_nodo_se_vuelve_al_principio():
+    for nombre in ARBOL:
+        vistos, pendientes = set(), [nombre]
+        while pendientes:
+            n = pendientes.pop()
+            if n not in vistos:
+                vistos.add(n)
+                pendientes += destinos(ARBOL[n])
+        assert INICIO in vistos, nombre
+
+
+def test_todos_los_nodos_se_pueden_alcanzar():
+    assert alcanzables() == set(ARBOL)
+
+
+def test_datos_y_enlaces_validos():
+    for nombre, nodo in ARBOL.items():
+        assert nodo.dato is None or nodo.dato in DATOS, nombre
+        assert nodo.enlace is None or nodo.enlace[1].startswith("/"), nombre
+        assert nodo.texto.strip(), nombre
+
+
+def test_los_consejos_son_los_de_la_guia():
+    nodo = ARBOL["aviso_suelo_seco"]
+    assert nodo.pasos and "Riega hoy" in " ".join(nodo.pasos)
+    assert "{" not in nodo.texto and all("{" not in p for p in nodo.pasos)  # plantillas rellenas
+    assert ARBOL["aviso_sin_senal"].animo == "perdido"
+
+
+def test_menu_de_inicio_no_es_eterno():
+    assert 3 <= len(ARBOL[INICIO].opciones) <= 6  # pocas opciones, fáciles de leer en el móvil
+
+
+# ---------------------------------------------------------------- frases con datos
+
+
+def test_sin_datos_lo_dice():
+    for dato in DATOS:
+        assert "no consigo" in texto_dato(dato, None)
+
+
+def test_riego_usa_el_resumen_del_consejo():
+    assert texto_dato("riego", {"summary": "Regar 2.000 L a las 07:00."}) == "Regar 2.000 L a las 07:00."
+
+
+def test_agua_suma_y_detalla_los_depositos():
+    t = texto_dato("agua", {"available_l": 14150, "tanks": [
+        {"name": "Balsa norte", "available_l": 12400, "level_pct": 62},
+        {"name": "Depósito sur", "available_l": 1750, "level_pct": 35}]})
+    assert t.startswith("14.150 litros") and "Balsa norte: 12.400 L (62 %)" in t
+    assert "no tiene depósitos" in texto_dato("agua", {"tanks": []})
+
+
+def test_alertas_solo_las_activas_y_como_mucho_tres():
+    alertas = [{"message": f"Aviso {i}", "resolved_at": None} for i in range(5)] + [
+        {"message": "Vieja", "resolved_at": "2026-12-01T10:00:00Z"}]
+    t = texto_dato("alertas", alertas)
+    assert t.startswith("Tienes 5 avisos") and "Aviso 2" in t and "Aviso 3" not in t and "y 2 más" in t
+    assert "Vieja" not in t
+    assert "Todo en orden" in texto_dato("alertas", [])
+
+
+@pytest.mark.parametrize("cruce,esperado", [(None, "Nada fuera de lo normal"),
+                                            ({"type": "LOW"}, "bajará de su mínimo")])
+def test_prediccion(cruce, esperado):
+    sensor = {"id": "h001", "type": "humedad_suelo"}
+    assert esperado in texto_dato("prediccion", [(sensor, {"crossing": cruce}), ({"id": "t1"}, None)])
+
+
+def test_economia():
+    assert texto_dato("economia", {"income": 2770, "expense": 535.15, "balance": 2234.85}) == \
+        "Ingresos 2.770,00 €, gastos 535,15 €: vas ganando 2.234,85 €."
+    assert "vas perdiendo" in texto_dato("economia", {"income": 0, "expense": 10, "balance": -10})
