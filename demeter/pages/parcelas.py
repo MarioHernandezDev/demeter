@@ -33,6 +33,7 @@ from demeter.components.layout import layout
 from demeter.components.mapa_parcelas import mapa_parcelas
 from demeter.state.auth import AuthState
 from demeter.state.parcelas import ParcelasState as S
+from demeter.state.parcelas_vista import PASOS_BIENVENIDA
 
 # Fuentes de la prueba tipográfica anterior. /parcelas ya usa las de la app (theme.py), pero el
 # asistente «Añadir parcela» (pages/parcela_nueva.py) las sigue cargando desde aquí.
@@ -1087,6 +1088,59 @@ def _guia() -> rx.Component:
     )
 
 
+def _bienvenida() -> rx.Component:
+    """El recorrido de bienvenida de Demetreo: el mismo bocadillo que la guía (así reutiliza su CSS, su foco y sus
+    animaciones de ``parcelas.js``, que no habla porque no lleva ``data-voz``). La zona que explica se resalta con
+    ``data-bienvenida`` en ``<main>``."""
+    b = S.bienvenida
+    return rx.el.section(
+        rx.el.div(
+            rx.el.div(
+                rx.el.span(b["etiqueta"], class_name="parc-guia__etq"),
+                rx.el.button(
+                    _ic("x"), type="button", on_click=S.cerrar_bienvenida, data_guia_boton="fin",
+                    aria_label="Cerrar la bienvenida", class_name="parc-icono parc-guia__x",
+                ),
+                class_name="parc-guia__cab",
+            ),
+            rx.el.div(
+                rx.el.h2(b["titulo"], class_name="parc-guia__nombre"),
+                rx.el.p(b["texto"], class_name="parc-guia__texto"),
+                class_name="parc-guia__cuerpo",
+                aria_live="polite",
+            ),
+            rx.el.div(
+                rx.el.ol(
+                    *[rx.el.li(class_name=rx.cond(S.bienvenida_paso == i, "is-activo", "")) for i in range(len(PASOS_BIENVENIDA))],
+                    class_name="parc-guia__puntos",
+                    aria_hidden="true",
+                ),
+                rx.el.button(
+                    _ic("izq"), type="button", on_click=S.bienvenida_anterior, disabled=b["primero"].to(bool),
+                    data_guia_boton="ant", aria_label="Paso anterior", class_name="parc-icono parc-guia__ant",
+                ),
+                rx.el.button(
+                    rx.el.span(rx.cond(b["ultimo"].to(bool), "Entendido", "Siguiente")),
+                    _ic("flecha"),
+                    type="button", on_click=S.bienvenida_siguiente, data_guia_boton="sig",
+                    class_name="parc-btn parc-btn--acento parc-btn--sm",
+                ),
+                class_name="parc-guia__pie",
+            ),
+            class_name="parc-guia__bocadillo",
+        ),
+        rx.el.div(class_name="parc-guia__demetreo", data_mascot_guia="", aria_hidden="true"),
+        rx.el.div(hidden=True, on_mount=rx.call_script(GUIA_TECLAS)),
+        id="parc-guia",
+        role="dialog",
+        aria_label="Bienvenida de Demetreo",
+        tab_index=-1,
+        data_paso=S.bienvenida_paso.to_string(),
+        data_animo="ok",
+        class_name="parc-guia parc-surf",
+    )
+
+
 # ---------------------------------------------------------------------------------------- panel izquierdo / hoja
 def _botones_hoja() -> rx.Component:
     """Un botón oculto por altura de la hoja: el script de arrastre (parcelas.js) pulsa el que toca al soltar
@@ -1164,11 +1218,12 @@ def parcelas() -> rx.Component:
             _capas(),
             _boton_hoy(),
             _cajon_hoy(),
-            rx.el.div(rx.cond(S.guia_activa, _guia(), rx.cond(S.seleccionada != 0, rx.fragment(), _demetreo())), _tira_panel(), class_name="parc-pie"),
+            rx.el.div(rx.cond(S.guia_activa, _guia(), rx.cond(S.bienvenida_activa, _bienvenida(), rx.cond(S.seleccionada != 0, rx.fragment(), _demetreo()))), _tira_panel(), class_name="parc-pie"),
             rx.el.div(hidden=True, on_mount=rx.call_script(TECLAS)),
             rx.el.div(hidden=True, on_mount=rx.call_script(ARRANQUE_MOV), on_unmount=rx.call_script(PARADA_MOV)),
             _botones_hoja(),
             id="top",
+            data_bienvenida=S.bienvenida_zona,  # parcelas.css resalta la zona que Demetreo explica
             data_guia=rx.cond(S.guia_activa, "1", "0"),  # mascota.js no saca su aviso de alerta en medio de la guía
             class_name=rx.cond(S.cajon_hoy, "parc parc-cajon-abierto", "parc"),
         ),

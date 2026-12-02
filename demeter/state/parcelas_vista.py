@@ -1004,6 +1004,33 @@ def fincas_guia(fincas: list[dict]) -> list[int]:
     return [f["id"] for f in ordenar(fincas) if f["activa"] and f["estado"] in ANIMO_GUIA]
 
 
+PASOS_BIENVENIDA = [
+    {"zona": "buscador", "titulo": "Busca tu finca",
+     "texto": "Escribe el nombre de una finca o de un cultivo y te llevo a ella. Pulsa / para ir directo al buscador."},
+    {"zona": "capas", "titulo": "Cambia lo que ves en el mapa",
+     "texto": "Con las capas el mapa pinta la humedad, los depósitos, el riego… Elige la que te interese."},
+    {"zona": "franja", "titulo": "Cómo estuvo cada finca",
+     "texto": "La franja de abajo enseña las últimas horas de cada finca. Con «Reproducir» las ves pasar en el mapa."},
+    {"zona": "hoy", "titulo": "Lo que toca hoy",
+     "texto": "«Hoy toca» junta en un sitio lo que hay que hacer hoy. Tacha lo que ya hayas hecho."},
+]
+
+
+def paso_bienvenida(i: int) -> dict[str, Any] | None:
+    """El paso ``i`` del recorrido de bienvenida de Demetreo, o ``None`` si ``i`` está fuera de rango."""
+    total = len(PASOS_BIENVENIDA)
+    if not 0 <= i < total:
+        return None
+    return {**PASOS_BIENVENIDA[i], "etiqueta": f"Paso {i + 1} de {total}", "primero": i == 0, "ultimo": i == total - 1}
+
+
+def entra_bienvenida(vista_previa: str, query: dict, guia_activa: bool) -> bool:
+    """¿Se abre la bienvenida al entrar? Siempre con ``?bienvenida=1``; si no, solo la primera vez y sin guía."""
+    if query.get("bienvenida") == "1":
+        return True
+    return vista_previa != "1" and "guia" not in query and not guia_activa
+
+
 def burbuja_guia(fincas: list[dict]) -> dict[str, Any]:
     """La burbuja de Demetreo sobre la franja de 24 h, que invita a empezar la guía.
 
