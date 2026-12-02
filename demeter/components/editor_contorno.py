@@ -8,7 +8,7 @@ Fase 1 del gemelo digital (``docs/plan-gemelo-digital.md``). El componente React
 - ``lugar``: el municipio o paraje de los datos.
 - ``on_contorno(datos)``: cada vez que cambia el dibujo, con ``boundary`` (GeoJSON ``[lon, lat]``
   o ``None`` si aún no vale), ``area_m2``, ``perimetro_m``, ``lado_max_m``, ``valido`` y ``motivo``.
-- ``on_vista(datos)``: al mover el mapa, con el ``zoom``.
+- ``on_vista(datos)``: al mover el mapa, con el ``zoom`` y el ``centro`` ``[lon, lat]``.
 
 En el paso ``"bancales"`` monta además el editor de muros (``assets/gemelo/muros.jsx``): recibe
 los muros que manda el estado (``muros`` + ``version``), deja revisarlos, dibujarlos y borrarlos,
@@ -32,6 +32,8 @@ class EditorContorno(rx.Component):
 
     paso: Var[str]
     lugar: Var[str]
+    forma: Var[list]  # modo manual: esquinas [lon, lat] que pasan a ser el contorno…
+    version_forma: Var[int]  # …cada vez que sube
     contorno: Var[dict]  # contorno de la parcela ya creada: el editor lo usa si se recarga la página
 
     # Paso «bancales» (fase 3, assets/gemelo/muros.jsx)

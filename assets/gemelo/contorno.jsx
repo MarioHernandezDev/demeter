@@ -165,6 +165,7 @@ const I = {
 // ------------------------------------------------------------------------------- componente
 export function EditorContorno({
   paso = "datos", onContorno, onVista,
+  forma = [], versionForma = 0, // modo manual (fase 2 del editor de fincas): al subir la versión, ese es el contorno
   lugar = "", // municipio o paraje de los datos: al entrar en «contorno» sin dibujo se centra ahí
   contorno = null, // contorno de la parcela ya creada (Polygon GeoJSON): el borrador se borró al crearla
   // paso «bancales» (fase 3): ver muros.jsx
@@ -290,7 +291,10 @@ export function EditorContorno({
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
     map.on("load", () => setListo(true));
-    const vista = () => cb.current.onVista?.({ zoom: Math.round(map.getZoom() * 10) / 10 });
+    const vista = () => {
+      const c = map.getCenter();
+      cb.current.onVista?.({ zoom: Math.round(map.getZoom() * 10) / 10, centro: [c.lng, c.lat] });
+    };
     map.on("moveend", vista);
     map.once("load", vista);
     mapa.current = map;
@@ -552,6 +556,12 @@ export function EditorContorno({
       map.fitBounds([[w, s], [e, n]], { padding: 40, maxZoom: 17 });
     } else map.flyTo({ center: [x.lon, x.lat], zoom: 16 });
   };
+  useEffect(() => {
+    if (!versionForma || forma.length < 3) return;
+    fijar(forma, true);
+    setTimeout(() => encuadrar(true), 50); // tras pintar: encuadrar lee las esquinas nuevas
+  }, [versionForma]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const lugarBuscado = useRef("");
   useEffect(() => {
     if (!listo || paso !== "contorno" || pts.length || !lugar.trim() || lugarBuscado.current === lugar) return;

@@ -81,12 +81,11 @@ def _como() -> rx.Component:
         rx.el.div(
             rx.el.button(
                 rx.el.b("Sobre el mapa"), rx.el.small("Toca cada esquina sobre la ortofoto de ", S.lugar),
-                type="button", on_click=S.ir("contorno"), class_name="pn-agua__opcion",
+                type="button", on_click=S.elegir_modo(False), class_name="pn-agua__opcion",
             ),
-            # shortcut: el modo manual es la fase 2 (#140); hasta entonces el botón se ve pero no va
             rx.el.button(
-                rx.el.b("Manualmente"), rx.el.small("Ancho, largo y giro (muy pronto)"),
-                type="button", disabled=True, class_name="pn-agua__opcion",
+                rx.el.b("Manualmente"), rx.el.small("Escribe ancho, largo y giro; o una forma en L"),
+                type="button", on_click=S.elegir_modo(True), class_name="pn-agua__opcion",
             ),
             class_name="pn-agua__opciones", role="group", aria_label="Cómo crear la finca",
         ),
@@ -97,11 +96,17 @@ def _como() -> rx.Component:
 def _contorno() -> rx.Component:
     return rx.fragment(
         rx.el.p(rx.cond(S.contorno_de > 0, "Contorno", "Paso 3 de 6"), class_name="pn-eyebrow"),
-        rx.el.h2("Dibuja el borde"),
-        rx.el.p(
-            "Toca el mapa en cada esquina de la parcela, siguiendo la linde. "
-            "Cierra tocando el primer punto. Después puedes arrastrar los puntos para afinar.",
-            class_name="pn-texto",
+        rx.cond(
+            S.manual & (S.contorno_de == 0),
+            _medidas(),
+            rx.fragment(
+                rx.el.h2("Dibuja el borde"),
+                rx.el.p(
+                    "Toca el mapa en cada esquina de la parcela, siguiendo la linde. "
+                    "Cierra tocando el primer punto. Después puedes arrastrar los puntos para afinar.",
+                    class_name="pn-texto",
+                ),
+            ),
         ),
         rx.el.div(
             rx.el.div(rx.el.small("Superficie"), rx.el.b(S.area_txt), class_name="pn-dato"),
@@ -140,6 +145,55 @@ def _contorno() -> rx.Component:
                 class_name="pn-btn pn-btn--verde",
             ),
         ),
+    )
+
+
+def _medida(campo: str, texto: str, unidad: str = "m") -> rx.Component:
+    return rx.el.label(
+        rx.el.span(texto),
+        rx.el.input(value=S.medidas[campo], on_change=lambda v: S.poner_medida(campo, v),
+                    input_mode="decimal", max_length=8, aria_label=f"{texto} ({unidad})"),
+        rx.el.small(unidad),
+        class_name="pn-medida",
+    )
+
+
+def _medidas() -> rx.Component:
+    """Modo manual (fase 2): la forma se coloca en el centro del mapa, ya centrado en el municipio."""
+    return rx.fragment(
+        rx.el.h2("Escribe sus medidas"),
+        rx.el.p(
+            "Mueve el mapa hasta tu finca y pulsa «Poner en el mapa». Al cambiar las medidas se redibuja. "
+            "Luego puedes arrastrar las esquinas para afinar.",
+            class_name="pn-texto",
+        ),
+        rx.el.div(
+            _opcion_forma("rect", "Rectángulo"),
+            _opcion_forma("l", "En L"),
+            class_name="pn-chips", role="group", aria_label="Forma de la finca",
+        ),
+        rx.el.div(
+            _medida("ancho", "Ancho (este-oeste)"),
+            _medida("largo", "Largo (norte-sur)"),
+            _medida("giro", "Giro", "°"),
+            rx.cond(S.forma == "l", rx.fragment(
+                _medida("hueco_ancho", "Hueco de la L: ancho"),
+                _medida("hueco_largo", "Hueco de la L: largo"),
+            )),
+            class_name="pn-medidas",
+        ),
+        rx.cond(S.error_forma != "", rx.el.p(S.error_forma, class_name="pn-error", role="alert")),
+        rx.el.button(
+            rx.cond(S.centro_forma.length() > 0, "Traer al centro del mapa", "Poner en el mapa"),
+            type="button", on_click=S.colocar_forma, class_name="pn-btn pn-btn--linea",
+        ),
+    )
+
+
+def _opcion_forma(valor: str, texto: str) -> rx.Component:
+    return rx.el.button(
+        texto, type="button", on_click=S.elegir_forma(valor),
+        aria_pressed=rx.cond(S.forma == valor, "true", "false"), class_name="pn-chip",
     )
 
 
@@ -823,6 +877,8 @@ def parcela_nueva() -> rx.Component:
                     on_contorno=S.poner_contorno,
                     on_vista=S.poner_vista,
                     lugar=S.lugar,
+                    forma=S.forma_mapa,
+                    version_forma=S.version_forma,
                     contorno=S.boundary,
                     parcela=S.creada_id,
                     muros=S.muros_entrada,
