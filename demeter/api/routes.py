@@ -42,6 +42,7 @@ from demeter.services import history as history_service
 from demeter.services import weather as weather_service
 from demeter.services.forecast import predict_sensor
 from demeter.services import riego_simulacion, riegos
+from demeter.services import sensor_placement
 from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, point_in_polygon, recommend
 from demeter.services.alerts import evaluar_lectura
 
@@ -1449,6 +1450,32 @@ def _editable_parcel(parcel_id: int, user: s.User) -> s.ParcelDetail:
     if not active:
         raise HTTPException(409, "La parcela está dada de baja: reactívala antes de editarla")
     return parcel
+
+
+@router.get("/parcels/{parcel_id}/sensor-placement", response_model=s.SensorPlacement, tags=["terreno"])
+def plan_sensor_placement(
+    parcel_id: int,
+    sensor_type: s.SensorType = Query(default="humedad_suelo", alias="type"),
+    radius_m: Optional[float] = Query(default=None, gt=0, le=500, description="Alcance en metros (por defecto, el del tipo)"),
+    target_pct: float = Query(default=sensor_placement.DEFAULT_TARGET_PCT, ge=1, le=100),
+    max_new: int = Query(default=sensor_placement.MAX_NEW, ge=1, le=200),
+    user: s.User = ANY,
+):
+    """Dónde poner sensores nuevos para cubrir las zonas de cultivo con los menos posibles (idea #57).
+
+    Cuenta los sensores activos que ya hay. Solo calcula: no crea ni mueve nada (por eso lo puede
+    pedir cualquier usuario); colocar los sensores sigue siendo cosa de un técnico o un admin."""
+    _visible_parcel(parcel_id, user)
+    terrain = repo.get_terrain(parcel_id)
+    zones = terrain.zones if terrain else []
+    sensors = terrain.sensors if terrain else []
+    p = sensor_placement.plan(zones, sensors, sensor_type, radius_m=radius_m, target_pct=target_pct, max_new=max_new)
+    return s.SensorPlacement(
+        parcel_id=parcel_id, sensor_type=sensor_type, radius_m=p.radius_m, target_pct=p.target_pct,
+        existing=p.existing, coverage_before_pct=p.coverage_before_pct, coverage_after_pct=p.coverage_after_pct,
+        proposals=[s.SensorPlacementPoint(latitude=x.lat, longitude=x.lon, zone_id=x.zone_id, covers_pct=x.covers_pct)
+                   for x in p.proposals],
+    )
 
 
 @router.get("/parcels/{parcel_id}/terrain", response_model=s.Terrain, tags=["terreno"])
