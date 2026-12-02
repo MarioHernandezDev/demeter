@@ -424,6 +424,11 @@ input:disabled + .parc-cb { opacity: .55; }
 .parc-ley--agua { background: var(--p-agua); border-color: var(--p-agua); }
 .parc-ley--apagado { background: var(--p-linea-2); border-color: var(--p-linea); }
 .parc-capas-fab { display: none; }
+/* Con el botón de Demetreo (assets/app/chatbot.css, .dm-chatfab) las capas acaban 80 px antes de su borde inferior de
+   siempre y el botón se coloca en ese hueco, alineado a la derecha con ellas. Solo escritorio y tableta. */
+@media (min-width: 761px) {
+  body:has(.dm-chatfab) .parc-capas { max-height: calc(100% - (var(--p-s4) + 56px + var(--p-s4) + 52px) - var(--parc-abajo) - 80px); overflow-y: auto; }
+}
 
 /* ==========================================================================
    8. «Las últimas 24 horas»

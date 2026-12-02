@@ -41,7 +41,7 @@ def chatbot(flotante: bool = False) -> rx.Component:
     """La sección completa, lista para poner en una página con ``layout()`` o dentro del panel flotante."""
     return rx.el.section(
         rx.el.div(
-            rx.el.h3("Pregúntale a Demetreo"),
+            rx.el.h3("Pregúntale a ", rx.el.em("Demetreo", class_name="serif")),
             rx.el.button("Empezar de nuevo", type="button", on_click=C.reiniciar),
             *([rx.el.button("×", type="button", id="dm-chat-cerrar", on_click=C.cerrar, class_name="dm-chat__x",
                             aria_label="Cerrar el chat")] if flotante else []),
