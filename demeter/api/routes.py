@@ -838,7 +838,7 @@ def export_parcel(
 ):
     """Las lecturas de todos los sensores de la parcela en un solo CSV, ordenadas por sensor y fecha.
     Un lector no recibe los sensores dados de baja (igual que en la lista de sensores)."""
-    parcel, _ = _visible_parcel(parcel_id, user)
+    _visible_parcel(parcel_id, user)
     start, end = _export_window(from_, to)
     sensors = [x for x in repo.parcel_sensors(parcel_id) if x.is_active or user.role != "lector"]
     rows = [row for x in sorted(sensors, key=lambda x: x.id) for row in export_service.sensor_rows(x, start, end)]
