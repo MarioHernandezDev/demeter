@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.encoders import jsonable_encoder
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
@@ -39,6 +40,35 @@ async def lifespan(_app: FastAPI):
             await tarea
 
 
+def origenes_cors(valor: str | None) -> list[str]:
+    """Los orígenes de ``DEMETER_CORS_ORIGINS``: direcciones separadas por comas, sin barra final.
+
+    Vacío o sin definir: lista vacía (CORS apagado). ``*`` permite cualquier origen.
+    """
+    if not valor:
+        return []
+    return [o.strip().rstrip("/") for o in valor.split(",") if o.strip()]
+
+
+def activar_cors(app: FastAPI, valor: str | None) -> bool:
+    """Deja que una web servida desde otro origen (p. ej. la app del móvil como PWA) llame a la API.
+
+    Sin ``DEMETER_CORS_ORIGINS`` no se añade nada y el comportamiento no cambia. La API se autentica con la
+    cabecera ``Authorization`` o ``X-API-Key``, nunca con cookies, así que no se permiten credenciales.
+    """
+    origenes = origenes_cors(valor)
+    if not origenes:
+        return False
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origenes,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        allow_credentials=False,
+    )
+    return True
+
+
 api = FastAPI(
     lifespan=lifespan,
     title="Demeter API",
@@ -52,6 +82,7 @@ api = FastAPI(
 api.include_router(router)
 api.include_router(gemelo_router)
 api.include_router(gemelo_parcela_router)
+activar_cors(api, os.environ.get("DEMETER_CORS_ORIGINS"))
 
 
 @api.exception_handler(OperationalError)

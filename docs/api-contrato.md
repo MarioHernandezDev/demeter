@@ -34,6 +34,13 @@ o con el correo** (un texto con `@` se toma como correo; el correo no distingue 
 usuario que solo entra con Google no tiene contraseña: con contraseña siempre da 401. Ingesta: cabecera
 `X-API-Key: demo-ingest-key` (variable de entorno `DEMETER_INGEST_KEY` para cambiarla).
 
+**CORS (solo si lo pide una web de otro origen).** Un navegador solo deja que una página llame a la API desde
+otra dirección si la API lo permite. Una app nativa del móvil no lo necesita; una web servida aparte (una PWA) sí.
+Se activa con `DEMETER_CORS_ORIGINS`: direcciones separadas por comas y sin barra final
+(`http://10.42.0.1:8080,http://localhost:5173`). Sin definir, está apagado y la API responde igual que antes.
+Permite todos los métodos y cabeceras (`Authorization`, `X-API-Key`, `Content-Type`) pero **no credenciales**:
+la API no usa cookies. `*` abre la API a cualquier origen; úsalo solo para pruebas.
+
 ## Convenciones
 
 - Fechas ISO 8601 en UTC con `Z`. Un sensor envía una lectura por minuto (OFFLINE salta a los 10 min). Coordenadas lat/lon; en GeoJSON `[lon, lat]`.
