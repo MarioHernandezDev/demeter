@@ -447,6 +447,23 @@ const VISTA_SENSOR_PITCH = 72;
 const DUR_BAJAR = 2300; // de la finca al sensor
 const DUR_CAMBIO = 1500; // de un sensor a otro
 const DUR_SUBIR = 1700; // de vuelta a la finca
+
+// Vuelo de la guía (Siguiente / Aviso anterior): la cámara sube a golpes, cruza por arriba y cae sobre la otra finca.
+const GUIA_GOLPES = 3; // escalones de la subida
+const GUIA_GOLPE_MS = 220; // cada golpe: un salto corto que frena en seco
+const GUIA_PAUSA_MS = 160; // quieta entre golpe y golpe (el «tum… tum… tum»)
+const GUIA_CRUCE_MS = 800; // por arriba, hasta encima de la otra finca
+const GUIA_CAIDA_MS = 1400; // bajada hasta la finca
+// cubic-bezier(.23, 1, .32, 1) (el ENTRA de abajo) como función, para las cámaras de MapLibre.
+function bezier(x1, y1, x2, y2) {
+  const c = (a, b, t) => 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t;
+  return (x) => {
+    let lo = 0, hi = 1, t = x;
+    for (let i = 0; i < 24; i++) { t = (lo + hi) / 2; if (c(x1, x2, t) < x) lo = t; else hi = t; }
+    return c(y1, y2, t);
+  };
+}
+const salidaFuerte = bezier(0.23, 1, 0.32, 1);
 const GIRO_GRADOS_S = 2.2; // giro lento alrededor del sensor («la cámara del estadio»)
 const ARRASTRE_GRADOS_PX = 0.28;
 // Cine: arranca y frena con suavidad (easeInOutQuart); la del cromo, una salida que acelera y una entrada que se posa.
@@ -591,6 +608,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
   const marcas = useRef(new Map()); // id → { marker, el }
   const ficha = useRef(null); // { id, marker, el }
   const encuadrado = useRef(false);
+  const guiaTok = useRef(0); // vuelo de la guía en curso: otro vuelo o el usuario moviendo el mapa lo cancelan
   const volando = useRef(false); // la cámara va hacia la finca elegida: el lado de la ficha ya está decidido
   const selAnterior = useRef(0); // última selección del usuario ya atendida por la cámara
   const estadosPuestos = useRef(new Set()); // ids con feature-state de capa
@@ -1372,10 +1390,46 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
     // Si se viene de la vista sensor, el vuelo también recupera la inclinación y el rumbo de antes.
     if (pendCamara.current) { Object.assign(opc, pendCamara.current); pendCamara.current = null; }
     volando.current = true;
-    map.once("moveend", () => { volando.current = false; zoomCorro.current = null; reubicar(); ponerTag(); });
-    if (quieto()) map.jumpTo(opc);
-    else map.flyTo({ ...opc, curve: 1.4, duration: 1200, essential: true });
+    const llegar = () => { volando.current = false; zoomCorro.current = null; reubicar(); ponerTag(); };
+    const tok = ++guiaTok.current;
+    if (quieto()) { map.jumpTo(opc); llegar(); }
+    else if (document.querySelector('[data-guia-boton="fin"]')) volarGuia(map, opc, tok, llegar); // la guía está abierta
+    else { map.once("moveend", llegar); map.flyTo({ ...opc, curve: 1.4, duration: 1200, essential: true }); }
   }, [seleccionada, listo]);
+
+  // Vuelo de la guía: sube en GUIA_GOLPES escalones secos (y se va poniendo cenital) hasta ver las dos fincas, cruza por
+  // arriba hasta encima de la nueva y cae sobre ella frenando al final. Cada tramo espera a que acabe el anterior; si
+  // empieza otro vuelo (cambia `guiaTok`) o el usuario mueve el mapa, se queda donde esté y no sigue.
+  function volarGuia(map, opc, tok, llegar) {
+    const desde = map.getCenter(), z0 = map.getZoom(), pitch0 = map.getPitch(), rumbo0 = map.getBearing();
+    const ambas = new maplibregl.LngLatBounds(desde, desde).extend(opc.center);
+    const zVer = map.cameraForBounds(ambas, { padding: 80 })?.zoom ?? z0;
+    // si la cámara ya está alta (p. ej. el primer paso, con el mapa entero a la vista) no sube más: solo cruza y cae
+    const yaAlta = z0 <= opc.zoom - 2.5;
+    const zAlto = yaAlta ? z0 : Math.max(map.getMinZoom(), Math.min(zVer, z0 - 2.5, opc.zoom - 2.5));
+    const vivoTok = () => tok === guiaTok.current;
+    let porUsuario = false;
+    // un movimiento que no es de un vuelo de la guía lo corta (el usuario arrastra, pulsa el zoom…): se anota
+    const corta = (e) => { if (e.vueloGuia || !vivoTok()) return; guiaTok.current++; porUsuario = true; };
+    map.on("movestart", corta);
+    const tramo = (cam, ms, easing) => new Promise((ok) => {
+      map.easeTo({ ...cam, duration: ms, easing, essential: true }, { vueloGuia: true });
+      setTimeout(ok, ms + 20); // un pelín más que la cámara: el tramo siguiente parte con ella ya quieta
+    });
+    const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    (async () => {
+      for (let i = 1; i <= GUIA_GOLPES && vivoTok() && !yaAlta; i++) {
+        const k = i / GUIA_GOLPES;
+        await tramo({ zoom: z0 + (zAlto - z0) * k, pitch: pitch0 * (1 - k) }, GUIA_GOLPE_MS, salidaFuerte);
+        if (i < GUIA_GOLPES && vivoTok()) await espera(GUIA_PAUSA_MS);
+      }
+      if (vivoTok()) await tramo({ center: opc.center, padding: opc.padding }, GUIA_CRUCE_MS, inOut);
+      if (vivoTok()) await tramo({ zoom: opc.zoom, pitch: opc.pitch ?? pitch0, bearing: opc.bearing ?? rumbo0 }, GUIA_CAIDA_MS, salidaFuerte);
+      map.off("movestart", corta);
+      if (vivoTok()) llegar();
+      else if (porUsuario) { volando.current = false; reubicar(); ponerTag(); } // si lo cortó otro vuelo, ese ya manda
+    })();
+  }
 
   // Marcadores de los sensores de la finca elegida (o de la de la vista sensor), por diferencia como los de finca. Van después del
   // efecto de la cámara: así `volando` ya vale true si la cámara va hacia la finca y los puntos esperan a que llegue.
