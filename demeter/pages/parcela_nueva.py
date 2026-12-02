@@ -253,6 +253,7 @@ def _bancales() -> rx.Component:
             S.capa,
             ("arboles", _cuerpo_arboles()),
             ("sensores", _cuerpo_sensores()),
+            ("zonas", _cuerpo_zonas()),
             _cuerpo_bancales(detectar, a_mano),
         ),
         rx.cond(S.aviso != "", rx.el.p(S.aviso, class_name="pn-error", role="alert")),
@@ -287,7 +288,7 @@ def _barra_capas() -> rx.Component:
 
     return rx.el.div(
         rx.el.div(
-            capa("bancales", "Bancales"), capa("arboles", "Árboles"), capa("sensores", "Sensores"),
+            capa("bancales", "Bancales"), capa("zonas", "Zonas"), capa("arboles", "Árboles"), capa("sensores", "Sensores"),
             class_name="pn-capas", role="group", aria_label="Capas",
         ),
         rx.el.button(
@@ -327,6 +328,86 @@ def _tarjeta_sensor(x: rx.Var) -> rx.Component:
         type="button", on_click=S.elegir_sensor(x["tipo"]), disabled=x["apagado"].to(bool),
         title=rx.cond(x["apagado"].to(bool), "Con agua de red no hay depósito que medir", ""),
         aria_pressed=rx.cond(S.sensor_tipo == x["tipo"], "true", "false"), class_name="pn-sensor",
+    )
+
+
+def _tarjeta_zona(x: rx.Var) -> rx.Component:
+    return rx.el.button(
+        rx.el.span(class_name="pn-zona__muestra", style={"background": x["color"]}, aria_hidden="true"),
+        rx.el.span(rx.el.b(x["nombre"]), rx.el.small(x["para"]), class_name="pn-sensor__txt"),
+        rx.cond(x["n"].to(int) > 0, rx.el.span(rx.el.b(x["n"]), rx.el.small(x["m2"]), class_name="pn-zona__cuenta")),
+        type="button", on_click=S.elegir_zona_tipo(x["tipo"]),
+        aria_pressed=rx.cond(S.zona_tipo == x["tipo"], "true", "false"), class_name="pn-sensor",
+    )
+
+
+def _cuerpo_zonas() -> rx.Component:
+    return rx.fragment(
+        rx.el.h2("Dibuja las zonas"),
+        rx.el.p(
+            "Elige qué hay y rodea la zona en el mapa tocando punto a punto; pulsa Intro (o doble clic) para "
+            "cerrarla. Con «Revisar» la seleccionas y con «Borrar» la quitas.",
+            class_name="pn-texto",
+        ),
+        rx.el.div(rx.foreach(S.tipos_zona, _tarjeta_zona), class_name="pn-sensores", role="group",
+                  aria_label="Tipo de zona"),
+        rx.el.p(
+            rx.el.b("Para qué sirven: "), "el riego se calcula por zona y, en «Sensores», "
+            "«Recomendar dónde ponerlos» usa cada zona con su relieve para decirte dónde va cada sensor.",
+            class_name="pn-nota",
+        ),
+    )
+
+
+def _recomendacion(x: rx.Var) -> rx.Component:
+    return rx.el.li(
+        rx.el.div(
+            rx.el.span(class_name="pn-sensor__punto", style={"background": x["color"]}, aria_hidden="true"),
+            rx.el.b(x["nombre"]),
+            rx.cond(
+                x["cubierto"].to(bool),
+                rx.el.span("Ya lo cubre ", x["ya_hay"], class_name="pn-reco__chip pn-reco__chip--ok"),
+                rx.el.span(x["prioridad"], class_name="pn-reco__chip", data_prioridad=x["prioridad"]),
+            ),
+            class_name="pn-reco__cabeza",
+        ),
+        rx.el.small(x["zona"], " · ", x["donde"], class_name="pn-reco__donde"),
+        rx.el.p(x["motivo"], class_name="pn-reco__motivo"),
+        rx.el.small(x["colocacion"], class_name="pn-reco__como"),
+        class_name=rx.cond(x["cubierto"].to(bool), "pn-reco pn-reco--cubierto", "pn-reco"),
+    )
+
+
+def _recomendar() -> rx.Component:
+    """«Recomendar dónde ponerlos» y la lista de propuestas (fase 9c)."""
+    return rx.el.section(
+        rx.el.button(
+            rx.cond(S.recomendando, "Calculando con el relieve…", "Recomendar dónde ponerlos"),
+            type="button", on_click=S.recomendar_sensores, disabled=S.ocupado,
+            class_name="pn-btn pn-btn--verde pn-btn--ancho",
+        ),
+        rx.cond(
+            S.n_zonas == 0,
+            rx.el.small("Consejo: dibuja antes las zonas (capa «Zonas») para que la recomendación sea más precisa.",
+                        class_name="pn-deposito__info"),
+        ),
+        rx.foreach(S.avisos_recomendacion, lambda a: rx.el.p(a, class_name="pn-nota")),
+        rx.cond(
+            S.recomendaciones.length() > 0,
+            rx.fragment(
+                rx.el.ul(rx.foreach(S.recomendaciones_vista, _recomendacion), class_name="pn-recos"),
+                rx.el.div(
+                    rx.el.button(
+                        "Ponerlos en el mapa (", S.n_recomendados_nuevos, ")", type="button",
+                        on_click=S.poner_recomendados, disabled=S.n_recomendados_nuevos == 0,
+                        class_name="pn-btn pn-btn--verde",
+                    ),
+                    rx.el.button("Cerrar", type="button", on_click=S.cerrar_recomendaciones, class_name="pn-btn pn-btn--linea"),
+                    class_name="pn-agua__pie",
+                ),
+            ),
+        ),
+        class_name="pn-recomendar",
     )
 
 
@@ -400,6 +481,7 @@ def _cuerpo_sensores() -> rx.Component:
             "arrastras y con «Borrar» lo quitas.",
             class_name="pn-texto",
         ),
+        _recomendar(),
         _agua(),
         rx.el.div(rx.foreach(S.catalogo_sensores, _tarjeta_sensor), class_name="pn-sensores", role="group",
                   aria_label="Lista de sensores"),

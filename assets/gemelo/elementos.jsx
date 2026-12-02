@@ -19,12 +19,18 @@ export const CAPAS = {
     tipo: "tree", geom: "Point", nombre: "árbol", plural: "árboles", color: "#6fcf5a",
     herramientas: ["revisar", "poner", "fila", "rellenar", "borrar"],
   },
+  // fase 9c: zonas de cultivo (subtype = cultivo | arboles | invernadero); polígono: clics + Intro
+  zonas: {
+    tipo: "zone", geom: "Polygon", nombre: "zona", plural: "zonas", color: "#e0b84a",
+    herramientas: ["revisar", "poner", "borrar"],
+  },
   // fase 9: sensores de la lista (subtype = su tipo); al guardar se dan de alta, se mueven o se dan de baja
   sensores: {
     tipo: "sensor", geom: "Point", nombre: "sensor", plural: "sensores", color: "#3d86a8",
     herramientas: ["revisar", "poner", "borrar"],
   },
 };
+const COLOR_ZONA = ["match", ["get", "sub"], "arboles", "#6fcf5a", "invernadero", "#bcd7e6", "#e0b84a"];
 const COLOR_SENSOR = ["match", ["get", "sub"], "humedad_suelo", "#3d86a8", "temperatura", "#d2a033",
   "humedad_ambiente", "#7fb6c9", "luminosidad", "#f2b134", "nivel_deposito", "#2f6f91", "#ffffff"];
 const NOMBRE_HERRAMIENTA = { revisar: ["Revisar", "V"], poner: ["Poner", "P"], fila: ["Fila", "F"], rellenar: ["Rellenar", "R"], borrar: ["Borrar", "B"] };
@@ -73,7 +79,7 @@ function prepararCapas(map) {
   map.addLayer({ id: "elem-zona", type: "fill", source: "elem-zona", paint: { "fill-color": "#6fcf5a", "fill-opacity": 0.18 } });
   map.addLayer({ id: "elem-zona-borde", type: "line", source: "elem-zona", paint: { "line-color": "#6fcf5a", "line-width": 2, "line-dasharray": [2, 1] } });
   const color = ["match", ["get", "tipo"], "tree", COLORES.tree, "greenhouse", COLORES.greenhouse, "pipe", COLORES.pipe,
-    "sensor", COLOR_SENSOR, "#ffffff"];
+    "sensor", COLOR_SENSOR, "zone", COLOR_ZONA, "#ffffff"];
   const atenuado = ["case", ["==", ["get", "activa"], true], 1, 0.45];
   map.addLayer({ id: "elem-relleno", type: "fill", source: "elementos", filter: ["==", ["geometry-type"], "Polygon"],
     paint: { "fill-color": color, "fill-opacity": ["*", 0.35, atenuado] } });

@@ -21,6 +21,8 @@ import math
 
 import reflex as rx
 
+from demeter.api.geo import polygon_area_m2
+from demeter.api.schemas import Polygon as _Polygon
 from demeter.services import sensores_catalogo
 from demeter.state import api
 from demeter.state.auth import AuthState
@@ -31,7 +33,12 @@ TITULOS = {
 }
 CON_PARCELA = ("bancales", "gemelo", "listo")
 # Capas del editor de la finca (fase 6): «bancales» (muros) y las de elementos de assets/gemelo/elementos.jsx
-CAPAS_EDITOR = ("bancales", "arboles", "sensores")
+CAPAS_EDITOR = ("bancales", "zonas", "arboles", "sensores")
+TIPOS_ZONA = {  # fase 9c: qué hay en cada zona de cultivo
+    "arboles": ("Árboles", "Frutales: aguacate, mango, olivo…", "#6fcf5a"),
+    "cultivo": ("Cultivo", "Hortícola al aire libre", "#e0b84a"),
+    "invernadero": ("Invernadero", "Cultivo bajo plástico", "#bcd7e6"),
+}
 TIPOS_ELEMENTOS = ("tree", "greenhouse", "pipe")  # los que guarda PUT /api/parcels/{id}/elementos  # pasos a los que solo se llega con la parcela creada
 TIMEOUT_DETECCION_S = 120  # la primera vez descarga la ortofoto del IGN: puede tardar
 UMBRAL_DUDA = 0.7  # por debajo de esta confianza un muro detectado se marca «por revisar»
@@ -209,6 +216,92 @@ def plan_sensores(elementos: list[dict], guardados: dict[str, list[float]]) -> d
             movidos.append((codigo, lon, lat))
     quitados = [c for c in guardados if c not in vistos]
     return {"nuevos": nuevos, "movidos": movidos, "quitados": quitados}
+
+
+def zonas_como_elementos(zonas: list[dict]) -> list[dict]:
+    """Las zonas de cultivo de la API como polígonos del editor (``type="zone"``, ``subtype`` = su tipo)."""
+    from demeter.gemelo.sensores_sitio import tipo_por_cultivo
+
+    return [
+        {"type": "zone", "subtype": z.get("kind") or tipo_por_cultivo(z.get("crop")), "id": z["id"],
+         "height_m": None, "geometry": z["boundary"]}
+        for z in zonas
+        if isinstance(z.get("boundary"), dict)
+    ]
+
+
+def nombres_zonas(elementos: list[dict], guardadas: dict[str, dict]) -> list[str]:
+    """El nombre de cada zona del editor: el guardado si ya existía; si no, «Árboles 2», «Invernadero 1»…"""
+    usados = {str(g.get("name")) for g in guardadas.values()}
+    cuenta: dict[str, int] = {}
+    salida = []
+    for e in elementos:
+        if e.get("type") != "zone":
+            continue
+        g = guardadas.get(str(e.get("id"))) if e.get("id") is not None else None
+        if g:
+            salida.append(str(g["name"]))
+            continue
+        base = TIPOS_ZONA.get(e.get("subtype") or "", ("Zona",))[0]
+        while True:
+            cuenta[base] = cuenta.get(base, 0) + 1
+            nombre = f"{base} {cuenta[base]}"
+            if nombre not in usados:
+                break
+        usados.add(nombre)
+        salida.append(nombre)
+    return salida
+
+
+def cuerpo_zonas(elementos: list[dict], guardadas: dict[str, dict], cultivo: str) -> dict:
+    """Cuerpo de ``PUT /api/parcels/{id}/zonas`` con las zonas dibujadas."""
+    zonas = [e for e in elementos if e.get("type") == "zone" and isinstance(e.get("geometry"), dict)]
+    nombres = nombres_zonas(zonas, guardadas)
+    out = []
+    for e, nombre in zip(zonas, nombres):
+        tipo = e.get("subtype") if e.get("subtype") in TIPOS_ZONA else "cultivo"
+        g = guardadas.get(str(e.get("id"))) or {}
+        crop = g.get("crop") or (cultivo if tipo == "arboles" else "hortalizas") or None
+        out.append({**({"id": e["id"]} if e.get("id") is not None else {}), "name": nombre, "kind": tipo,
+                    "crop": crop, "boundary": e["geometry"]})
+    return {"zonas": out}
+
+
+def cuerpo_recomendar(boundary: dict, cultivo: str, elementos: list[dict], guardadas: dict[str, dict],
+                      depositos: dict[str, dict]) -> dict:
+    """Cuerpo de ``POST /api/gemelo/sensores-recomendados`` con lo que hay ahora en el editor."""
+    zonas = cuerpo_zonas(elementos, guardadas, cultivo)["zonas"]
+    return {
+        "boundary": boundary, "cultivo": cultivo or "",
+        "zonas": [{"nombre": z["name"], "tipo": z["kind"], "cultivo": z.get("crop") or "", "boundary": z["boundary"]}
+                  for z in zonas],
+        "arboles": [e["geometry"]["coordinates"][:2] for e in elementos if e.get("type") == "tree"],
+        "sensores": [{"tipo": e.get("subtype") or "humedad_suelo", "codigo": e.get("id") or "",
+                      "lon": e["geometry"]["coordinates"][0], "lat": e["geometry"]["coordinates"][1]}
+                     for e in elementos if e.get("type") == "sensor"],
+        "depositos": [{"nombre": d.get("name") or "Depósito", "lon": d["longitude"], "lat": d["latitude"]}
+                      for d in depositos.values()
+                      if not d.get("level_sensor_id") and d.get("latitude") is not None and d.get("longitude") is not None],
+    }
+
+
+def sensores_recomendados(recs: list[dict], elementos: list[dict], minimo_m: float = 1.0) -> list[dict]:
+    """Las propuestas que faltan como sensores nuevos del editor (sin las ya cubiertas ni las repetidas)."""
+    puestos = [(e.get("subtype"), e["geometry"]["coordinates"]) for e in elementos if e.get("type") == "sensor"]
+    nuevos = []
+    for r in recs:
+        if r.get("ya_hay"):
+            continue
+        lon, lat = r["coordinates"][:2]
+        k = math.cos(math.radians(lat))
+        cerca = any(t == r["tipo"] and math.hypot((c[0] - lon) * 111_320 * k, (c[1] - lat) * 110_540) < minimo_m
+                    for t, c in puestos)
+        if cerca:
+            continue
+        e = {"type": "sensor", "subtype": r["tipo"], "height_m": None, "geometry": {"type": "Point", "coordinates": [lon, lat]}}
+        nuevos.append(e)
+        puestos.append((r["tipo"], [lon, lat]))
+    return nuevos
 
 
 def litros_de(texto) -> float | None:
@@ -432,6 +525,12 @@ class ParcelaNuevaState(rx.State):
     # Sensores (fase 9)
     sensor_tipo: str = "humedad_suelo"  # el elegido en la lista para «Poner»
     sensores_guardados: dict[str, list[float]] = {}  # código → [lon, lat] de los que ya están en la API
+    # Zonas y recomendación de sensores (fase 9c)
+    zona_tipo: str = "arboles"
+    zonas_guardadas: dict[str, dict] = {}  # id → {name, crop} de las que ya están en la API
+    recomendaciones: list[dict] = []
+    avisos_recomendacion: list[str] = []
+    recomendando: bool = False
     # De dónde sale el agua (fase 9b): «deposito» (con su tamaño) o «red» (pública o de regantes)
     origen_agua: str = "deposito"
     origen_guardado: str = "deposito"
@@ -483,7 +582,7 @@ class ParcelaNuevaState(rx.State):
 
     @rx.var
     def ocupado(self) -> bool:
-        return self.detectando or self.ajustando or self.guardando or self.buscando_arboles
+        return self.detectando or self.ajustando or self.guardando or self.buscando_arboles or self.recomendando
 
     @rx.var
     def n_arboles(self) -> int:
@@ -493,6 +592,8 @@ class ParcelaNuevaState(rx.State):
     def defecto_elemento(self) -> dict[str, str]:
         if self.capa == "sensores":
             return {"subtype": self.sensor_tipo}
+        if self.capa == "zonas":
+            return {"subtype": self.zona_tipo}
         return {"subtype": self.cultivo_parcela} if self.capa == "arboles" and self.cultivo_parcela else {}
 
     @rx.var
@@ -514,6 +615,46 @@ class ParcelaNuevaState(rx.State):
             apagado = x["tipo"] == "nivel_deposito" and self.origen_agua == "red"
             salida.append({**x, "umbrales": umbrales, "puestos": cuenta.get(x["tipo"], 0), "apagado": apagado})
         return salida
+
+    @rx.var
+    def tipos_zona(self) -> list[dict]:
+        """Los tres tipos de zona con cuántas hay dibujadas y sus m²."""
+        n: dict[str, int] = {}
+        m2: dict[str, float] = {}
+        for e in self.elementos:
+            if e.get("type") != "zone":
+                continue
+            t = e.get("subtype") or "cultivo"
+            n[t] = n.get(t, 0) + 1
+            try:
+                m2[t] = m2.get(t, 0.0) + polygon_area_m2(_Polygon.model_validate(e["geometry"]))
+            except (ValueError, KeyError, TypeError):
+                pass
+        return [
+            {"tipo": t, "nombre": nombre, "para": para, "color": color, "n": n.get(t, 0),
+             "m2": (f"{m2[t]:,.0f} m²".replace(",", ".") if m2.get(t) else "")}
+            for t, (nombre, para, color) in TIPOS_ZONA.items()
+        ]
+
+    @rx.var
+    def n_zonas(self) -> int:
+        return sum(1 for e in self.elementos if e.get("type") == "zone")
+
+    @rx.var
+    def recomendaciones_vista(self) -> list[dict]:
+        nombres = {x["tipo"]: (x["nombre"], x["color"]) for x in sensores_catalogo.lista()}
+        orden = {"alta": 0, "media": 1, "baja": 2}
+        recs = sorted(self.recomendaciones, key=lambda r: (bool(r.get("ya_hay")), orden.get(r.get("prioridad"), 3)))
+        return [
+            {**r, "nombre": nombres.get(r["tipo"], (r["tipo"], "#fff"))[0], "color": nombres.get(r["tipo"], ("", "#fff"))[1],
+             "cubierto": bool(r.get("ya_hay")), "ya_hay": r.get("ya_hay") or "",
+             "donde": f'{r["coordinates"][1]:.6f}, {r["coordinates"][0]:.6f}'}
+            for r in recs
+        ]
+
+    @rx.var
+    def n_recomendados_nuevos(self) -> int:
+        return len(sensores_recomendados(self.recomendaciones, self.elementos))
 
     @rx.var
     def depositos_vista(self) -> list[dict]:
@@ -589,16 +730,17 @@ class ParcelaNuevaState(rx.State):
         """Abre el editor de bancales con la parcela y los muros que ya tiene guardados."""
         token = (await self.get_state(AuthState)).token
         try:
-            p, gem, elems, sens, agua = await api.get_many(
+            p, gem, elems, sens, agua, zon = await api.get_many(
                 token,
                 (f"/api/parcels/{int(parcela_id)}", None),
                 (f"/api/parcels/{int(parcela_id)}/gemelo", None),
                 (f"/api/parcels/{int(parcela_id)}/elementos", None),
                 (f"/api/parcels/{int(parcela_id)}/sensors", None),
                 (f"/api/parcels/{int(parcela_id)}/water", None),
+                (f"/api/parcels/{int(parcela_id)}/zonas", None),
             )
         except api.ApiError as exc:  # pragma: no cover - get_many no lanza
-            p, gem, elems, sens, agua = exc, exc, exc, exc, exc
+            p, gem, elems, sens, agua, zon = exc, exc, exc, exc, exc, exc
         if isinstance(p, api.ApiError):
             if p.caducada:
                 return AuthState.sesion_caducada
@@ -623,7 +765,10 @@ class ParcelaNuevaState(rx.State):
         sensores = sens if isinstance(sens, list) else []
         de_sensores = sensores_como_elementos(sensores)
         self.sensores_guardados = {e["id"]: list(e["geometry"]["coordinates"][:2]) for e in de_sensores}
-        elementos = (elems if isinstance(elems, list) else []) + de_sensores
+        zonas = zon if isinstance(zon, list) else []
+        self.zonas_guardadas = {str(z["id"]): {"name": z["name"], "crop": z.get("crop")} for z in zonas}
+        self.recomendaciones = []
+        elementos = zonas_como_elementos(zonas) + (elems if isinstance(elems, list) else []) + de_sensores
         self.elementos = elementos
         self.elementos_entrada = elementos
         self.version_elementos += 1
@@ -938,6 +1083,55 @@ class ParcelaNuevaState(rx.State):
         if tipo == "nivel_deposito" and not self.depositos:
             self.anadir_deposito()
 
+    # ---------------------------------------------------------------- zonas y recomendación (fase 9c)
+    @rx.event
+    def elegir_zona_tipo(self, tipo: str):
+        if tipo in TIPOS_ZONA:
+            self.zona_tipo = tipo
+
+    @rx.event
+    async def recomendar_sensores(self):
+        """«Recomendar dónde ponerlos»: el algoritmo con el relieve, las zonas, los árboles y lo que ya hay."""
+        if self.ocupado or not self.boundary:
+            return
+        self.recomendando = True
+        self.recomendaciones = []
+        self.avisos_recomendacion = []
+        yield
+        token = (await self.get_state(AuthState)).token
+        body = cuerpo_recomendar(self.boundary, self.cultivo_parcela, self.elementos, self.zonas_guardadas,
+                                 self.depositos_guardados)
+        try:
+            r = await api.send("POST", "/api/gemelo/sensores-recomendados", token, body, timeout=TIMEOUT_DETECCION_S)
+        except api.ApiError as exc:
+            self.recomendando = False
+            if exc.caducada:
+                yield AuthState.sesion_caducada
+                return
+            yield rx.toast.error(f"No se pudo calcular: {exc}")
+            return
+        self.recomendando = False
+        self.recomendaciones = list(r.get("recomendaciones") or [])
+        self.avisos_recomendacion = list(r.get("avisos") or [])
+
+    @rx.event
+    def poner_recomendados(self):
+        """Añade al mapa los sensores propuestos que faltan (luego se mueven o se quitan y se guarda)."""
+        nuevos = sensores_recomendados(self.recomendaciones, self.elementos)
+        if not nuevos:
+            return
+        self.elementos = [*self.elementos, *nuevos]
+        self.elementos_entrada = list(self.elementos)
+        self.version_elementos += 1
+        self.guardado = False
+        self.recomendaciones = []
+        return rx.toast.success(f"{len(nuevos)} sensores puestos en el mapa: revísalos y guarda")
+
+    @rx.event
+    def cerrar_recomendaciones(self):
+        self.recomendaciones = []
+        self.avisos_recomendacion = []
+
     # ---------------------------------------------------------------- agua (fase 9b)
     @rx.event
     def elegir_origen_agua(self, origen: str):
@@ -1050,7 +1244,9 @@ class ParcelaNuevaState(rx.State):
             )
         except api.ApiError as exc:
             return None, exc
-        err = await self._guardar_sensores(token)
+        err = await self._guardar_zonas(token)
+        if err is None:
+            err = await self._guardar_sensores(token)
         if err is None:
             err = await self._guardar_agua(token)
         if err is not None:
@@ -1091,6 +1287,26 @@ class ParcelaNuevaState(rx.State):
             self.elementos = elementos
             return exc
         self.elementos = elementos
+        return None
+
+    async def _guardar_zonas(self, token: str):
+        """``PUT /api/parcels/{id}/zonas`` y los ids nuevos de vuelta en los polígonos. ``None`` o el error."""
+        body = cuerpo_zonas(self.elementos, self.zonas_guardadas, self.cultivo_parcela)
+        enviados = {z["id"] for z in body["zonas"] if "id" in z}
+        try:
+            r = await api.send("PUT", f"/api/parcels/{int(self.creada_id)}/zonas", token, body)
+        except api.ApiError as exc:
+            return exc
+        r = r or []
+        nuevas = iter(sorted((z for z in r if z["id"] not in enviados), key=lambda z: z["id"]))
+        elementos = []
+        for e in self.elementos:
+            if e.get("type") == "zone" and e.get("id") is None:
+                z = next(nuevas, None)
+                e = {**e, "id": z["id"]} if z else e
+            elementos.append(e)
+        self.elementos = elementos
+        self.zonas_guardadas = {str(z["id"]): {"name": z["name"], "crop": z.get("crop")} for z in r}
         return None
 
     async def _guardar_agua(self, token: str):
