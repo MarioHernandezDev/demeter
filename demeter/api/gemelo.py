@@ -149,6 +149,69 @@ def detectar_arboles(body: ArbolesBody, _: schemas.User = EDITOR):
         raise _http(e)
 
 
+class ZonaRecomendar(BaseModel):
+    nombre: str = Field(default="", max_length=60)
+    tipo: schemas.ZoneKind
+    cultivo: str = Field(default="", max_length=40)
+    boundary: schemas.Polygon
+
+
+class SensorPuesto(BaseModel):
+    tipo: schemas.SensorType
+    codigo: str = ""
+    lon: float = Field(ge=-180, le=180)
+    lat: float = Field(ge=-90, le=90)
+
+
+class DepositoSinSensor(BaseModel):
+    nombre: str = Field(default="Depósito", max_length=60)
+    lon: float = Field(ge=-180, le=180)
+    lat: float = Field(ge=-90, le=90)
+
+
+class RecomendarBody(BaseModel):
+    boundary: schemas.Polygon
+    cultivo: str = Field(default="", max_length=40)
+    zonas: list[ZonaRecomendar] = Field(default_factory=list, max_length=100)
+    arboles: list[list[float]] = Field(default_factory=list, max_length=20000)
+    sensores: list[SensorPuesto] = Field(default_factory=list, max_length=500)
+    depositos: list[DepositoSinSensor] = Field(default_factory=list, max_length=50)
+
+
+class SensorRecomendado(BaseModel):
+    tipo: schemas.SensorType
+    coordinates: list[float] = Field(description="[lon, lat]")
+    zona: str
+    prioridad: Literal["alta", "media", "baja"]
+    motivo: str
+    colocacion: str
+    cota_m: float | None = None
+    representa_m2: float | None = None
+    ya_hay: str | None = Field(default=None, description="Código del sensor que ya cubre ese sitio")
+
+
+class Recomendacion(BaseModel):
+    recomendaciones: list[SensorRecomendado]
+    relieve: str | None = Field(description="MDT02, MDT05 o null si se calculó sin relieve")
+    avisos: list[str]
+    segundos: float
+
+
+@router.post("/sensores-recomendados", response_model=Recomendacion)
+def sensores_recomendados(body: RecomendarBody, _: schemas.User = EDITOR):
+    """Dónde poner los sensores: humedad del suelo por sectores homogéneos (k-means con cota y forma del
+    terreno), temperatura donde primero hiela, estación en cada invernadero y nivel en los depósitos sin
+    sensor. Solo calcula; no guarda nada. Algoritmo en ``demeter/gemelo/sensores_sitio.py``."""
+    try:
+        return servicio.recomendar_sensores(
+            body.boundary.model_dump(), [z.model_dump() | {"boundary": z.boundary.model_dump()} for z in body.zonas],
+            body.arboles, [s_.model_dump() for s_ in body.sensores], [d.model_dump() for d in body.depositos],
+            body.cultivo,
+        )
+    except _ERRORES as e:
+        raise _http(e)
+
+
 @router.post("/detectar", response_model=Deteccion)
 def detectar(body: DetectarBody, _: schemas.User = EDITOR):
     """Detecta los muros de bancal dentro del contorno (ortofoto + MDT; tarda unos segundos).

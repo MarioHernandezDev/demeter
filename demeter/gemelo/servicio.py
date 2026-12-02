@@ -439,3 +439,59 @@ def detectar_arboles(boundary: dict, separacion_m: float | None = None) -> dict:
         "arboles": [{"coordinates": p, "conf": conf} for p, (_, _, conf) in zip(lonlat, copas)],
         "segundos": round(time.time() - t, 1),
     }
+
+
+# ---------------------------------------------------------------------------------- dónde poner sensores
+def recomendar_sensores(boundary: dict, zonas: list[dict], arboles=(), sensores=(), depositos=(),
+                        cultivo: str = "") -> dict:
+    """Propuestas de sensores con coordenadas (fase 9c). Ver ``demeter/gemelo/sensores_sitio.py``.
+
+    ``zonas``: ``{nombre, tipo, boundary, cultivo?}``; ``arboles``: ``[lon, lat]``; ``sensores``:
+    ``{tipo, codigo, lon, lat}``; ``depositos``: ``{nombre, lon, lat}`` (los que no tienen sensor). Sin zonas
+    se usa la parcela entera. Si el IGN no responde se calcula sin relieve (y se dice)."""
+    import numpy as np
+
+    from demeter.gemelo import deteccion, mdt_fino, sensores_sitio as ss
+
+    t = time.time()
+    bbox, poly = zona(boundary)
+    avisos = []
+    lista = []
+    for i, z in enumerate(zonas):
+        anillo_utm = np.asarray(a_utm(anillo(z["boundary"])), float)
+        lista.append(ss.Zona(str(z.get("nombre") or f"Zona {i + 1}"), z["tipo"], anillo_utm, str(z.get("cultivo") or "")))
+    if not lista:
+        tipo = ss.tipo_por_cultivo(cultivo)
+        lista = [ss.Zona("Toda la parcela", tipo, np.asarray(poly, float), cultivo or "")]
+        avisos.append("No hay zonas dibujadas: se ha usado la parcela entera. Dibuja las zonas para afinar.")
+    relieve = None
+    x0, y0, x1, y1 = bbox
+    try:
+        fino = mdt_fino.cargar(x0, y0, x1, y1) if mdt_fino.hojas() else None
+        z_, xll, yll, cs = fino if fino is not None else _ign(deteccion.mdt, x0, y0, x1, y1)
+        z_ = np.asarray(z_, np.float64)
+        relieve = ss.Relieve(z_, float(xll), float(yll + z_.shape[0] * cs), float(cs), "MDT02" if fino is not None else "MDT05")
+    except (ServicioIGN, ValueError, OSError):
+        avisos.append("El IGN no ha respondido: se ha calculado sin el relieve (solo con la forma de las zonas).")
+
+    def utm(pts):
+        return a_utm(pts) if pts else []
+
+    arb = utm([list(a[:2]) for a in arboles])
+    sen_xy = utm([[s_["lon"], s_["lat"]] for s_ in sensores])
+    sens = [(s_["tipo"], s_.get("codigo") or "", x, y) for s_, (x, y) in zip(sensores, sen_xy)]
+    dep_xy = utm([[d["lon"], d["lat"]] for d in depositos])
+    deps = [(d.get("nombre") or "Depósito", x, y) for d, (x, y) in zip(depositos, dep_xy)]
+    props = ss.recomendar(lista, relieve, arb, sens, deps, cultivo)
+    lonlat = a_lonlat([[p.x, p.y] for p in props]) if props else []
+    return {
+        "recomendaciones": [
+            {"tipo": p.tipo, "coordinates": ll, "zona": p.zona, "prioridad": p.prioridad, "motivo": p.motivo,
+             "colocacion": p.colocacion, "cota_m": None if p.cota_m is None else round(p.cota_m, 1),
+             "representa_m2": p.representa_m2, "ya_hay": p.ya_hay}
+            for p, ll in zip(props, lonlat)
+        ],
+        "relieve": relieve.fuente if relieve is not None else None,
+        "avisos": avisos,
+        "segundos": round(time.time() - t, 1),
+    }
