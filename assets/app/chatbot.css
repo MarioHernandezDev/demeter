@@ -1,0 +1,73 @@
+/* «Pregúntale a Demetreo» flotante (botón + panel), solo en /dashboard, /parcelas y /alertas.
+   Lo monta layout() con chat_flotante() (components/chatbot.py). El contenido del chat (.dm-chat) usa
+   los estilos de insights.css; aquí solo el botón, el panel y las pastillas de finca. Tokens --dm-*
+   (claro y oscuro salen de tema.css). */
+
+:root { --dm-chat-b: 24px; }                        /* distancia del botón al borde de abajo */
+.dm-chatfab, .dm-chatpanel { --dm-chat-r: 24px; }   /* …y al borde derecho */
+
+.dm-chatfab {
+  position: fixed; z-index: 44; right: var(--dm-chat-r); bottom: var(--dm-chat-b);
+  width: 56px; height: 56px; padding: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: var(--dm-papel-2); border: 1px solid var(--dm-linea); box-shadow: 0 10px 28px rgba(0, 0, 0, .22);
+  transition: transform .16s ease;
+}
+.dm-chatfab img { width: 40px; height: 40px; display: block; pointer-events: none; }
+.dm-chatfab:hover { transform: scale(1.06); }
+.dm-chatfab:active { transform: scale(.96); }
+.dm-chatfab:focus-visible, .dm-chat__x:focus-visible { outline: 2px solid var(--dm-acento); outline-offset: 3px; }
+
+.dm-chatpanel {
+  position: fixed; z-index: 46; right: var(--dm-chat-r); bottom: calc(var(--dm-chat-b) + 68px);
+  width: 360px; max-height: min(520px, calc(100dvh - 140px), calc(100dvh - var(--dm-chat-b) - 84px));
+  display: flex; flex-direction: column; overflow: hidden; padding: 14px;
+  background: var(--dm-papel); color: var(--dm-tinta); border: 1px solid var(--dm-linea); border-radius: 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
+  transform-origin: bottom right; transform: scale(.88); opacity: 0; visibility: hidden; pointer-events: none;
+  transition: transform 200ms cubic-bezier(.23, 1, .32, 1), opacity 200ms ease, visibility 0s linear 200ms;
+}
+.dm-chatpanel[data-abierto="1"] { transform: none; opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+
+/* dentro del panel: sin tarjeta de cristal propia, el registro ocupa lo que sobra */
+.dm-chatpanel button.pill, .dm-chatpanel .sec__h > button { font-family: var(--dm-fuente-sans); font-weight: 500; font-size: 13px; }
+.dm-chatpanel .dm-chat-sec { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.dm-chatpanel .sec__h { gap: 8px; align-items: center; }
+.dm-chatpanel .sec__h h3 { font: 500 17px/1.1 var(--dm-fuente-sans); letter-spacing: -.01em; text-transform: none; white-space: nowrap; margin: 0 auto 0 0; }
+.dm-chatpanel .sec__h h3 em { font-family: var(--dm-fuente-serif); font-style: italic; font-weight: 400; font-size: 21px; }
+.dm-chatpanel .sec__h > button:not(.dm-chat__x) { white-space: nowrap; }
+.dm-chatpanel .dm-chat { min-height: 0; grid-template-rows: minmax(0, auto) auto auto; padding: 0; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.dm-chatpanel .dm-chat__log { max-height: none; min-height: 0; }
+.dm-chatpanel .dm-chat-sec { overflow: hidden auto; }
+.dm-chatpanel .dm-chat__opciones { max-height: 190px; overflow-y: auto; align-content: flex-start; }
+.dm-chat__x { font-family: inherit; width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid var(--dm-linea); background: transparent; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+.dm-chat__fincas { display: flex; flex-wrap: wrap; gap: 6px; }
+.dm-chat__fincas .pill[data-activa="1"] { background: var(--dm-tinta); color: var(--dm-papel); border-color: var(--dm-tinta); }
+
+/* /parcelas: el botón sube por encima de la tira inferior. --parc-abajo vive dentro de .parc (no llega hasta
+   aquí), así que se repiten sus valores con los mismos cortes de parcelas.css. */
+:root:has(.parc) { --dm-chat-b: calc(232px + 12px); }
+@media (max-width: 1180px) and (min-width: 761px) { :root:has(.parc) { --dm-chat-b: calc(210px + 12px); } }
+/* …y se oculta con la guía o la vista desde el sensor */
+@media (min-width: 761px) { :root:has(.parc) :is(.dm-chatfab, .dm-chatpanel) { --dm-chat-r: 16px; } } /* alineado con las capas */
+body:has(.parc[data-guia="1"]) :is(.dm-chatfab, .dm-chatpanel),
+body:has(.pm--sensor) :is(.dm-chatfab, .dm-chatpanel) { display: none; }
+
+/* el aviso de alertas de Demetreo (.mpeek) no puede tapar el botón: en escritorio se corre a su izquierda */
+html body:has(.dm-chatfab) .mpeek { right: 96px; }
+
+/* móvil: botón sobre las pestañas, a la derecha; el panel es una hoja inferior a todo el ancho */
+@media (max-width: 760px) {
+  :root { --dm-chat-b: calc(82px + env(safe-area-inset-bottom, 0px)); }
+  .dm-chatfab, .dm-chatpanel { --dm-chat-r: 12px; }
+  :root:has(.parc) { --dm-chat-b: calc(206px + env(safe-area-inset-bottom, 0px)); }
+  .dm-chatpanel {
+    left: 0; right: 0; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); width: auto;
+    max-height: calc(100dvh - 130px - env(safe-area-inset-bottom, 0px)); border-radius: 24px 24px 0 0; border-bottom: 0;
+  }
+  html body:has(.dm-chatfab) .mpeek { right: 8px; bottom: calc(76px + 64px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-chatfab, .dm-chatpanel { transition: none !important; }
+  .dm-chatfab:hover, .dm-chatfab:active { transform: none; }
+}

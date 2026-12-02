@@ -124,11 +124,11 @@ ARBOL: dict[str, Nodo] = {
                             enlace=("Ir al panel", "/dashboard")),
     "ayuda_gasto": Nodo("En «Insights», abajo, en Economía, pulsa «+ Apuntar», elige si es gasto o ingreso, la "
                         "categoría y el importe. Lo pueden hacer técnicos y administradores.",
-                        (("Otra duda con la app", "ayuda"), VOLVER), enlace=("Ir a Insights", "/insights")),
+                        (("Otra duda con la app", "ayuda"), VOLVER), enlace=("Ver en el panel", "/insights")),
     "ayuda_descargar": Nodo("En «Insights», arriba, «Descargar lecturas» te da todas las lecturas de la semana. Elige "
                             "«Para Excel» si lo vas a abrir con Excel. Desde la gráfica del panel puedes bajar también "
                             "el resumen que se ve.", (("Otra duda con la app", "ayuda"), VOLVER),
-                            enlace=("Ir a Insights", "/insights")),
+                            enlace=("Ver en el panel", "/insights")),
     "persona": Nodo("Yo solo sé lo que me han enseñado. Para algo más, habla con el técnico de tu finca o con quien "
                     "te dio de alta en Demeter (lo ves en «Usuarios» si eres administrador).", (VOLVER,)),
 }

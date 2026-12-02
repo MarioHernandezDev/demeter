@@ -24,6 +24,7 @@ from typing import Literal
 
 import reflex as rx
 
+from demeter.components.chatbot import RUTAS_CHAT, chat_flotante
 from demeter.components.tema import boton_tema
 from demeter.state.auth import AuthState
 from demeter.state.avisos import AvisosState
@@ -157,4 +158,6 @@ def layout(*contenido: rx.Component, activa: str = "", barra: Barra = "app") -> 
                       aria_label="Secciones")
         )
         partes.append(_aviso_real())
+        if activa in RUTAS_CHAT:  # Demetreo flotante: solo en el panel, las parcelas y las alertas
+            partes.append(chat_flotante())
     return rx.el.div(*partes, class_name=f"dm-shell dm-shell--{barra}")
