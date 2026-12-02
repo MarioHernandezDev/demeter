@@ -36,8 +36,16 @@ ADMIN = {
 }
 EDITOR = {
     ("POST", "/api/parcels"), ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
-    ("POST", "/api/gemelo/detectar"), ("POST", "/api/gemelo/ajustar"),
+    ("POST", "/api/gemelo/detectar"), ("POST", "/api/gemelo/ajustar"), ("POST", "/api/gemelo/arboles"),
     ("PUT", "/api/parcels/{parcel_id}/terreno"),
+    ("POST", "/api/parcels/{parcel_id}/sensors"),
+    ("PATCH", "/api/parcels/{parcel_id}/water-source"),
+    ("PUT", "/api/parcels/{parcel_id}/zonas"),
+    ("POST", "/api/gemelo/sensores-recomendados"),
+    ("POST", "/api/parcels/{parcel_id}/tanks"),
+    ("PATCH", "/api/tanks/{tank_id}"),
+    ("DELETE", "/api/tanks/{tank_id}"),
+    ("PUT", "/api/parcels/{parcel_id}/elementos"),
     ("POST", "/api/parcels/{parcel_id}/zones"), ("POST", "/api/parcels/{parcel_id}/elements"),
     ("DELETE", "/api/elements/{element_id}"), ("POST", "/api/parcels/{parcel_id}/transactions"),
     ("PATCH", "/api/alerts/{alert_id}"), ("POST", "/api/alerts/ack-all"),

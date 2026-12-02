@@ -22,6 +22,7 @@ from demeter.state.parcela_nueva import CULTIVOS, PASOS, TITULOS
 from demeter.state.parcela_nueva import ParcelaNuevaState as S
 
 HOJA = "/gemelo/nueva.css"
+DEMETREO = "/login/img/demetreo-1.webp"  # la mascota, como en /parcelas
 
 
 def _icono(d: str, tam: int = 18) -> rx.Component:
@@ -35,6 +36,8 @@ CHECK = '<path d="m5 12 5 5 9-10"/>'
 FLECHA = '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'
 ATRAS = '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>'
 CUBO = '<path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/>'
+LAPIZ = '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>'
+LLENAR = '<path d="M4 4h16v16H4z"/><path d="M8 8h.01M12 8h.01M16 8h.01M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>'
 CERRAR = '<path d="M6 6l12 12M18 6 6 18"/>'
 BRILLO = '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'
 
@@ -125,10 +128,10 @@ def _contorno() -> rx.Component:
         _acciones(
             _atras("ubicar"),
             rx.el.button(
-                "Siguiente", _icono(FLECHA),
+                rx.cond(S.contorno_de > 0, rx.cond(S.enviando, "Guardando…", "Guardar contorno"), "Siguiente"), _icono(FLECHA),
                 type="button",
                 on_click=S.ir("datos"),
-                disabled=~S.contorno_valido,
+                disabled=~S.contorno_valido | S.enviando,
                 class_name="pn-btn pn-btn--verde",
             ),
         ),
@@ -200,29 +203,433 @@ def _datos() -> rx.Component:
     )
 
 
+def _consejo() -> rx.Component:
+    """Aviso de Demetreo sobre la detección automática (fase 5): orientativa, y cuándo es mejor a mano."""
+    return rx.cond(
+        S.consejo["texto"] != "",
+        rx.el.div(
+            rx.el.img(src=DEMETREO, alt="", class_name="pn-consejo__mascota", aria_hidden="true"),
+            rx.el.div(
+                rx.el.p(S.consejo["texto"]),
+                rx.cond(
+                    S.consejo["sin_bancales"] != "",
+                    rx.el.button(
+                        "No tiene bancales", type="button", on_click=S.sin_bancales, disabled=S.ocupado,
+                        class_name="pn-btn pn-btn--linea pn-btn--mini",
+                    ),
+                ),
+                rx.cond(
+                    (S.consejo["a_mano"] != "") & S.detectado_ahora,
+                    rx.el.button(
+                        _icono(LAPIZ), "Dibujar a mano",
+                        type="button", on_click=S.dibujar_a_mano, disabled=S.ocupado, class_name="pn-btn pn-btn--linea pn-btn--mini",
+                    ),
+                ),
+                class_name="pn-consejo__bocadillo",
+            ),
+            class_name="pn-consejo pn-consejo--" + S.consejo["nivel"],
+            role=rx.cond(S.consejo["nivel"] == "aviso", "alert", "note"),
+        ),
+    )
+
+
 def _bancales() -> rx.Component:
     detectar = rx.el.button(
         rx.cond(S.detectando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(BRILLO)),
-        rx.cond(S.detectando, "Detectando…", rx.cond(S.detectado, "Volver a detectar", "Detectar bancales")),
+        rx.cond(S.detectando, "Detectando…", rx.cond(S.detectado, "Volver a detectar", "Detectar")),
         type="button",
         on_click=S.detectar,
         disabled=S.ocupado,
-        class_name=rx.cond(S.detectado, "pn-btn pn-btn--linea pn-btn--ancho", "pn-btn pn-btn--verde pn-btn--ancho pn-btn--grande"),
+        class_name=rx.cond(S.detectado, "pn-btn pn-btn--linea", "pn-btn pn-btn--verde"),
+    )
+    a_mano = rx.el.button(
+        _icono(LAPIZ), "Dibujar a mano",
+        type="button", on_click=S.dibujar_a_mano, disabled=S.ocupado, class_name="pn-btn pn-btn--linea",
     )
     return rx.fragment(
         rx.el.p("Paso 4 de 5", class_name="pn-eyebrow"),
+        _barra_capas(),
+        rx.match(
+            S.capa,
+            ("arboles", _cuerpo_arboles()),
+            ("sensores", _cuerpo_sensores()),
+            ("zonas", _cuerpo_zonas()),
+            _cuerpo_bancales(detectar, a_mano),
+        ),
+        rx.cond(S.aviso != "", rx.el.p(S.aviso, class_name="pn-error", role="alert")),
+        _acciones(
+            rx.cond(
+                (S.n_muros == 0) & (S.elementos.length() == 0),
+                rx.el.button("Saltar", type="button", on_click=S.terminar, disabled=S.ocupado, class_name="pn-btn pn-btn--linea"),
+            ),
+            rx.el.button(
+                rx.cond(S.guardando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(CUBO)),
+                rx.cond(S.guardando, "Guardando…", rx.cond(S.guardado, "Ver en 3D", "Guardar y ver en 3D")),
+                type="button",
+                on_click=S.guardar_y_ver,
+                disabled=S.ocupado,
+                class_name="pn-btn pn-btn--verde",
+            ),
+        ),
+        rx.cond(
+            (S.n_dudosos > 0) & ~S.ocupado,
+            rx.el.p("Quedan muros por revisar: puedes guardar igual y corregirlos más adelante.", class_name="pn-falta"),
+        ),
+    )
+
+
+def _barra_capas() -> rx.Component:
+    """Capas del editor de la finca (fase 6) y el conmutador 2D | 3D."""
+    def capa(clave: str, texto: str) -> rx.Component:
+        return rx.el.button(
+            texto, type="button", on_click=S.cambiar_capa(clave), disabled=S.ocupado,
+            aria_pressed=rx.cond(S.capa == clave, "true", "false"), class_name="pn-capa",
+        )
+
+    return rx.el.div(
+        rx.el.div(
+            capa("bancales", "Bancales"), capa("zonas", "Zonas"), capa("arboles", "Árboles"), capa("sensores", "Sensores"),
+            class_name="pn-capas", role="group", aria_label="Capas",
+        ),
+        rx.el.button(
+            rx.cond(S.previa3d, "2D", "3D"), type="button", on_click=S.alternar_previa3d, disabled=S.ocupado,
+            aria_pressed=rx.cond(S.previa3d, "true", "false"), class_name="pn-capa pn-capa--3d",
+            title=rx.cond(S.previa3d, "Volver al mapa para editar", "Ver en 3D (el terreno guardado con lo que estás poniendo)"),
+        ),
+        class_name="pn-barra-capas",
+    )
+
+
+def _marco(etiqueta: str, valor, al_cambiar) -> rx.Component:
+    return rx.el.label(
+        rx.el.span(etiqueta),
+        rx.el.div(
+            rx.el.input(
+                type="number", min="1", max="20", step="0.5", value=valor, on_change=al_cambiar.debounce(300),
+                aria_label=etiqueta, inputmode="decimal",
+            ),
+            rx.el.small("m"),
+            class_name="pn-metros",
+        ),
+        class_name="pn-campo pn-campo--mini",
+    )
+
+
+def _tarjeta_sensor(x: rx.Var) -> rx.Component:
+    """Un tipo de la lista de sensores: se elige para «Poner» en el mapa."""
+    return rx.el.button(
+        rx.el.span(class_name="pn-sensor__punto", style={"background": x["color"]}, aria_hidden="true"),
+        rx.el.span(
+            rx.el.b(x["nombre"]), rx.el.small(x["para"]),
+            rx.el.small(x["unidad"], " · ", x["umbrales"], class_name="pn-sensor__datos"),
+            class_name="pn-sensor__txt",
+        ),
+        rx.cond(x["puestos"].to(int) > 0, rx.el.span(x["puestos"], class_name="pn-sensor__cuenta", title="Puestos en el mapa")),
+        type="button", on_click=S.elegir_sensor(x["tipo"]), disabled=x["apagado"].to(bool),
+        title=rx.cond(x["apagado"].to(bool), "Con agua de red no hay depósito que medir", ""),
+        aria_pressed=rx.cond(S.sensor_tipo == x["tipo"], "true", "false"), class_name="pn-sensor",
+    )
+
+
+def _tarjeta_zona(x: rx.Var) -> rx.Component:
+    return rx.el.button(
+        rx.el.span(class_name="pn-zona__muestra", style={"background": x["color"]}, aria_hidden="true"),
+        rx.el.span(rx.el.b(x["nombre"]), rx.el.small(x["para"]), class_name="pn-sensor__txt"),
+        rx.cond(x["n"].to(int) > 0, rx.el.span(rx.el.b(x["n"]), rx.el.small(x["m2"]), class_name="pn-zona__cuenta")),
+        type="button", on_click=S.elegir_zona_tipo(x["tipo"]),
+        aria_pressed=rx.cond(S.zona_tipo == x["tipo"], "true", "false"), class_name="pn-sensor",
+    )
+
+
+def _cuerpo_zonas() -> rx.Component:
+    return rx.fragment(
+        rx.el.h2("Dibuja las zonas"),
+        rx.el.p(
+            "Elige qué hay y rodea la zona en el mapa tocando punto a punto; pulsa Intro (o doble clic) para "
+            "cerrarla. Con «Revisar» la seleccionas y con «Borrar» la quitas.",
+            class_name="pn-texto",
+        ),
+        rx.el.div(rx.foreach(S.tipos_zona, _tarjeta_zona), class_name="pn-sensores", role="group",
+                  aria_label="Tipo de zona"),
+        rx.el.div(
+            rx.el.small("¿Qué hay plantado? (las zonas que dibujes)"),
+            rx.el.div(
+                rx.foreach(S.cultivos_zona, lambda c: rx.el.button(
+                    c, type="button", on_click=S.elegir_zona_cultivo(c),
+                    aria_pressed=rx.cond(S.zona_cultivo == c, "true", "false"), class_name="pn-chip",
+                )),
+                class_name="pn-chips",
+            ),
+            class_name="pn-zona-cultivo",
+        ),
+        rx.cond(
+            S.lista_zonas.length() > 0,
+            rx.el.div(
+                rx.el.small("Tus zonas"),
+                rx.foreach(S.lista_zonas, lambda z: rx.el.label(
+                    rx.el.span(class_name="pn-zona__muestra", style={"background": z["color"]}, aria_hidden="true"),
+                    rx.el.span(z["nombre"], class_name="pn-zona-fila__nombre"),
+                    rx.el.select(
+                        rx.foreach(z["opciones"].to(list[str]), lambda o: rx.el.option(o, value=o)),
+                        value=z["cultivo"], on_change=lambda v: S.cambiar_cultivo_zona(z["i"], v),
+                        aria_label="Cultivo de la zona", class_name="pn-zona-fila__cultivo",
+                    ),
+                    class_name="pn-zona-fila",
+                )),
+                class_name="pn-zonas-lista",
+            ),
+        ),
+        rx.el.p(
+            rx.el.b("Para qué sirven: "), "el riego se calcula por zona y, en «Sensores», "
+            "«Recomendar dónde ponerlos» usa cada zona con su relieve para decirte dónde va cada sensor.",
+            class_name="pn-nota",
+        ),
+    )
+
+
+def _recomendacion(x: rx.Var) -> rx.Component:
+    return rx.el.li(
+        rx.el.div(
+            rx.el.span(class_name="pn-sensor__punto", style={"background": x["color"]}, aria_hidden="true"),
+            rx.el.b(x["nombre"]),
+            rx.cond(
+                x["cubierto"].to(bool),
+                rx.el.span("Ya lo cubre ", x["ya_hay"], class_name="pn-reco__chip pn-reco__chip--ok"),
+                rx.el.span(x["prioridad"], class_name="pn-reco__chip", data_prioridad=x["prioridad"]),
+            ),
+            class_name="pn-reco__cabeza",
+        ),
+        rx.el.small(x["zona"], " · ", x["donde"], class_name="pn-reco__donde"),
+        rx.el.p(x["motivo"], class_name="pn-reco__motivo"),
+        rx.el.small(x["colocacion"], class_name="pn-reco__como"),
+        class_name=rx.cond(x["cubierto"].to(bool), "pn-reco pn-reco--cubierto", "pn-reco"),
+    )
+
+
+def _recomendar() -> rx.Component:
+    """«Recomendar dónde ponerlos» y la lista de propuestas (fase 9c)."""
+    return rx.el.section(
+        rx.el.button(
+            rx.cond(S.recomendando, "Calculando con el relieve…", "Recomendar dónde ponerlos"),
+            type="button", on_click=S.recomendar_sensores, disabled=S.ocupado,
+            class_name="pn-btn pn-btn--verde pn-btn--ancho",
+        ),
+        rx.cond(
+            S.n_zonas == 0,
+            rx.el.small("Consejo: dibuja antes las zonas (capa «Zonas») para que la recomendación sea más precisa.",
+                        class_name="pn-deposito__info"),
+        ),
+        rx.foreach(S.avisos_recomendacion, lambda a: rx.el.p(a, class_name="pn-nota")),
+        rx.cond(
+            S.recomendaciones.length() > 0,
+            rx.fragment(
+                rx.el.ul(rx.foreach(S.recomendaciones_vista, _recomendacion), class_name="pn-recos"),
+                rx.el.div(
+                    rx.el.button(
+                        "Ponerlos en el mapa (", S.n_recomendados_nuevos, ")", type="button",
+                        on_click=S.poner_recomendados, disabled=S.n_recomendados_nuevos == 0,
+                        class_name="pn-btn pn-btn--verde",
+                    ),
+                    rx.el.button("Cerrar", type="button", on_click=S.cerrar_recomendaciones, class_name="pn-btn pn-btn--linea"),
+                    class_name="pn-agua__pie",
+                ),
+            ),
+        ),
+        class_name="pn-recomendar",
+    )
+
+
+def _opcion_agua(valor: str, titulo: str, texto: str) -> rx.Component:
+    return rx.el.button(
+        rx.el.b(titulo), rx.el.small(texto),
+        type="button", on_click=S.elegir_origen_agua(valor),
+        aria_pressed=rx.cond(S.origen_agua == valor, "true", "false"), class_name="pn-agua__opcion",
+    )
+
+
+def _fila_deposito(x: rx.Var) -> rx.Component:
+    return rx.el.div(
+        rx.el.div(
+            rx.el.input(value=x["name"], on_change=lambda v: S.cambiar_deposito(x["i"], "name", v),
+                        placeholder="Nombre (Balsa, Aljibe…)", aria_label="Nombre del depósito",
+                        class_name="pn-deposito__nombre", max_length=60),
+            rx.el.button("×", type="button", on_click=S.quitar_deposito(x["i"]), class_name="pn-deposito__quitar",
+                         title="Quitar este depósito", aria_label="Quitar este depósito"),
+            class_name="pn-deposito__cabeza",
+        ),
+        rx.el.label(
+            rx.el.span("Tamaño"),
+            rx.el.input(value=x["litros"], on_change=lambda v: S.cambiar_deposito(x["i"], "litros", v),
+                        placeholder="20000", input_mode="decimal", aria_label="Litros que caben",
+                        aria_invalid=rx.cond(x["error"].to(bool), "true", "false"), class_name="pn-deposito__litros"),
+            rx.el.span("litros"),
+            class_name="pn-deposito__tamano",
+        ),
+        rx.el.small(rx.cond(x["error"].to(bool), "Escribe solo el número de litros, p. ej. 20000", x["tamano"]),
+                    class_name=rx.cond(x["error"].to(bool), "pn-deposito__aviso", "pn-deposito__info")),
+        rx.el.small(x["sensor"], class_name=rx.cond(x["con_sensor"].to(bool), "pn-deposito__ok", "pn-deposito__info")),
+        class_name="pn-deposito",
+    )
+
+
+def _agua() -> rx.Component:
+    """«¿De dónde sale el agua?»: depósito o balsa (con su tamaño) o agua de red, sin depósito."""
+    return rx.el.section(
+        rx.el.h3("¿De dónde sale el agua de riego?"),
+        rx.el.div(
+            _opcion_agua("deposito", "Depósito o balsa", "Guardo el agua: quiero saber cuántos litros quedan"),
+            _opcion_agua("red", "Agua de red", "Pública o de la comunidad de regantes, sin depósito"),
+            class_name="pn-agua__opciones", role="group", aria_label="Origen del agua",
+        ),
+        rx.cond(
+            S.origen_agua == "deposito",
+            rx.fragment(
+                rx.el.div(rx.foreach(S.depositos_vista, _fila_deposito), class_name="pn-depositos"),
+                rx.el.div(
+                    rx.el.button("+ Añadir depósito", type="button", on_click=S.anadir_deposito, class_name="pn-btn pn-btn--linea"),
+                    rx.cond(S.depositos.length() > 0, rx.el.small("Caben ", S.capacidad_total, class_name="pn-deposito__info")),
+                    class_name="pn-agua__pie",
+                ),
+            ),
+            rx.el.p(
+                "Con agua de red no hace falta sensor de nivel: el riego no se limita por agua guardada. "
+                "Revisa tu turno o el contador antes de regar.",
+                class_name="pn-nota",
+            ),
+        ),
+        class_name="pn-agua",
+    )
+
+
+def _cuerpo_sensores() -> rx.Component:
+    return rx.fragment(
+        rx.el.h2("Pon los sensores"),
+        rx.el.p(
+            "Elige el tipo en la lista y toca el mapa donde está (o donde lo vas a poner). Con «Revisar» lo "
+            "arrastras y con «Borrar» lo quitas.",
+            class_name="pn-texto",
+        ),
+        _recomendar(),
+        _agua(),
+        rx.el.div(rx.foreach(S.catalogo_sensores, _tarjeta_sensor), class_name="pn-sensores", role="group",
+                  aria_label="Lista de sensores"),
+        rx.el.div(
+            rx.el.div(rx.el.small("Sensores"), rx.el.b(S.n_sensores), class_name="pn-dato"),
+            class_name="pn-datos",
+        ),
+        rx.el.p(
+            rx.el.b("Al guardar: "), "los nuevos se dan de alta con su código (h004, t005…) para conectarlos; "
+            "los que muevas se actualizan y los que quites se dan de baja, sin perder sus lecturas.",
+            class_name="pn-nota",
+        ),
+    )
+
+
+def _chip_arbol(valor: str, texto: str) -> rx.Component:
+    return rx.el.button(
+        texto, type="button", on_click=S.elegir_cultivo_arboles(valor),
+        aria_pressed=rx.cond(S.cultivo_parcela == valor, "true", "false"), class_name="pn-chip",
+    )
+
+
+def _cuerpo_arboles() -> rx.Component:
+    return rx.fragment(
+        rx.el.h2("Pon los árboles"),
+        rx.el.p(
+            "Lo más rápido: «Detectar en la ortofoto» si la finca ya está plantada, o «Rellenar» todos los "
+            "bancales con tu marco de plantación. Después revisa: con «Revisar» los arrastras y con «Borrar» los "
+            "quitas. También puedes poner filas o árboles sueltos.",
+            class_name="pn-texto",
+        ),
+        rx.el.div(
+            rx.el.button(
+                rx.cond(S.buscando_arboles, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(BRILLO)),
+                rx.cond(S.buscando_arboles, "Buscando copas…", "Detectar en la ortofoto"),
+                type="button", on_click=S.detectar_arboles, disabled=S.ocupado, class_name="pn-btn pn-btn--verde",
+                title="Busca las copas de los árboles en la foto aérea y pone uno en cada una",
+            ),
+            rx.el.button(
+                _icono(LLENAR), rx.cond(S.bancales_anillos.length() > 0, "Rellenar todos los bancales", "Rellenar la finca"),
+                type="button", on_click=S.rellenar_todos, disabled=S.ocupado, class_name="pn-btn pn-btn--linea",
+                title="Planta todos los bancales con el marco de plantación de una vez",
+            ),
+            class_name="pn-dos",
+        ),
+        rx.el.div(
+            rx.el.div(rx.el.small("Árboles"), rx.el.b(S.n_arboles), class_name="pn-dato"),
+            rx.el.div(rx.el.small("Densidad"), rx.el.b(S.densidad), class_name="pn-dato"),
+            class_name="pn-datos",
+        ),
+        rx.el.fieldset(
+            rx.el.legend("Marco de plantación"),
+            rx.el.div(
+                _marco("Entre árboles", S.marco_entre, S.poner_marco_entre),
+                _marco("Entre filas (calle)", S.marco_calle, S.poner_marco_calle),
+                class_name="pn-dos",
+            ),
+            class_name="pn-campo pn-campo--grupo",
+        ),
+        rx.el.fieldset(
+            rx.el.legend("Cultivo de los árboles nuevos"),
+            rx.el.div(*[_chip_arbol(c, c.capitalize()) for c in CULTIVOS], class_name="pn-chips"),
+            rx.cond(
+                S.n_arboles > 0,
+                rx.el.button(
+                    "Poner este cultivo a todos los árboles", type="button", on_click=S.cultivo_a_todos, disabled=S.ocupado,
+                    class_name="pn-btn pn-btn--linea pn-btn--mini",
+                ),
+            ),
+            class_name="pn-campo pn-campo--grupo",
+        ),
+        rx.cond(
+            S.bancales_anillos.length() == 0,
+            rx.el.p("Sin bancales guardados, «Rellenar» llena la finca entera. Guarda los muros para rellenar bancal a bancal.",
+                    class_name="pn-nota"),
+        ),
+        rx.el.details(
+            rx.el.summary("Atajos de teclado"),
+            rx.el.ul(
+                _kbd("V · P · F · R · B", "revisar · poner · fila · rellenar · borrar"),
+                _kbd("Intro", "terminar la fila"),
+                _kbd("Supr", "quitar el árbol elegido"),
+                _kbd("Ctrl Z", "deshacer · Ctrl Y rehacer"),
+                class_name="pn-atajos",
+            ),
+            class_name="pn-plegable",
+        ),
+    )
+
+
+def _cuerpo_bancales(detectar: rx.Component, a_mano: rx.Component) -> rx.Component:
+    return rx.fragment(
         rx.el.h2("Marca los bancales"),
         rx.el.p(
             rx.cond(
                 S.detectado,
                 "Revisa los muros sobre la ortofoto. Los amarillos son dudosos: tócalos para confirmarlos o "
                 "borrarlos, y dibuja los que falten.",
-                "Busco los muros de tus bancales en la ortofoto y el relieve del IGN. Después podrás corregirlos: "
-                "borrar los que sobren y dibujar los que falten.",
+                "Marca el borde de arriba de cada bancal. Puedo buscarlos yo en la ortofoto y el relieve del IGN, "
+                "o puedes dibujarlos tú directamente sobre el mapa.",
             ),
             class_name="pn-texto",
         ),
-        detectar,
+        _consejo(),
+        rx.cond(
+            S.confirmar_llano,
+            rx.el.div(
+                rx.el.p(rx.el.b("¿Seguro que tiene bancales? "), "En una parcela tan llana el detector suele encontrar "
+                        "muros que no existen."),
+                rx.el.div(
+                    rx.el.button("Sí, detectar", type="button", on_click=S.detectar_igualmente, disabled=S.ocupado,
+                                 class_name="pn-btn pn-btn--linea"),
+                    rx.el.button("No tiene bancales", type="button", on_click=S.sin_bancales, disabled=S.ocupado,
+                                 class_name="pn-btn pn-btn--verde"),
+                    class_name="pn-dos",
+                ),
+                class_name="pn-pendiente", role="alertdialog", aria_label="Confirmar la detección",
+            ),
+        ),
+        rx.el.div(detectar, rx.cond(~S.detectado_ahora, a_mano), class_name="pn-dos"),
         rx.el.div(
             rx.el.div(rx.el.small("Muros"), rx.el.b(S.n_muros), class_name="pn-dato"),
             rx.el.div(
@@ -233,7 +640,6 @@ def _bancales() -> rx.Component:
             rx.el.div(rx.el.small("Metros de muro"), rx.el.b(S.metros_muro), class_name="pn-dato"),
             class_name="pn-datos pn-datos--3",
         ),
-        rx.cond(S.aviso != "", rx.el.p(S.aviso, class_name="pn-error", role="alert")),
         rx.cond(
             S.hay_mdt02,
             rx.el.p(
@@ -255,24 +661,6 @@ def _bancales() -> rx.Component:
                 class_name="pn-atajos",
             ),
             class_name="pn-plegable",
-        ),
-        _acciones(
-            rx.cond(
-                S.n_muros == 0,
-                rx.el.button("Saltar", type="button", on_click=S.terminar, disabled=S.ocupado, class_name="pn-btn pn-btn--linea"),
-            ),
-            rx.el.button(
-                rx.cond(S.guardando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(CUBO)),
-                rx.cond(S.guardando, "Guardando…", rx.cond(S.guardado, "Ver en 3D", "Guardar y ver en 3D")),
-                type="button",
-                on_click=S.guardar_y_ver,
-                disabled=S.ocupado,
-                class_name="pn-btn pn-btn--verde",
-            ),
-        ),
-        rx.cond(
-            (S.n_dudosos > 0) & ~S.ocupado,
-            rx.el.p("Quedan muros por revisar: puedes guardar igual y corregirlos más adelante.", class_name="pn-falta"),
         ),
     )
 
@@ -386,7 +774,11 @@ def _listo() -> rx.Component:
 def _panel() -> rx.Component:
     return rx.el.aside(
         rx.el.div(
-            rx.el.h1(rx.cond(S.editando, "Editar gemelo", "Nueva parcela")),
+            rx.el.h1(rx.cond(
+                S.editando, rx.fragment("Editar ", rx.el.em("gemelo")),
+                rx.cond(S.contorno_de > 0, rx.fragment("Contorno de ", rx.el.em(S.contorno_de_nombre)),
+                        rx.fragment("Nueva ", rx.el.em("parcela"))),
+            )),
             rx.el.a(_icono(CERRAR), href="/parcelas", class_name="pn-cerrar", aria_label="Cancelar y volver a parcelas", title="Volver a parcelas"),
             class_name="pn-panel__cab",
         ),
@@ -431,12 +823,23 @@ def parcela_nueva() -> rx.Component:
                     iman=S.hay_mdt02,
                     ocupado=S.ocupado,
                     detectando=S.detectando,
+                    dibujar=S.dibujar_pedido,
+                    capa=S.capa,
+                    elementos=S.elementos_entrada,
+                    elementos_actuales=S.elementos,
+                    version_elementos=S.version_elementos,
+                    defecto_elemento=S.defecto_elemento,
+                    on_elementos=S.poner_elementos,
+                    marco_plantacion=S.marco_plantacion,
+                    zonas=S.bancales_anillos,
+                    rellenar_todo=S.rellenar_todo_pedido,
                     on_muros=S.poner_muros,
                     on_iman=S.iman,
                 ),
                 rx.cond(
-                    S.paso == "gemelo",
+                    (S.paso == "gemelo") | ((S.paso == "bancales") & S.previa3d),
                     gemelo3d(
+                        objetos=S.elementos,
                         api=S.api_url,
                         token=AuthState.token,
                         parcela=S.creada_id,

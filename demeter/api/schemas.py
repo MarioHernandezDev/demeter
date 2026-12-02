@@ -31,9 +31,13 @@ SensorType = Literal[
 AlertType = Literal["LOW", "HIGH", "OFFLINE"]
 SensorStatus = Literal["ok", "LOW", "HIGH", "offline", "sin_datos"]
 ZoneType = Literal["crop", "no_crop"]
+ZoneKind = Literal["cultivo", "arboles", "invernadero"]  # qué hay en una zona de cultivo (fase 9c)
+WaterSource = Literal["deposito", "red"]  # depósito o balsa propios, o agua de red (pública o regantes)
 # ``wall``: muro de bancal (LineString, ``height_m`` = su altura). Lo guarda el gemelo digital junto con
 # los ``terrace`` (Polygon, ``height_m`` = cota de la plataforma sobre el bancal más bajo).
-ElementType = Literal["tree", "terrace", "path", "wall"]
+# ``greenhouse``: invernadero (Polygon, ``height_m`` = altura a la cumbrera, ``subtype`` = su tipo) y
+# ``pipe``: tubería de riego (LineString, ``subtype`` = principal | lateral). Editor de la finca, fase 6.
+ElementType = Literal["tree", "terrace", "path", "wall", "greenhouse", "pipe"]
 TransactionKind = Literal["income", "expense"]
 
 
@@ -216,6 +220,7 @@ class Parcel(BaseModel):
     longitude: Optional[float] = None
     area_m2: Optional[float] = None
     is_active: bool = True  # False = dada de baja (solo la ve un admin)
+    water_source: WaterSource = "deposito"  # de dónde sale el agua de riego
 
 
 class ParcelCreate(BaseModel):
@@ -253,6 +258,12 @@ class ParcelUpdate(BaseModel):
     is_active: bool
 
 
+class WaterSourceUpdate(BaseModel):
+    """Cuerpo de ``PATCH /api/parcels/{id}/water-source``."""
+
+    water_source: WaterSource
+
+
 class ParcelDetail(Parcel):
     """Parcela con su contorno. ``GET /api/parcels/{id}``."""
 
@@ -275,6 +286,20 @@ class Sensor(BaseModel):
     latitude: Optional[float] = None  # dónde está instalado (necesario para dibujarlo en el 3D)
     longitude: Optional[float] = None
     is_active: bool = True
+
+
+class SensorCreate(BaseModel):
+    """Cuerpo de ``POST /api/parcels/{id}/sensors``: dar de alta un sensor a mano desde la lista.
+
+    El código (``h004``…), la unidad y, si no se dan, los umbrales salen del catálogo
+    (``demeter/services/sensores_catalogo.py``)."""
+
+    type: SensorType
+    description: str = Field(default="", max_length=100)  # dónde está o cómo se llama («Bancal 3»)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    threshold_low: Optional[float] = Field(default=None, allow_inf_nan=False)
+    threshold_high: Optional[float] = Field(default=None, allow_inf_nan=False)
 
 
 class SensorUpdate(BaseModel):
@@ -536,6 +561,27 @@ class WaterShare(BaseModel):
     reason: str = ""
 
 
+class TankCreate(BaseModel):
+    """Cuerpo de ``POST /api/parcels/{id}/tanks``: un depósito o balsa con su tamaño."""
+
+    name: str = Field(default="Depósito", min_length=1, max_length=60)
+    capacity_l: float = Field(gt=0, le=100_000_000, allow_inf_nan=False)  # hasta 100 000 m³ (una balsa grande)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    level_sensor_id: Optional[str] = None  # su sensor «Nivel de depósito» (``d004``), de la misma parcela
+
+
+class TankUpdate(BaseModel):
+    """Cuerpo de ``PATCH /api/tanks/{id}``. Solo se cambian los campos enviados; ``level_sensor_id``
+    a ``null`` lo deja sin sensor."""
+
+    name: Optional[str] = Field(default=None, min_length=1, max_length=60)
+    capacity_l: Optional[float] = Field(default=None, gt=0, le=100_000_000, allow_inf_nan=False)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    level_sensor_id: Optional[str] = None
+
+
 class WaterSummary(BaseModel):
     """Agua disponible de una parcela. ``GET /api/parcels/{id}/water``."""
 
@@ -545,6 +591,7 @@ class WaterSummary(BaseModel):
     level_pct: float
     tanks: list[Tank] = Field(default_factory=list)
     distribution: list[WaterShare] = Field(default_factory=list)  # propuesta de reparto
+    water_source: WaterSource = "deposito"  # con ``red`` no hay límite de agua guardada
 
 
 class DashboardSummary(BaseModel):
@@ -577,6 +624,7 @@ class Zone(BaseModel):
     crop: Optional[str] = None
     boundary: Polygon
     area_m2: Optional[float] = None  # lo calcula el servidor a partir del contorno
+    kind: Optional[ZoneKind] = None  # cultivo | arboles | invernadero (vacío en las de antes)
 
 
 class ZoneCreate(BaseModel):
@@ -585,6 +633,18 @@ class ZoneCreate(BaseModel):
     name: str = Field(min_length=1)
     type: ZoneType
     crop: Optional[str] = None
+    boundary: Polygon
+    kind: Optional[ZoneKind] = None
+
+
+class ZonaEditor(BaseModel):
+    """Una zona de cultivo dibujada en el editor (``PUT /api/parcels/{id}/zonas``). Con ``id`` se cambia
+    esa zona; sin él se crea."""
+
+    id: Optional[int] = None
+    name: str = Field(min_length=1, max_length=60)
+    kind: ZoneKind
+    crop: Optional[str] = Field(default=None, max_length=40)
     boundary: Polygon
 
 

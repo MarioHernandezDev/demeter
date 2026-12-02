@@ -41,12 +41,24 @@ class EditorContorno(rx.Component):
     iman: Var[bool]  # hay MDT02 en la zona: enseñar el imán
     ocupado: Var[bool]
     detectando: Var[bool]
+    dibujar: Var[int]  # al subir, el editor de muros pasa a la herramienta Dibujar («Dibujar a mano»)
+
+    # Editor por capas (fase 6, assets/gemelo/elementos.jsx)
+    capa: Var[str]  # «bancales» o la capa de elementos que se edita (arboles…)
+    elementos: Var[list[dict]]  # elementos que manda el estado…
+    elementos_actuales: Var[list[dict]]  # …los que tiene ahora (de aquí arranca al montarse)
+    version_elementos: Var[int]
+    defecto_elemento: Var[dict]  # subtype y height_m de los nuevos (p. ej. el cultivo de la parcela)
+    marco_plantacion: Var[dict]  # {entre, calle} en metros, para «Fila» y «Rellenar» (fase 7)
+    zonas: Var[list]  # anillos [[lon, lat]...] de los bancales guardados: lo que «Rellenar» llena
+    rellenar_todo: Var[int]  # al subir, rellena todos los bancales de una vez (fase 7b)
 
     on_contorno: rx.EventHandler[lambda datos: [datos]]
     on_vista: rx.EventHandler[lambda datos: [datos]]
     on_lugar: rx.EventHandler[lambda texto: [texto]]
     on_muros: rx.EventHandler[lambda datos: [datos]]  # {muros, metros} tras cada cambio
     on_iman: rx.EventHandler[lambda ids: [ids]]  # ids de los muros a pegar (vacío = todos)
+    on_elementos: rx.EventHandler[lambda datos: [datos]]  # {elementos} tras cada cambio
 
 
 editor_contorno = EditorContorno.create

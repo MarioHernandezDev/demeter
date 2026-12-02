@@ -182,7 +182,7 @@ def test_ocupado_cuando_no_quedan_turnos(motor, monkeypatch):
 # ---------------------------------------------------------------------------------- relieve fino
 def test_capacidades_sin_y_con_mdt02(motor):
     bbox = servicio.zona(g.rectangulo())[0]
-    assert servicio.capacidades(bbox) == {"mdt02": False, "modelo": None, "lado_max_m": servicio.LADO_MAX_M}
+    assert servicio.capacidades(bbox) == {"mdt02": False, "modelo": None, "lado_max_m": servicio.LADO_MAX_M, "pendiente_pct": 25.0}
     g.escribir_mdt02(motor.tmp / "mdt02")
     assert servicio.capacidades(bbox)["mdt02"] is True
 
@@ -345,3 +345,26 @@ def test_la_demo_usa_el_motor_del_paquete():
     entorno = {k: v for k, v in os.environ.items() if not k.startswith("DEMETER_")}
     r = subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ, capture_output=True, text=True, env=entorno, timeout=120)
     assert r.returncode == 0 and r.stdout.strip() == "ok", r.stderr
+
+
+# ---------------------------------------------------------------------------------- parcela llana (fase 5b)
+def test_pendiente_media_de_la_ladera(motor):
+    bbox = servicio.zona(g.rectangulo())[0]
+    assert servicio.pendiente_media(bbox) == pytest.approx(25.0, abs=0.5)  # el MDT sintético sube un 25 %
+
+
+def test_pendiente_media_de_una_parcela_llana(motor, monkeypatch):
+    def llano(x0, y0, x1, y1):
+        z, xll, yll, cs = g.mdt5(x0, y0, x1, y1)
+        return np.full_like(z, 120.0), xll, yll, cs
+
+    monkeypatch.setattr(deteccion, "_mdt_red", llano)
+    assert servicio.pendiente_media(servicio.zona(g.rectangulo())[0]) == 0.0
+
+
+def test_sin_ign_la_pendiente_es_none(motor, monkeypatch):
+    def caido(*a):
+        raise URLError("502")
+
+    monkeypatch.setattr(deteccion, "_mdt_red", caido)
+    assert servicio.pendiente_media(servicio.zona(g.rectangulo())[0]) is None

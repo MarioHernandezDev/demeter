@@ -12,6 +12,7 @@
 //    como borrador en el navegador (por parcela), para no perder nada si se recarga la página.
 import { useCallback, useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
+import { AvisoDibujo } from "./dibujo.jsx";
 
 const UMBRAL_DUDA = 0.7;
 const COLOR = { ok: "#8fd46a", duda: "#f2b134", ajustado: "#5fd8e6", manual: "#9cc9ff", borrar: "#f07a45" };
@@ -106,7 +107,7 @@ function prepararCapas(map) {
 }
 
 // ------------------------------------------------------------------------------- componente
-export function CapaMuros({ mapa, activo, visible, parcela = 0, actuales = [], entrada = [], version = 0, iman = false, ocupado = false, detectando = false, onMuros, onIman }) {
+export function CapaMuros({ mapa, activo, visible, parcela = 0, actuales = [], entrada = [], version = 0, iman = false, ocupado = false, detectando = false, dibujar = 0, onMuros, onIman }) {
   // De dónde arranca (por orden): los muros que tiene ahora el estado de Reflex (sobrevive a recargar
   // la página), el borrador del navegador si el estado se perdió (reinicio del servidor) y, si no,
   // lo último que mandó el estado. Una lista vacía no cuenta: nunca tapa a otra con muros.
@@ -219,7 +220,8 @@ export function CapaMuros({ mapa, activo, visible, parcela = 0, actuales = [], e
     if (!mapa || !m) return;
     const b = new maplibregl.LngLatBounds();
     m.coordinates.forEach((p) => b.extend(p));
-    mapa.fitBounds(b, { padding: 120, maxZoom: 19.5, duration: 600 });
+    const tapa = parseFloat(getComputedStyle(mapa.getContainer()).getPropertyValue("--pn-tapa")) || 0;
+    mapa.fitBounds(b, { padding: { top: 120, bottom: 120, left: 120, right: 120 + tapa }, maxZoom: 19.5, duration: 600 });
   }, [mapa]);
   const siguienteDudoso = useCallback(() => {
     const lista = est.current.muros.filter(esDudoso);
@@ -231,6 +233,15 @@ export function CapaMuros({ mapa, activo, visible, parcela = 0, actuales = [], e
     enfocar(m);
   }, [enfocar]);
   const elegir = useCallback((h) => { setHerramienta(h); setNuevo([]); setCursor(null); setEncima(null); if (h !== "revisar") setSel(null); }, []);
+
+  // «Dibujar a mano» desde el panel (fase 5): cada vez que sube `dibujar`, herramienta Dibujar
+  const dibujarVisto = useRef(dibujar);
+  useEffect(() => {
+    if (dibujar === dibujarVisto.current) return;
+    dibujarVisto.current = dibujar;
+    elegir("dibujar");
+    mapa?.getCanvas()?.focus?.();
+  }, [dibujar, elegir, mapa]);
 
   // ---- ratón / dedo
   useEffect(() => {
@@ -343,7 +354,8 @@ export function CapaMuros({ mapa, activo, visible, parcela = 0, actuales = [], e
       ) : null}
 
       <div className="em-dock-zona">
-        {ayuda && !ocupado ? <p className="em-ayuda" role="status">{ayuda}</p> : null}
+        <AvisoDibujo mapa={mapa} modo={!ocupado && herramienta === "dibujar"} trazando={nuevo.length > 0} que="el muro" />
+        {ayuda && !ocupado && herramienta !== "dibujar" ? <p className="em-ayuda" role="status">{ayuda}</p> : null}
         <div className="em-dock" role="toolbar" aria-label="Herramientas de muros">
           {[["revisar", "Revisar", "V"], ["dibujar", "Dibujar", "D"], ["borrar", "Borrar", "B"]].map(([h, txt, k]) => (
             <button key={h} type="button" className="em-dock__btn" aria-pressed={herramienta === h} onClick={() => elegir(h)} title={`${txt} (${k})`} disabled={ocupado}>

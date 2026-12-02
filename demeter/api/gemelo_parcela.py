@@ -187,3 +187,130 @@ def ortofoto_escena(parcel_id: int, ancho: int = Query(2048, ge=64, le=servicio.
     except _ERRORES as e:
         raise _http(e)
     return Response(jpg, media_type="image/jpeg", headers=CACHE_IMG)
+
+
+# ==================================================================================== elementos por tipo
+# Editor de la finca por capas (fase 6, docs/plan-editor-finca.md): árboles, invernaderos y tuberías.
+#
+# | GET  /api/parcels/{id}/elementos?tipos=tree,greenhouse | lector  | los elementos de esos tipos       |
+# | PUT  /api/parcels/{id}/elementos?tipos=tree,greenhouse | tecnico | sustituye TODOS los de esos tipos |
+#
+# Como el gemelo, guardar sustituye de una vez (``repo.replace_elements``): o queda la capa nueva entera o la
+# anterior. Muros y bancales no van por aquí (``PUT /terreno`` los calcula).
+
+EDITABLES = {"tree": "Point", "greenhouse": "Polygon", "pipe": "LineString"}  # tipo → geometría
+MARGEN_GRADOS = 0.0002  # ~20 m: un árbol justo en la linde también vale
+
+
+class ElementosGuardar(BaseModel):
+    elementos: list[schemas.ElementCreate] = Field(max_length=5000)
+
+
+def _tipos(tipos: str) -> tuple[str, ...]:
+    lista = tuple(dict.fromkeys(t.strip() for t in tipos.split(",") if t.strip()))
+    malos = [t for t in lista if t not in EDITABLES]
+    if not lista or malos:
+        raise HTTPException(422, f"tipos admitidos: {', '.join(EDITABLES)}" + (f" (no vale: {', '.join(malos)})" if malos else ""))
+    return lista
+
+
+def _puntos(geom: schemas.Geometry) -> list[list[float]]:
+    c = geom.coordinates
+    if geom.type == "Point":
+        return [c]
+    if geom.type == "LineString":
+        return c
+    return c[0]
+
+
+def _validar(e: schemas.ElementCreate, tipos: tuple[str, ...], caja: tuple[float, float, float, float] | None) -> None:
+    if e.type not in tipos:
+        raise HTTPException(422, f"«{e.type}» no está entre los tipos que se guardan ({', '.join(tipos)})")
+    if e.geometry.type != EDITABLES[e.type]:
+        raise HTTPException(422, f"un «{e.type}» tiene que ser {EDITABLES[e.type]}, no {e.geometry.type}")
+    try:
+        pts = _puntos(e.geometry)
+        ok = all(len(p) >= 2 and all(isinstance(v, (int, float)) for v in p[:2]) for p in pts)
+    except (TypeError, IndexError):
+        ok = False
+    minimo = {"Point": 1, "LineString": 2, "Polygon": 4}[e.geometry.type]
+    if not ok or len(pts) < minimo:
+        raise HTTPException(422, f"geometría de «{e.type}» no válida")
+    if caja:
+        w, s, e_, n = caja
+        if any(not (w <= p[0] <= e_ and s <= p[1] <= n) for p in pts):
+            raise HTTPException(422, f"hay un «{e.type}» fuera de la parcela")
+
+
+def _caja(parcel) -> tuple[float, float, float, float] | None:
+    if parcel.boundary is None:
+        return None
+    ring = parcel.boundary.coordinates[0]
+    lons, lats = [p[0] for p in ring], [p[1] for p in ring]
+    m = MARGEN_GRADOS
+    return min(lons) - m, min(lats) - m, max(lons) + m, max(lats) + m
+
+
+class ZonasGuardar(BaseModel):
+    zonas: list[schemas.ZonaEditor] = Field(max_length=200)
+
+
+@router.get("/{parcel_id}/zonas", response_model=list[schemas.Zone])
+def zonas(parcel_id: int, user: schemas.User = ANY):
+    """Las zonas de cultivo de la parcela (cultivo, árboles o invernadero)."""
+    from demeter.api.routes import _visible_parcel
+
+    _visible_parcel(parcel_id, user)
+    return repo.crop_zones(parcel_id)
+
+
+@router.put("/{parcel_id}/zonas", response_model=list[schemas.Zone])
+def guardar_zonas(parcel_id: int, body: ZonasGuardar, user: schemas.User = EDITOR):
+    """Deja las zonas de cultivo como en el editor: con ``id`` se cambian, sin él se crean y las que faltan
+    se quitan. Una zona con riegos apuntados no se puede quitar (409). Cada zona dentro de la parcela."""
+    from demeter.api.routes import _editable_parcel
+
+    parcel = _editable_parcel(parcel_id, user)
+    caja = _caja(parcel)
+    lista = []
+    for z in body.zonas:
+        pts = z.boundary.coordinates[0] if z.boundary.coordinates else []
+        if len(pts) < 4:
+            raise HTTPException(422, f"La zona «{z.name}» necesita al menos 3 puntos")
+        if caja and not all(caja[0] <= p[0] <= caja[2] and caja[1] <= p[1] <= caja[3] for p in pts):
+            raise HTTPException(422, f"La zona «{z.name}» se sale de la parcela")
+        try:
+            lista.append((z, polygon_area_m2(z.boundary)))
+        except ValueError as e:
+            raise HTTPException(422, f"La zona «{z.name}»: {e}")
+    try:
+        return repo.replace_crop_zones(parcel_id, lista)
+    except repo.ZoneInUseError as e:
+        raise HTTPException(409, str(e))
+    except repo.NotFoundError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.get("/{parcel_id}/elementos", response_model=list[schemas.TerrainElement])
+def elementos(parcel_id: int, tipos: str = Query(",".join(EDITABLES)), user: schemas.User = ANY):
+    """Los árboles, invernaderos o tuberías de la parcela (``tipos`` separados por comas)."""
+    from demeter.api.routes import _visible_parcel
+
+    _visible_parcel(parcel_id, user)
+    return repo.elements_of(parcel_id, _tipos(tipos))
+
+
+@router.put("/{parcel_id}/elementos", response_model=list[schemas.TerrainElement])
+def guardar_elementos(parcel_id: int, body: ElementosGuardar, tipos: str = Query(...), user: schemas.User = EDITOR):
+    """Sustituye todos los elementos de ``tipos`` por los del cuerpo (lista vacía = quitarlos todos).
+
+    Cada uno debe ser de uno de esos tipos, con su geometría (árbol: Point; invernadero: Polygon;
+    tubería: LineString) y dentro de la parcela. 409 si está de baja."""
+    from demeter.api.routes import _editable_parcel
+
+    parcel = _editable_parcel(parcel_id, user)
+    lista = _tipos(tipos)
+    caja = _caja(parcel)
+    for e in body.elementos:
+        _validar(e, lista, caja)
+    return repo.replace_elements(parcel_id, lista, body.elementos)

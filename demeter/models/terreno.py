@@ -23,6 +23,10 @@ class Zone(SQLModel, table=True):
     # Qué se cultiva. Solo tiene sentido en zonas de cultivo, de ahí que sea opcional.
     crop: str | None = Field(default=None)
 
+    # Qué hay en una zona de cultivo (fase 9c): ``cultivo`` (hortícola al aire libre), ``arboles``
+    # (frutales) o ``invernadero``. Vacío en las de antes: se deduce de ``crop``.
+    kind: str | None = Field(default=None)
+
     # Polígono GeoJSON como texto. Obligatorio: una zona sin forma no se puede dibujar.
     boundary: str
 

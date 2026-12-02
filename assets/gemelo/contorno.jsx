@@ -18,6 +18,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { CapaMuros } from "./muros.jsx";
+import { CapaElementos } from "./elementos.jsx";
+import { AvisoDibujo } from "./dibujo.jsx";
 
 const OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const PNOA =
@@ -166,7 +168,11 @@ export function EditorContorno({
   paso = "ubicar", onContorno, onVista, onLugar,
   contorno = null, // contorno de la parcela ya creada (Polygon GeoJSON): el borrador se borró al crearla
   // paso «bancales» (fase 3): ver muros.jsx
-  parcela = 0, muros = [], actuales = [], version = 0, iman = false, ocupado = false, detectando = false, onMuros, onIman,
+  parcela = 0, muros = [], actuales = [], version = 0, iman = false, ocupado = false, detectando = false, dibujar = 0, onMuros, onIman,
+  // editor por capas (fase 6, elementos.jsx): «bancales» o una capa de elementos (árboles…)
+  capa = "bancales", elementos = [], elementosActuales = [], versionElementos = 0, defectoElemento = {}, onElementos,
+  marcoPlantacion = { entre: 4, calle: 6 }, zonas = [], // fase 7: marco (m) y bancales guardados [[lon, lat]...]
+  rellenarTodo = 0, // fase 7b: al subir, rellena todos los bancales
 }) {
   const caja = useRef(null);
   const mapa = useRef(null);
@@ -400,7 +406,9 @@ export function EditorContorno({
     const b = new maplibregl.LngLatBounds();
     p.forEach((x) => b.extend(x));
     const ancho = caja.current?.clientWidth || 800;
-    map.fitBounds(b, { padding: Math.min(90, ancho * 0.12), maxZoom: 19, duration: suave ? 700 : 0 });
+    const m = Math.min(90, ancho * 0.12);
+    const tapa = caja.current ? parseFloat(getComputedStyle(caja.current).getPropertyValue("--pn-tapa")) || 0 : 0;
+    map.fitBounds(b, { padding: { top: m, bottom: m, left: m, right: m + tapa }, maxZoom: 19, duration: suave ? 700 : 0 });
   };
 
   // ---- interacción con el ratón / dedo
@@ -631,6 +639,8 @@ export function EditorContorno({
 
       {editable && !sinWebgl ? (
         <div className="ec__abajo">
+          <AvisoDibujo mapa={listo ? mapa.current : null} modo={editable && !cerrado} trazando={pts.length > 0} que="el contorno"
+            fin="Toca el primer punto o haz doble clic para cerrarlo" />
           <p className={`ec__ayuda${cerrado && !r.valido ? " ec__ayuda--mal" : ""}`} role="status">{ayuda}</p>
           {pts.length >= 2 ? (
             <div className="ec__cifras" aria-label="Medidas del contorno">
@@ -648,10 +658,11 @@ export function EditorContorno({
       {listo && parcela ? (
         <CapaMuros
           mapa={mapa.current}
-          activo={paso === "bancales"}
+          activo={paso === "bancales" && capa === "bancales"}
           visible={paso === "bancales" || paso === "listo"}
           parcela={parcela}
           actuales={actuales}
+          dibujar={dibujar}
           entrada={muros}
           version={version}
           iman={iman}
@@ -659,6 +670,25 @@ export function EditorContorno({
           detectando={detectando}
           onMuros={onMuros}
           onIman={onIman}
+        />
+      ) : null}
+      {listo && parcela ? (
+        <CapaElementos
+          mapa={mapa.current}
+          capa={capa}
+          activo={paso === "bancales" && capa !== "bancales"}
+          visible={paso === "bancales" || paso === "listo"}
+          parcela={parcela}
+          actuales={elementosActuales}
+          entrada={elementos}
+          version={versionElementos}
+          defecto={defectoElemento}
+          marco={marcoPlantacion}
+          rellenarTodo={rellenarTodo}
+          zonas={zonas}
+          contorno={contorno?.coordinates?.[0] || []}
+          ocupado={ocupado}
+          onElementos={onElementos}
         />
       ) : null}
 

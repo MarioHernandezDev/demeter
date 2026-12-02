@@ -223,6 +223,7 @@ def recommend(
     *,
     latitude: Optional[float] = None,
     flow_l_min: float = DEFAULT_FLOW_L_MIN,
+    agua_red: bool = False,
 ) -> s.IrrigationAdvice:
     """Consejo de riego de una parcela con la forma del contrato.
 
@@ -246,7 +247,7 @@ def recommend(
         total = round(sum(z.liters for z in plan), 1)
         return s.IrrigationAdvice(
             parcel_id=parcel_id, generated_at=now, action=action, summary=summary,
-            total_liters=total, available_l=available_l, enough_water=available_l >= total,
+            total_liters=total, available_l=available_l, enough_water=agua_red or available_l >= total,
             factors=factors, zones=list(plan),
         )
 
@@ -291,14 +292,18 @@ def recommend(
     if sum(need_l.values()) < 1:
         return advice("skip", f"Se esperan {_fmt(rain_mm)} mm de lluvia en 24 h, suficiente para el suelo. "
                               "Mejor no regar.")
-    if available_l <= 0:
+    if available_l <= 0 and not agua_red:
         return advice("wait", "Haría falta regar, pero los depósitos están vacíos o sin dato de nivel. "
                               "Revisa el agua disponible.")
 
-    # Reparto: lo que pide cada zona, recortado en proporción si no alcanza.
+    # Reparto: lo que pide cada zona, recortado en proporción si no alcanza. Con agua de red (sin
+    # depósito) no hay agua guardada que repartir: cada zona recibe lo que pide.
     needed_total = sum(need_l.values())
-    liters = split_water(need_l, min(available_l, needed_total), cap=need_l)
-    short = available_l < needed_total - 0.5
+    if agua_red:
+        liters, short = dict(need_l), False
+    else:
+        liters = split_water(need_l, min(available_l, needed_total), cap=need_l)
+        short = available_l < needed_total - 0.5
 
     start = best_start(now, forecast)
     plan, t = [], start
@@ -321,4 +326,6 @@ def recommend(
                     "depósitos: el reparto se ha recortado.")
     if useful_rain > 0:
         summary += f" Ya descuenta {_fmt(rain_mm)} mm de lluvia prevista."
+    if agua_red:
+        summary += " Agua de red: comprueba tu turno o el contador."
     return advice("irrigate", summary, plan)

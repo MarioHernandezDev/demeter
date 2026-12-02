@@ -8,6 +8,7 @@ los errores del motor a códigos HTTP. Todo en GeoJSON ``[lon, lat]``.
 | GET  ``/api/gemelo/capacidades``   | lector   | ¿hay relieve fino (MDT02) en la zona? ¿modelo activo?  |
 | POST ``/api/gemelo/detectar``      | tecnico  | muros de bancal dentro de un contorno                  |
 | POST ``/api/gemelo/ajustar``       | tecnico  | imán: pega muros al escalón real del MDT02             |
+| POST ``/api/gemelo/arboles``       | tecnico  | árboles (copas) dentro de un contorno, en la ortofoto  |
 | GET  ``/api/gemelo/ortofoto``      | lector   | JPEG de la ortofoto PNOA de una caja (textura 3D)      |
 | GET  ``/api/gemelo/mdt``           | lector   | rejilla de alturas para la malla 3D                    |
 | GET  ``/api/gemelo/relieve``       | lector   | PNG con los escalones del MDT02                        |
@@ -38,6 +39,22 @@ class Capacidades(BaseModel):
     mdt02: bool = Field(description="Hay relieve fino (MDT02, 2 m) que cubre la zona: imán y detección por relieve")
     modelo: str | None = Field(description="Modelo entrenado que usa el detector (None = solo reglas)")
     lado_max_m: float = Field(description="Lado máximo de la zona que acepta el detector")
+    pendiente_pct: float | None = Field(default=None, description="Pendiente media del terreno (%); casi plana (< 5 %) = probablemente sin bancales. None si el IGN no responde")
+
+
+class ArbolesBody(BaseModel):
+    boundary: schemas.Polygon
+    separacion_m: float | None = Field(default=None, ge=1.5, le=10, description="Distancia mínima entre árboles (m)")
+
+
+class ArbolDetectado(BaseModel):
+    coordinates: list[float] = Field(description="[lon, lat] del centro de la copa")
+    conf: float = Field(ge=0, le=1)
+
+
+class ArbolesDetectados(BaseModel):
+    arboles: list[ArbolDetectado]
+    segundos: float
 
 
 class DetectarBody(BaseModel):
@@ -120,6 +137,79 @@ CACHE_IMG = {"Cache-Control": "private, max-age=86400"}
 @router.get("/capacidades", response_model=Capacidades)
 def capacidades(s: float = S, w: float = W, n: float = N, e: float = E, _: schemas.User = ANY):
     return servicio.capacidades(_caja(s, w, n, e))
+
+
+@router.post("/arboles", response_model=ArbolesDetectados)
+def detectar_arboles(body: ArbolesBody, _: schemas.User = EDITOR):
+    """Busca los árboles dentro del contorno en la ortofoto (copas: manchas verdes y oscuras del tamaño de
+    un árbol). No guarda nada: el editor los pone para revisarlos. Mismos errores que ``/detectar``."""
+    try:
+        return servicio.detectar_arboles(body.boundary.model_dump(), body.separacion_m)
+    except _ERRORES as e:
+        raise _http(e)
+
+
+class ZonaRecomendar(BaseModel):
+    nombre: str = Field(default="", max_length=60)
+    tipo: schemas.ZoneKind
+    cultivo: str = Field(default="", max_length=40)
+    boundary: schemas.Polygon
+
+
+class SensorPuesto(BaseModel):
+    tipo: schemas.SensorType
+    codigo: str = ""
+    lon: float = Field(ge=-180, le=180)
+    lat: float = Field(ge=-90, le=90)
+
+
+class DepositoSinSensor(BaseModel):
+    nombre: str = Field(default="Depósito", max_length=60)
+    lon: float = Field(ge=-180, le=180)
+    lat: float = Field(ge=-90, le=90)
+
+
+class RecomendarBody(BaseModel):
+    boundary: schemas.Polygon
+    cultivo: str = Field(default="", max_length=40)
+    zonas: list[ZonaRecomendar] = Field(default_factory=list, max_length=100)
+    arboles: list[list[float]] = Field(default_factory=list, max_length=20000)
+    sensores: list[SensorPuesto] = Field(default_factory=list, max_length=500)
+    depositos: list[DepositoSinSensor] = Field(default_factory=list, max_length=50)
+
+
+class SensorRecomendado(BaseModel):
+    tipo: schemas.SensorType
+    coordinates: list[float] = Field(description="[lon, lat]")
+    zona: str
+    prioridad: Literal["alta", "media", "baja"]
+    motivo: str
+    colocacion: str
+    cota_m: float | None = None
+    representa_m2: float | None = None
+    ya_hay: str | None = Field(default=None, description="Código del sensor que ya cubre ese sitio")
+
+
+class Recomendacion(BaseModel):
+    recomendaciones: list[SensorRecomendado]
+    relieve: str | None = Field(description="MDT02, MDT05 o null si se calculó sin relieve")
+    avisos: list[str]
+    segundos: float
+
+
+@router.post("/sensores-recomendados", response_model=Recomendacion)
+def sensores_recomendados(body: RecomendarBody, _: schemas.User = EDITOR):
+    """Dónde poner los sensores: humedad del suelo por sectores homogéneos (k-means con cota y forma del
+    terreno), temperatura donde primero hiela, estación en cada invernadero y nivel en los depósitos sin
+    sensor. Solo calcula; no guarda nada. Algoritmo en ``demeter/gemelo/sensores_sitio.py``."""
+    try:
+        return servicio.recomendar_sensores(
+            body.boundary.model_dump(), [z.model_dump() | {"boundary": z.boundary.model_dump()} for z in body.zonas],
+            body.arboles, [s_.model_dump() for s_ in body.sensores], [d.model_dump() for d in body.depositos],
+            body.cultivo,
+        )
+    except _ERRORES as e:
+        raise _http(e)
 
 
 @router.post("/detectar", response_model=Deteccion)

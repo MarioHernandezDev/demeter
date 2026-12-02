@@ -378,7 +378,7 @@ de la tabla `sensors`.
 |---|---|---|---|
 | `id` | entero | Sí | Identificador único (clave primaria) |
 | `parcel_id` | entero | Sí | `id` de la parcela (clave foránea a `parcels`) |
-| `type` | texto | Sí | `tree` (árbol), `terrace` (bancal), `path` (camino) o `wall` (muro de bancal, gemelo digital) |
+| `type` | texto | Sí | `tree` (árbol), `terrace` (bancal), `path` (camino), `wall` (muro de bancal), `greenhouse` (invernadero) o `pipe` (tubería de riego) |
 | `subtype` | texto | No | Detalle: aguacate, mango, chirimoya… |
 | `geometry` | texto | Sí | Forma en GeoJSON: punto, línea o polígono |
 | `height_m` | decimal | No | Altura en metros, para el 3D |
@@ -457,7 +457,7 @@ sobre (`parcel_id`, `start_at`) para listar los riegos de una parcela por hora.
 | `sensors.type` (unidad) | `temperatura` (ºC), `humedad_suelo` (%), `luminosidad` (klx), `humedad_ambiente` (%), `nivel_deposito` (%) |
 | `alerts.type` | `LOW`, `HIGH`, `OFFLINE` |
 | `zones.type` | `crop`, `no_crop` |
-| `terrain_elements.type` | `tree`, `terrace`, `path`, `wall` |
+| `terrain_elements.type` | `tree`, `terrace`, `path`, `wall`, `greenhouse`, `pipe` |
 | `transactions.kind` | `income`, `expense` |
 | `irrigations.status` | `programado`, `hecho`, `cancelado` |
 

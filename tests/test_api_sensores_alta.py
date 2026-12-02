@@ -1,0 +1,77 @@
+"""Alta de sensores a mano desde la lista (fase 9): código, unidad y umbrales del catálogo."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from demeter.api import routes
+from demeter.api.app import api
+from demeter.services import sensores_catalogo as cat
+
+pytestmark = pytest.mark.usefixtures("api_db")
+client = TestClient(api)
+LAT, LON = 36.7406, -3.6853
+
+
+def auth(role="tecnico"):
+    r = client.post("/api/auth/login", json={"username": role, "password": "demo1234"})
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def alta(tipo, role="tecnico", parcela=1, **extra):
+    return client.post(f"/api/parcels/{parcela}/sensors", headers=auth(role),
+                       json={"type": tipo, "latitude": LAT, "longitude": LON, **extra})
+
+
+# ---------------------------------------------------------------- catálogo
+def test_catalogo_cubre_todos_los_tipos():
+    from typing import get_args
+
+    from demeter.api.schemas import SensorType
+
+    assert set(cat.CATALOGO) == set(get_args(SensorType))
+    assert len({d["prefijo"] for d in cat.CATALOGO.values()}) == len(cat.CATALOGO)  # prefijos distintos
+    assert [x["tipo"] for x in cat.lista()] == list(cat.CATALOGO)
+
+
+def test_siguiente_codigo():
+    assert cat.siguiente_codigo("humedad_suelo", ["h001", "h003", "t009"]) == "h004"
+    assert cat.siguiente_codigo("temperatura", []) == "t001"
+    assert cat.siguiente_codigo("luminosidad", ["l999"]) == "l1000"
+    assert cat.siguiente_codigo("humedad_suelo", ["hx", "h"]) == "h001"  # códigos raros no cuentan
+
+
+# ---------------------------------------------------------------- API
+def test_alta_con_codigo_unidad_y_umbrales_del_catalogo():
+    r = alta("humedad_suelo", description="Bancal 7")
+    assert r.status_code == 201, r.text
+    s = r.json()
+    assert s["id"] == "h004" and s["parcel_id"] == 1 and s["unit"] == "%" and s["description"] == "Bancal 7"
+    assert (s["threshold_low"], s["threshold_high"]) == (25.0, 60.0)
+    assert (s["latitude"], s["longitude"]) == (LAT, LON) and s["is_active"] is True
+    assert "h004" in [x["id"] for x in client.get("/api/parcels/1/sensors", headers=auth("lector")).json()]
+    assert alta("humedad_suelo").json()["id"] == "h005"
+    t = alta("temperatura").json()
+    assert t["id"] == "t004" and t["unit"] == "ºC" and t["description"] == "Temperatura"  # sin nombre: el del tipo
+
+
+def test_sin_umbrales_en_el_catalogo_y_umbrales_propios():
+    assert (alta("luminosidad").json()["threshold_low"], alta("luminosidad").json()["threshold_high"]) == (None, None)
+    s = alta("humedad_suelo", threshold_low=30, threshold_high=55).json()
+    assert (s["threshold_low"], s["threshold_high"]) == (30, 55)
+    assert alta("humedad_suelo", threshold_low=60, threshold_high=20).status_code == 422
+
+
+def test_el_sensor_nuevo_recibe_lecturas_con_su_codigo():
+    codigo = alta("humedad_suelo").json()["id"]
+    r = client.post(f"/api/sensors/{codigo}/data", json={"value": 31.5}, headers={"X-API-Key": routes.INGEST_KEY})
+    assert r.status_code in (200, 201), r.text
+
+
+def test_errores_y_permisos():
+    assert alta("humedad_suelo", role="lector").status_code == 403
+    assert client.post("/api/parcels/1/sensors", json={"type": "humedad_suelo", "latitude": LAT, "longitude": LON}).status_code == 401
+    assert alta("radiacion").status_code == 422
+    assert alta("humedad_suelo", parcela=9999).status_code == 404
+    assert client.post("/api/parcels/1/sensors", headers=auth(), json={"type": "humedad_suelo", "latitude": 95, "longitude": LON}).status_code == 422
+    assert client.patch("/api/parcels/1", json={"is_active": False}, headers=auth("admin")).status_code == 200
+    assert alta("humedad_suelo", role="admin").status_code == 409

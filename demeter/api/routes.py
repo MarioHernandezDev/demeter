@@ -702,6 +702,27 @@ def list_sensors(parcel_id: int, user: s.User = ANY):
     return sensors if user.role != "lector" else [x for x in sensors if x.is_active]
 
 
+@router.post("/parcels/{parcel_id}/sensors", response_model=s.Sensor, status_code=201, tags=["sensores"])
+def create_sensor(parcel_id: int, body: s.SensorCreate, user: s.User = EDITOR):
+    """Da de alta un sensor a mano (editor de la finca): tipo de la lista, dónde está y su nombre.
+
+    El servidor le pone el código (prefijo del tipo + número libre: ``h004``), la unidad y, si no se
+    envían, los umbrales de partida del catálogo. Para que mande lecturas se usa ese código con la clave
+    de ingesta (``POST /api/sensors/{codigo}/data``). Parcela de baja: 409."""
+    from demeter.services import sensores_catalogo as cat
+
+    _editable_parcel(parcel_id, user)
+    datos = cat.CATALOGO[body.type]
+    if body.threshold_low is None and body.threshold_high is None:
+        body = body.model_copy(update={"threshold_low": datos["umbral_bajo"], "threshold_high": datos["umbral_alto"]})
+    low, high = body.threshold_low, body.threshold_high
+    if low is not None and high is not None and low >= high:
+        raise HTTPException(422, "El umbral mínimo debe ser menor que el máximo")
+    if not body.description.strip():
+        body = body.model_copy(update={"description": datos["nombre"]})
+    return repo.create_sensor(parcel_id, body, datos["unidad"], lambda existentes: cat.siguiente_codigo(body.type, existentes))
+
+
 @router.patch("/sensors/{sensor_id}", response_model=s.Sensor, tags=["sensores"])
 def update_sensor(sensor_id: str, body: s.SensorUpdate, user: s.User = EDITOR):
     """Cambia umbrales, posición en el mapa o si el sensor está activo. **Admin y técnico** (el lector recibe 403).
@@ -1230,11 +1251,57 @@ def _water_summary(parcel_id: int) -> s.WaterSummary:
         )
         for z in crop_zones
     ] if crop_area else []
+    parcel = repo.get_parcel(parcel_id)
     return s.WaterSummary(
+        water_source=parcel.water_source if parcel else "deposito",
         parcel_id=parcel_id, total_capacity_l=capacity, available_l=available,
         level_pct=round(100 * available / capacity, 1) if capacity else 0.0,
         tanks=tanks, distribution=shares,
     )
+
+
+@router.patch("/parcels/{parcel_id}/water-source", response_model=s.Parcel, tags=["agua"])
+def set_water_source(parcel_id: int, body: s.WaterSourceUpdate, user: s.User = EDITOR):
+    """De dónde sale el agua de riego: ``deposito`` (depósito o balsa propios) o ``red`` (agua pública o
+    comunidad de regantes). Con ``red`` el riego no se limita por el agua guardada en depósitos."""
+    _editable_parcel(parcel_id, user)
+    repo.set_water_source(parcel_id, body.water_source)
+    return repo.get_parcel(parcel_id)
+
+
+@router.post("/parcels/{parcel_id}/tanks", response_model=s.Tank, status_code=201, tags=["agua"])
+def create_tank(parcel_id: int, body: s.TankCreate, user: s.User = EDITOR):
+    """Da de alta un depósito o balsa con su tamaño en litros (y, si lo tiene, su sensor de nivel)."""
+    _editable_parcel(parcel_id, user)
+    try:
+        return repo.create_tank(parcel_id, body)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+def _editable_tank(tank_id: int, user: s.User) -> int:
+    parcel_id = repo.tank_parcel(tank_id)
+    if parcel_id is None:
+        raise HTTPException(404, "Depósito no encontrado")
+    _editable_parcel(parcel_id, user)
+    return parcel_id
+
+
+@router.patch("/tanks/{tank_id}", response_model=s.Tank, tags=["agua"])
+def update_tank(tank_id: int, body: s.TankUpdate, user: s.User = EDITOR):
+    """Cambia el nombre, el tamaño, la posición o el sensor de nivel de un depósito."""
+    _editable_tank(tank_id, user)
+    try:
+        return repo.update_tank(tank_id, body.model_dump(exclude_unset=True))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.delete("/tanks/{tank_id}", status_code=204, tags=["agua"])
+def delete_tank(tank_id: int, user: s.User = EDITOR):
+    """Quita un depósito. Su sensor de nivel y sus lecturas se quedan."""
+    _editable_tank(tank_id, user)
+    repo.delete_tank(tank_id)
 
 
 @router.get("/parcels/{parcel_id}/water", response_model=s.WaterSummary, tags=["agua"])
@@ -1278,6 +1345,7 @@ def irrigation_advice(parcel_id: int, user: s.User = ANY):
     return recommend(
         parcel_id, terrain.zones if terrain else [], soil, weather.forecast if weather else [],
         repo.tanks(parcel_id), datetime.now(timezone.utc), latitude=parcel.latitude,
+        agua_red=parcel.water_source == "red",
     )
 
 
@@ -1328,7 +1396,7 @@ def simulate_irrigation(parcel_id: int, body: s.IrrigationSimulationIn, user: s.
         sim = riego_simulacion.simulate(
             minutes=body.minutes, area_m2=area, moisture_before=moisture,
             threshold_low=low, threshold_high=high, available_l=available, capacity_l=capacity,
-            flow_l_min=flow,
+            flow_l_min=flow, agua_red=repo.get_parcel(parcel_id).water_source == "red",
         )
     except ValueError as e:
         raise HTTPException(422, str(e))
