@@ -1,6 +1,6 @@
 """Estado del asistente «Añadir parcela» (``/parcelas/nueva``): fases 1 y 3 del gemelo digital.
 
-Pasos: ``ubicar`` → ``contorno`` → ``datos`` → ``bancales`` → ``listo``. El dibujo vive en el
+Pasos: ``datos`` → ``como`` → ``contorno`` (aquí se crea) → ``bancales`` → ``gemelo`` → ``listo``. El dibujo vive en el
 componente React (:mod:`demeter.components.editor_contorno`), que avisa aquí de cada cambio; este
 estado guarda el contorno, el formulario y crea la parcela con ``POST /api/parcels``.
 
@@ -27,9 +27,9 @@ from demeter.services import sensores_catalogo
 from demeter.state import api
 from demeter.state.auth import AuthState
 
-PASOS = ("ubicar", "contorno", "datos", "bancales", "gemelo", "listo")
+PASOS = ("datos", "como", "contorno", "bancales", "gemelo", "listo")
 TITULOS = {
-    "ubicar": "Ubicar", "contorno": "Contorno", "datos": "Datos", "bancales": "Bancales", "gemelo": "3D", "listo": "Listo",
+    "datos": "Datos", "como": "Cómo", "contorno": "Contorno", "bancales": "Bancales", "gemelo": "3D", "listo": "Listo",
 }
 CON_PARCELA = ("bancales", "gemelo", "listo")
 # Capas del editor de la finca (fase 6): «bancales» (muros) y las de elementos de assets/gemelo/elementos.jsx
@@ -465,7 +465,7 @@ def formato_area(m2: float) -> str:
 class ParcelaNuevaState(rx.State):
     """Asistente «Añadir parcela»."""
 
-    paso: str = "ubicar"
+    paso: str = "datos"
     zoom: float = 0.0
 
     # Lo que manda el editor
@@ -479,7 +479,6 @@ class ParcelaNuevaState(rx.State):
     # Formulario
     nombre: str = ""
     lugar: str = ""
-    lugar_tocado: bool = False  # si el usuario ya escribió el municipio, no se pisa con el automático
     cultivo: str = ""
     cultivo_otro: str = ""
 
@@ -510,7 +509,7 @@ class ParcelaNuevaState(rx.State):
     # Gemelo 3D (fase 4)
     editando: bool = False  # «Editar gemelo» de una parcela que ya existía (?editar=ID)
     # ?editar=ID de una parcela que aún no tiene contorno («Dibujar contorno» del panel): se dibuja con
-    # los pasos «ubicar» y «contorno», se guarda en ella (PUT …/boundary) y se sigue a «bancales».
+    # el paso «contorno», se guarda en ella (PUT …/boundary) y se sigue a «bancales».
     contorno_de: int = 0
     contorno_de_nombre: str = ""
     guardando: bool = False
@@ -554,10 +553,6 @@ class ParcelaNuevaState(rx.State):
     @rx.var
     def indice(self) -> int:
         return PASOS.index(self.paso) if self.paso in PASOS else 0
-
-    @rx.var
-    def cerca(self) -> bool:
-        return self.zoom >= ZOOM_DIBUJO
 
     @rx.var
     def area_txt(self) -> str:
@@ -778,10 +773,11 @@ class ParcelaNuevaState(rx.State):
                 return AuthState.sesion_caducada
             return rx.redirect("/parcelas")
         if not p.get("boundary"):
-            # sin contorno: primero se dibuja (pasos «ubicar» y «contorno») y se guarda en ella
+            # sin contorno: se dibuja (paso «contorno», sin pedir datos) y se guarda en ella
             self.contorno_de = int(p["id"])
             self.contorno_de_nombre = str(p.get("name") or "")
-            self.paso = "ubicar"
+            self.lugar = str(p.get("location") or "")
+            self.paso = "contorno"
             self.error = ""
             return None
         self.editando = True
@@ -841,18 +837,10 @@ class ParcelaNuevaState(rx.State):
         self.lado_max_m = int(datos.get("lado_max_m") or 0)
         self.contorno_valido = bool(datos.get("valido")) and bool(self.boundary)
         self.motivo = str(datos.get("motivo") or "")
-        # un borrador ya cerrado (se recargó la página): directamente a revisar el contorno
-        if self.paso == "ubicar" and self.contorno_valido:
-            self.paso = "contorno"
 
     @rx.event
     def poner_vista(self, datos: dict):
         self.zoom = float(datos.get("zoom") or 0)
-
-    @rx.event
-    def poner_lugar(self, texto: str):
-        if not self.lugar_tocado:
-            self.lugar = str(texto)[:100]
 
     # ---------------------------------------------------------------- pasos
     @rx.event
@@ -860,11 +848,11 @@ class ParcelaNuevaState(rx.State):
         """Cambiar de paso. No se salta hacia delante sin lo que pide cada uno."""
         if paso not in PASOS or self.paso == "listo":
             return
-        if paso in ("datos", "listo") and not self.contorno_valido:
-            return
-        if paso == "datos" and self.contorno_de:
-            return ParcelaNuevaState.guardar_contorno  # la parcela ya existe: no hay datos que pedir
-        if self.creada_id and paso in ("ubicar", "contorno", "datos"):
+        if self.contorno_de and paso != "contorno":
+            return  # solo se dibuja el contorno de una parcela que ya existe: no hay datos que pedir
+        if paso in ("como", "contorno") and self.falta:
+            return  # primero el nombre, el municipio y el cultivo
+        if self.creada_id and paso in ("datos", "como", "contorno"):
             return  # la parcela ya existe: su contorno y sus datos no se cambian desde aquí
         if paso in CON_PARCELA and not self.creada_id:
             return  # a estos pasos solo se llega creando la parcela
@@ -887,7 +875,6 @@ class ParcelaNuevaState(rx.State):
     @rx.event
     def escribir_lugar(self, valor: str):
         self.lugar = valor[:100]
-        self.lugar_tocado = True
 
     @rx.event
     def elegir_cultivo(self, valor: str):
@@ -926,6 +913,12 @@ class ParcelaNuevaState(rx.State):
         self.cultivo_parcela = str(p.get("crop") or "")
         self.paso = "bancales"
         yield rx.toast.success(f"«{p['name']}» ya está en tus parcelas")
+        if self.origen_agua != self.origen_guardado:  # POST /api/parcels no lleva el origen del agua
+            try:
+                await api.send("PATCH", f"/api/parcels/{self.creada_id}/water-source", token, {"water_source": self.origen_agua})
+                self.origen_guardado = self.origen_agua
+            except api.ApiError:
+                pass  # se reintenta al guardar el gemelo (_guardar_agua compara con origen_guardado)
         yield ParcelaNuevaState.ver_capacidades
 
     @rx.event
