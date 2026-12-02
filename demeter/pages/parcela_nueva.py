@@ -324,8 +324,71 @@ def _tarjeta_sensor(x: rx.Var) -> rx.Component:
             class_name="pn-sensor__txt",
         ),
         rx.cond(x["puestos"].to(int) > 0, rx.el.span(x["puestos"], class_name="pn-sensor__cuenta", title="Puestos en el mapa")),
-        type="button", on_click=S.elegir_sensor(x["tipo"]),
+        type="button", on_click=S.elegir_sensor(x["tipo"]), disabled=x["apagado"].to(bool),
+        title=rx.cond(x["apagado"].to(bool), "Con agua de red no hay depósito que medir", ""),
         aria_pressed=rx.cond(S.sensor_tipo == x["tipo"], "true", "false"), class_name="pn-sensor",
+    )
+
+
+def _opcion_agua(valor: str, titulo: str, texto: str) -> rx.Component:
+    return rx.el.button(
+        rx.el.b(titulo), rx.el.small(texto),
+        type="button", on_click=S.elegir_origen_agua(valor),
+        aria_pressed=rx.cond(S.origen_agua == valor, "true", "false"), class_name="pn-agua__opcion",
+    )
+
+
+def _fila_deposito(x: rx.Var) -> rx.Component:
+    return rx.el.div(
+        rx.el.div(
+            rx.el.input(value=x["name"], on_change=lambda v: S.cambiar_deposito(x["i"], "name", v),
+                        placeholder="Nombre (Balsa, Aljibe…)", aria_label="Nombre del depósito",
+                        class_name="pn-deposito__nombre", max_length=60),
+            rx.el.button("×", type="button", on_click=S.quitar_deposito(x["i"]), class_name="pn-deposito__quitar",
+                         title="Quitar este depósito", aria_label="Quitar este depósito"),
+            class_name="pn-deposito__cabeza",
+        ),
+        rx.el.label(
+            rx.el.span("Tamaño"),
+            rx.el.input(value=x["litros"], on_change=lambda v: S.cambiar_deposito(x["i"], "litros", v),
+                        placeholder="20000", input_mode="decimal", aria_label="Litros que caben",
+                        aria_invalid=rx.cond(x["error"].to(bool), "true", "false"), class_name="pn-deposito__litros"),
+            rx.el.span("litros"),
+            class_name="pn-deposito__tamano",
+        ),
+        rx.el.small(rx.cond(x["error"].to(bool), "Escribe solo el número de litros, p. ej. 20000", x["tamano"]),
+                    class_name=rx.cond(x["error"].to(bool), "pn-deposito__aviso", "pn-deposito__info")),
+        rx.el.small(x["sensor"], class_name=rx.cond(x["con_sensor"].to(bool), "pn-deposito__ok", "pn-deposito__info")),
+        class_name="pn-deposito",
+    )
+
+
+def _agua() -> rx.Component:
+    """«¿De dónde sale el agua?»: depósito o balsa (con su tamaño) o agua de red, sin depósito."""
+    return rx.el.section(
+        rx.el.h3("¿De dónde sale el agua de riego?"),
+        rx.el.div(
+            _opcion_agua("deposito", "Depósito o balsa", "Guardo el agua: quiero saber cuántos litros quedan"),
+            _opcion_agua("red", "Agua de red", "Pública o de la comunidad de regantes, sin depósito"),
+            class_name="pn-agua__opciones", role="group", aria_label="Origen del agua",
+        ),
+        rx.cond(
+            S.origen_agua == "deposito",
+            rx.fragment(
+                rx.el.div(rx.foreach(S.depositos_vista, _fila_deposito), class_name="pn-depositos"),
+                rx.el.div(
+                    rx.el.button("+ Añadir depósito", type="button", on_click=S.anadir_deposito, class_name="pn-btn pn-btn--linea"),
+                    rx.cond(S.depositos.length() > 0, rx.el.small("Caben ", S.capacidad_total, class_name="pn-deposito__info")),
+                    class_name="pn-agua__pie",
+                ),
+            ),
+            rx.el.p(
+                "Con agua de red no hace falta sensor de nivel: el riego no se limita por agua guardada. "
+                "Revisa tu turno o el contador antes de regar.",
+                class_name="pn-nota",
+            ),
+        ),
+        class_name="pn-agua",
     )
 
 
@@ -337,6 +400,7 @@ def _cuerpo_sensores() -> rx.Component:
             "arrastras y con «Borrar» lo quitas.",
             class_name="pn-texto",
         ),
+        _agua(),
         rx.el.div(rx.foreach(S.catalogo_sensores, _tarjeta_sensor), class_name="pn-sensores", role="group",
                   aria_label="Lista de sensores"),
         rx.el.div(

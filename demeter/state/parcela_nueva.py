@@ -211,6 +211,73 @@ def plan_sensores(elementos: list[dict], guardados: dict[str, list[float]]) -> d
     return {"nuevos": nuevos, "movidos": movidos, "quitados": quitados}
 
 
+def litros_de(texto) -> float | None:
+    """Lo que se escribe en «Tamaño del depósito», en litros: ``20000``, ``20.000`` o ``20 000``
+    (punto o espacio de miles) y coma decimal. ``None`` si no es un número mayor que 0."""
+    t = str(texto or "").strip().replace(" ", "").replace(".", "").replace(",", ".")
+    try:
+        v = float(t)
+    except ValueError:
+        return None
+    return v if 0 < v <= 100_000_000 else None
+
+
+def texto_litros(litros: float) -> str:
+    """``20.000 L · 20 m³``: con punto de miles, como el resto de la app."""
+    txt = f"{litros:,.0f} L".replace(",", ".")
+    if litros < 1000:
+        return txt
+    m3 = litros / 1000
+    m3_txt = f"{round(m3):,}".replace(",", ".") if m3 >= 10 else f"{m3:.1f}".replace(".", ",").removesuffix(",0")
+    return f"{txt} · {m3_txt} m³"
+
+
+def deposito_de(t: dict) -> dict:
+    """Un depósito de la API como fila del editor (los litros como texto, porque se escriben)."""
+    cap = float(t["capacity_l"])
+    return {"id": t["id"], "name": t["name"], "litros": str(int(cap)) if cap == int(cap) else str(cap),
+            "level_sensor_id": t.get("level_sensor_id")}
+
+
+def foto_deposito(t: dict) -> dict:
+    """Lo que hay guardado de un depósito, para saber qué ha cambiado al guardar."""
+    return {k: t.get(k) for k in ("name", "capacity_l", "level_sensor_id", "latitude", "longitude")}
+
+
+def plan_depositos(depositos: list[dict], guardados: dict[str, dict], nivel: dict[str, list[float]]) -> dict:
+    """Qué hay que hacer en la API con los depósitos del editor al guardar.
+
+    ``nivel``: sensores «Nivel de depósito» que hay en el mapa (código → ``[lon, lat]``). Un depósito sin
+    sensor se enlaza con el primero que esté libre, y se coloca donde está su sensor. Uno cuyo sensor ya
+    no está se queda sin sensor. Devuelve ``nuevos`` (índice, cuerpo del POST), ``cambios`` (id, campos
+    del PATCH), ``quitados`` (ids a borrar) e ``invalidos`` (índices sin un tamaño válido: no se tocan)."""
+    usados = {d.get("level_sensor_id") for d in depositos if d.get("level_sensor_id") in nivel}
+    libres = [c for c in nivel if c not in usados]
+    nuevos, cambios, invalidos = [], [], []
+    for i, d in enumerate(depositos):
+        cap = litros_de(d.get("litros"))
+        if cap is None:
+            invalidos.append(i)
+            continue
+        sensor = d.get("level_sensor_id") if d.get("level_sensor_id") in nivel else None
+        if sensor is None and libres:
+            sensor = libres.pop(0)
+        body = {"name": str(d.get("name") or "").strip() or f"Depósito {i + 1}", "capacity_l": cap,
+                "level_sensor_id": sensor}
+        if sensor is not None:
+            body["longitude"], body["latitude"] = nivel[sensor][0], nivel[sensor][1]
+        if d.get("id") is None:
+            nuevos.append((i, body))
+        else:
+            antes = guardados.get(str(d["id"]), {})
+            cambio = {k: v for k, v in body.items() if antes.get(k) != v}
+            if cambio:
+                cambios.append((d["id"], cambio))
+    vivos = {str(d.get("id")) for d in depositos if d.get("id") is not None}
+    quitados = [int(k) for k in guardados if k not in vivos]
+    return {"nuevos": nuevos, "cambios": cambios, "quitados": quitados, "invalidos": invalidos}
+
+
 def muros_guardados(gemelo: dict) -> list[dict]:
     """Los muros de ``GET /api/parcels/{id}/gemelo`` en el formato del editor (ya revisados)."""
     return [
@@ -361,6 +428,11 @@ class ParcelaNuevaState(rx.State):
     # Sensores (fase 9)
     sensor_tipo: str = "humedad_suelo"  # el elegido en la lista para «Poner»
     sensores_guardados: dict[str, list[float]] = {}  # código → [lon, lat] de los que ya están en la API
+    # De dónde sale el agua (fase 9b): «deposito» (con su tamaño) o «red» (pública o de regantes)
+    origen_agua: str = "deposito"
+    origen_guardado: str = "deposito"
+    depositos: list[dict] = []  # filas del editor: id (None si es nuevo), name, litros (texto), level_sensor_id
+    depositos_guardados: dict[str, dict] = {}  # id → lo que hay en la API
     buscando_arboles: bool = False
 
     # ---------------------------------------------------------------- derivados
@@ -435,8 +507,41 @@ class ParcelaNuevaState(rx.State):
             umbrales = " · ".join(
                 f"{t} {v:g}" for t, v in (("bajo", x["umbral_bajo"]), ("alto", x["umbral_alto"])) if v is not None
             ) or "sin umbrales"
-            salida.append({**x, "umbrales": umbrales, "puestos": cuenta.get(x["tipo"], 0)})
+            apagado = x["tipo"] == "nivel_deposito" and self.origen_agua == "red"
+            salida.append({**x, "umbrales": umbrales, "puestos": cuenta.get(x["tipo"], 0), "apagado": apagado})
         return salida
+
+    @rx.var
+    def depositos_vista(self) -> list[dict]:
+        """Los depósitos como se pintan: tamaño leído, sensor enlazado (o el que se enlazará al guardar)."""
+        en_mapa = [e.get("id") for e in self.elementos
+                   if e.get("type") == "sensor" and e.get("subtype") == "nivel_deposito"]
+        codigos = {c for c in en_mapa if c}  # los recién puestos aún no tienen código
+        enlazados = {d.get("level_sensor_id") for d in self.depositos if d.get("level_sensor_id") in codigos}
+        libres = len(en_mapa) - len(enlazados)
+        salida = []
+        for i, d in enumerate(self.depositos):
+            cap = litros_de(d.get("litros"))
+            sensor = d.get("level_sensor_id") if d.get("level_sensor_id") in codigos else None
+            if sensor:
+                txt = f"Nivel: sensor {sensor}"
+            elif libres > 0:
+                libres -= 1
+                txt = "Nivel: se enlaza al guardar con el sensor puesto en el mapa"
+            else:
+                txt = "Sin sensor de nivel: pon un «Nivel de depósito» en el mapa para saber cuánto queda"
+            salida.append({
+                "i": i, "name": d.get("name") or "", "litros": d.get("litros") or "",
+                "tamano": texto_litros(cap) if cap else "Escribe cuántos litros caben",
+                "error": cap is None and bool(str(d.get("litros") or "").strip()),
+                "sensor": txt, "con_sensor": bool(sensor),
+            })
+        return salida
+
+    @rx.var
+    def capacidad_total(self) -> str:
+        total = sum(litros_de(d.get("litros")) or 0 for d in self.depositos)
+        return texto_litros(total) if total else "—"
 
     @rx.var
     def marco_plantacion(self) -> dict[str, float]:
@@ -480,15 +585,16 @@ class ParcelaNuevaState(rx.State):
         """Abre el editor de bancales con la parcela y los muros que ya tiene guardados."""
         token = (await self.get_state(AuthState)).token
         try:
-            p, gem, elems, sens = await api.get_many(
+            p, gem, elems, sens, agua = await api.get_many(
                 token,
                 (f"/api/parcels/{int(parcela_id)}", None),
                 (f"/api/parcels/{int(parcela_id)}/gemelo", None),
                 (f"/api/parcels/{int(parcela_id)}/elementos", None),
                 (f"/api/parcels/{int(parcela_id)}/sensors", None),
+                (f"/api/parcels/{int(parcela_id)}/water", None),
             )
         except api.ApiError as exc:  # pragma: no cover - get_many no lanza
-            p, gem, elems, sens = exc, exc, exc, exc
+            p, gem, elems, sens, agua = exc, exc, exc, exc, exc
         if isinstance(p, api.ApiError):
             if p.caducada:
                 return AuthState.sesion_caducada
@@ -502,6 +608,10 @@ class ParcelaNuevaState(rx.State):
         self.creada_area = float(p.get("area_m2") or 0)
         self.cultivo_parcela = str(p.get("crop") or "")
         self.boundary = p["boundary"]
+        self.origen_agua = self.origen_guardado = str(p.get("water_source") or "deposito")
+        tanques = (agua.get("tanks") or []) if isinstance(agua, dict) else []
+        self.depositos = [deposito_de(t) for t in tanques]
+        self.depositos_guardados = {str(t["id"]): foto_deposito(t) for t in tanques}
         sensores = sens if isinstance(sens, list) else []
         de_sensores = sensores_como_elementos(sensores)
         self.sensores_guardados = {e["id"]: list(e["geometry"]["coordinates"][:2]) for e in de_sensores}
@@ -784,8 +894,44 @@ class ParcelaNuevaState(rx.State):
 
     @rx.event
     def elegir_sensor(self, tipo: str):
-        if tipo in sensores_catalogo.CATALOGO:
-            self.sensor_tipo = tipo
+        if tipo not in sensores_catalogo.CATALOGO:
+            return
+        if tipo == "nivel_deposito" and self.origen_agua == "red":
+            return  # con agua de red no hay depósito que medir
+        self.sensor_tipo = tipo
+        if tipo == "nivel_deposito" and not self.depositos:
+            self.anadir_deposito()
+
+    # ---------------------------------------------------------------- agua (fase 9b)
+    @rx.event
+    def elegir_origen_agua(self, origen: str):
+        if origen not in ("deposito", "red"):
+            return
+        self.origen_agua = origen
+        self.guardado = False
+        if origen == "red" and self.sensor_tipo == "nivel_deposito":
+            self.sensor_tipo = "humedad_suelo"
+
+    @rx.event
+    def anadir_deposito(self):
+        n = len(self.depositos) + 1
+        self.depositos = [*self.depositos, {"id": None, "name": "Depósito" if n == 1 else f"Depósito {n}",
+                                            "litros": "", "level_sensor_id": None}]
+        self.guardado = False
+
+    @rx.event
+    def cambiar_deposito(self, i: int, campo: str, valor: str):
+        if campo not in ("name", "litros") or not 0 <= int(i) < len(self.depositos):
+            return
+        filas = [dict(d) for d in self.depositos]
+        filas[int(i)][campo] = str(valor)[:60]
+        self.depositos = filas
+        self.guardado = False
+
+    @rx.event
+    def quitar_deposito(self, i: int):
+        self.depositos = [d for j, d in enumerate(self.depositos) if j != int(i)]
+        self.guardado = False
 
     @rx.event
     def rellenar_todos(self):
@@ -869,6 +1015,8 @@ class ParcelaNuevaState(rx.State):
         except api.ApiError as exc:
             return None, exc
         err = await self._guardar_sensores(token)
+        if err is None:
+            err = await self._guardar_agua(token)
         if err is not None:
             return None, err
         self.elementos_entrada = list(self.elementos)
@@ -907,6 +1055,35 @@ class ParcelaNuevaState(rx.State):
             self.elementos = elementos
             return exc
         self.elementos = elementos
+        return None
+
+    async def _guardar_agua(self, token: str):
+        """Origen del agua y depósitos (altas, cambios, enlaces con su sensor y bajas). ``None`` o el error."""
+        pid = int(self.creada_id)
+        try:
+            if self.origen_agua != self.origen_guardado:
+                await api.send("PATCH", f"/api/parcels/{pid}/water-source", token, {"water_source": self.origen_agua})
+                self.origen_guardado = self.origen_agua
+            if self.origen_agua != "deposito":
+                return None  # con agua de red los depósitos que hubiera se quedan como están
+            nivel = {e["id"]: list(e["geometry"]["coordinates"][:2]) for e in self.elementos
+                     if e.get("type") == "sensor" and e.get("subtype") == "nivel_deposito" and e.get("id")}
+            plan = plan_depositos(self.depositos, self.depositos_guardados, nivel)
+            filas = [dict(d) for d in self.depositos]
+            for i, body in plan["nuevos"]:
+                t = await api.send("POST", f"/api/parcels/{pid}/tanks", token, body)
+                filas[i] = deposito_de(t)
+                self.depositos_guardados[str(t["id"])] = foto_deposito(t)
+            for tid, cambio in plan["cambios"]:
+                t = await api.send("PATCH", f"/api/tanks/{tid}", token, cambio)
+                filas = [deposito_de(t) if d.get("id") == tid else d for d in filas]
+                self.depositos_guardados[str(tid)] = foto_deposito(t)
+            for tid in plan["quitados"]:
+                await api.send("DELETE", f"/api/tanks/{tid}", token)
+                self.depositos_guardados.pop(str(tid), None)
+            self.depositos = filas
+        except api.ApiError as exc:
+            return exc
         return None
 
     @rx.event

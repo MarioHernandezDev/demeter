@@ -406,3 +406,37 @@ html.dark .pn-capa[aria-pressed="true"] { color: #121f06; }
 .pn-sensor__datos { font-family: var(--p-mono); font-size: 11px !important; }
 .pn-sensor__cuenta { min-width: 26px; height: 26px; padding: 0 6px; display: grid; place-items: center; border-radius: 999px; background: var(--p-verde); color: #fcfcfc; font: 600 12px var(--p-mono); }
 html.dark .pn-sensor__cuenta { color: #121f06; }
+
+/* ================================================================ origen del agua y depósitos (fase 9b) */
+.pn-agua { display: grid; gap: 10px; padding: 12px; border-radius: 16px; border: 1px solid var(--p-linea); background: var(--p-sup); }
+.pn-agua h3 { margin: 0; font-size: 14px; }
+.pn-agua__opciones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pn-agua__opcion {
+  display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--p-linea); background: var(--p-fondo, transparent); transition: border-color .15s, background .15s;
+}
+.pn-agua__opcion b { font-size: 13.5px; }
+.pn-agua__opcion small { font-size: 12px; color: var(--p-suave); line-height: 1.3; }
+.pn-agua__opcion:hover { border-color: var(--p-verde-2); }
+.pn-agua__opcion[aria-pressed="true"] { border-color: var(--p-verde); background: color-mix(in srgb, var(--p-verde) 16%, var(--p-sup)); box-shadow: inset 0 0 0 1px var(--p-verde); }
+.pn-agua__opcion[aria-pressed="true"] b::after { content: " ✓"; color: var(--p-verde); }
+.pn-depositos { display: grid; gap: 8px; }
+.pn-deposito { display: grid; gap: 4px; padding: 10px; border-radius: 12px; border: 1px solid var(--p-linea); background: var(--p-sup-2); }
+.pn-deposito__cabeza { display: flex; gap: 6px; align-items: center; }
+.pn-deposito input {
+  min-width: 0; padding: 7px 9px; border-radius: 9px; border: 1px solid var(--p-linea); background: var(--p-sup);
+  color: inherit; font: inherit; font-size: 13.5px;
+}
+.pn-deposito input:focus { outline: 2px solid var(--p-verde); outline-offset: 0; }
+.pn-deposito input[aria-invalid="true"] { border-color: #c4493a; }
+.pn-deposito__nombre { flex: 1; font-weight: 600 !important; }
+.pn-deposito__quitar { width: 30px; height: 30px; flex: none; border-radius: 9px; border: 1px solid var(--p-linea); background: none; color: var(--p-suave); cursor: pointer; font-size: 18px; line-height: 1; }
+.pn-deposito__quitar:hover { color: #c4493a; border-color: #c4493a; }
+.pn-deposito__tamano { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--p-suave); }
+.pn-deposito__litros { width: 120px; font-family: var(--p-mono) !important; text-align: right; }
+.pn-deposito__info { font-size: 12px; color: var(--p-suave); }
+.pn-deposito__ok { font-size: 12px; color: var(--p-verde); }
+.pn-deposito__aviso { font-size: 12px; color: #c4493a; }
+.pn-agua__pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.pn-sensor:disabled { opacity: .45; cursor: not-allowed; }
+.pn-sensor:disabled:hover { border-color: var(--p-linea); }
