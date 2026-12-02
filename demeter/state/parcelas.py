@@ -150,6 +150,9 @@ class ParcelasState(rx.State):
     guia_hechas: list[int] = []  # fincas que se han dado por hechas en esta guía («Hecho, siguiente»)
     # Demetreo lee en voz alta cada paso de la guía (lo hace parcelas.js con la voz del navegador); se recuerda
     guia_voz: str = rx.LocalStorage("0", name="demeter_guia_voz")
+    # recorrido de bienvenida (-1 = cerrado); solo sale solo la primera vez: «1» = ya se vio
+    bienvenida_vista: str = rx.LocalStorage("0", name="demeter_bienvenida")
+    bienvenida_paso: int = -1
 
     _vigilando: bool = False
     _tira_hace: float = 0.0  # time.monotonic() de la última vez que se pidió el histórico
@@ -239,6 +242,20 @@ class ParcelasState(rx.State):
         return self.guia["pasos"]
 
     @rx.var
+    def bienvenida_activa(self) -> bool:
+        return self.bienvenida_paso >= 0
+
+    @rx.var
+    def bienvenida(self) -> dict:
+        """Lo que dice Demetreo en el paso actual de la bienvenida (valores neutros si está cerrada)."""
+        return vista.paso_bienvenida(self.bienvenida_paso) or {
+            "zona": "", "titulo": "", "texto": "", "etiqueta": "", "primero": True, "ultimo": False}
+
+    @rx.var
+    def bienvenida_zona(self) -> str:
+        return self.bienvenida["zona"] if self.bienvenida_activa else ""
+
+    @rx.var
     def hay_tiras(self) -> bool:
         """¿Alguna finca de las que se ven tiene lecturas en las últimas 24 h? Si no, la franja dice que no hay."""
         return any(f.get("tira") and not f.get("tira_vacia") for f in self.visibles)
@@ -284,6 +301,8 @@ class ParcelasState(rx.State):
         pedida = self.router.url.query_parameters.get("guia", "")
         if pedida.isdigit() and not self.error:
             self._empezar_guia(int(pedida))
+        if vista.entra_bienvenida(self.bienvenida_vista, self.router.url.query_parameters, self.guia_activa):
+            self.bienvenida_paso = 0
         yield ParcelasState.vigilar
 
     @rx.event(background=True)
@@ -391,6 +410,7 @@ class ParcelasState(rx.State):
     @rx.event
     def empezar_guia(self):
         """«Enséñame los avisos»: recorre las fincas con avisos, de la más urgente a la menos."""
+        self.bienvenida_paso = -1
         self._empezar_guia()
 
     @rx.event
@@ -445,6 +465,25 @@ class ParcelasState(rx.State):
                 return
         self.guia_hechas = [*self.guia_hechas, fid]
         self._ir_guia(self.guia_paso + 1)
+
+    # ---------------------------------------------------------------- bienvenida de Demetreo
+    @rx.event
+    def bienvenida_siguiente(self):
+        if self.bienvenida_activa:
+            if self.bienvenida["ultimo"]:
+                self.bienvenida_paso, self.bienvenida_vista = -1, "1"
+            else:
+                self.bienvenida_paso += 1
+
+    @rx.event
+    def bienvenida_anterior(self):
+        if self.bienvenida_paso > 0:
+            self.bienvenida_paso -= 1
+
+    @rx.event
+    def cerrar_bienvenida(self):
+        self.bienvenida_paso = -1
+        self.bienvenida_vista = "1"
 
     @rx.event
     def terminar_guia(self):
