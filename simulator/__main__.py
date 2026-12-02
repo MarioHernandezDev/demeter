@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 from demeter.db.seed import SENSORS
 from simulator.cliente import Respuesta, enviar
+from simulator.escenarios import DURACION_MINIMA, ESCENARIOS, Escenario, crear_escenario
 from simulator.modelos import Modelo, crear_modelo
 
 # ---------------------------------------------------------------------------------------
@@ -67,6 +68,7 @@ def ejecutar(
     reloj: Callable[[], datetime] = ahora_utc,
     dormir: Callable[[float], None] = time.sleep,
     avisar: Callable[[str], None] = print,
+    escenario: Escenario | None = None,
 ) -> int:
     """Manda una lectura por sensor cada ``intervalo`` segundos. Devuelve el código de salida.
 
@@ -74,6 +76,8 @@ def ejecutar(
     - ``velocidad``: cuánto tiempo SIMULADO pasa por cada segundo real. Con 60, cada minuto real
       avanza una hora el ciclo del día. Las lecturas se envían siempre con la hora REAL, porque la
       API rechaza horas de más de 5 min en el futuro; lo que se acelera son los valores.
+    - ``escenario``: una crisis (helada, sequía...) que, a su hora, cambia los valores de los
+      sensores de una finca (``escenarios.py``). Se cuenta con el reloj REAL, no con el simulado.
     - ``mandar``, ``reloj``, ``dormir`` y ``avisar`` se pueden cambiar: las pruebas los sustituyen
       para no usar la red ni esperar de verdad.
 
@@ -88,12 +92,22 @@ def ejecutar(
     instante_simulado = inicio
     paso = timedelta(seconds=intervalo * velocidad)
     ronda = 0
+    fase_anterior = "espera"  # el escenario empieza esperando; solo se avisa de los CAMBIOS
     while activos and (rondas == 0 or ronda < rondas):
         ronda += 1
         empieza = reloj()
         resumen = Resumen()
+        # Segundos reales desde que arrancó el simulador: con ellos el escenario sabe en qué fase está.
+        transcurrido_total = (empieza - inicio).total_seconds()
+        if escenario is not None:
+            fase = escenario.fase(transcurrido_total)
+            if fase != fase_anterior:
+                avisar(_aviso_de_fase(escenario, fase))
+                fase_anterior = fase
         for modelo in list(activos):
             valor = modelo.avanzar(instante_simulado, paso)
+            if escenario is not None:
+                valor = escenario.aplicar(modelo.codigo, valor, transcurrido_total)
             respuesta = mandar(modelo.codigo, empieza, valor)
             if respuesta.ok:
                 resumen.enviadas += 1
@@ -116,6 +130,19 @@ def ejecutar(
         avisar("No queda ningún sensor que simular.")
         return 1
     return 0
+
+
+def _aviso_de_fase(escenario: Escenario, fase: str) -> str:
+    """La línea que se escribe cuando el escenario cambia de fase (para quien presenta la demo)."""
+    afectados = ", ".join(escenario.afectados)
+    if fase == "entrando":
+        return f">>> ESCENARIO «{escenario.nombre}» en {escenario.finca}: empieza ({afectados}). {escenario.descripcion}"
+    if fase == "saliendo":
+        return f">>> Escenario «{escenario.nombre}»: empieza la recuperación."
+    if fase == "terminado":
+        return f">>> Escenario «{escenario.nombre}» terminado: los sensores vuelven a la normalidad."
+    # "dentro": el valor ya está en su objetivo, así que la alerta tiene que estar abierta.
+    return f">>> Escenario «{escenario.nombre}» en su punto más fuerte: la alerta ya debería verse."
 
 
 def _linea(ronda: int, real: datetime, simulado: datetime, r: Resumen, velocidad: float) -> str:
@@ -153,6 +180,18 @@ def _opciones(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--sensores", help="solo estos sensores, separados por comas (p. ej. t001,h001)")
     p.add_argument("--rondas", type=int, default=0, help="cuántas rondas; 0 = sin fin (Ctrl+C)")
     p.add_argument("--semilla", type=int, help="para que la simulación salga igual cada vez")
+    # Escenarios de crisis (#16). Los minutos son REALES, los de reloj: con --rapido pasa un día
+    # cada 24 min, pero "--en 3" sigue siendo esperar tres minutos de verdad.
+    p.add_argument("--escenario", choices=sorted(ESCENARIOS),
+                   help="provoca una crisis en una finca: " + "; ".join(
+                       f"{nombre} ({d.descripcion.rstrip('.').lower()})" for nombre, d in sorted(ESCENARIOS.items())))
+    p.add_argument("--en", type=float, metavar="MIN",
+                   help="minutos reales hasta que empieza el escenario. Por defecto: 0 (nada más arrancar)")
+    p.add_argument("--dura", type=float, metavar="MIN",
+                   help=f"minutos reales que dura, con entrada y recuperación incluidas (mínimo "
+                        f"{DURACION_MINIMA / 60:g}). Por defecto: 10")
+    p.add_argument("--finca", help="finca a la que afecta (nombre o un trozo, p. ej. costa). "
+                                   "Por defecto: la primera del seed")
     opciones = p.parse_args(argv)
     if opciones.rapido:
         opciones.intervalo, opciones.velocidad = 2.0, 60.0
@@ -160,6 +199,21 @@ def _opciones(argv: list[str] | None) -> argparse.Namespace:
         p.error("--intervalo y --velocidad tienen que ser mayores que 0")
     if opciones.rondas < 0:
         p.error("--rondas no puede ser negativo")
+    # --en, --dura y --finca sin --escenario no harían nada: se rechaza en vez de ignorarlo en silencio
+    # (el mismo motivo por el que `reset_demo --historico 0` no se acepta).
+    if opciones.escenario is None:
+        sueltas = [n for n in ("en", "dura", "finca") if getattr(opciones, n) is not None]
+        if sueltas:
+            p.error(f"--{sueltas[0]} solo tiene sentido junto a --escenario")
+    else:
+        if opciones.en is None:
+            opciones.en = 0.0
+        if opciones.dura is None:
+            opciones.dura = 10.0
+        if opciones.en < 0:
+            p.error("--en no puede ser negativo")
+        if opciones.dura * 60 < DURACION_MINIMA:
+            p.error(f"--dura tiene que ser de al menos {DURACION_MINIMA / 60:g} minutos")
     return opciones
 
 
@@ -172,6 +226,24 @@ def main(argv: list[str] | None = None) -> int:
         print(error, file=sys.stderr)
         return 2
 
+    escenario = None
+    if opciones.escenario:
+        try:
+            escenario = crear_escenario(
+                opciones.escenario, opciones.finca, opciones.en * 60, opciones.dura * 60, opciones.semilla
+            )
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 2
+        # Con --sensores puede pasar que ninguno de los elegidos sea de la finca del escenario o
+        # de un tipo que este toque: entonces no pasaría nada y quien presenta se quedaría esperando.
+        simulados = {m.codigo for m in modelos}
+        tocados = [c for c in escenario.afectados if c in simulados]
+        if not tocados:
+            print(f"El escenario «{escenario.nombre}» no afectaría a ningún sensor simulado de "
+                  f"{escenario.finca}. Revisa --sensores y --finca.", file=sys.stderr)
+            return 2
+
     def mandar(codigo: str, instante: datetime, valor: float) -> Respuesta:
         return enviar(opciones.api_url, opciones.api_key, codigo, instante, valor)
 
@@ -179,8 +251,13 @@ def main(argv: list[str] | None = None) -> int:
         f"Simulando {len(modelos)} sensores contra {opciones.api_url}, una ronda cada "
         f"{opciones.intervalo:g} s (velocidad x{opciones.velocidad:g}). Ctrl+C para parar."
     )
+    if escenario is not None:
+        print(f"Escenario «{escenario.nombre}» en {escenario.finca}: empieza dentro de "
+              f"{opciones.en:g} min y dura {opciones.dura:g} (minutos reales). "
+              f"Afecta a: {', '.join(tocados)}.")
     try:
-        return ejecutar(modelos, mandar, opciones.rondas, opciones.intervalo, opciones.velocidad)
+        return ejecutar(modelos, mandar, opciones.rondas, opciones.intervalo, opciones.velocidad,
+                        escenario=escenario)
     except KeyboardInterrupt:
         print("\nSimulador parado.")
         return 0
