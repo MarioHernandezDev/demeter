@@ -406,3 +406,36 @@ def ortofoto_escena_jpeg(rej, ancho: int = 2048, calidad: int = 86) -> bytes:
     buf = io.BytesIO()
     Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)).save(buf, "JPEG", quality=calidad)
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------------- árboles (fase 7b)
+def detectar_arboles(boundary: dict, separacion_m: float | None = None) -> dict:
+    """Árboles dentro del contorno, buscando las copas en la ortofoto PNOA.
+
+    ``{"arboles": [{"coordinates": [lon, lat], "conf": 0..1}], "segundos"}``, de más a menos seguros."""
+    from PIL import Image, ImageDraw
+
+    import numpy as np
+
+    from demeter.gemelo import arboles, deteccion
+
+    bbox, poly = zona(boundary)
+    x0, y0, x1, y1 = bbox
+    t = time.time()
+    with _Turno():
+        img = _ign(deteccion.ortho, x0, y0, x1, y1, px=arboles.PX)
+        alto, ancho = img.shape[:2]
+        im = Image.new("1", (ancho, alto), 0)
+        ImageDraw.Draw(im).polygon([((x - x0) / arboles.PX, (y1 - y) / arboles.PX) for x, y in poly], fill=1)
+        sep = min(10.0, max(1.5, float(separacion_m))) if separacion_m else arboles.SEPARACION_MIN_M
+        # un par de píxeles hacia dentro: una copa partida por la linde no debe dar un árbol fuera
+        from scipy import ndimage as ndi
+
+        dentro = ndi.binary_erosion(np.asarray(im, dtype=bool), iterations=2)
+        copas = arboles.detectar(img, dentro, arboles.PX, sep)
+    utm = [[x0 + (c + 0.5) * arboles.PX, y1 - (f + 0.5) * arboles.PX] for f, c, _ in copas]
+    lonlat = a_lonlat(utm) if utm else []
+    return {
+        "arboles": [{"coordinates": p, "conf": conf} for p, (_, _, conf) in zip(lonlat, copas)],
+        "segundos": round(time.time() - t, 1),
+    }
