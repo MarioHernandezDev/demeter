@@ -336,8 +336,9 @@
   //   · Teclado en el deslizador (.parc-tira__mando, role="slider"): ← → hora a hora, Inicio/Fin, espacio
   //     reproduce o pausa, Escape vuelve a «Ahora». Con «reducir movimiento» la reproducción salta cada 400 ms.
   const HORAS = 24, DURACION_MS = 7000, SALTO_QUIETO_MS = 400, FINAL_MS = 700;
-  const textoHora = (i) => (i === HORAS - 1 ? "La última hora" : `Hace ${HORAS - i} h`);
-  const dichoHora = (i) => (i < 0 ? "ahora" : i === HORAS - 1 ? "la última hora" : `hace ${HORAS - i} horas`);
+  // El texto de cada casilla («Hace 3 h», «Hace 2 días»…) lo pone el servidor en data-cuando según el rango.
+  const textoHora = (i) => { const c = casillas(panelTira())[i]; return (c && c.dataset.cuando) || "Ahora"; };
+  const dichoHora = (i) => (i < 0 ? "ahora" : textoHora(i).toLowerCase());
   let hora = -1, pos = 0, repro = false, rafRepro = 0, intervalo = 0, retorno = 0;
   const panelTira = () => $$(".parc-tira-panel").find((p) => p.offsetParent && $(".parc-tira__horas", p));
   const casillas = (panel) => { const u = panel && $(".parc-tira__horas", panel); return u ? $$(".parc-hora", u) : []; };
@@ -412,6 +413,20 @@
   const alternar = () => (repro ? pausar() : reproducir());
   function orden(o) { if (o === "ahora") ahora(); else if (o === "alternar") alternar(); }
   on(document, "click", (e) => { const b = e.target.closest && e.target.closest("[data-viaje]"); if (b) orden(b.dataset.viaje); });
+  // Con otro rango la hora fijada ya no vale: se sale del viaje.
+  on(document, "click", (e) => { if (e.target.closest && e.target.closest(".parc-rango [role=radio]")) ahora(); });
+  // Flechas en el selector de rango (radiogroup): mueve el foco y pulsa la opción, lo que dispara el evento de Reflex.
+  on(document, "keydown", (e) => {
+    const o = e.target.closest && e.target.closest(".parc-rango [role=radio]");
+    if (!o || e.ctrlKey || e.metaKey || e.altKey) return;
+    const ops = $$("[role=radio]", o.parentElement), i = ops.indexOf(o), n = ops.length;
+    const k = { ArrowLeft: i - 1, ArrowUp: i - 1, ArrowRight: i + 1, ArrowDown: i + 1, Home: 0, End: n - 1 }[e.key];
+    if (k === undefined) return;
+    e.preventDefault();
+    const sig = ops[(k + n) % n];
+    sig.focus();
+    sig.click();
+  });
   on(window, "parc:viaje-orden", (e) => orden(e.detail && e.detail.orden)); // los botones de la etiqueta del mapa
   limpiar.push(() => { quitarPlazos(); repro = false; hora = -1; raiz.classList.remove("parc-viaje", "parc-reproduce"); delete raiz.dataset.parcH; window.dispatchEvent(new CustomEvent("parc:hora", { detail: { hora: -1 } })); });
 

@@ -1665,7 +1665,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
       <div className={viaje.reproduce ? "pm__viaje is-on is-play" : viajando ? "pm__viaje is-on" : "pm__viaje"} role="group" aria-label="Viaje en el tiempo" inert={!viajando}>
         <svg className="pm__viaje-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5" /><path d="M12 7.5V12l3 2" /></svg>
         <span className="pm__viaje-t"><b>{viaje.texto}</b>{viaje.hm ? <span> · {viaje.hm}</span> : null}<small>Así estaban las fincas</small></span>
-        <button type="button" className="pm__viaje-btn" onClick={() => orden("alternar")} aria-label={viaje.reproduce ? "Pausar la reproducción" : "Reproducir las 24 horas"}>
+        <button type="button" className="pm__viaje-btn" onClick={() => orden("alternar")} aria-label={viaje.reproduce ? "Pausar la reproducción" : "Reproducir la franja"}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {viaje.reproduce ? <path d="M8.5 5.5v13M15.5 5.5v13" fill="none" /> : <path d="M8 5.5v13l10.5-6.5z" />}
           </svg>

@@ -711,7 +711,7 @@ def _filtros() -> rx.Component:
 def _celda(t, i) -> rx.Component:
     # ``--c`` (la columna) escalona el barrido de la entrada, de izquierda a derecha. ``data-hm`` es la hora local
     # en que empieza esa casilla: parcelas.js la usa para el cabezal y la etiqueta del viaje en el tiempo.
-    return rx.el.li(class_name=f"parc-hora parc-hora--{t['estado']}", title=t["titulo"], style={"--c": i}, data_hm=t["hm"])
+    return rx.el.li(class_name=f"parc-hora parc-hora--{t['estado']}", title=t["titulo"], style={"--c": i}, data_hm=t["hm"], data_cuando=t["cuando"])
 
 
 def _fila_tira(f) -> rx.Component:
@@ -728,12 +728,12 @@ def _fila_tira(f) -> rx.Component:
         # filas) pero sus casillas se esconden y en su lugar va una frase corta.
         rx.el.ul(
             rx.foreach(f["tira"].to(list[dict]), _celda),
-            rx.cond(f["tira_vacia"].to(bool), rx.el.li("Sin lecturas en 24 h", class_name="parc-tira__nada")),
+            rx.cond(f["tira_vacia"].to(bool), rx.el.li(f"Sin lecturas en {S.titulo_rango}", class_name="parc-tira__nada")),
             class_name=rx.cond(f["tira_vacia"].to(bool), "parc-tira__horas is-vacia", "parc-tira__horas"),
             aria_label=rx.cond(
                 f["tira_vacia"].to(bool),
-                f"{f['nombre']}: sin lecturas en las últimas 24 horas",
-                f"{f['nombre']}: estado hora a hora en las últimas 24 horas",
+                f"{f['nombre']}: sin lecturas en las últimas {S.titulo_rango}",
+                f"{f['nombre']}: estado de la franja en las últimas {S.titulo_rango}",
             ),
         ),
         class_name="parc-tira__fila",
@@ -750,7 +750,7 @@ def _controles_viaje() -> rx.Component:
         )
 
     return rx.el.div(
-        boton("alternar", "play", "Reproducir", "Reproducir en el mapa cómo estaban las fincas en las últimas 24 horas", "parc-viaje__play"),
+        boton("alternar", "play", "Reproducir", "Reproducir en el mapa cómo estaban las fincas en la franja", "parc-viaje__play"),
         boton("alternar", "pausa", "Pausar", "Pausar la reproducción", "parc-viaje__pausa"),
         boton("ahora", "ahora", "Ahora", "Volver al presente", "parc-viaje__ahora"),
         class_name="parc-viaje",
@@ -767,7 +767,24 @@ def _tira_panel(hoja: bool = False) -> rx.Component:
     (``role="slider"``: ← → hora a hora, espacio reproduce y pausa). Todo eso lo hace parcelas.js.
     """
     cabecera = [
-        rx.el.h2("Las últimas ", rx.el.em("24 horas")),
+        rx.el.h2("Las últimas ", rx.el.em(S.titulo_rango)),
+        rx.el.div(
+            rx.foreach(
+                S.rangos_tira,
+                lambda r: rx.el.button(
+                    r["texto"],
+                    type="button",
+                    role="radio",
+                    aria_checked=rx.cond(r["elegido"].to(bool), "true", "false"),
+                    tab_index=rx.cond(r["elegido"].to(bool), 0, -1),
+                    on_click=S.elegir_rango(r["id"]),
+                    class_name=rx.cond(r["elegido"].to(bool), "parc-rango__op is-elegido", "parc-rango__op"),
+                ),
+            ),
+            role="radiogroup",
+            aria_label="Rango de la franja",
+            class_name="parc-rango",
+        ),
         rx.cond(S.hay_tiras, _controles_viaje()),
         rx.el.ul(
             *[rx.el.li(rx.el.i(class_name=f"parc-hora parc-hora--{c}", aria_hidden="true"), t) for c, t in (
@@ -783,7 +800,7 @@ def _tira_panel(hoja: bool = False) -> rx.Component:
             rx.el.button(
                 _ic("chev"),
                 type="button",
-                aria_label="Plegar o desplegar las últimas 24 horas",
+                aria_label=f"Plegar o desplegar las últimas {S.titulo_rango}",
                 aria_expanded=rx.cond(S.tira_plegada, "false", "true"),
                 aria_controls="parc-tira",
                 on_click=S.alternar_tira,
@@ -797,20 +814,20 @@ def _tira_panel(hoja: bool = False) -> rx.Component:
                 rx.fragment(
                     rx.el.ul(rx.foreach(S.visibles, _fila_tira), class_name="parc-tira"),
                     rx.el.div(
-                        rx.el.span("hace 24 h"), rx.el.span("hace 12 h"), rx.el.span("ahora"),
+                        rx.foreach(S.marcas_tira, rx.el.span),
                         class_name="parc-tira__escala parc-tira__mando",
                         role="slider",
                         tab_index=0,
-                        aria_label="Viajar en el tiempo por las últimas 24 horas",
+                        aria_label=f"Viajar en el tiempo por las últimas {S.titulo_rango}",
                         aria_valuemin="0",
                         aria_valuemax="24",
                         aria_valuenow="24",
                         aria_valuetext="ahora",
-                        title="Arrastra o pulsa una hora para ver el mapa como estaba · ← → hora a hora · espacio reproduce",
+                        title="Arrastra o pulsa una casilla para ver el mapa como estaba · ← → casilla a casilla · espacio reproduce",
                     ),
                 ),
                 rx.el.p(
-                    "Aún no hay lecturas de las últimas 24 horas: cuando los sensores envíen datos, aquí verás cada finca hora a hora.",
+                    f"Aún no hay lecturas de las últimas {S.titulo_rango}: cuando los sensores envíen datos, aquí verás cada finca casilla a casilla.",
                     class_name="parc-agenda__vacio",
                 ),
             ),
@@ -823,7 +840,7 @@ def _tira_panel(hoja: bool = False) -> rx.Component:
         rx.el.div(*cabecera, class_name="parc-tira-panel__cab"),
         cuerpo,
         class_name=clase if hoja else rx.cond(S.tira_plegada, "parc-tira-panel parc-surf is-plegada", "parc-tira-panel parc-surf"),
-        aria_label="Últimas 24 horas",
+        aria_label=f"Últimas {S.titulo_rango}",
     )
 
 

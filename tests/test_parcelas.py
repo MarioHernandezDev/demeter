@@ -104,7 +104,7 @@ def test_relieve_3d_y_pnoa_por_wmts(html):
 
 
 def test_agenda_del_dia(html):
-    assert "24 horas" in html and "Hoy " in html and "toca" in html
+    assert "titulo_rango" in html and "Hoy " in html and "toca" in html
     assert "parc-hora" in html and "parc-tareas" in html
     assert "marcar_grupo" in html  # tachar una tarea agrupada marca todas sus alertas
     assert hasattr(estado.ParcelasState, "marcar_tarea") and hasattr(estado.ParcelasState, "marcar_grupo")
@@ -221,8 +221,16 @@ def test_la_franja_es_un_deslizador_con_reproducir_y_ahora(html):
     for texto in ("Reproducir", "Pausar", "Ahora", 'role:"slider"', "aria-valuetext", "aria-valuemax"):
         assert texto in html, texto
     assert 'data-viaje:"alternar"' in html.replace(" ", "") or "data-viaje" in html
-    assert "Sin lecturas en 24 h" in html and "parc-tira__nada" in html  # fila de una finca sin lecturas
+    assert "Sin lecturas en " in html and "parc-tira__nada" in html  # fila de una finca sin lecturas
     assert "data-hm" in html  # la hora local de cada casilla, para la etiqueta del viaje
+
+
+def test_el_selector_de_rango_de_la_franja(html):
+    # Los textos «24 h · 7 días · 30 días» salen del estado (rangos_tira); la página solo lleva el radiogroup.
+    for texto in ('role:"radiogroup"', "rangos_tira", "marcas_tira", "data-cuando"):
+        assert texto.replace(" ", "") in html.replace(" ", ""), texto
+    js = (ASSETS / "parcelas" / "parcelas.js").read_text(encoding="utf-8")
+    assert ".parc-rango [role=radio]" in js and "dataset.cuando" in js
 
 
 def test_el_viaje_en_el_tiempo_es_del_cliente_y_el_mapa_lo_escucha():
