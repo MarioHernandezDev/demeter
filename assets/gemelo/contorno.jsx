@@ -2,15 +2,14 @@
 // docs/plan-gemelo-digital.md). MapLibre GL envuelto como componente React y registrado en Reflex
 // desde demeter/components/editor_contorno.py.
 //
-//  · paso «ubicar»: el mapa solo se mueve (buscador, «Mi ubicación»), para no poner puntos sin querer.
-//  · paso «contorno»: clic = vértice; clic en el primero, doble clic o Intro = cerrar. Cerrado, los
+//  · paso «contorno»: sin dibujo, el mapa se centra en «lugar» (Nominatim). Lejos (zoom < 15,5) no
+//    se ponen puntos, para no marcar sin querer. Clic = vértice; clic en el primero, doble clic o Intro = cerrar. Cerrado, los
 //    vértices se arrastran, el punto medio de cada lado crea uno nuevo y clic derecho / Supr lo quita.
 //    Deshacer y rehacer (Ctrl+Z / Ctrl+Y), «Empezar de nuevo», superficie y perímetro en vivo.
-//  · pasos «datos» y «listo»: el contorno se ve, pero ya no se edita.
+//  · resto de pasos: el contorno se ve, pero ya no se edita.
 //
 // El componente avisa a Reflex con on_contorno({boundary, area_m2, perimetro_m, lado_max_m, valido,
-// motivo}) cada vez que cambia el dibujo, con on_vista({zoom}) al mover el mapa y con on_lugar(texto)
-// cuando sabe en qué municipio está el contorno (geocodificación inversa de OpenStreetMap).
+// motivo}) cada vez que cambia el dibujo y con on_vista({zoom}) al mover el mapa.
 // El borrador se guarda en este navegador: si se recarga la página, el dibujo sigue ahí.
 //
 // Software libre: maplibre-gl es BSD-3. Ortofoto PNOA y Catastro: citar la fuente (va en el mapa).
@@ -19,7 +18,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { CapaMuros } from "./muros.jsx";
 import { CapaElementos } from "./elementos.jsx";
-import { AvisoDibujo } from "./dibujo.jsx";
+import { AvisoDibujo, ZOOM_DIBUJO } from "./dibujo.jsx";
 
 const OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const PNOA =
@@ -165,7 +164,8 @@ const I = {
 
 // ------------------------------------------------------------------------------- componente
 export function EditorContorno({
-  paso = "ubicar", onContorno, onVista, onLugar,
+  paso = "datos", onContorno, onVista,
+  lugar = "", // municipio o paraje de los datos: al entrar en «contorno» sin dibujo se centra ahí
   contorno = null, // contorno de la parcela ya creada (Polygon GeoJSON): el borrador se borró al crearla
   // paso «bancales» (fase 3): ver muros.jsx
   parcela = 0, muros = [], actuales = [], version = 0, iman = false, ocupado = false, detectando = false, dibujar = 0, onMuros, onIman,
@@ -193,7 +193,7 @@ export function EditorContorno({
   const futuro = useRef([]);
   const arrastre = useRef(null);
   const cb = useRef({});
-  cb.current = { onContorno, onVista, onLugar };
+  cb.current = { onContorno, onVista };
   const estado = useRef({});
   estado.current = { pts, cerrado, paso, sel };
   const editable = paso === "contorno";
@@ -357,27 +357,6 @@ export function EditorContorno({
     encuadrar(false);
   }, [listo, paso, pts]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Municipio del contorno: una sola consulta cuando se cierra (o cambia mucho de sitio).
-  const ultimoLugar = useRef("");
-  useEffect(() => {
-    if (!cerrado || pts.length < 3) return undefined;
-    const [lon, lat] = centro(pts);
-    const clave = `${lon.toFixed(3)},${lat.toFixed(3)}`;
-    if (clave === ultimoLugar.current) return undefined;
-    const ctl = new AbortController();
-    const t = setTimeout(async () => {
-      try {
-        const r = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=14&accept-language=es&lat=${lat}&lon=${lon}`, { signal: ctl.signal });
-        if (!r.ok) return;
-        const j = await r.json();
-        const a = j.address || {};
-        const lugar = a.city || a.town || a.municipality || a.village || a.hamlet || "";
-        ultimoLugar.current = clave;
-        if (lugar) cb.current.onLugar?.(lugar);
-      } catch (e) { /* sin red: el usuario escribe el municipio */ }
-    }, 600);
-    return () => { clearTimeout(t); ctl.abort(); };
-  }, [cerrado, pts]);
 
   // ---- fondo y catastro
   useEffect(() => {
@@ -421,6 +400,7 @@ export function EditorContorno({
     const alClic = (e) => {
       const { pts: p, cerrado: c, paso: ps } = estado.current;
       if (ps !== "contorno" || arrastre.current?.movido) return;
+      if (!p.length && map.getZoom() < ZOOM_DIBUJO) { setAviso("Acerca más el mapa para poner la primera esquina."); return; }
       if (c) {
         const v = tocado(e, "vertices");
         setSel(v ? v.properties.i : -1);
@@ -539,9 +519,9 @@ export function EditorContorno({
   }, [aviso]);
 
   // ---- buscador
-  const buscar = async (ev) => {
-    ev.preventDefault();
-    const q = busca.trim();
+  const buscar = (ev) => { ev.preventDefault(); buscarTexto(busca.trim()); };
+  // auto: el municipio de los datos; con varios resultados va al primero y deja la lista para cambiar
+  const buscarTexto = async (q, auto = false) => {
     if (!q) return;
     const coords = q.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)\s*$/);
     if (coords) {
@@ -552,8 +532,10 @@ export function EditorContorno({
     try {
       const r = await fetch(`${NOMINATIM}/search?format=jsonv2&limit=5&countrycodes=es&accept-language=es&q=${encodeURIComponent(q)}`);
       const j = r.ok ? await r.json() : [];
-      setResultados(j.map((x) => ({ nombre: x.display_name, lon: +x.lon, lat: +x.lat, bbox: x.boundingbox })));
-      if (!j.length) setAviso("No he encontrado ese sitio. Prueba con el municipio o con coordenadas.");
+      const res = j.map((x) => ({ nombre: x.display_name, lon: +x.lon, lat: +x.lat, bbox: x.boundingbox }));
+      if (auto && res.length) { ir(res[0]); if (res.length > 1) setResultados(res.slice(1)); }
+      else setResultados(res);
+      if (!j.length) setAviso(auto ? `No he encontrado «${q}». Búscalo arriba o mueve el mapa.` : "No he encontrado ese sitio. Prueba con el municipio o con coordenadas.");
     } catch (e) {
       setAviso("El buscador no responde. Mueve el mapa a mano o pega coordenadas.");
     } finally {
@@ -570,6 +552,13 @@ export function EditorContorno({
       map.fitBounds([[w, s], [e, n]], { padding: 40, maxZoom: 17 });
     } else map.flyTo({ center: [x.lon, x.lat], zoom: 16 });
   };
+  const lugarBuscado = useRef("");
+  useEffect(() => {
+    if (!listo || paso !== "contorno" || pts.length || !lugar.trim() || lugarBuscado.current === lugar) return;
+    lugarBuscado.current = lugar;
+    setBusca(lugar);
+    buscarTexto(lugar.trim(), true);
+  }, [listo, paso, lugar]); // eslint-disable-line react-hooks/exhaustive-deps
   const miUbicacion = () => {
     if (!navigator.geolocation) { setAviso("Este navegador no sabe dónde estás."); return; }
     navigator.geolocation.getCurrentPosition(
@@ -590,7 +579,7 @@ export function EditorContorno({
       <div ref={caja} className="ec__lienzo" role="application" aria-label="Mapa para dibujar el contorno de la parcela" />
       {sinWebgl ? <p className="ec__aviso ec__aviso--fijo">Este navegador no puede dibujar el mapa (le falta WebGL).</p> : null}
 
-      {(paso === "ubicar" || paso === "contorno") && !sinWebgl ? (
+      {paso === "contorno" && !sinWebgl ? (
         <div className="ec__arriba">
           <form className="ec__buscar" onSubmit={buscar} role="search">
             <Icono d={I.buscar} />

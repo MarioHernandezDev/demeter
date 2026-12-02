@@ -1,9 +1,9 @@
 """``/parcelas/nueva``: asistente «Añadir parcela» (fase 1 del gemelo digital).
 
 Mapa a pantalla completa con la ortofoto y, a la derecha (abajo en el móvil), un panel con los
-pasos: **Ubicar** (buscar el sitio y acercarse), **Contorno** (dibujar el borde), **Datos**
-(nombre, municipio y cultivo → ``POST /api/parcels``) y **Listo**. Los pasos de bancales y gemelo
-3D llegan en las fases siguientes (``docs/plan-gemelo-digital.md``).
+pasos: **Datos** (nombre, municipio, cultivo y agua), **Cómo** (sobre el mapa o a mano),
+**Contorno** (el mapa se centra en el municipio; al seguir → ``POST /api/parcels``), **Bancales**,
+**3D** y **Listo** (``docs/plan-editor-finca.md``, fase 1).
 
 Solo admin y técnico pueden entrar (el lector vuelve a ``/parcelas``).
 """
@@ -69,36 +69,34 @@ def _kbd(tecla: str, texto: str) -> rx.Component:
     return rx.el.li(rx.el.kbd(tecla), texto)
 
 
-def _ubicar() -> rx.Component:
+def _como() -> rx.Component:
     return rx.fragment(
-        rx.el.p("Paso 1 de 5", class_name="pn-eyebrow"),
-        rx.el.h2("¿Dónde está tu parcela?"),
+        rx.el.p("Paso 2 de 6", class_name="pn-eyebrow"),
+        rx.el.h2("Ahora, crea la finca"),
         rx.el.p(
-            "Busca el municipio o el paraje y acerca el mapa hasta que veas bien tus árboles. "
-            "Si estás en la finca, usa «Mi ubicación».",
+            "Falta marcar su borde. Puedes dibujarlo sobre la foto aérea o, si no la ves bien, "
+            "escribir sus medidas.",
             class_name="pn-texto",
         ),
-        rx.el.ul(
-            rx.el.li(rx.el.b("Ortofoto del IGN: "), "la foto aérea más reciente del PNOA."),
-            rx.el.li(rx.el.b("Catastro: "), "actívalo para ver las lindes oficiales y seguirlas al dibujar."),
-            class_name="pn-lista",
-        ),
-        _acciones(
+        rx.el.div(
             rx.el.button(
-                rx.cond(S.cerca, "Empezar a dibujar", "Acerca un poco más el mapa"),
-                _icono(FLECHA),
-                type="button",
-                on_click=S.ir("contorno"),
-                disabled=~S.cerca,
-                class_name="pn-btn pn-btn--verde",
+                rx.el.b("Sobre el mapa"), rx.el.small("Toca cada esquina sobre la ortofoto de ", S.lugar),
+                type="button", on_click=S.ir("contorno"), class_name="pn-agua__opcion",
             ),
+            # shortcut: el modo manual es la fase 2 (#140); hasta entonces el botón se ve pero no va
+            rx.el.button(
+                rx.el.b("Manualmente"), rx.el.small("Ancho, largo y giro (muy pronto)"),
+                type="button", disabled=True, class_name="pn-agua__opcion",
+            ),
+            class_name="pn-agua__opciones", role="group", aria_label="Cómo crear la finca",
         ),
+        _acciones(_atras("datos")),
     )
 
 
 def _contorno() -> rx.Component:
     return rx.fragment(
-        rx.el.p("Paso 2 de 5", class_name="pn-eyebrow"),
+        rx.el.p(rx.cond(S.contorno_de > 0, "Contorno", "Paso 3 de 6"), class_name="pn-eyebrow"),
         rx.el.h2("Dibuja el borde"),
         rx.el.p(
             "Toca el mapa en cada esquina de la parcela, siguiendo la linde. "
@@ -125,12 +123,19 @@ def _contorno() -> rx.Component:
             ),
             class_name="pn-plegable",
         ),
+        rx.cond(S.error_nombre != "", rx.el.p(S.error_nombre, class_name="pn-error", role="alert")),
+        rx.cond(S.error != "", rx.el.p(S.error, class_name="pn-error", role="alert")),
         _acciones(
-            _atras("ubicar"),
+            rx.cond(S.contorno_de > 0, rx.fragment(), _atras("como")),
+            rx.cond(S.error_nombre != "", rx.el.button(
+                "Cambiar el nombre", type="button", on_click=S.ir("datos"), class_name="pn-btn pn-btn--linea",
+            )),
             rx.el.button(
-                rx.cond(S.contorno_de > 0, rx.cond(S.enviando, "Guardando…", "Guardar contorno"), "Siguiente"), _icono(FLECHA),
+                rx.cond(S.enviando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(CHECK)),
+                rx.cond(S.contorno_de > 0, rx.cond(S.enviando, "Guardando…", "Guardar contorno"),
+                        rx.cond(S.enviando, "Creando…", "Crear parcela")),
                 type="button",
-                on_click=S.ir("datos"),
+                on_click=rx.cond(S.contorno_de > 0, S.guardar_contorno, S.crear),
                 disabled=~S.contorno_valido | S.enviando,
                 class_name="pn-btn pn-btn--verde",
             ),
@@ -150,9 +155,9 @@ def _chip(valor: str, texto: str) -> rx.Component:
 
 def _datos() -> rx.Component:
     return rx.el.form(
-        rx.el.p("Paso 3 de 5", class_name="pn-eyebrow"),
-        rx.el.h2("Ponle nombre"),
-        rx.el.p(rx.fragment("Superficie dibujada: ", rx.el.b(S.area_txt), "."), class_name="pn-texto"),
+        rx.el.p("Paso 1 de 6", class_name="pn-eyebrow"),
+        rx.el.h2("Tu finca"),
+        rx.el.p("Primero, cómo se llama y dónde está. El borde lo marcas después.", class_name="pn-texto"),
         rx.el.label(
             rx.el.span("Nombre de la parcela"),
             rx.el.input(
@@ -166,10 +171,7 @@ def _datos() -> rx.Component:
         rx.el.label(
             rx.el.span("Municipio o paraje"),
             rx.el.input(value=S.lugar, on_change=S.escribir_lugar, placeholder="Ej.: Motril", max_length=100, required=True),
-            rx.cond(
-                (S.lugar != "") & ~S.lugar_tocado,
-                rx.el.small("Lo he sacado del mapa; cámbialo si no es así.", class_name="pn-campo__ayuda"),
-            ),
+            rx.el.small("Centra el mapa al dibujar.", class_name="pn-campo__ayuda"),
             class_name="pn-campo",
         ),
         rx.el.fieldset(
@@ -184,20 +186,26 @@ def _datos() -> rx.Component:
             ),
             class_name="pn-campo pn-campo--grupo",
         ),
-        rx.cond(S.error != "", rx.el.p(S.error, class_name="pn-error", role="alert")),
+        rx.el.fieldset(
+            rx.el.legend("¿De dónde sale el agua? (opcional)"),
+            rx.el.div(
+                _opcion_agua("deposito", "Depósito o balsa", "Guardo el agua"),
+                _opcion_agua("red", "Agua de red", "Pública o de regantes"),
+                class_name="pn-agua__opciones",
+            ),
+            class_name="pn-campo pn-campo--grupo",
+        ),
         _acciones(
-            _atras("contorno"),
             rx.el.button(
-                rx.cond(S.enviando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(CHECK)),
-                rx.cond(S.enviando, "Creando…", "Crear parcela"),
+                "Siguiente", _icono(FLECHA),
                 type="submit",
-                disabled=~S.puede_crear,
+                disabled=S.falta != "",
                 title=S.falta,
                 class_name="pn-btn pn-btn--verde",
             ),
         ),
-        rx.cond((S.falta != "") & ~S.enviando, rx.el.p(S.falta, class_name="pn-falta")),
-        on_submit=S.crear,
+        rx.cond(S.falta != "", rx.el.p(S.falta, class_name="pn-falta")),
+        on_submit=S.ir("como"),
         prevent_default=True,
         class_name="pn-form",
     )
@@ -247,7 +255,7 @@ def _bancales() -> rx.Component:
         type="button", on_click=S.dibujar_a_mano, disabled=S.ocupado, class_name="pn-btn pn-btn--linea",
     )
     return rx.fragment(
-        rx.el.p("Paso 4 de 5", class_name="pn-eyebrow"),
+        rx.el.p("Paso 4 de 6", class_name="pn-eyebrow"),
         _barra_capas(),
         rx.match(
             S.capa,
@@ -667,7 +675,7 @@ def _cuerpo_bancales(detectar: rx.Component, a_mano: rx.Component) -> rx.Compone
 
 def _gemelo() -> rx.Component:
     return rx.fragment(
-        rx.el.p("Paso 5 de 5", class_name="pn-eyebrow"),
+        rx.el.p("Paso 5 de 6", class_name="pn-eyebrow"),
         rx.el.h2("Tu gemelo digital"),
         rx.el.p(
             "Así queda la finca con sus bancales a la altura real del terreno (relieve del IGN). "
@@ -786,9 +794,9 @@ def _panel() -> rx.Component:
         rx.el.div(
             rx.match(
                 S.paso,
-                ("contorno", _contorno()), ("datos", _datos()), ("bancales", _bancales()), ("gemelo", _gemelo()),
+                ("como", _como()), ("contorno", _contorno()), ("bancales", _bancales()), ("gemelo", _gemelo()),
                 ("listo", _listo()),
-                _ubicar(),
+                _datos(),
             ),
             class_name="pn-panel__cuerpo",
             key=S.paso,
@@ -814,7 +822,7 @@ def parcela_nueva() -> rx.Component:
                     paso=S.paso,
                     on_contorno=S.poner_contorno,
                     on_vista=S.poner_vista,
-                    on_lugar=S.poner_lugar,
+                    lugar=S.lugar,
                     contorno=S.boundary,
                     parcela=S.creada_id,
                     muros=S.muros_entrada,

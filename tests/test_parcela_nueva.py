@@ -7,7 +7,7 @@ from demeter.api import schemas as s
 from demeter.api.geo import rectangle
 from demeter.state.parcela_nueva import (
     CON_PARCELA, PASOS, UMBRAL_DUDA, aplicar_ajuste, cuerpo, cuerpo_terreno, cultivo_final, faltan, formato_area, muros_de_deteccion,
-    muros_guardados, por_revisar,
+    ParcelaNuevaState, muros_guardados, por_revisar,
 )
 
 
@@ -43,6 +43,46 @@ LINEA = [[-3.53, 36.75], [-3.529, 36.75]]
 
 def test_los_bancales_van_entre_datos_y_listo():
     assert PASOS.index("datos") < PASOS.index("bancales") < PASOS.index("listo")
+
+
+# ---------------------------------------------------------------- orden: datos primero (editor de fincas, fase 1)
+@pytest.fixture
+def asistente():
+    return ParcelaNuevaState(_reflex_internal_init=True)
+
+
+def _ir(st, paso):
+    ParcelaNuevaState.ir.fn(st, paso)
+    return st.paso
+
+
+def test_se_empieza_por_los_datos_y_el_mapa_va_despues():
+    assert PASOS[:3] == ("datos", "como", "contorno") and "ubicar" not in PASOS
+    assert ParcelaNuevaState(_reflex_internal_init=True).paso == "datos"
+
+
+def test_sin_datos_completos_no_se_pasa_a_como_ni_al_mapa(asistente):
+    asistente.nombre, asistente.lugar = "Huerta", "Motril"
+    assert _ir(asistente, "como") == "datos" and _ir(asistente, "contorno") == "datos"
+    asistente.cultivo = "mango"
+    assert _ir(asistente, "como") == "como" and _ir(asistente, "contorno") == "contorno"
+    assert _ir(asistente, "datos") == "datos"  # atrás siempre se puede
+
+
+def test_sin_parcela_creada_no_se_salta_a_bancales(asistente):
+    asistente.nombre, asistente.lugar, asistente.cultivo = "Huerta", "Motril", "mango"
+    assert _ir(asistente, "bancales") == "datos"
+
+
+def test_con_la_parcela_creada_no_se_vuelve_a_datos_ni_al_contorno(asistente):
+    asistente.creada_id, asistente.paso = 7, "bancales"
+    for paso in ("datos", "como", "contorno"):
+        assert _ir(asistente, paso) == "bancales"
+
+
+def test_dibujar_el_contorno_de_una_parcela_existente_no_pide_datos(asistente):
+    asistente.contorno_de, asistente.paso = 7, "contorno"
+    assert _ir(asistente, "datos") == "contorno" and _ir(asistente, "como") == "contorno"
 
 
 def test_muros_de_deteccion_tienen_id_origen_y_descartan_los_cortos():
