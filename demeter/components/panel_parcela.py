@@ -559,6 +559,11 @@ def _capas() -> rx.Component:
             ),
         ),
         rx.cond(
+            S.puede_marcar & (S.pid > 0) & (S.gemelo_modo == "3d"),
+            rx.el.a("Editar finca", href="/parcelas/finca?id=" + S.pid.to_string(), class_name="cm-editar",
+                    title="Poner, mover y borrar árboles y zonas sobre el 3D"),
+        ),
+        rx.cond(
             S.hay_sensores,
             rx.el.div(
                 rx.foreach(

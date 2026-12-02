@@ -1,0 +1,123 @@
+"""``/parcelas/finca?id=ID``: «Editar finca» (editor de fincas, fase 3, #141).
+
+El 3D de la finca a la izquierda (``vista3d.jsx``) y, a la derecha, el catálogo de lo que se puede
+añadir: árboles por cultivo y zonas de cultivo. Se elige una tarjeta y se toca el terreno; tocar algo
+ya puesto lo elige para moverlo o borrarlo. «Ajustar en 2D» abre el editor del mapa para afinar.
+Usa la maqueta y las clases del asistente (``/gemelo/nueva.css``). El pie del panel deja libre la
+esquina de abajo a la derecha, donde se abre el chatbot de Demetreo.
+"""
+
+from __future__ import annotations
+
+import reflex as rx
+
+from demeter.components import prototipo
+from demeter.components.gemelo3d import gemelo3d
+from demeter.components.layout import layout
+from demeter.pages.parcela_nueva import CHECK, HOJA, _icono
+from demeter.pages.parcelas import FUENTES
+from demeter.state.auth import AuthState
+from demeter.state.editar_finca import EditarFincaState as S
+
+HOJA_FINCA = "/gemelo/finca.css"
+
+
+def _tarjeta(t: rx.Var) -> rx.Component:
+    return rx.el.button(
+        rx.el.b(t["titulo"]), rx.el.small(t["texto"]),
+        type="button", on_click=S.elegir_tarjeta(t["clave"]),
+        aria_pressed=rx.cond(S.tarjeta == t["clave"], "true", "false"), class_name="pn-agua__opcion ef-tarjeta",
+    )
+
+
+def _grupo(nombre: str) -> rx.Component:
+    return rx.el.section(
+        rx.el.h3(nombre),
+        rx.el.div(rx.foreach(S.catalogo, lambda t: rx.cond(t["grupo"] == nombre, _tarjeta(t))), class_name="ef-tarjetas"),
+        class_name="ef-grupo",
+    )
+
+
+def _elegido() -> rx.Component:
+    return rx.cond(
+        S.elegido_txt != "",
+        rx.el.div(
+            rx.el.b(S.elegido_txt),
+            rx.el.div(
+                rx.el.button(rx.cond(S.moviendo, "Toca dónde llevarlo…", "Mover"), type="button", on_click=S.mover,
+                             aria_pressed=rx.cond(S.moviendo, "true", "false"), class_name="pn-btn pn-btn--linea pn-btn--mini"),
+                rx.el.button("Borrar", type="button", on_click=S.borrar, class_name="pn-btn pn-btn--linea pn-btn--mini"),
+                rx.el.button("Soltar", type="button", on_click=S.soltar, class_name="pn-btn pn-btn--linea pn-btn--mini"),
+                class_name="ef-elegido__botones",
+            ),
+            class_name="ef-elegido", role="region", aria_label="Elemento elegido",
+        ),
+    )
+
+
+def _panel() -> rx.Component:
+    return rx.el.aside(
+        rx.el.div(
+            rx.el.h1("Editar ", rx.el.em("finca")),
+            rx.el.a(_icono('<path d="M6 6l12 12M18 6 6 18"/>'), href="/parcelas", class_name="pn-cerrar",
+                    aria_label="Volver a parcelas", title="Volver a parcelas"),
+            class_name="pn-panel__cab",
+        ),
+        rx.el.div(
+            rx.el.p(S.nombre, class_name="pn-eyebrow"),
+            rx.el.p(S.ayuda, class_name="pn-texto", role="status"),
+            rx.el.div(
+                rx.el.div(rx.el.small("Árboles"), rx.el.b(S.n_arboles), class_name="pn-dato"),
+                rx.el.div(rx.el.small("Zonas"), rx.el.b(S.n_zonas), class_name="pn-dato"),
+                class_name="pn-datos",
+            ),
+            _elegido(),
+            _grupo("Árboles"),
+            _grupo("Zonas"),
+            rx.cond(S.fallo != "", rx.el.div(
+                rx.el.p(S.fallo),
+                rx.el.button("Reintentar", type="button", on_click=S.guardar, class_name="pn-btn pn-btn--linea pn-btn--mini"),
+                class_name="pn-error ef-fallo", role="alert",
+            )),
+            class_name="pn-panel__cuerpo",
+        ),
+        rx.el.div(
+            rx.el.a("Ajustar en 2D", href="/parcelas/nueva?editar=" + S.pid.to_string(), class_name="pn-btn pn-btn--linea",
+                    title="Abre el editor del mapa para afinar (guarda antes lo de aquí)"),
+            rx.el.button(
+                rx.cond(S.guardando, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(CHECK)),
+                rx.cond(S.guardando, "Guardando…", rx.cond(S.cambios, "Guardar", "Guardado")),
+                type="button", on_click=S.guardar, disabled=S.guardando | ~S.cambios, class_name="pn-btn pn-btn--verde",
+            ),
+            class_name="pn-acciones ef-pie",
+        ),
+        class_name="pn-panel ef-panel",
+        aria_label="Catálogo de la finca",
+    )
+
+
+@rx.page(route="/parcelas/finca", title="Editar finca · Demeter", on_load=[AuthState.require_login, S.al_entrar])
+def editar_finca() -> rx.Component:
+    return layout(
+        *prototipo.hojas(),
+        rx.el.link(rel="stylesheet", href=FUENTES),
+        rx.el.link(rel="stylesheet", href=HOJA),
+        rx.el.link(rel="stylesheet", href=HOJA_FINCA),
+        rx.el.main(
+            rx.el.div(
+                rx.cond(
+                    S.pid > 0,
+                    gemelo3d(
+                        objetos=S.elementos, api=S.api_url, token=AuthState.token, parcela=S.pid, version=S.version3d,
+                        on_suelo=S.suelo, colocar=(S.tarjeta != "") | S.moviendo, marca=S.marca,
+                        on_caducada=AuthState.sesion_caducada,
+                    ),
+                ),
+                class_name="pn-mapa",
+            ),
+            _panel(),
+            class_name="pn pn--gemelo ef",
+        ),
+        prototipo.preparar("app p-nueva", niebla=False, scripts=()),
+        activa="/parcelas",
+    )

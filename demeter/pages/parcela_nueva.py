@@ -827,8 +827,13 @@ def _listo() -> rx.Component:
             rx.el.a(
                 "Abrir el panel", _icono(FLECHA),
                 href="/dashboard?parcela=" + S.creada_id.to_string(),
-                class_name="pn-btn pn-btn--verde",
+                class_name=rx.cond(S.guardado, "pn-btn pn-btn--linea", "pn-btn pn-btn--verde"),
             ),
+            rx.cond(S.guardado, rx.el.a(
+                "Equipar tu finca", _icono(FLECHA),
+                href="/parcelas/finca?id=" + S.creada_id.to_string(),
+                class_name="pn-btn pn-btn--verde", title="Árboles y zonas sobre el 3D",
+            )),
         ),
     )
 
