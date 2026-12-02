@@ -100,3 +100,17 @@ def test_economia():
     assert texto_dato("economia", {"income": 2770, "expense": 535.15, "balance": 2234.85}) == \
         "Ingresos 2.770,00 €, gastos 535,15 €: vas ganando 2.234,85 €."
     assert "vas perdiendo" in texto_dato("economia", {"income": 0, "expense": 10, "balance": -10})
+
+
+# ---------------------------------------------------------------- burbujas del estado
+
+
+def test_burbujas_y_opciones_para_la_interfaz():
+    from demeter.state.chatbot_state import burbuja_demetreo, burbuja_usuario, opciones
+
+    b = burbuja_demetreo(ARBOL["riego"], "Regar 2.000 L.")
+    assert b["quien"] == "demetreo" and b["texto"].endswith("Regar 2.000 L.")
+    assert (b["enlace_texto"], b["enlace_ruta"]) == ("Programar el riego en el panel", "/dashboard")
+    assert burbuja_usuario("¿Riego hoy?") == {"quien": "tu", "texto": "¿Riego hoy?", "pasos": [], "animo": "",
+                                              "enlace_texto": "", "enlace_ruta": ""}
+    assert opciones(ARBOL[INICIO])[0] == {"texto": "¿Riego hoy?", "destino": "riego"}
