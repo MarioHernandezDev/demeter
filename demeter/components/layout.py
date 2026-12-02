@@ -26,6 +26,7 @@ import reflex as rx
 
 from demeter.components.tema import boton_tema
 from demeter.state.auth import AuthState
+from demeter.state.avisos import AvisosState
 from demeter.state.ui import UIState
 
 Barra = Literal["app", "portada", "acceso"]
@@ -75,13 +76,25 @@ def _enlace(s: Seccion, activa: str) -> rx.Component:
         # Los scripts del prototipo leen y actualizan [data-unread]; por eso se pinta
         # siempre, vacío cuando no hay alertas.
         hijos.append(rx.el.b(UIState.texto_alertas, data_unread=""))
-    return rx.el.a(*hijos, href=s.ruta, aria_current="page" if s.ruta == activa else None)
+    # view_transition: React Router cambia de página dentro de document.startViewTransition, y carga.css
+    # anima el cambio (la pastilla de la sección activa se desliza y la página nueva entra enfocándose).
+    return rx.el.a(*hijos, href=s.ruta, aria_current="page" if s.ruta == activa else None, view_transition=True,
+                   data_dm_vt="")
 
 
 def _barra_app(activa: str) -> list[rx.Component]:
     return [
         _marca(),
-        rx.el.nav(*[_enlace(s, activa) for s in SECCIONES], class_name="bar__nav", aria_label="Secciones"),
+        rx.el.nav(
+            *[_enlace(s, activa) for s in SECCIONES],
+            # Insights (#6): en móvil no tiene pestaña propia (son cuatro); se llega desde el panel.
+            rx.el.a("Insights", href="/insights", aria_current="page" if activa == "/insights" else None,
+                    view_transition=True, data_dm_vt=""),
+            # Solo la ve un admin (la API lo exige igualmente). En móvil se llega desde «Mi cuenta».
+            rx.cond(AuthState.is_admin, rx.el.a("Usuarios", href="/usuarios", aria_current="page" if activa == "/usuarios" else None,
+                                                view_transition=True, data_dm_vt="")),
+            class_name="bar__nav", aria_label="Secciones",
+        ),
         boton_tema(),
         rx.el.a(
             rx.el.span(AuthState.inicial),
@@ -107,6 +120,27 @@ def _barra_acceso() -> list[rx.Component]:
     return [_marca(), boton_tema(), rx.el.a("Volver al inicio", href="/", class_name="bar__cta bar__cta--ghost")]
 
 
+# Pantallas que no tienen pestaña propia y cuelgan de otra sección: en las pestañas de móvil (que solo
+# tienen cuatro) se marca esa. «Usuarios» y «Mi cuenta» salen de Ajustes; «Insights», del panel.
+PESTANA_DE = {"/usuarios": "/ajustes", "/cuenta": "/ajustes", "/insights": "/dashboard"}
+
+
+def _aviso_real() -> rx.Component:
+    """Nodo oculto con la última alerta nueva de la API (``AvisosState``): ``mascota.js`` lo vigila y, cuando cambia
+    ``data-id``, Demetreo se asoma con ella. Al montarse arranca la vigilancia (una por pestaña)."""
+    a = AvisosState
+    return rx.el.div(
+        hidden=True,
+        data_aviso_real="",
+        data_id=a.aviso_id,
+        data_k=a.aviso_k,
+        data_t=a.aviso_t,
+        data_s=a.aviso_s,
+        data_href=a.aviso_href,
+        on_mount=AvisosState.vigilar,
+    )
+
+
 def layout(*contenido: rx.Component, activa: str = "", barra: Barra = "app") -> rx.Component:
     """Barra superior + contenido (+ pestañas en móvil en las páginas con sesión).
 
@@ -119,6 +153,8 @@ def layout(*contenido: rx.Component, activa: str = "", barra: Barra = "app") -> 
     partes = [rx.el.header(*piezas, class_name="bar"), *contenido]
     if barra == "app":
         partes.append(
-            rx.el.nav(*[_enlace(s, activa) for s in SECCIONES], class_name="tabs", aria_label="Secciones")
+            rx.el.nav(*[_enlace(s, PESTANA_DE.get(activa, activa)) for s in SECCIONES], class_name="tabs",
+                      aria_label="Secciones")
         )
+        partes.append(_aviso_real())
     return rx.el.div(*partes, class_name=f"dm-shell dm-shell--{barra}")

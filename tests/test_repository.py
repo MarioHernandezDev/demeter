@@ -1954,3 +1954,189 @@ def test_delete_user_deja_de_estar_en_uso_cuando_pierde_sus_parcelas(db):
         session.exec(Parcel.__table__.update().where(Parcel.owner_id == ana.id).values(owner_id=1))
         session.commit()
     assert repositorio.delete_user(ana.id) is True
+
+
+# ---------------------------------------------------------------------------------------
+# Solicitud de rol (users.requested_role, modelo de datos v1.3)
+# ---------------------------------------------------------------------------------------
+# «Quiero ser técnico» al registrarse: solo es un aviso para el admin, no concede nada.
+# Reglas acordadas con Alex: se cierra sola al subir el rol (tecnico o admin) o al dar de baja;
+# dejarlo como lector NO la cierra; se descarta mandando ``requested_role=None``.
+
+
+def _request(user_id: int) -> str | None:
+    """Lo que hay guardado, leído del modelo de la base de datos (``s.User`` aún no lo trae)."""
+    return repositorio.get_user(user_id).requested_role
+
+
+def _requesting_user(**overrides):
+    """Un lector que ha pedido ser técnico, como lo crearía el registro."""
+    return _new_user(role="lector", requested_role="tecnico", **overrides)
+
+
+# --- create_user
+
+
+def test_un_usuario_nuevo_no_tiene_solicitud_por_defecto(db):
+    assert _request(_new_user().id) is None
+
+
+def test_create_user_guarda_la_solicitud_y_no_cambia_el_rol(db):
+    created = _requesting_user()
+    assert created.role == "lector"  # pedir no concede: sigue siendo lector (decisión 30)
+    assert _request(created.id) == "tecnico"
+
+
+@pytest.mark.parametrize("wanted", ["admin", "lector", "otro", ""])
+def test_create_user_solo_admite_pedir_tecnico(db, wanted):
+    with pytest.raises(ValueError):
+        _new_user(role="lector", requested_role=wanted)
+    assert [u.username for u in repositorio.list_users()] == ["admin"]  # no se creó nada
+
+
+@pytest.mark.parametrize("role", ["tecnico", "admin"])
+def test_create_user_solo_un_lector_puede_pedir_un_rol(db, role):
+    with pytest.raises(ValueError):
+        _new_user(role=role, requested_role="tecnico")
+    assert [u.username for u in repositorio.list_users()] == ["admin"]
+
+
+def test_list_users_pasa_la_solicitud_al_esquema(db, monkeypatch):
+    # ``s.User`` (de Alex) aún no declara ``requested_role`` y Pydantic ignora lo que no conoce,
+    # así que aquí se le da un esquema de prueba que SÍ lo declara: así se comprueba hoy que
+    # ``_user()`` ya lo pasa, y en cuanto Alex añada el campo saldrá sin tocar el repositorio.
+    class UserConSolicitud(s.User):
+        requested_role: str | None = None
+
+    monkeypatch.setattr(s, "User", UserConSolicitud)
+    ana = _requesting_user()
+    by_id = {u.id: u for u in repositorio.list_users()}
+    assert by_id[ana.id].requested_role == "tecnico" and by_id[1].requested_role is None
+
+
+# --- update_user: cuándo se cierra la solicitud
+
+
+def test_subir_a_tecnico_cierra_la_solicitud(db):
+    ana = _requesting_user()
+    repositorio.update_user(ana.id, {"role": "tecnico"})
+    assert repositorio.get_user(ana.id).role == "tecnico" and _request(ana.id) is None
+
+
+def test_subir_a_admin_cierra_la_solicitud(db):
+    ana = _requesting_user()
+    repositorio.update_user(ana.id, {"role": "admin"})
+    assert repositorio.get_user(ana.id).role == "admin" and _request(ana.id) is None
+
+
+def test_dar_de_baja_cierra_la_solicitud_y_reactivar_no_la_devuelve(db):
+    ana = _requesting_user()
+    repositorio.update_user(ana.id, {"is_active": False})
+    assert _request(ana.id) is None
+    repositorio.update_user(ana.id, {"is_active": True})
+    assert _request(ana.id) is None
+
+
+def test_dejarlo_como_lector_no_cierra_la_solicitud(db):
+    ana = _requesting_user()
+    repositorio.update_user(ana.id, {"role": "lector"})  # el admin lo confirma como lector
+    assert repositorio.get_user(ana.id).role == "lector" and _request(ana.id) == "tecnico"
+
+
+def test_cambios_que_no_tienen_que_ver_no_cierran_la_solicitud(db):
+    ana = _requesting_user()
+    repositorio.update_user(ana.id, {"email_verified": True, "password_hash": "otro-hash"})
+    repositorio.update_user(ana.id, {"google_sub": "g-1"})
+    assert _request(ana.id) == "tecnico"
+
+
+def test_un_cambio_mixto_tambien_cierra_la_solicitud(db):
+    ana = _requesting_user()
+    repositorio.update_user(ana.id, {"role": "tecnico", "is_active": False})
+    assert _request(ana.id) is None
+
+
+def test_el_cierre_de_una_solicitud_no_toca_las_de_otros(db):
+    ana = _requesting_user()
+    luis = _requesting_user(username="luis", email="luis@x.es")
+    repositorio.update_user(luis.id, {"role": "tecnico"})
+    assert _request(ana.id) == "tecnico" and _request(luis.id) is None
+
+
+def test_update_user_no_modifica_el_diccionario_de_quien_llama(db):
+    ana = _requesting_user()
+    changes = {"role": "tecnico"}
+    repositorio.update_user(ana.id, changes)
+    assert changes == {"role": "tecnico"}  # el cierre automático trabaja sobre una copia
+
+
+# --- update_user: descartar y rechazar
+
+
+def test_descartar_con_none_quita_la_solicitud_y_deja_el_rol(db):
+    ana = _requesting_user()
+    result = repositorio.update_user(ana.id, {"requested_role": None})
+    assert result.role == "lector" and result.is_active is True
+    assert _request(ana.id) is None
+
+
+def test_descartar_una_solicitud_que_no_existe_no_falla(db):
+    assert repositorio.update_user(1, {"requested_role": None}).role == "admin"
+
+
+@pytest.mark.parametrize("wanted", ["tecnico", "admin", "otro"])
+def test_update_user_no_permite_pedir_un_rol(db, wanted):
+    ana = _new_user(role="lector")
+    with pytest.raises(ValueError):
+        repositorio.update_user(ana.id, {"requested_role": wanted})
+    assert _request(ana.id) is None  # pedir un rol es cosa del registro, no de update_user
+
+
+def test_descartar_en_un_usuario_inexistente_devuelve_none(db):
+    assert repositorio.update_user(999, {"requested_role": None}) is None
+
+
+def test_borrar_un_usuario_con_solicitud_pendiente_funciona(db):
+    ana = _requesting_user()
+    assert repositorio.delete_user(ana.id) is True
+    assert repositorio.get_user(ana.id) is None
+
+
+# --- la base de datos lo impide aunque falle el código (ck_users_solicitud_rol)
+
+
+def _insert_user(**changes):
+    values = dict(username="pepe", email="pepe@x.es", password_hash="x", role="lector", requested_role=None)
+    values.update(changes)
+    with conexion.open_session() as session:
+        session.add(User(**values))
+        session.commit()
+
+
+def test_la_base_de_datos_acepta_un_lector_que_pide_ser_tecnico(db):
+    _insert_user(requested_role="tecnico")
+    assert repositorio.get_user_by_username("pepe").requested_role == "tecnico"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"role": "tecnico", "requested_role": "tecnico"},  # ya lo es
+        {"role": "admin", "requested_role": "tecnico"},    # ya es más que eso
+        {"role": "lector", "requested_role": "admin"},     # pedir ser admin
+        {"role": "lector", "requested_role": "otro"},      # un rol inventado
+        {"role": "lector", "requested_role": ""},          # vacío no es «sin solicitud»: es NULL
+    ],
+)
+def test_la_base_de_datos_rechaza_solicitudes_contradictorias(db, changes):
+    with pytest.raises(IntegrityError):
+        _insert_user(**changes)
+
+
+def test_la_base_de_datos_impide_subir_el_rol_dejando_la_solicitud(db):
+    # Si algún código cambiara el rol «a mano» sin cerrar la solicitud, la base de datos lo frena.
+    ana = _requesting_user()
+    with pytest.raises(IntegrityError):
+        with conexion.open_session() as session:
+            session.get(User, ana.id).role = "tecnico"
+            session.commit()

@@ -102,8 +102,8 @@ Todo esto lo hace `decide(activa, valor, bajo, alto)` en `alert_rules.py`.
 |---|---|
 | Lectura duplicada (la ingesta la ignora) | No se evalúa |
 | Lectura más antigua que la última guardada (backfill B5, reenvíos) | Se guarda, pero **no se evalúa**: el histórico no genera alertas |
-| El admin cambia los umbrales | Se aplican desde la siguiente lectura (que puede cerrar o abrir alertas) |
-| El admin quita el umbral de un lado | La alerta activa de ese lado se cierra con la siguiente lectura |
+| Un admin o técnico cambia los umbrales | Se aplican desde la siguiente lectura (que puede cerrar o abrir alertas) |
+| Un admin o técnico quita el umbral de un lado | La alerta activa de ese lado se cierra con la siguiente lectura |
 | Se desactiva un sensor (`is_active = false`) | Se cierran sus alertas activas y deja de evaluarse |
 | Sensor sin umbrales | Nunca abre `LOW`/`HIGH`; sí puede quedar `OFFLINE` |
 | Fecha de la alerta | La de la lectura que la abre (para `OFFLINE`, la hora de la comprobación). En UTC; se muestra en hora de Madrid |

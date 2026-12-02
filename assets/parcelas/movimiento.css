@@ -1,0 +1,211 @@
+/* ==========================================================================
+   Movimiento de /parcelas (assets/parcelas/parcelas.js lo suelta con html.parc-go)
+   1. Entrada en cascada de los paneles
+   ========================================================================== */
+/* Los paneles entran uno tras otro (choreograph): barra de mando → «Por urgencia» → fichas → capas → franja de
+   24 h (sus casillas en barrido) → «Hoy toca» → burbuja de Demetreo. La ficha del mapa ya no entra aquí: solo existe cuando el usuario elige una finca (mapa.css). Fundido + desplazamiento + blur 6 → 0,
+   todo en ≲ 1,8 s. Son animaciones CSS con `backwards`: esperan pausadas (en su primer fotograma) hasta que
+   el script quita la pantalla de carga, y al terminar no dejan nada aplicado (la hoja del móvil se
+   arrastra con transform y no puede haber una animación por encima). */
+@keyframes parc-entra { from { opacity: 0; transform: translate(var(--ent-x, 0), var(--ent-y, 10px)); filter: blur(6px); } }
+@keyframes parc-casilla { from { opacity: 0; transform: scale(.45); } }
+@keyframes parc-fundido { from { opacity: 0; } }
+
+.parc-cmd { --ent-y: -14px; animation: parc-entra 520ms var(--ease-out) 0ms backwards; }
+.parc-side { --ent-x: -18px; --ent-y: 0px; animation: parc-entra 560ms var(--ease-out) 90ms backwards; }
+.parc-card:not(.parc-card--esqueleto) { --ent-y: 12px; animation: parc-entra 460ms var(--ease-out) var(--cd, 0ms) backwards; }
+.parc-capas { --ent-x: 18px; --ent-y: 0px; animation: parc-entra 520ms var(--ease-out) 300ms backwards; }
+.parc-tira-panel:not(.parc-tira-panel--hoja) { --ent-y: 26px; animation: parc-entra 560ms var(--ease-out) 420ms backwards; }
+.parc-tira__horas > .parc-hora { animation: parc-casilla 340ms var(--ease-out) calc(560ms + var(--c, 0) * 17ms) backwards; }
+.parc-hoy { --ent-x: 14px; --ent-y: 0px; animation: parc-entra 480ms var(--ease-out) 560ms backwards; }
+.parc-demetreo { --ent-y: 10px; animation: parc-entra 420ms var(--ease-out) 900ms backwards; }
+
+/* Las fichas, una tras otra (≈ 40 ms), contando desde que llega cada una */
+.parc-side__lista > .parc-card:nth-child(1) { --cd: 190ms; }
+.parc-side__lista > .parc-card:nth-child(2) { --cd: 230ms; }
+.parc-side__lista > .parc-card:nth-child(3) { --cd: 270ms; }
+.parc-side__lista > .parc-card:nth-child(4) { --cd: 310ms; }
+.parc-side__lista > .parc-card:nth-child(5) { --cd: 350ms; }
+.parc-side__lista > .parc-card:nth-child(6) { --cd: 390ms; }
+.parc-side__lista > .parc-card:nth-child(n+7) { --cd: 430ms; }
+
+/* Mientras no se suelta la entrada, todo espera en su primer fotograma */
+html:not(.parc-go) :is(.parc-cmd, .parc-side, .parc-card:not(.parc-card--esqueleto), .parc-capas, .parc-tira-panel, .parc-hora, .parc-hoy, .parc-demetreo, .parc-num, .parc-spark) { animation-play-state: paused; }
+
+/* Lo que llega después (un filtro que trae fichas, una finca nueva): entra sin esperar su turno */
+html.parc-listo .parc-side__lista > .parc-card { --cd: 0ms; }
+html.parc-listo .parc-card:not(.parc-card--esqueleto) { animation-duration: var(--d3); }
+html.parc-listo .parc-card, html.parc-listo .parc-side { --cd: 0ms; }
+
+/* Texto solo para lectores de pantalla y botones ocultos que usa el script (la hoja del móvil) */
+.parc-sr, .parc-oculto { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+@media (max-width: 760px) {
+  .parc-side { --ent-x: 0px; --ent-y: 42px; animation-delay: 120ms; }
+}
+/* Movimiento reducido: sin desplazamientos ni blur; solo un fundido corto (≤ 160 ms) */
+@media (prefers-reduced-motion: reduce) {
+  .parc-cmd, .parc-side, .parc-card:not(.parc-card--esqueleto), .parc-capas, .parc-tira-panel:not(.parc-tira-panel--hoja), .parc-hoy, .parc-demetreo, .parc-tira__horas > .parc-hora {
+    animation: parc-fundido 160ms linear 0ms backwards; }
+}
+/* ==========================================================================
+   2. Cifras que cuentan (con odómetro al cambiar) y sparklines que se dibujan
+   ========================================================================== */
+/* Cifras que cuentan. El número de verdad va en .parc-sr; el que se ve es decorativo y lo pintan dos
+   contadores CSS con las propiedades registradas --e (entero) y --d (decimal). Al entrar cuentan desde 0 y,
+   si llega una lectura nueva (React cambia el estilo inline), la transición las recorre como un cuentakilómetros.
+   La coma decimal es un hueco propio (.parc-dc), igual que en el resto de cifras. */
+@property --e { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@property --d { syntax: "<integer>"; inherits: false; initial-value: 0; }
+.parc-num { display: inline-flex; align-items: baseline; font-variant-numeric: tabular-nums; counter-reset: ent var(--e) dec var(--d);
+  transition: --e 700ms var(--ease-out), --d 700ms var(--ease-out); animation: parc-cuenta 860ms var(--ease-out) calc(var(--cd, 0ms) + 170ms) backwards; }
+.parc-num__e::before { content: counter(ent); }
+.parc-num__d::before { content: counter(dec); }
+.parc-num i { font-style: normal; }
+@keyframes parc-cuenta { from { --e: 0; --d: 0; } }
+
+/* Sparklines que se dibujan de izquierda a derecha (el recorte deja margen para el grosor del trazo) */
+.parc-spark { animation: parc-traza 900ms var(--ease-out) calc(var(--cd, 0ms) + 260ms) backwards; }
+@keyframes parc-traza { from { clip-path: inset(-4px 100% -4px -4px); } to { clip-path: inset(-4px -4px -4px -4px); } }
+
+html:not(.parc-go) :is(.parc-num, .parc-spark) { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .parc-num, .parc-spark { animation: none; transition: none; }
+}
+/* ==========================================================================
+   3. Revelado del mapa: niebla de semitono que se abre desde el centro
+   ========================================================================== */
+/* Canvas de la niebla de semitono (lo crea y lo quita el script): baja resolución, escalado sin suavizar */
+.parc-reveal { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; image-rendering: pixelated; }
+/* ==========================================================================
+   4. Contornos que se dibujan
+   ========================================================================== */
+/* Capa SVG temporal sobre el mapa (la crea y la quita mapa.jsx) */
+.pm__trazo { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+/* ==========================================================================
+   5. Paleta de búsqueda, tachado de tareas y cabezal de la franja de 24 h
+   ========================================================================== */
+/* La paleta crece desde su esquina con blur y sus resultados caen en cascada */
+.parc-pal { transform-origin: 100% 0; scale: .94; translate: 0 -8px; filter: blur(6px);
+  transition: opacity var(--d2) var(--ease-out), scale var(--d2) var(--ease-out), translate var(--d2) var(--ease-out), filter var(--d2) var(--ease-out), visibility 0s linear var(--d2); }
+.parc-pal.is-abierta { scale: 1; translate: 0 0; filter: none; transition-delay: 0s; }
+.parc-pal__cab, .parc-pal__item, .parc-pal__vacio { opacity: 0; translate: 0 8px;
+  transition: opacity var(--d2) var(--ease-out), translate var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out); }
+.parc-pal.is-abierta :is(.parc-pal__cab, .parc-pal__item, .parc-pal__vacio) { opacity: 1; translate: 0 0; transition-delay: calc(20ms + var(--k, 0) * 30ms), calc(20ms + var(--k, 0) * 30ms), 0s; }
+.parc-pal__item:nth-child(2) { --k: 1; }
+.parc-pal__item:nth-child(3) { --k: 2; }
+.parc-pal__item:nth-child(4) { --k: 3; }
+.parc-pal__item:nth-child(5) { --k: 4; }
+.parc-pal__item:nth-child(6) { --k: 5; }
+.parc-pal__item:nth-child(7) { --k: 6; }
+/* El check ya se dibuja (parc-cb) y el tachado crece de izquierda a derecha, no aparece de golpe */
+.parc-tarea__txt { text-decoration: none; background: linear-gradient(var(--p-tinta), var(--p-tinta)) 0 62% / 0 1.5px no-repeat; transition: color var(--d3) var(--ease-out), background-size var(--d4) var(--ease-out); }
+.parc-tarea__txt.is-hecha { text-decoration-color: transparent; background-size: 100% 1.5px; }
+
+
+/* Cabezal de la franja de 24 h: sigue al ratón con inercia (el script mueve su transform) */
+.parc-cabezal { position: absolute; z-index: 40; left: 0; top: 0; width: 2px; margin-left: -1px; opacity: 0; pointer-events: none; transition: opacity var(--d2) var(--ease-out); will-change: transform; }
+.parc-cabezal::before { content: ""; position: absolute; inset: 0; border-radius: 1px; background: var(--p-tinta); opacity: .55; }
+.parc-cabezal.is-on { opacity: 1; }
+.parc-cabezal span { position: absolute; top: calc(100% + 3px); left: 50%; translate: -50% 0; padding: 4px 8px; border-radius: var(--p-pildora); background: var(--p-tinta); color: var(--p-papel);
+  font: 500 11px/1 var(--f-mono); white-space: nowrap; }
+
+/* Con el teclado (abrir la paleta con «/») no hay animación */
+html.parc-tecla :is(.parc-pal, .parc-pal__cab, .parc-pal__item, .parc-pal__vacio, .parc-cultivo__pop) { transition-duration: 0s !important; transition-delay: 0s !important; }
+@media (prefers-reduced-motion: reduce) {
+  .parc-pal { scale: 1; translate: none; filter: none; transition: opacity var(--d2) linear, visibility 0s linear var(--d2); }
+  .parc-pal__cab, .parc-pal__item, .parc-pal__vacio { translate: none; transition: opacity var(--d1) linear, background-color var(--d2) linear; transition-delay: 0s !important; }
+  .parc-tarea__txt { transition: color var(--d1) linear, background-size 1ms; }
+  .parc-cabezal, .parc-cabezal span { transition-duration: 1ms; }
+  .parc-cultivo__pop { scale: 1; transition: opacity var(--d1) linear, visibility 0s linear var(--d1); }
+}
+/* ==========================================================================
+   6. Hoja del móvil arrastrable
+   ========================================================================== */
+@media (max-width: 760px) {
+  .parc-side__cab, .parc-asa { touch-action: none; } /* el dedo arrastra la hoja (parcelas.js), no desplaza la página */
+  .parc-side__cab { cursor: grab; }
+}
+/* ==========================================================================
+   7. Viaje en el tiempo: mando de la franja de 24 h (parcelas.js) y su cabezal fijo
+   ========================================================================== */
+/* Botones junto al título de la franja. El estado vive en <html>: parc-reproduce (suena) y parc-viaje (no es el presente). */
+.parc-viaje { display: flex; align-items: center; gap: 6px; }
+.parc .parc-viaje__btn { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 9px; border-radius: var(--p-pildora); font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  transition: transform var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out), opacity var(--d3) var(--ease-out), visibility 0s linear 0s; }
+.parc .parc-viaje__btn::after { content: ""; position: absolute; inset: -6px -3px; }
+.parc .parc-viaje__btn .parc-ic { width: 15px; height: 15px; }
+.parc .parc-viaje__btn:active { transform: scale(.97); }
+.parc .parc-viaje__play, .parc .parc-viaje__pausa { background: var(--p-tinta); color: var(--p-papel); }
+.parc .parc-viaje__play .parc-ic { fill: currentColor; }
+.parc .parc-viaje__ahora { box-shadow: 0 0 0 1px var(--p-linea); }
+html.parc-reproduce .parc-viaje__play, html:not(.parc-reproduce) .parc-viaje__pausa { display: none; }
+html:not(.parc-viaje) .parc-viaje__ahora { visibility: hidden; opacity: 0; pointer-events: none; transition: opacity var(--d2) var(--ease-out), visibility 0s linear var(--d2); }
+@media (hover: hover) and (pointer: fine) {
+  .parc .parc-viaje__play:hover, .parc .parc-viaje__pausa:hover { background: color-mix(in srgb, var(--p-tinta) 86%, var(--p-papel)); }
+  .parc-viaje__ahora:hover { background: var(--p-hover); }
+}
+/* Las horas que todavía no habían pasado se apagan un poco: así se ve hasta dónde se ha viajado (una regla por hora). */
+.parc-hora { transition: opacity var(--d3) var(--ease-out), box-shadow var(--d3) var(--ease-out); }
+/* Cabezal fijo: acento, con la hora arriba; al reproducir lo mueve cada fotograma, sin transición */
+.parc-cabezal--fijo { transition: opacity var(--d2) var(--ease-out), transform var(--d3) var(--ease-out); }
+.parc-cabezal--fijo::before { opacity: 1; width: 2px; background: var(--p-acento); }
+/* La hora la dicen la etiqueta del mapa y el deslizador; el cabezal fijo solo lleva un punto arriba (su texto taparía la leyenda) */
+.parc-cabezal--fijo span { display: none; }
+.parc-cabezal--fijo::after { content: ""; position: absolute; left: 50%; top: -4px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--p-acento); box-shadow: 0 0 0 2px var(--p-papel); }
+.parc-cabezal--fijo.is-reproduce { transition: opacity var(--d2) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) {
+  .parc-viaje__btn, .parc-hora, .parc-cabezal--fijo { transition: none; }
+  .parc-viaje__btn:active { transform: none; }
+}
+/* En el móvil no hay cabezal flotante: la columna elegida lleva un aro */
+@media (max-width: 760px) {
+  html[data-parc-h="0"] .parc-tira__horas > .parc-hora:nth-child(1) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="1"] .parc-tira__horas > .parc-hora:nth-child(2) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="2"] .parc-tira__horas > .parc-hora:nth-child(3) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="3"] .parc-tira__horas > .parc-hora:nth-child(4) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="4"] .parc-tira__horas > .parc-hora:nth-child(5) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="5"] .parc-tira__horas > .parc-hora:nth-child(6) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="6"] .parc-tira__horas > .parc-hora:nth-child(7) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="7"] .parc-tira__horas > .parc-hora:nth-child(8) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="8"] .parc-tira__horas > .parc-hora:nth-child(9) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="9"] .parc-tira__horas > .parc-hora:nth-child(10) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="10"] .parc-tira__horas > .parc-hora:nth-child(11) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="11"] .parc-tira__horas > .parc-hora:nth-child(12) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="12"] .parc-tira__horas > .parc-hora:nth-child(13) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="13"] .parc-tira__horas > .parc-hora:nth-child(14) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="14"] .parc-tira__horas > .parc-hora:nth-child(15) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="15"] .parc-tira__horas > .parc-hora:nth-child(16) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="16"] .parc-tira__horas > .parc-hora:nth-child(17) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="17"] .parc-tira__horas > .parc-hora:nth-child(18) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="18"] .parc-tira__horas > .parc-hora:nth-child(19) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="19"] .parc-tira__horas > .parc-hora:nth-child(20) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="20"] .parc-tira__horas > .parc-hora:nth-child(21) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="21"] .parc-tira__horas > .parc-hora:nth-child(22) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="22"] .parc-tira__horas > .parc-hora:nth-child(23) { box-shadow: 0 0 0 2px var(--p-tinta); }
+  html[data-parc-h="23"] .parc-tira__horas > .parc-hora:nth-child(24) { box-shadow: 0 0 0 2px var(--p-tinta); }
+}
+/* Las horas posteriores a la elegida, apagadas */
+html[data-parc-h="0"] .parc-tira__horas > .parc-hora:nth-child(n+2) { opacity: .38; }
+html[data-parc-h="1"] .parc-tira__horas > .parc-hora:nth-child(n+3) { opacity: .38; }
+html[data-parc-h="2"] .parc-tira__horas > .parc-hora:nth-child(n+4) { opacity: .38; }
+html[data-parc-h="3"] .parc-tira__horas > .parc-hora:nth-child(n+5) { opacity: .38; }
+html[data-parc-h="4"] .parc-tira__horas > .parc-hora:nth-child(n+6) { opacity: .38; }
+html[data-parc-h="5"] .parc-tira__horas > .parc-hora:nth-child(n+7) { opacity: .38; }
+html[data-parc-h="6"] .parc-tira__horas > .parc-hora:nth-child(n+8) { opacity: .38; }
+html[data-parc-h="7"] .parc-tira__horas > .parc-hora:nth-child(n+9) { opacity: .38; }
+html[data-parc-h="8"] .parc-tira__horas > .parc-hora:nth-child(n+10) { opacity: .38; }
+html[data-parc-h="9"] .parc-tira__horas > .parc-hora:nth-child(n+11) { opacity: .38; }
+html[data-parc-h="10"] .parc-tira__horas > .parc-hora:nth-child(n+12) { opacity: .38; }
+html[data-parc-h="11"] .parc-tira__horas > .parc-hora:nth-child(n+13) { opacity: .38; }
+html[data-parc-h="12"] .parc-tira__horas > .parc-hora:nth-child(n+14) { opacity: .38; }
+html[data-parc-h="13"] .parc-tira__horas > .parc-hora:nth-child(n+15) { opacity: .38; }
+html[data-parc-h="14"] .parc-tira__horas > .parc-hora:nth-child(n+16) { opacity: .38; }
+html[data-parc-h="15"] .parc-tira__horas > .parc-hora:nth-child(n+17) { opacity: .38; }
+html[data-parc-h="16"] .parc-tira__horas > .parc-hora:nth-child(n+18) { opacity: .38; }
+html[data-parc-h="17"] .parc-tira__horas > .parc-hora:nth-child(n+19) { opacity: .38; }
+html[data-parc-h="18"] .parc-tira__horas > .parc-hora:nth-child(n+20) { opacity: .38; }
+html[data-parc-h="19"] .parc-tira__horas > .parc-hora:nth-child(n+21) { opacity: .38; }
+html[data-parc-h="20"] .parc-tira__horas > .parc-hora:nth-child(n+22) { opacity: .38; }
+html[data-parc-h="21"] .parc-tira__horas > .parc-hora:nth-child(n+23) { opacity: .38; }
+html[data-parc-h="22"] .parc-tira__horas > .parc-hora:nth-child(n+24) { opacity: .38; }

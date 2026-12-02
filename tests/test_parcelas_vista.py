@@ -126,7 +126,8 @@ def test_filtros():
 
 def test_accion_sin_senal_y_en_margen():
     a = v.accion([_snap("a003", "humedad_ambiente", "offline", 50, ts="2026-11-26T09:46:00Z")], None, AHORA)
-    assert a["tono"] == "sin_senal" and "a003" in a["texto"] and "14 min" in a["texto"]
+    assert a["tono"] == "sin_senal" and "14 min" in a["texto"]
+    assert a["texto"].startswith("El sensor de humedad ambiente (Bancal 3) no envía datos") and "a003" not in a["texto"]
     a = v.accion([_snap("h002", "humedad_suelo", "ok", 41, 25, 60)], None, AHORA)
     assert a == {"titulo": "Todo en margen.", "texto": "No hace falta hacer nada ahora.", "tono": "ok"}
 
@@ -157,7 +158,7 @@ def test_lluvia():
 def test_spark():
     s = v.spark([34, 30, 26, 22, 19], 25, 60)
     assert len(s["puntos"].split()) == 5 and s["umbral_y"] > 0
-    assert v.spark([19]) == {"puntos": "", "umbral_y": -1}
+    assert v.spark([19]) == {"puntos": "", "umbral_y": -1, "hueco": ""}
 
 
 def test_foto_por_cultivo():
@@ -206,7 +207,8 @@ def test_tareas_una_por_alerta_activa():
     ts = v.tareas("Finca La Costa", 1, panel, {"action": "irrigate", "summary": "Riega 2.400 L antes de las 11:00."})
     assert [t["alerta_id"] for t in ts] == [7, 8]  # la resuelta no es tarea
     assert ts[0]["texto"] == "Regar Bancal 3 · Finca La Costa" and ts[0]["cuando"].startswith("Riega")
-    assert ts[1]["texto"].startswith("Revisar el sensor a003") and ts[1]["hecha"] is True
+    assert ts[1]["texto"].startswith("Revisar el sensor de humedad ambiente (Invernadero)") and "a003" not in ts[1]["texto"]
+    assert ts[1]["hecha"] is True
     assert [t["alerta_id"] for t in v.ordenar_tareas(list(reversed(ts)))] == [7, 8]
 
 
@@ -220,3 +222,94 @@ def test_la_api_da_tira_y_tareas():
     f = v.finca(costa, None, dash, None, datetime.now(timezone.utc), lect)
     assert len(f["tira"]) == 24 and f["tira"][-1]["estado"] in ("alerta", "sin_senal")
     assert any(t["texto"].startswith("Regar") for t in f["tareas"])
+
+
+def test_tira_24h_lleva_la_hora_local_y_el_dato_de_cada_hora():
+    lecturas = {"h001": [_lect(23.5, 40), _lect(0.5, 19)], "t001": [_lect(23.5, 20), _lect(0.5, 22)]}
+    tira = v.tira_24h([{**SUELO, "unit": "%"}, {**TEMP, "unit": "ºC"}], lecturas, AHORA)
+    # AHORA son las 10:00 UTC = 11:00 en Madrid en noviembre; la última casilla empieza una hora antes.
+    assert tira[23]["hm"] == "10:00" and tira[0]["hm"] == "11:00"
+    assert tira[23]["dato"] == "19 %"  # el sensor que peor estaba esa hora (humedad del suelo, fuera de margen)
+    assert tira[0]["dato"] == "40 %"  # todo en margen: el primer sensor
+    assert tira[10]["dato"] == "" and "sin lecturas" in tira[10]["titulo"]
+    assert "(10:00)" in tira[23]["titulo"] and tira[23]["titulo"].endswith("19 %")
+
+
+def test_una_finca_sin_ninguna_lectura_en_24_h_tiene_la_tira_vacia():
+    h = auth()
+    p = client.get("/api/parcels", headers=h).json()[0]
+    dash = client.get("/api/dashboard", params={"parcel_id": p["id"]}, headers=h).json()
+    sin = v.finca(p, None, dash, None, AHORA, lecturas={})
+    assert sin["tira_vacia"] is True and all(t["estado"] == "sin_datos" for t in sin["tira"])
+    con = v.finca(p, None, dash, None, AHORA, lecturas={"h001": [_lect(0.5, 40)]})
+    assert con["tira_vacia"] is False
+    assert v.finca(p, None, dash, None, AHORA)["tira_vacia"] is True  # sin pedir el histórico
+
+
+def _riego_zonas(**kw):
+    zonas = [{"zone_name": "Bancal 3", "liters": 1234.4, "start_at": "2026-12-01T09:35:00Z"}]
+    return {"action": "irrigate", "zones": zonas, "total_liters": 1234.4, "factors": {"soil_moisture_pct": 18}, **kw}
+
+
+def _marca(riego, snaps=(), activa=True):
+    """La finca entera: ficha (``riego_tipo``) y mapa (``riego_marca``) salen del mismo consejo."""
+    panel = {"sensors": list(snaps), "weather": None, "alerts": []}
+    p = {"id": 1, "name": "F", "crop": "olivo", "location": "X", "is_active": activa}
+    return v.finca(p, None, panel, riego, datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc))
+
+
+def test_riego_hoy_para_la_capa_del_mapa():
+    previsto = {"rain_probability_pct": 10.0, "rain_mm_24h": 0.0}
+    f = _marca(_riego_zonas())
+    assert (f["riego_marca"], f["riego_marca_litros"], f["riego_marca_txt"]) == ("regar", 1234, "1.234 L")
+    skip = {"action": "skip", "summary": "x", "zones": [], "factors": {"rain_probability_pct": 80, "rain_mm_24h": 6.5}}
+    assert _marca(skip)["riego_marca"] == "no_regar" and _marca(skip)["riego_marca_txt"] == "No regar"
+    espera = {"action": "wait", "total_liters": 0, "zones": [], "factors": {"soil_moisture_pct": 48, **previsto}}
+    assert _marca(espera)["riego_marca"] == "no_regar"
+    # «Esperar» sin humedad del suelo o sin previsión es que la API no sabe: no se presenta como «no hace falta».
+    assert _marca({**espera, "factors": {"soil_moisture_pct": None, **previsto}})["riego_marca"] == "sin_dato"
+    assert _marca({**espera, "factors": {"soil_moisture_pct": 48}})["riego_marca"] == "sin_dato"
+    assert _marca(None)["riego_marca"] == "sin_dato"
+    assert _marca(_riego_zonas(), activa=False)["riego_marca"] == "sin_dato"
+
+
+def test_ficha_y_mapa_dicen_lo_mismo_del_riego():
+    """Misma finca, mismo criterio: lo que la ficha manda regar, el mapa lo marca «regar»; lo que no, «no regar»."""
+    humedad = {"sensor": {"id": "h1", "type": "humedad_suelo", "unit": "%"}, "status": "offline",
+               "last": {"value": 20, "timestamp": "2026-12-01T09:59:00Z"}}
+    # Sin señal en el sensor de suelo no se aconseja nada: ni bloque en la ficha ni «regar» en el mapa.
+    ciego = _marca(_riego_zonas(), [humedad])
+    assert ciego["riego_tipo"] == "" and ciego["riego_marca"] == "sin_dato"
+    ciego_wait = _marca({"action": "wait", "zones": [], "factors": {"soil_moisture_pct": 48, "rain_mm_24h": 0.0}}, [humedad])
+    assert ciego_wait["riego_marca"] == "sin_dato"
+    regar = _marca(_riego_zonas())
+    assert regar["riego_tipo"] == "regar" and regar["riego_marca"] == "regar" and "1.234" in regar["riego_txt"]
+    skip = _marca({"action": "skip", "summary": "x", "zones": [], "factors": {"rain_mm_24h": 6.0}})
+    assert skip["riego_tipo"] == "no_regar" and skip["riego_marca"] == "no_regar"
+
+
+def test_el_agricultor_no_ve_codigos_de_sensor():
+    """Fichas, «Hoy toca» y avisos hablan de la zona o del tipo («Humedad del suelo»); el código (a001) solo va al final del `title` de los puntos."""
+    sin_nombre = _snap("a001", "humedad_ambiente", "offline", 50, ts="2026-11-26T09:46:00Z", desc="")
+    a = v.accion([sin_nombre], None, AHORA)
+    assert a["texto"].startswith("El sensor de humedad ambiente no envía datos") and "a001" not in a["texto"]
+    fuera = v.accion([_snap("t001", "temperatura", "HIGH", 40, 5, 35, desc="")], None, AHORA)
+    assert fuera["titulo"] == "Temperatura alta" and "t001" not in fuera["titulo"] + fuera["texto"]
+    agua = v.accion([_snap("h001", "humedad_suelo", "LOW", 19, 25, 60, desc="")], None, AHORA)
+    assert agua["titulo"] == "Falta agua en el suelo"
+    ts = v.tareas("F", 1, {"sensors": [{"sensor": {"id": "a001", "type": "humedad_ambiente", "description": ""}}],
+                           "alerts": [{"id": 1, "sensor_id": "a001", "type": "OFFLINE", "acknowledged": False, "resolved_at": None}]}, None)
+    assert ts[0]["texto"].startswith("Revisar el sensor de humedad ambiente") and "a001" not in ts[0]["texto"]
+    f = v.finca({"id": 1, "name": "F"}, None, {"sensors": [_snap("t001", "temperatura", "ok", 21, 5, 35, desc="Estación norte")]}, None, AHORA)
+    assert f["puntos"][0]["titulo"] == "Temperatura · Estación norte · 21 % · t001"  # el código, al final
+
+
+def test_el_limite_se_llama_margen_en_lo_que_ve_el_usuario():
+    """«Margen» es la única palabra visible: nada de «umbral», «tramo» ni «límite» como sinónimo en /parcelas ni en la portada."""
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parent.parent
+    assert v.TEXTO_HORA["cerca"] == "cerca del margen"
+    for ruta in ("demeter/pages/parcelas.py", "assets/parcelas/mapa.jsx", "demeter/pages/plantillas/inicio.html"):
+        texto = (raiz / ruta).read_text(encoding="utf-8").lower()
+        assert "cerca del límite" not in texto and "su umbral" not in texto, ruta

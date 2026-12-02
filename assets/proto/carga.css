@@ -53,3 +53,48 @@ html.dm-listo::after { animation-play-state: paused; }
   @keyframes dm-carga-latido { from { opacity: .55; } to { opacity: 1; } }
   html.dm-listo::after { animation: none; } /* si no, el latido mandaría sobre opacity: 0 */
 }
+
+/* Al cambiar de pestaña dentro de la app (carga.js): sin pantalla completa. Una barra fina arriba, que solo
+   aparece si la página nueva tarda más de un cuarto de segundo, y la página nueva entra con un fundido corto. */
+body::after {
+  content: ""; position: fixed; z-index: 2147482000; left: 0; top: 0; height: 2px; width: 100%;
+  background: linear-gradient(90deg, transparent, var(--carga-texto) 30%, var(--carga-texto) 70%, transparent);
+  transform-origin: 0 50%; opacity: 0; pointer-events: none;
+}
+html.dm-navegando body::after { animation: dm-nav-barra 1.4s cubic-bezier(.2, .7, .3, 1) .25s infinite; }
+@keyframes dm-nav-barra {
+  0% { opacity: .9; transform: translateX(-60%) scaleX(.4); }
+  100% { opacity: .9; transform: translateX(110%) scaleX(.6); }
+}
+html.dm-entra .dm-shell > :not(header):not(.tabs) { animation: dm-entra .26s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes dm-entra { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  html.dm-navegando body::after { animation: none; opacity: .6; transform: none; }
+  html.dm-entra .dm-shell > :not(header):not(.tabs) { animation: none; }
+}
+
+/* Cambio de sección (View Transition de React Router, solo con html.dm-vt; ver carga.js). Coreografía:
+   - la barra y las pestañas se quedan quietas (tienen nombre propio: no se funden ni se emborronan con la página);
+   - la pastilla de la sección activa se desliza de una sección a la otra (lo único que viaja: dice adónde vas);
+   - la página vieja se va rápido y la nueva entra subiendo un poco y pasando de borrosa a nítida, de una vez,
+     sin escalonar sus partes (es una navegación de todos los días). */
+html.dm-vt .bar { view-transition-name: dm-barra; }
+html.dm-vt .tabs { view-transition-name: dm-pestanas; }
+html.dm-vt .bar__nav a[aria-current="page"] { view-transition-name: dm-activa; }
+html.dm-vt .tabs a[aria-current="page"] { view-transition-name: dm-activa-pestana; }
+html.dm-vt::view-transition-old(dm-barra), html.dm-vt::view-transition-new(dm-barra),
+html.dm-vt::view-transition-old(dm-pestanas), html.dm-vt::view-transition-new(dm-pestanas) { animation-duration: .2s; }
+html.dm-vt::view-transition-group(dm-activa), html.dm-vt::view-transition-group(dm-activa-pestana) {
+  animation-duration: .32s; animation-timing-function: cubic-bezier(.23, 1, .32, 1);
+}
+html.dm-vt::view-transition-old(dm-activa), html.dm-vt::view-transition-new(dm-activa),
+html.dm-vt::view-transition-old(dm-activa-pestana), html.dm-vt::view-transition-new(dm-activa-pestana) {
+  animation-duration: .32s; height: 100%;
+}
+html.dm-vt::view-transition-old(root) { animation: dm-vt-sale .16s cubic-bezier(.4, 0, 1, 1) both; }
+html.dm-vt::view-transition-new(root) { animation: dm-vt-entra .42s cubic-bezier(.23, 1, .32, 1) .04s both; }
+@keyframes dm-vt-sale { to { opacity: 0; } }
+@keyframes dm-vt-entra { from { opacity: 0; translate: 0 10px; filter: blur(6px); } to { opacity: 1; translate: 0 0; filter: blur(0); } }
+@media (prefers-reduced-motion: reduce) {
+  html.dm-vt::view-transition-group(*), html.dm-vt::view-transition-old(*), html.dm-vt::view-transition-new(*) { animation: none !important; }
+}

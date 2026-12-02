@@ -37,10 +37,12 @@ from demeter.db import conexion
 from demeter.db import repositorio as repo
 from demeter.services.alert_rules import card_status
 from demeter.services import avisos_correo, correo, correo_html, eventos, google_auth, limite
+from demeter.services import export as export_service
 from demeter.services import history as history_service
 from demeter.services import weather as weather_service
 from demeter.services.forecast import predict_sensor
 from demeter.services import riego_simulacion, riegos
+from demeter.services import sensor_placement
 from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, point_in_polygon, recommend
 from demeter.services.alerts import evaluar_lectura
 
@@ -712,6 +714,11 @@ def create_sensor(parcel_id: int, body: s.SensorCreate, user: s.User = EDITOR):
 
 @router.patch("/sensors/{sensor_id}", response_model=s.Sensor, tags=["sensores"])
 def update_sensor(sensor_id: str, body: s.SensorUpdate, user: s.User = EDITOR):
+    """Cambia umbrales, posición en el mapa o si el sensor está activo. **Admin y técnico** (el lector recibe 403).
+
+    Solo cambia lo enviado; ``null`` vacía el campo. El mínimo debe ser menor que el máximo. Los umbrales nuevos
+    se aplican desde la siguiente lectura.
+    """
     sensor = repo.get_sensor(sensor_id)
     if sensor is None:
         raise HTTPException(404, "Sensor no encontrado")
@@ -721,8 +728,6 @@ def update_sensor(sensor_id: str, body: s.SensorUpdate, user: s.User = EDITOR):
     changes = body.model_dump(exclude_unset=True)
     if not changes:
         return sensor
-    if user.role != "admin" and ({"threshold_low", "threshold_high"} & changes.keys()):
-        raise HTTPException(403, "Solo un admin puede cambiar los umbrales")
     if "is_active" in changes:
         if changes["is_active"] is None:
             raise HTTPException(422, "is_active no puede ser null")
@@ -810,6 +815,57 @@ def sensor_history(
         summary=None if summary is None else s.HistorySummary(
             min=summary.minimum, avg=summary.average, max=summary.maximum, count=summary.count),
     )
+
+
+# ---------------------------------------------------------------- exportar a CSV (E6, issue #8)
+
+ExportFormat = Query(default="csv", alias="format", pattern="^(csv|excel)$",
+                     description="csv (coma y punto decimal) o excel (punto y coma, coma decimal y BOM)")
+ExportFrom = Query(default=None, alias="from", description="Desde esta fecha ISO 8601, incluida (por defecto, 7 días antes de «to»)")
+ExportTo = Query(default=None, description="Hasta esta fecha ISO 8601, incluida (por defecto, ahora)")
+
+
+def _csv_response(text: str, name: str) -> Response:
+    return Response(
+        content=text.encode("utf-8"), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+def _export_window(from_: Optional[datetime], to: Optional[datetime]) -> tuple[datetime, datetime]:
+    try:
+        return export_service.window(from_, _segundo_entero(to) if to else None, datetime.now(timezone.utc))
+    except export_service.ExportError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@router.get("/sensors/{sensor_id}/export.csv", response_class=Response, tags=["sensores"],
+            responses={200: {"content": {"text/csv": {}}}})
+def export_sensor(
+    sensor_id: str, from_: Optional[datetime] = ExportFrom, to: Optional[datetime] = ExportTo,
+    fmt: str = ExportFormat, user: s.User = ANY,
+):
+    """Descarga las lecturas de un sensor en CSV, una fila por lectura (como mucho 92 días)."""
+    sensor = _readable_sensor(sensor_id, user)
+    start, end = _export_window(from_, to)
+    rows = export_service.sensor_rows(sensor, start, end)
+    return _csv_response(export_service.to_csv(rows, fmt), export_service.filename(sensor.id, start, end))
+
+
+@router.get("/parcels/{parcel_id}/export.csv", response_class=Response, tags=["sensores"],
+            responses={200: {"content": {"text/csv": {}}}})
+def export_parcel(
+    parcel_id: int, from_: Optional[datetime] = ExportFrom, to: Optional[datetime] = ExportTo,
+    fmt: str = ExportFormat, user: s.User = ANY,
+):
+    """Las lecturas de todos los sensores de la parcela en un solo CSV, ordenadas por sensor y fecha.
+    Un lector no recibe los sensores dados de baja (igual que en la lista de sensores)."""
+    _visible_parcel(parcel_id, user)
+    start, end = _export_window(from_, to)
+    sensors = [x for x in repo.parcel_sensors(parcel_id) if x.is_active or user.role != "lector"]
+    rows = [row for x in sorted(sensors, key=lambda x: x.id) for row in export_service.sensor_rows(x, start, end)]
+    return _csv_response(export_service.to_csv(rows, fmt),
+                         export_service.filename(f"parcela{parcel_id}", start, end))
 
 
 # Lo que se admite como hora de una lectura en vivo: algo de margen hacia atrás (una placa
@@ -1415,6 +1471,32 @@ def _editable_parcel(parcel_id: int, user: s.User) -> s.ParcelDetail:
     if not active:
         raise HTTPException(409, "La parcela está dada de baja: reactívala antes de editarla")
     return parcel
+
+
+@router.get("/parcels/{parcel_id}/sensor-placement", response_model=s.SensorPlacement, tags=["terreno"])
+def plan_sensor_placement(
+    parcel_id: int,
+    sensor_type: s.SensorType = Query(default="humedad_suelo", alias="type"),
+    radius_m: Optional[float] = Query(default=None, gt=0, le=500, description="Alcance en metros (por defecto, el del tipo)"),
+    target_pct: float = Query(default=sensor_placement.DEFAULT_TARGET_PCT, ge=1, le=100),
+    max_new: int = Query(default=sensor_placement.MAX_NEW, ge=1, le=200),
+    user: s.User = ANY,
+):
+    """Dónde poner sensores nuevos para cubrir las zonas de cultivo con los menos posibles (idea #57).
+
+    Cuenta los sensores activos que ya hay. Solo calcula: no crea ni mueve nada (por eso lo puede
+    pedir cualquier usuario); colocar los sensores sigue siendo cosa de un técnico o un admin."""
+    _visible_parcel(parcel_id, user)
+    terrain = repo.get_terrain(parcel_id)
+    zones = terrain.zones if terrain else []
+    sensors = terrain.sensors if terrain else []
+    p = sensor_placement.plan(zones, sensors, sensor_type, radius_m=radius_m, target_pct=target_pct, max_new=max_new)
+    return s.SensorPlacement(
+        parcel_id=parcel_id, sensor_type=sensor_type, radius_m=p.radius_m, target_pct=p.target_pct,
+        existing=p.existing, coverage_before_pct=p.coverage_before_pct, coverage_after_pct=p.coverage_after_pct,
+        proposals=[s.SensorPlacementPoint(latitude=x.lat, longitude=x.lon, zone_id=x.zone_id, covers_pct=x.covers_pct)
+                   for x in p.proposals],
+    )
 
 
 @router.get("/parcels/{parcel_id}/terrain", response_model=s.Terrain, tags=["terreno"])

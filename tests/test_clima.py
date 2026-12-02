@@ -306,7 +306,9 @@ def test_si_no_se_puede_escribir_en_disco_el_clima_funciona_igual(red, monkeypat
 
 
 def test_al_servir_lo_viejo_se_quitan_las_horas_y_los_dias_que_ya_pasaron(red, monkeypatch):
-    t0 = datetime.now(timezone.utc)
+    # Hora fija (media mañana en UTC): 30 h después caen siempre en el día siguiente + 1 madrugada. Con la hora real, a partir
+    # de las ~22:00 en España esas 30 h cruzan dos medianoches y se pierden dos días en vez de uno (el test fallaba de noche).
+    t0 = datetime.now(timezone.utc).replace(hour=10, minute=0, second=0, microsecond=0)
     red["data"] = con_dias(respuesta(t0), t0)
     monkeypatch.setattr(weather, "_now", lambda: t0)
     nuevo = weather.get_weather(1, 36.7, -3.5)

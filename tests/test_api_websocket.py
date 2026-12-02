@@ -49,8 +49,13 @@ def test_envia_de_nuevo_cuando_cambia_algo_y_no_si_nada_cambia():
     with client.websocket_connect(url()) as ws:
         ws.receive_json()
         post("t001", 50)  # fuera de umbral: cambia la tarjeta y se abre una alerta
-        msg = ws.receive_json()
-        snap = next(x for x in msg["data"]["sensors"] if x["sensor"]["id"] == "t001")
+        # El sondeo puede pillar un cambio a medias (p. ej. en Windows, más lento) y mandar antes un
+        # mensaje intermedio: se esperan unos pocos hasta que llega el que trae la lectura nueva.
+        for _ in range(5):
+            msg = ws.receive_json()
+            snap = next(x for x in msg["data"]["sensors"] if x["sensor"]["id"] == "t001")
+            if snap["status"] == "HIGH":
+                break
         assert snap["status"] == "HIGH" and msg["data"]["unread_alerts"] == 1
         # sin cambios no manda nada: lo siguiente que llega es la respuesta al ping
         ws.send_text("ping")

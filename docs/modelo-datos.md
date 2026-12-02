@@ -1,7 +1,7 @@
 # Modelo de datos — Demeter
 
-> **Versión:** 1.2
-> **Estado:** definitivo. Diseño cerrado con Alex (API), Nieto (interfaz), Mario L. (alertas) y Mario H. (datos). Cualquier cambio posterior se hace con una versión nueva y aviso al equipo. La 1.1 cambia solo `users` (acceso con Google y registro con verificación de correo, acordado con Alex). La 1.2 añade solo la tabla `irrigations` (riego programado, acordada con Alex)
+> **Versión:** 1.3
+> **Estado:** definitivo. Diseño cerrado con Alex (API), Nieto (interfaz), Mario L. (alertas) y Mario H. (datos). Cualquier cambio posterior se hace con una versión nueva y aviso al equipo. La 1.1 cambia solo `users` (acceso con Google y registro con verificación de correo, acordado con Alex). La 1.2 añade solo la tabla `irrigations` (riego programado, acordada con Alex). La 1.3 añade solo la columna `users.requested_role` (solicitud de rol al registrarse, acordada con Alex el 01/12/2026)
 > **Tarjetas:** #11 [B1] y la idea "Modelo de datos del terreno 3D"
 > **Rama:** `feature/db-users-v1-1` · **Autor:** David · **Fecha:** 23/11/2026
 
@@ -117,6 +117,7 @@ erDiagram
         string password_hash "opcional"
         string google_sub UK "opcional"
         string role
+        string requested_role "opcional"
         boolean is_active
         datetime created_at
     }
@@ -242,12 +243,22 @@ Personas que pueden entrar en la aplicación.
 | `password_hash` | texto | No | Contraseña cifrada con bcrypt. Nunca en claro. Vacío si solo entra con Google |
 | `google_sub` | texto | No | Identificador de su cuenta de Google. Único. Vacío si no usa Google |
 | `role` | texto | Sí | `admin`, `tecnico` o `lector` |
+| `requested_role` | texto | No | Solicitud «quiero ser técnico» marcada al registrarse. Solo puede valer `tecnico` y solo en un `lector`. Vacío = sin solicitud. **Es solo un aviso para el administrador: no concede ningún permiso** |
 | `is_active` | booleano | Sí | Si es falso, no puede entrar. Permite desactivar sin borrar |
 | `created_at` | fecha y hora | Sí | Fecha de alta (UTC) |
 
-**Restricción:** cada usuario debe tener `password_hash` o `google_sub` (o los
-dos). Lo impone la propia base de datos, porque un usuario sin ninguno de los
-dos no podría entrar nunca.
+**Restricciones** (las dos las impone la propia base de datos):
+
+- Cada usuario debe tener `password_hash` o `google_sub` (o los dos), porque un
+  usuario sin ninguno de los dos no podría entrar nunca.
+- Una solicitud de rol solo existe si es `tecnico` y el usuario es `lector`
+  (`ck_users_solicitud_rol`). Así no puede quedar una solicitud huérfana de
+  alguien que ya es técnico o admin, ni se puede pedir ser admin.
+
+**Cuándo se cierra la solicitud** (lo hace `update_user`, no cada pantalla): al subir
+el `role` a `tecnico` o `admin`, al dar de baja al usuario (`is_active` a falso) o al
+descartarla a mano (`requested_role` vacío). Dejar al usuario como `lector` **no** la
+cierra: sigue pendiente hasta que se descarte. Reactivar una cuenta no la devuelve.
 
 **Reglas que cumple el código que escribe en `users`** (la base de datos no las
 comprueba):
@@ -442,6 +453,7 @@ sobre (`parcel_id`, `start_at`) para listar los riegos de una parcela por hora.
 | Campo | Valores |
 |---|---|
 | `users.role` | `admin`, `tecnico`, `lector` |
+| `users.requested_role` | `tecnico` (o vacío) |
 | `sensors.type` (unidad) | `temperatura` (ºC), `humedad_suelo` (%), `luminosidad` (klx), `humedad_ambiente` (%), `nivel_deposito` (%) |
 | `alerts.type` | `LOW`, `HIGH`, `OFFLINE` |
 | `zones.type` | `crop`, `no_crop` |
@@ -564,3 +576,16 @@ y en la API.
     un recordatorio con estado y «hecho» lo marca una persona. Se guarda quién lo
     programó y quién y cuándo lo cerró (`created_by`, `closed_at`, `closed_by`).
     Acordado con Alex, que hace la API.
+
+**Solicitud de rol**
+
+32. **`users.requested_role`: pedir no es tener.** Al registrarse se puede marcar
+    «quiero ser técnico». La cuenta nace `lector` igual (decisión 30); la solicitud
+    es solo una marca para que el administrador sepa a quién subir. Solo se puede
+    pedir `tecnico` (pedir ser admin no tiene sentido) y solo la tiene un `lector`:
+    la base de datos lo impide con `ck_users_solicitud_rol`, para que ni un fallo
+    de código deje una solicitud huérfana. Se cierra sola al subir el rol o dar de
+    baja, y se puede descartar sin cambiar el rol; dejar al usuario como `lector`
+    no la cierra. No se añade ningún usuario con solicitud al seed (alteraría los
+    recuentos de las pruebas): para la demostración, mejor registrarse en directo.
+    Acordado con Alex, que hace el registro, la API y la pantalla de Usuarios.

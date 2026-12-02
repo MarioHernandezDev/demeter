@@ -21,7 +21,7 @@ Closes #
 ## Lista de comprobación
 
 - [ ] La rama sale de `main` actualizado y tiene un solo propósito
-- [ ] `pytest` pasa en local
+- [ ] `ruff check .` y `pytest` pasan en local (el CI los repite en la PR)
 - [ ] He añadido o actualizado pruebas si cambia la lógica
 - [ ] Código comentado donde la lógica no es evidente
 - [ ] Documentación al día (README, contratos en `docs/`) si cambia algo visible

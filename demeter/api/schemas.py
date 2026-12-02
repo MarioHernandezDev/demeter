@@ -288,7 +288,7 @@ class SensorCreate(BaseModel):
 class SensorUpdate(BaseModel):
     """Cuerpo de ``PATCH /api/sensors/{id}``. Solo se cambian los campos enviados.
 
-    Cambiar umbrales: solo admin. Colocar el sensor en el mapa (latitud/longitud): admin o tecnico.
+    Cambiar umbrales y colocar el sensor en el mapa (latitud/longitud): admin o tecnico (el lector, 403).
     Un campo ausente no se toca; un campo con ``null`` lo deja vacío (así se quita un umbral).
     ``is_active`` no admite ``null``.
     """
@@ -620,6 +620,32 @@ class BoundaryUpdate(BaseModel):
     """Cuerpo de ``PUT /api/parcels/{id}/boundary``: el contorno dibujado en el mapa."""
 
     boundary: Polygon
+
+
+class SensorPlacementPoint(BaseModel):
+    """Sitio propuesto para un sensor nuevo."""
+
+    latitude: float
+    longitude: float
+    zone_id: Optional[int] = None  # zona de cultivo donde cae
+    covers_pct: float  # cuánto % de la superficie de cultivo añade este sensor
+
+
+class SensorPlacement(BaseModel):
+    """Dónde poner sensores. ``GET /api/parcels/{id}/sensor-placement`` (idea #57).
+
+    ``coverage_*_pct``: porcentaje de la superficie de cultivo a menos de ``radius_m`` de algún
+    sensor de ``sensor_type``, con los que ya hay (antes) y añadiendo los propuestos (después).
+    """
+
+    parcel_id: int
+    sensor_type: SensorType
+    radius_m: float
+    target_pct: float
+    existing: int
+    coverage_before_pct: float
+    coverage_after_pct: float
+    proposals: list[SensorPlacementPoint] = Field(default_factory=list)
 
 
 class Terrain(BaseModel):

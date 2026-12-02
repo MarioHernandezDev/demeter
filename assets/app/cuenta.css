@@ -31,3 +31,7 @@
   .cu-card { padding: 18px; }
   .cu-btn { justify-self: stretch; }
 }
+
+/* las opciones de un desplegable siguen el tema (el navegador pinta la lista aparte del campo) */
+.cu-field select, .cu-field option, .us-rol, .us-rol option, .us-buscar input { color: var(--dm-tinta); }
+.cu-field option, .us-rol option { background: var(--dm-papel); color: var(--dm-tinta); }

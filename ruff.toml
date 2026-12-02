@@ -1,0 +1,13 @@
+# Reglas de ruff del proyecto (E2, issue #2). Las mismas en local y en el CI:
+#
+#     ruff check .
+#
+# De momento solo los errores que rompen el programa: sintaxis (E9), comparaciones imposibles
+# (F63), sentencias fuera de sitio (F7) y nombres sin definir (F82). Así el CI avisa de lo grave
+# sin obligar a reformatear todo el código de golpe. Se pueden ir añadiendo reglas poco a poco.
+line-length = 120
+target-version = "py312"
+extend-exclude = [".web", ".states", "demo"]
+
+[lint]
+select = ["E9", "F63", "F7", "F82"]

@@ -10,12 +10,42 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import reflex as rx
+
+from demeter import theme
 
 HOJA = "/proto/tema.css"
 SCRIPT = "/proto/tema.js"
 S = rx.el.svg  # elementos SVG (mask, circle, line…)
+
+
+# Hojas de estilo de todas las pantallas. Cada página sigue enlazando las suyas, pero además van todas en el
+# <head> desde el principio: así, al cambiar de pestaña, la página nueva ya tiene sus estilos y no se ve un instante
+# sin ellos (HTML en blanco con el dibujo de Demetreo gigante). Todas están acotadas a su pantalla (.parc, .cu-,
+# body.p-login…), salvo app.css, que solo se activa en las pantallas con sesión (ver _APP_CSS).
+_ASSETS = Path(__file__).resolve().parent.parent.parent / "assets"
+HOJAS_PANTALLAS = tuple(
+    h for h in (
+        *dict.fromkeys((*theme.HOJAS_PORTADA, *theme.HOJAS_APP)),
+        "/login/login.css",
+        "/parcelas/parcelas.css", "/parcelas/mapa.css", "/parcelas/movimiento.css",
+        "/ajustes/ajustes.css",
+        "/app/parcela.css", "/app/cuenta.css", "/app/usuarios.css", "/app/insights.css",
+        "/gemelo/nueva.css",
+    )
+    if (_ASSETS / h.lstrip("/")).is_file()
+)
+# app.css tiene reglas de la barra sin acotar que cambiarían la portada y el login: en el <head> va con
+# media="not all" (se descarga pero no se aplica) y carga.js la enciende en las pantallas con sesión.
+_APP_CSS = "/proto/app.css"
+
+
+def _hoja_global(href: str) -> rx.Component:
+    if href == _APP_CSS:
+        return rx.el.link(rel="stylesheet", href=href, media="not all", id="dm-app-css")
+    return rx.el.link(rel="stylesheet", href=href)
 
 
 def cabeza() -> list[rx.Component]:
@@ -27,6 +57,7 @@ def cabeza() -> list[rx.Component]:
     return [
         rx.el.link(rel="stylesheet", href=HOJA),
         rx.el.link(rel="stylesheet", href="/proto/carga.css"),
+        *[_hoja_global(h) for h in HOJAS_PANTALLAS],
         rx.el.link(rel="preload", href="/proto/img/carga/aguacate-frente.svg", custom_attrs={"as": "image"}),
         rx.el.link(rel="preload", href="/proto/img/carga/aguacate-dorso.svg", custom_attrs={"as": "image"}),
         rx.el.script(src=SCRIPT, defer=True),
