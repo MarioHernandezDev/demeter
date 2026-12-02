@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Demetreo, el aguacate de Demeter">
+  <rect width="96" height="96" rx="22" fill="#12181a"/>
+  <path d="M48 12c-9 0-14 8-17 18-3 9-9 15-9 27 0 15 11 27 26 27s26-12 26-27c0-12-6-18-9-27-3-10-8-18-17-18z" fill="#4f9a5f"/>
+  <path d="M48 20c-6 0-10 6-12 14-2 7-7 12-7 22 0 12 8 21 19 21s19-9 19-21c0-10-5-15-7-22-2-8-6-14-12-14z" fill="#b8d98a"/>
+  <circle cx="48" cy="62" r="11" fill="#8a5a2b"/>
+  <circle cx="40" cy="45" r="2.6" fill="#12181a"/>
+  <circle cx="56" cy="45" r="2.6" fill="#12181a"/>
+  <path d="M42 53c3 3 9 3 12 0" fill="none" stroke="#12181a" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

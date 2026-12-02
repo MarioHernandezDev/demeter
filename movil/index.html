@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#12181a">
+  <meta name="color-scheme" content="light dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Demeter · Sensores</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header class="cab">
+    <img src="icono.svg" alt="" width="40" height="40">
+    <div>
+      <h1>Sensores de la finca</h1>
+      <p>Finca La Costa · lecturas en directo para la demo</p>
+    </div>
+    <button type="button" id="abrir-ajustes" class="icono" aria-expanded="false" aria-controls="ajustes" aria-label="Ajustes de conexión">⚙</button>
+  </header>
+
+  <main>
+    <section id="ajustes" class="ajustes" hidden>
+      <h2>Conexión</h2>
+      <label for="base">Dirección del servidor</label>
+      <input id="base" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://10.42.0.1:3000">
+      <label for="clave">Clave de ingesta</label>
+      <input id="clave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="La que te da quien lleva el servidor">
+      <div class="fila">
+        <button type="button" id="probar" class="sec">Probar conexión</button>
+        <button type="button" id="guardar">Guardar</button>
+      </div>
+      <p id="estado-conexion" class="msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <p id="aviso-inicial" class="aviso" hidden>Falta la clave de ingesta. Abre los ajustes (⚙) y escríbela.</p>
+
+    <ul id="sensores" class="sensores"></ul>
+
+    <p class="pie">Una lectura por segundo como máximo en cada sensor. Si uno pasa 10 minutos sin enviar, el servidor
+      abre una alerta de «sin señal».</p>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

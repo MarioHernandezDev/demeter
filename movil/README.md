@@ -1,0 +1,70 @@
+# Demeter · app del móvil de sensores
+
+Una página web aparte que se abre en el móvil y **manda lecturas a Demeter como si fuera un sensor**: un control por
+sensor de la Finca La Costa (`t001`, `h001`, `l001`, `a001`, `d001`). Sirve para la demo en directo: se mueve un
+deslizador, se pulsa «Enviar lectura» y el panel del portátil se actualiza al momento. Con «Provocar alerta» se
+empuja el valor fuera de umbral y se ve cómo salta la alerta.
+
+Es un proyecto independiente: no importa nada de `demeter/` y no necesita instalar nada (HTML, CSS y JavaScript
+sin dependencias). Solo habla con la API de Demeter por HTTP (`docs/integracion-datos-externos.md`).
+
+## Cómo usarla
+
+1. **Servidor de Demeter** en el portátil, con la clave de ingesta que quieras y dejando entrar a esta página
+   (CORS; ver `docs/api-contrato.md`). En el `.env` junto a `docker-compose.yml`:
+
+   ```
+   DEMETER_INGEST_KEY=<clave larga>
+   DEMETER_CORS_ORIGINS=http://10.42.0.1:8080
+   ```
+
+   Si el simulador de Docker está en marcha, los sensores del móvil hay que excluirlos de él para que no se pisen
+   (`python -m simulator --excluir t001,h001,l001,a001,d001`, issue #148).
+
+2. **Servir la página** desde el portátil (en otra terminal, desde la raíz del repositorio):
+
+   ```bash
+   python -m http.server 8080 --directory movil
+   ```
+
+3. **En el móvil**, conectado a la wifi del portátil (`docs/demo/ensayo-red.md`), abrir `http://10.42.0.1:8080`.
+   Aparecen los ajustes: la dirección del servidor (por defecto, la misma máquina en el puerto 3000) y la **clave de
+   ingesta**, que se pide a quien lleve el servidor. «Probar conexión» comprueba que llega y que el CORS está bien.
+   Se guardan en el propio móvil; la clave nunca va en el código.
+
+4. **Como una app:** en Chrome de Android, menú ⋮ → «Añadir a pantalla de inicio». Queda un icono de Demetreo que
+   abre la página en pantalla completa. No es una PWA con sin conexión: es un atajo.
+
+## Qué hace cada cosa
+
+| Control | Qué hace |
+|---|---|
+| Deslizador | Elige el valor. La etiqueta dice si cae dentro o fuera de los umbrales de la demo |
+| Valor normal / Provocar alerta | Coloca el deslizador en un valor normal o en uno que abre alerta (no envía) |
+| Enviar lectura | `POST /api/sensors/{codigo}/data` con `X-API-Key` y `{"value": …}`, **sin hora** (la pone el servidor) |
+
+Reglas que respeta, por la API:
+
+- Como mucho **una lectura por segundo y sensor** (la API guarda la hora al segundo; una segunda en el mismo
+  segundo se descarta). El botón espera un segundo.
+- El valor debe estar en el **rango físico** del sensor; si no, la API responde 422 y la app lo dice.
+- Si un sensor pasa **10 min sin enviar**, el servidor abre una alerta `OFFLINE` (y manda correo si hay SMTP).
+  Los cinco sensores de la finca tienen que seguir recibiendo lecturas durante toda la demo.
+
+Los umbrales y rangos están en `logica.js` (`SENSORES`), copiados de `docs/integracion-datos-externos.md`. Si
+cambian en el servidor, hay que cambiarlos también ahí.
+
+## Pruebas
+
+La lógica (rangos, umbrales, petición, mensajes de error) es pura y se prueba con Node:
+
+```bash
+node movil/pruebas/test_logica.mjs
+```
+
+## Pendiente
+
+- **Modo automático:** una lectura por segundo con una curva suave y algo de ruido, para que ningún sensor
+  se quede sin datos.
+- Poder dejar un sensor sin enviar (para ensayar `OFFLINE`), estado de conexión visible y envío de histórico.
+- Icono PNG (hoy es SVG; vale para «Añadir a pantalla de inicio»).
