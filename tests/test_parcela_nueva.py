@@ -1,4 +1,6 @@
 """Reglas del asistente «Añadir parcela» que no necesitan servidor."""
+import math
+
 import pytest
 
 from demeter.api import schemas as s
@@ -229,3 +231,29 @@ def test_densidad():
 def test_cultivo_a_todos_solo_toca_arboles():
     tubo = {"type": "pipe", "subtype": "principal"}
     assert con_cultivo([{"type": "tree", "subtype": "mango"}, tubo], "olivo") == [{"type": "tree", "subtype": "olivo"}, tubo]
+
+
+# ---------------------------------------------------------------- árboles sin ir uno a uno (fase 7b)
+from demeter.state.parcela_nueva import anadir_arboles  # noqa: E402
+
+LAT0, LON0 = 36.75, -3.53
+DLON_M = 1 / (111_320 * math.cos(math.radians(LAT0)))  # grados de longitud por metro
+
+
+def _arbol(dx_m):
+    return {"type": "tree", "subtype": "mango", "height_m": None, "geometry": {"type": "Point", "coordinates": [LON0 + dx_m * DLON_M, LAT0]}}
+
+
+def test_anadir_arboles_sin_repetir_los_que_hay():
+    hay = [_arbol(0)]
+    puntos = [[LON0 + 0.5 * DLON_M, LAT0], [LON0 + 4 * DLON_M, LAT0], [LON0 + 4.6 * DLON_M, LAT0], [LON0 + 9 * DLON_M, LAT0]]
+    nueva, n = anadir_arboles(hay, puntos, "aguacate")
+    assert n == 2  # 0,5 m de uno que ya hay y 0,6 m del recién puesto: fuera
+    assert [e["subtype"] for e in nueva] == ["mango", "aguacate", "aguacate"]
+    assert anadir_arboles(hay, [], "aguacate") == (hay, 0)
+
+
+def test_anadir_arboles_no_toca_otros_elementos():
+    tubo = {"type": "pipe", "geometry": {"type": "LineString", "coordinates": [[LON0, LAT0], [LON0 + 0.001, LAT0]]}}
+    nueva, n = anadir_arboles([tubo], [[LON0, LAT0]], "")
+    assert n == 1 and nueva[0] == tubo and nueva[1]["subtype"] is None
