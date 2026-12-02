@@ -154,7 +154,10 @@
 
 /* ---- centro: gemelo 3D (vista3d.jsx en modo panel) */
 .cm-tw { cursor: auto; }
-.g3--panel { position: absolute; inset: 0; }
+/* nueva.css va en el <head> de todas las páginas y su .g3 (pantalla completa, z-index 5, fondo azul)
+   taparía el centro de mando: el visor del panel no tiene fondo y queda bajo las tarjetas. */
+.cmd .g3.g3--panel { position: absolute; inset: 0; z-index: 0; background: transparent; }
+html.dark .cmd .g3.g3--panel { background: transparent; }
 .g3--panel .g3__lienzo { position: absolute; inset: 0; touch-action: none; }
 .g3--panel .g3__lienzo canvas { display: block; cursor: grab; }
 .g3--panel .g3__lienzo canvas:active { cursor: grabbing; }

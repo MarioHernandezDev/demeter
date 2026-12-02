@@ -405,6 +405,10 @@ class ParcelaNuevaState(rx.State):
 
     # Gemelo 3D (fase 4)
     editando: bool = False  # «Editar gemelo» de una parcela que ya existía (?editar=ID)
+    # ?editar=ID de una parcela que aún no tiene contorno («Dibujar contorno» del panel): se dibuja con
+    # los pasos «ubicar» y «contorno», se guarda en ella (PUT …/boundary) y se sigue a «bancales».
+    contorno_de: int = 0
+    contorno_de_nombre: str = ""
     guardando: bool = False
     guardado: bool = False  # el gemelo de ahora ya está en la parcela
     version3d: int = 0  # al subir, el visor vuelve a pedir la escena
@@ -600,8 +604,12 @@ class ParcelaNuevaState(rx.State):
                 return AuthState.sesion_caducada
             return rx.redirect("/parcelas")
         if not p.get("boundary"):
-            self.error = "Esta parcela no tiene contorno: dibújalo antes de hacer su gemelo."
-            return rx.redirect(f"/dashboard?parcela={int(parcela_id)}")
+            # sin contorno: primero se dibuja (pasos «ubicar» y «contorno») y se guarda en ella
+            self.contorno_de = int(p["id"])
+            self.contorno_de_nombre = str(p.get("name") or "")
+            self.paso = "ubicar"
+            self.error = ""
+            return None
         self.editando = True
         self.creada_id = int(p["id"])
         self.creada_nombre = p["name"]
@@ -677,6 +685,8 @@ class ParcelaNuevaState(rx.State):
             return
         if paso in ("datos", "listo") and not self.contorno_valido:
             return
+        if paso == "datos" and self.contorno_de:
+            return ParcelaNuevaState.guardar_contorno  # la parcela ya existe: no hay datos que pedir
         if self.creada_id and paso in ("ubicar", "contorno", "datos"):
             return  # la parcela ya existe: su contorno y sus datos no se cambian desde aquí
         if paso in CON_PARCELA and not self.creada_id:
@@ -740,6 +750,32 @@ class ParcelaNuevaState(rx.State):
         self.paso = "bancales"
         yield rx.toast.success(f"«{p['name']}» ya está en tus parcelas")
         yield ParcelaNuevaState.ver_capacidades
+
+    @rx.event
+    async def guardar_contorno(self):
+        """«Guardar contorno» de una parcela que ya existía: se guarda y se abre su editor de bancales."""
+        if not self.contorno_de or not self.contorno_valido or self.enviando:
+            return
+        self.enviando = True
+        self.error = ""
+        yield
+        token = (await self.get_state(AuthState)).token
+        pid = self.contorno_de
+        try:
+            await api.send("PUT", f"/api/parcels/{pid}/boundary", token, {"boundary": self.boundary})
+        except api.ApiError as exc:
+            self.enviando = False
+            if exc.caducada:
+                yield AuthState.sesion_caducada
+            elif exc.status == 0:
+                self.error = "No se puede conectar con el servidor. Tu dibujo sigue guardado: vuelve a intentarlo."
+            else:
+                self.error = f"No se ha podido guardar el contorno ({exc.detail or exc.status})."
+            return
+        self.enviando = False
+        yield rx.toast.success(f"Contorno de «{self.contorno_de_nombre}» guardado")
+        self.contorno_de = 0
+        yield ParcelaNuevaState.cargar_para_editar(pid)
 
     # ---------------------------------------------------------------- bancales
     @rx.event

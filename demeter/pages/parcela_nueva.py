@@ -128,10 +128,10 @@ def _contorno() -> rx.Component:
         _acciones(
             _atras("ubicar"),
             rx.el.button(
-                "Siguiente", _icono(FLECHA),
+                rx.cond(S.contorno_de > 0, rx.cond(S.enviando, "Guardando…", "Guardar contorno"), "Siguiente"), _icono(FLECHA),
                 type="button",
                 on_click=S.ir("datos"),
-                disabled=~S.contorno_valido,
+                disabled=~S.contorno_valido | S.enviando,
                 class_name="pn-btn pn-btn--verde",
             ),
         ),
@@ -664,7 +664,7 @@ def _listo() -> rx.Component:
 def _panel() -> rx.Component:
     return rx.el.aside(
         rx.el.div(
-            rx.el.h1(rx.cond(S.editando, "Editar gemelo", "Nueva parcela")),
+            rx.el.h1(rx.cond(S.editando, "Editar gemelo", rx.cond(S.contorno_de > 0, "Contorno de " + S.contorno_de_nombre, "Nueva parcela"))),
             rx.el.a(_icono(CERRAR), href="/parcelas", class_name="pn-cerrar", aria_label="Cancelar y volver a parcelas", title="Volver a parcelas"),
             class_name="pn-panel__cab",
         ),
