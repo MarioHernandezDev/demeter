@@ -87,6 +87,9 @@ def _barra_app(activa: str) -> list[rx.Component]:
         _marca(),
         rx.el.nav(
             *[_enlace(s, activa) for s in SECCIONES],
+            # Insights (#6): en móvil no tiene pestaña propia (son cuatro); se llega desde el panel.
+            rx.el.a("Insights", href="/insights", aria_current="page" if activa == "/insights" else None,
+                    view_transition=True, data_dm_vt=""),
             # Solo la ve un admin (la API lo exige igualmente). En móvil se llega desde «Mi cuenta».
             rx.cond(AuthState.is_admin, rx.el.a("Usuarios", href="/usuarios", aria_current="page" if activa == "/usuarios" else None,
                                                 view_transition=True, data_dm_vt="")),
@@ -118,8 +121,8 @@ def _barra_acceso() -> list[rx.Component]:
 
 
 # Pantallas que no tienen pestaña propia y cuelgan de otra sección: en las pestañas de móvil (que solo
-# tienen cuatro) se marca esa. «Usuarios» y «Mi cuenta» salen de Ajustes.
-PESTANA_DE = {"/usuarios": "/ajustes", "/cuenta": "/ajustes"}
+# tienen cuatro) se marca esa. «Usuarios» y «Mi cuenta» salen de Ajustes; «Insights», del panel.
+PESTANA_DE = {"/usuarios": "/ajustes", "/cuenta": "/ajustes", "/insights": "/dashboard"}
 
 
 def _aviso_real() -> rx.Component:
