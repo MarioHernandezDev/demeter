@@ -333,3 +333,60 @@ def test_plan_depositos_sensor_quitado_y_tamano_cambiado():
     guardados = {"1": {"name": "Balsa", "capacity_l": 50000.0, "level_sensor_id": "d001", "latitude": 36.7, "longitude": -3.5}}
     plan = plan_depositos([{"id": 1, "name": "Balsa", "litros": "60000", "level_sensor_id": "d001"}], guardados, {})
     assert plan["cambios"] == [(1, {"capacity_l": 60000.0, "level_sensor_id": None})]
+
+
+# ---------------------------------------------------------------- fase 9c: zonas y recomendación
+from demeter.state.parcela_nueva import (  # noqa: E402
+    cuerpo_recomendar, cuerpo_zonas, nombres_zonas, sensores_recomendados, zonas_como_elementos,
+)
+
+_POL = {"type": "Polygon", "coordinates": [[[-3.5, 36.7], [-3.4999, 36.7], [-3.4999, 36.7001], [-3.5, 36.7]]]}
+
+
+def test_zonas_de_la_api_al_editor_y_vuelta():
+    els = zonas_como_elementos([
+        {"id": 3, "name": "Bancal grande", "kind": None, "crop": "aguacate", "boundary": _POL},
+        {"id": 4, "name": "Túnel", "kind": "invernadero", "crop": "tomate", "boundary": _POL},
+    ])
+    assert [(e["type"], e["subtype"], e["id"]) for e in els] == [("zone", "arboles", 3), ("zone", "invernadero", 4)]
+    guardadas = {"3": {"name": "Bancal grande", "crop": "aguacate"}, "4": {"name": "Túnel", "crop": "tomate"}}
+    nueva = {"type": "zone", "subtype": "invernadero", "geometry": _POL}
+    cuerpo = cuerpo_zonas([*els, nueva, {"type": "tree", "geometry": {}}], guardadas, "aguacate")["zonas"]
+    assert [(z.get("id"), z["name"], z["kind"], z["crop"]) for z in cuerpo] == [
+        (3, "Bancal grande", "arboles", "aguacate"), (4, "Túnel", "invernadero", "tomate"),
+        (None, "Invernadero 1", "invernadero", "hortalizas")]
+
+
+def test_nombres_de_zonas_nuevas_sin_repetir():
+    guardadas = {"1": {"name": "Árboles 1"}}
+    els = [{"type": "zone", "subtype": "arboles", "id": 1}, {"type": "zone", "subtype": "arboles"},
+           {"type": "zone", "subtype": "cultivo"}]
+    assert nombres_zonas(els, guardadas) == ["Árboles 1", "Árboles 2", "Cultivo 1"]
+
+
+def test_cuerpo_recomendar_con_lo_del_editor():
+    els = [
+        {"type": "zone", "subtype": "arboles", "geometry": _POL},
+        {"type": "tree", "geometry": {"type": "Point", "coordinates": [-3.49995, 36.70005]}},
+        {"type": "sensor", "subtype": "temperatura", "id": "t004", "geometry": {"type": "Point", "coordinates": [-3.5, 36.7]}},
+    ]
+    deps = {"2": {"name": "Balsa", "level_sensor_id": None, "latitude": 36.7, "longitude": -3.5},
+            "3": {"name": "Con sensor", "level_sensor_id": "d001", "latitude": 36.7, "longitude": -3.5}}
+    b = cuerpo_recomendar(_POL, "mango", els, {}, deps)
+    assert b["zonas"][0]["tipo"] == "arboles" and b["zonas"][0]["nombre"] == "Árboles 1"
+    assert b["arboles"] == [[-3.49995, 36.70005]]
+    assert b["sensores"] == [{"tipo": "temperatura", "codigo": "t004", "lon": -3.5, "lat": 36.7}]
+    assert b["depositos"] == [{"nombre": "Balsa", "lon": -3.5, "lat": 36.7}]
+
+
+def test_poner_los_recomendados_sin_repetir_ni_los_cubiertos():
+    puesto = {"type": "sensor", "subtype": "humedad_suelo", "geometry": {"type": "Point", "coordinates": [-3.5, 36.7]}}
+    recs = [
+        {"tipo": "humedad_suelo", "coordinates": [-3.5, 36.700003]},     # a 0,3 m del que ya está: no
+        {"tipo": "humedad_suelo", "coordinates": [-3.5, 36.7001]},       # a 11 m: sí
+        {"tipo": "temperatura", "coordinates": [-3.5, 36.7], "ya_hay": "t004"},  # ya cubierto: no
+        {"tipo": "temperatura", "coordinates": [-3.5, 36.7]},           # otro tipo en el mismo sitio: sí
+    ]
+    nuevos = sensores_recomendados(recs, [puesto])
+    assert [(e["subtype"], e["geometry"]["coordinates"]) for e in nuevos] == [
+        ("humedad_suelo", [-3.5, 36.7001]), ("temperatura", [-3.5, 36.7])]
