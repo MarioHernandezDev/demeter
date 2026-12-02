@@ -10,7 +10,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    REFLEX_TELEMETRY_ENABLED=false
+    REFLEX_TELEMETRY_ENABLED=false \
+    # Sin prerender en el servidor (SSR): con él, la portada da un 500 al compilar y ni la imagen se
+    # construye ni la app arranca. La web funciona igual (se pinta en el navegador).
+    REFLEX_SSR=false
 
 # Reflex descarga bun y node para compilar la interfaz: necesita curl y unzip.
 RUN apt-get update \
@@ -25,8 +28,8 @@ RUN pip install -r requirements.txt
 
 COPY . .
 
-# Compila la interfaz de producción dentro de la imagen.
-RUN reflex export --frontend-only --no-zip --env prod \
+# Compila la interfaz de producción dentro de la imagen (sin SSR, ver REFLEX_SSR arriba).
+RUN reflex export --frontend-only --no-zip --env prod --no-ssr \
     && chmod +x docker/entrypoint.sh
 
 EXPOSE 3000
