@@ -33,7 +33,7 @@ def chatbot() -> rx.Component:
             class_name="sec__h",
         ),
         rx.el.div(
-            rx.el.ol(rx.foreach(C.mensajes, _burbuja), class_name="dm-chat__log", aria_live="polite"),
+            rx.el.ol(rx.foreach(C.mensajes_al_reves, _burbuja), class_name="dm-chat__log", aria_live="polite"),
             rx.cond(C.pensando, rx.el.p("Demetreo está mirando los datos…", class_name="dm-chat__pensando",
                                         role="status")),
             rx.el.div(

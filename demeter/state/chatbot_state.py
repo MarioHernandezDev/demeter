@@ -42,6 +42,12 @@ class ChatbotState(rx.State):
     botones: list[dict[str, str]] = opciones(arbol.ARBOL[arbol.INICIO])
     pensando: bool = False
 
+    @rx.var
+    def mensajes_al_reves(self) -> list[dict[str, Any]]:
+        """Del más nuevo al más viejo: la caja los pinta con ``column-reverse`` y así se queda
+        siempre abajo, en el último mensaje, sin tener que mover el scroll con JavaScript."""
+        return list(reversed(self.mensajes))
+
     @rx.event
     def reiniciar(self):
         self.mensajes = [burbuja_demetreo(arbol.ARBOL[arbol.INICIO])]
