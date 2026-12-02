@@ -21,7 +21,7 @@ import math
 
 import reflex as rx
 
-from demeter.api.geo import polygon_area_m2
+from demeter.api.geo import forma_medidas, polygon_area_m2
 from demeter.api.schemas import Polygon as _Polygon
 from demeter.services import sensores_catalogo
 from demeter.state import api
@@ -512,6 +512,16 @@ class ParcelaNuevaState(rx.State):
     # el paso «contorno», se guarda en ella (PUT …/boundary) y se sigue a «bancales».
     contorno_de: int = 0
     contorno_de_nombre: str = ""
+
+    # Modo manual (editor de fincas, fase 2): el contorno sale de unas medidas, no de dibujarlo
+    manual: bool = False
+    forma: str = "rect"  # «rect» o «l»
+    medidas: dict[str, str] = {"ancho": "100", "largo": "50", "giro": "0", "hueco_ancho": "50", "hueco_largo": "25"}
+    centro_vista: list[float] = []  # [lon, lat] del centro del mapa (ya centrado en el municipio)
+    centro_forma: list[float] = []  # donde se puso la forma; vacío = aún no está en el mapa
+    forma_mapa: list[list[float]] = []  # esquinas [lon, lat] que el editor toma como contorno…
+    version_forma: int = 0  # …cada vez que sube
+    error_forma: str = ""
     guardando: bool = False
     guardado: bool = False  # el gemelo de ahora ya está en la parcela
     version3d: int = 0  # al subir, el visor vuelve a pedir la escena
@@ -841,6 +851,54 @@ class ParcelaNuevaState(rx.State):
     @rx.event
     def poner_vista(self, datos: dict):
         self.zoom = float(datos.get("zoom") or 0)
+        c = datos.get("centro") or []
+        if len(c) == 2:
+            self.centro_vista = [float(c[0]), float(c[1])]
+
+    # ---------------------------------------------------------------- modo manual (fase 2)
+    @rx.event
+    def elegir_modo(self, manual: bool):
+        """«Sobre el mapa» o «Manualmente» en el paso «cómo»."""
+        self.manual = bool(manual)
+        return ParcelaNuevaState.ir("contorno")
+
+    @rx.event
+    def elegir_forma(self, forma: str):
+        if forma in ("rect", "l"):
+            self.forma = forma
+            self._dibujar_forma()
+
+    @rx.event
+    def poner_medida(self, campo: str, valor: str):
+        if campo in self.medidas:
+            self.medidas = {**self.medidas, campo: valor[:8]}
+            self._dibujar_forma()
+
+    @rx.event
+    def colocar_forma(self):
+        """«Poner en el mapa» / «Traer al centro»: la forma se coloca en el centro de lo que se ve."""
+        if not self.centro_vista:
+            self.error_forma = "El mapa aún no ha cargado: espera un momento."
+            return
+        self.centro_forma = list(self.centro_vista)
+        self._dibujar_forma()
+
+    def _dibujar_forma(self):
+        if not self.centro_forma:
+            return
+        try:
+            m = {k: float(v.replace(",", ".") or 0) for k, v in self.medidas.items()}
+            if max(m["ancho"], m["largo"]) > 5000:
+                raise ValueError("más de 5 km de lado: revisa las medidas (van en metros)")
+            hueco = (m["hueco_ancho"], m["hueco_largo"]) if self.forma == "l" else (0.0, 0.0)
+            lon, lat = self.centro_forma
+            p = forma_medidas(lat, lon, m["ancho"], m["largo"], m["giro"], *hueco)
+        except ValueError as exc:
+            self.error_forma = "Escribe números en metros" if "float" in str(exc) else str(exc).capitalize()
+            return
+        self.error_forma = ""
+        self.forma_mapa = [list(x) for x in p.coordinates[0][:-1]]
+        self.version_forma += 1
 
     # ---------------------------------------------------------------- pasos
     @rx.event
@@ -913,6 +971,8 @@ class ParcelaNuevaState(rx.State):
         self.cultivo_parcela = str(p.get("crop") or "")
         self.paso = "bancales"
         yield rx.toast.success(f"«{p['name']}» ya está en tus parcelas")
+        if self.manual:
+            yield ParcelaNuevaState.sin_bancales  # sin foto de referencia: como una parcela llana, bancales a mano
         if self.origen_agua != self.origen_guardado:  # POST /api/parcels no lleva el origen del agua
             try:
                 await api.send("PATCH", f"/api/parcels/{self.creada_id}/water-source", token, {"water_source": self.origen_agua})

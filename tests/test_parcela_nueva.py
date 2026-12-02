@@ -448,3 +448,27 @@ def test_la_zona_guarda_el_cultivo_elegido():
     zonas = cuerpo_zonas([olivar, sin], {}, "mango")["zonas"]
     assert [z["crop"] for z in zonas] == ["olivo", "mango"]
     assert zonas_como_elementos([{"id": 1, "kind": "arboles", "crop": "olivo", "boundary": _POL}])[0]["crop"] == "olivo"
+
+
+# ---------------------------------------------------------------- modo manual (editor de fincas, fase 2)
+def test_manual_pone_la_forma_en_el_centro_del_mapa_y_redibuja_al_cambiar(asistente):
+    E = ParcelaNuevaState
+    E.poner_medida.fn(asistente, "ancho", "80")
+    assert asistente.forma_mapa == []  # hasta «Poner en el mapa» no se dibuja nada
+    E.poner_vista.fn(asistente, {"zoom": 13, "centro": [-3.59, 36.74]})
+    E.colocar_forma.fn(asistente)
+    assert len(asistente.forma_mapa) == 4 and asistente.version_forma == 1
+    E.elegir_forma.fn(asistente, "l")
+    assert len(asistente.forma_mapa) == 6 and asistente.version_forma == 2
+
+
+def test_manual_con_medidas_malas_avisa_y_no_toca_la_forma(asistente):
+    E = ParcelaNuevaState
+    E.poner_vista.fn(asistente, {"zoom": 13, "centro": [-3.59, 36.74]})
+    E.colocar_forma.fn(asistente)
+    for campo, valor in (("ancho", "abc"), ("largo", "0"), ("ancho", "9000")):
+        antes = asistente.version_forma
+        E.poner_medida.fn(asistente, campo, valor)
+        assert asistente.error_forma and asistente.version_forma == antes
+        E.poner_medida.fn(asistente, campo, "100")
+    assert asistente.error_forma == ""

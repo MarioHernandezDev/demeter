@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from demeter.api import schemas as s
-from demeter.api.geo import offset, polygon_area_m2, polygon_centroid, rectangle
+from demeter.api.geo import forma_medidas, offset, polygon_area_m2, polygon_centroid, rectangle
 
 
 def test_el_centro_de_un_rectangulo_es_su_centro():
@@ -96,3 +96,32 @@ def test_los_textos_se_recortan_y_no_pueden_quedar_vacios():
 def test_coordenadas_y_longitudes_fuera_de_rango_fallan(extra):
     with pytest.raises(ValidationError):
         s.ParcelCreate(**{**body(), **extra})
+
+
+# ---------------------------------------------------------------- forma escrita a mano (editor de fincas, fase 2)
+def test_forma_medidas_rectangulo_tiene_la_superficie_y_el_centro_escritos():
+    p = forma_medidas(36.74, -3.59, 100, 50)
+    assert polygon_area_m2(p) == pytest.approx(5000, rel=1e-3)
+    assert polygon_centroid(p) == pytest.approx((36.74, -3.59), abs=1e-6)
+    assert len(p.coordinates[0]) == 5
+
+
+def test_girar_no_cambia_la_superficie_y_90_grados_cambia_ancho_por_largo():
+    a = forma_medidas(36.74, -3.59, 100, 50, 30)
+    assert polygon_area_m2(a) == pytest.approx(5000, rel=1e-3)
+    g = forma_medidas(36.74, -3.59, 100, 50, 90).coordinates[0]
+    lats = [y for _, y in g]
+    alto = (max(lats) - min(lats)) * 111_195  # metros por grado de latitud
+    assert alto == pytest.approx(100, rel=1e-2)  # girado: los 100 m de ancho van ahora de norte a sur
+
+
+def test_la_l_quita_la_esquina():
+    p = forma_medidas(36.74, -3.59, 100, 80, 0, 40, 30)
+    assert polygon_area_m2(p) == pytest.approx(100 * 80 - 40 * 30, rel=1e-3)
+    assert len(p.coordinates[0]) == 7
+
+
+@pytest.mark.parametrize("args", [(0, 50), (100, -1), (100, 50, 0, 100, 10), (100, 50, 0, 10, 50)])
+def test_medidas_imposibles_dan_error(args):
+    with pytest.raises(ValueError):
+        forma_medidas(36.74, -3.59, *args)

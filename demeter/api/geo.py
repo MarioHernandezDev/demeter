@@ -76,3 +76,30 @@ def rectangle(
     ring = [offset(lat, lon, x, y) for x, y in corners]
     ring.append(ring[0])
     return Polygon(coordinates=[ring])
+
+
+def forma_medidas(
+    lat: float, lon: float, ancho_m: float, largo_m: float, giro_grados: float = 0.0,
+    hueco_ancho_m: float = 0.0, hueco_largo_m: float = 0.0,
+) -> Polygon:
+    """Contorno escrito a mano (editor de fincas, fase 2) centrado en (lat, lon).
+
+    Rectángulo de ``ancho_m`` (este-oeste) × ``largo_m`` (norte-sur) girado ``giro_grados`` en el sentido
+    de las agujas del reloj. Con hueco es una L: se quita la esquina noreste de ``hueco_ancho_m`` ×
+    ``hueco_largo_m`` (tiene que ser más pequeño que el rectángulo en los dos lados).
+    """
+    if ancho_m <= 0 or largo_m <= 0:
+        raise ValueError("el ancho y el largo tienen que ser mayores que 0")
+    hw, hh = ancho_m / 2, largo_m / 2
+    if hueco_ancho_m > 0 and hueco_largo_m > 0:
+        if hueco_ancho_m >= ancho_m or hueco_largo_m >= largo_m:
+            raise ValueError("el hueco de la L tiene que ser más pequeño que la finca")
+        ha, hl = hueco_ancho_m, hueco_largo_m
+        esquinas = [(-hw, -hh), (hw, -hh), (hw, hh - hl), (hw - ha, hh - hl), (hw - ha, hh), (-hw, hh)]
+    else:
+        esquinas = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
+    g = math.radians(giro_grados)
+    c, s_ = math.cos(g), math.sin(g)
+    ring = [offset(lat, lon, x * c + y * s_, -x * s_ + y * c) for x, y in esquinas]
+    ring.append(ring[0])
+    return Polygon(coordinates=[ring])
