@@ -352,3 +352,127 @@ html.dark .dt-sen[aria-pressed="true"].warn :is(.dt-sen__v, .dt-sen__st) { color
   .dt-sens { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .dt-sen__v { font-size: 48px; }
 }
+
+/* ================================================================ estilo y movimiento de /parcelas en el panel
+   Mismos tokens, superficies y animaciones que assets/parcelas/parcelas.css y movimiento.css:
+   paneles translúcidos con sombra de dos niveles, radios 24/16/10, etiquetas mono de 10,5 px y la
+   entrada en cascada (fundido + desplazamiento desde su lado + blur 6 → 0) que espera a que se vaya la
+   pantalla de carga (html.dm-listo, la pone carga.js). Solo CSS: nada que reiniciar al cambiar de estado. */
+.cm, .dt {
+  --p-panel: color-mix(in srgb, var(--dm-papel) 88%, transparent);
+  --p-card: color-mix(in srgb, #fff 52%, var(--dm-papel));
+  --p-linea-2: rgba(18, 24, 26, .07);
+  --p-hover: rgba(18, 24, 26, .055);
+  --p-anillo: rgba(18, 24, 26, .10);
+  --p-sh-1: 0 0 0 1px var(--p-anillo), 0 1px 2px rgba(18, 24, 26, .06), 0 4px 12px -4px rgba(18, 24, 26, .12);
+  --p-sh-2: 0 0 0 1px var(--p-anillo), 0 2px 4px rgba(18, 24, 26, .05), 0 14px 34px -10px rgba(18, 24, 26, .26), 0 30px 64px -24px rgba(18, 24, 26, .2);
+  --p-r3: 24px; --p-r2: 16px; --p-r1: 10px;
+  --p-ok: #2f8a63;
+  --d2: 160ms; --d3: 260ms;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  -webkit-font-smoothing: antialiased; font-synthesis: none;
+}
+html.dark :is(.cm, .dt) {
+  --p-panel: color-mix(in srgb, var(--dm-papel) 84%, transparent);
+  --p-card: color-mix(in srgb, var(--dm-papel-2) 78%, transparent);
+  --p-linea-2: rgba(230, 235, 233, .06);
+  --p-hover: rgba(230, 235, 233, .07);
+  --p-anillo: rgba(230, 235, 233, .10);
+  --p-sh-1: 0 0 0 1px var(--p-anillo), 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px -4px rgba(0, 0, 0, .5);
+  --p-sh-2: 0 0 0 1px var(--p-anillo), 0 2px 4px rgba(0, 0, 0, .35), 0 14px 34px -10px rgba(0, 0, 0, .65), 0 30px 64px -24px rgba(0, 0, 0, .6);
+  --p-ok: #3fae82;
+}
+
+/* ---- escenario: papel liso, como el fondo de /parcelas, y paneles a 16 px de los bordes */
+.cmd.cm { background: var(--dm-papel); }
+.page--below:has(.dt) { background: var(--dm-papel) !important; }
+.cm .glass, .dt .glass {
+  background: var(--p-panel); box-shadow: var(--p-sh-2); border-radius: var(--p-r3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25); backdrop-filter: blur(16px) saturate(1.25);
+}
+.dt .glass { box-shadow: var(--p-sh-1); }
+@media (min-width: 761px) {
+  .cm .ro { left: 16px; top: 92px; bottom: 16px; }
+  .cm .layers { left: 412px; top: 92px; }
+  .cm .fc { right: 16px; top: 92px; }
+  .cm .irr { left: 412px; right: 16px; bottom: 16px; }
+  .cm .g3__vistas { right: 362px; top: 92px; background: var(--p-panel); box-shadow: var(--p-sh-1); }
+}
+
+/* ---- tipografía de /parcelas: títulos 600 con acento en cursiva, etiquetas mono 10,5 px */
+.cm .kick, .dt .kick { font: 500 10.5px/1.2 "Geist Mono", monospace; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.cm .ro__title { font-weight: 600; letter-spacing: -.012em; }
+.cm .ro__title em { font-size: 1.2em; letter-spacing: -.005em; }
+.dt-foco__t, .dt-graf__h h3 { font-weight: 600; letter-spacing: -.012em; }
+
+/* ---- controles: pastillas y fichas como las de /parcelas */
+.cm .chip { border: 0; background: var(--p-card); box-shadow: 0 0 0 1px var(--p-linea-2), 0 1px 2px rgba(18, 24, 26, .05);
+  transition: background-color var(--d2) var(--ease-out), color var(--d2) var(--ease-out), box-shadow var(--d3) var(--ease-out), transform var(--d2) var(--ease-out); }
+.cm .chip[aria-pressed="true"] { box-shadow: 0 0 0 1.5px var(--ink), 0 8px 20px -10px rgba(18, 24, 26, .3); }
+.cm .layers button, .g3__vistas button { transition: background-color var(--d2) var(--ease-out), color var(--d2) var(--ease-out), transform var(--d2) var(--ease-out); }
+.cm .layers button:active, .g3__vistas button:active, .cm-editar:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) {
+  .cm .chip:not([aria-pressed="true"]):hover, .cm .layers button:not([aria-pressed="true"]):hover, .g3__vistas button:not([aria-pressed="true"]):hover { background: var(--p-hover); }
+}
+.dt-sen.glass { background: var(--p-card); box-shadow: 0 0 0 1px var(--p-linea-2), 0 1px 2px rgba(18, 24, 26, .05); border-radius: var(--p-r2);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  transition: box-shadow var(--d3) var(--ease-out), background-color var(--d3) var(--ease-out), color var(--d3) var(--ease-out), transform var(--d2) var(--ease-out); }
+.dt-sen.glass.warn { box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 38%, transparent), 0 1px 2px rgba(18, 24, 26, .05); }
+.dt-sen.glass[aria-pressed="true"] { background: var(--ink); box-shadow: 0 0 0 1.5px var(--ink), 0 12px 28px -12px rgba(18, 24, 26, .45); }
+html.dark .dt-sen.glass[aria-pressed="true"] { background: #eef1f0; box-shadow: 0 0 0 1.5px #eef1f0, 0 12px 28px -12px rgba(0, 0, 0, .6); }
+
+/* ---- «en directo»: el punto late con un anillo, como .parc-vivo */
+.cm .liveDot { position: relative; animation: none; background: var(--p-ok); }
+.cm .liveDot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--p-ok); animation: cm-anillo 1.6s var(--ease-out) infinite; }
+@keyframes cm-anillo { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(3.1); opacity: 0; } }
+
+/* ---- 1. entrada en cascada (parc-entra) */
+@keyframes cm-entra { from { opacity: 0; transform: translate(var(--ent-x, 0), var(--ent-y, 10px)); filter: blur(6px); } }
+@keyframes cm-casilla { from { opacity: 0; transform: scale(.45); } }
+@keyframes cm-fundido { from { opacity: 0; } }
+@keyframes cm-traza { from { clip-path: inset(-4px 100% -4px -4px); } to { clip-path: inset(-4px -4px -4px -4px); } }
+
+.cm .ro { --ent-x: -18px; --ent-y: 0px; animation: cm-entra 560ms var(--ease-out) 0ms backwards; }
+.cm .layers { --ent-y: -14px; animation: cm-entra 520ms var(--ease-out) 120ms backwards; }
+.cm .g3__vistas { --ent-y: -14px; animation: cm-entra 520ms var(--ease-out) 200ms backwards; }
+.cm .fc { --ent-x: 18px; --ent-y: 0px; animation: cm-entra 520ms var(--ease-out) 260ms backwards; }
+.cm .irr { --ent-y: 26px; animation: cm-entra 560ms var(--ease-out) 380ms backwards; }
+.cm-tw { animation: cm-fundido 900ms var(--ease-out) 180ms backwards; }
+.cm .tw__hint { animation: cm-fundido 600ms var(--ease-out) 900ms backwards; }
+/* los chips y los días, uno tras otro */
+.cm .ro__chips > .chip { --ent-y: 8px; animation: cm-entra 420ms var(--ease-out) calc(220ms + var(--k, 0) * 40ms) backwards; }
+.cm .fc li { animation: cm-casilla 340ms var(--ease-out) calc(420ms + var(--k, 0) * 30ms) backwards; }
+.cm :is(.ro__chips > .chip, .fc li):nth-child(2) { --k: 1; }
+.cm :is(.ro__chips > .chip, .fc li):nth-child(3) { --k: 2; }
+.cm :is(.ro__chips > .chip, .fc li):nth-child(4) { --k: 3; }
+.cm :is(.ro__chips > .chip, .fc li):nth-child(5) { --k: 4; }
+.cm :is(.ro__chips > .chip, .fc li):nth-child(6) { --k: 5; }
+.cm :is(.ro__chips > .chip, .fc li):nth-child(n+7) { --k: 6; }
+/* la lectura grande y sus barras */
+.cm .ro__read { --ent-y: 12px; animation: cm-entra 520ms var(--ease-out) 300ms backwards; }
+.cm .ro__band, .cm .ro__dot { transition: left .5s var(--ease-out), width .5s var(--ease-out); }
+.cm .fc__bar i, .dt-dep__bar i { animation: cm-traza 900ms var(--ease-out) 600ms backwards; }
+/* 2. sparklines que se dibujan de izquierda a derecha */
+.cm .ro__spark, .dt-sen__spark { animation: cm-traza 900ms var(--ease-out) 520ms backwards; }
+
+/* mientras está la pantalla de carga, todo espera en su primer fotograma (como html:not(.parc-go)) */
+html:not(.dm-listo) :is(.cm .ro, .cm .layers, .cm .g3__vistas, .cm .fc, .cm .irr, .cm-tw, .cm .tw__hint, .cm .ro__chips > .chip,
+  .cm .fc li, .cm .ro__read, .cm .fc__bar i, .cm .ro__spark) { animation-play-state: paused; }
+
+/* ---- detalle: cada bloque entra al aparecer en pantalla (animación ligada al scroll; sin soporte, sale tal cual) */
+@supports (animation-timeline: view()) {
+  .dt > .sec, .dt-sen, .dt-hoy > *, .dt-agua > *, .dt-stat {
+    --ent-y: 18px; animation: cm-entra linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+  .dt-sen:nth-child(2), .dt-hoy > :nth-child(2), .dt-agua > :nth-child(2), .dt-stat:nth-child(2) { animation-range: entry 8% entry 63%; }
+  .dt-sen:nth-child(3), .dt-stat:nth-child(3) { animation-range: entry 16% entry 71%; }
+  .dt-sen:nth-child(4), .dt-stat:nth-child(4) { animation-range: entry 24% entry 79%; }
+  .dt-sen:nth-child(n+5) { animation-range: entry 32% entry 87%; }
+  .dt-sen__spark { animation: cm-traza linear both; animation-timeline: view(); animation-range: entry 20% entry 80%; }
+}
+
+/* ---- movimiento reducido: sin desplazamientos ni blur; solo un fundido corto */
+@media (prefers-reduced-motion: reduce) {
+  .cm .ro, .cm .layers, .cm .g3__vistas, .cm .fc, .cm .irr, .cm .ro__chips > .chip, .cm .fc li, .cm .ro__read,
+  .dt > .sec, .dt-sen, .dt-hoy > *, .dt-agua > *, .dt-stat { animation: cm-fundido 160ms linear 0ms backwards; animation-timeline: auto; }
+  .cm .ro__spark, .dt-sen__spark, .cm .fc__bar i, .dt-dep__bar i, .cm .liveDot::after { animation: none; }
+}
