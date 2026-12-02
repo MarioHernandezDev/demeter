@@ -95,6 +95,14 @@ async def get(path: str, token: str, params: dict[str, Any] | None = None) -> An
     return resp.json()
 
 
+async def get_text(path: str, token: str, params: dict[str, Any] | None = None) -> str:
+    """``GET`` de algo que no es JSON (un CSV para descargar). Devuelve el texto o lanza :class:`ApiError`."""
+    resp = await _pedir("GET", path, token, params=params)
+    if resp.status_code != 200:
+        raise ApiError(resp.status_code, _detalle(resp))
+    return resp.text
+
+
 async def get_many(token: str, *peticiones: tuple[str, dict[str, Any] | None]) -> list[Any]:
     """Varias peticiones ``GET`` a la vez. Cada resultado es el JSON o la :class:`ApiError`.
 
