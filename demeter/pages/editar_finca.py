@@ -56,6 +56,19 @@ def _elegido() -> rx.Component:
         S.elegido_txt != "",
         rx.el.div(
             rx.el.b(S.elegido_txt),
+            rx.cond(S.elegido_tipo == "tank", rx.el.label(
+                rx.el.span("Caben"),
+                rx.el.input(default_value=S.litros_elegido, key=S.elegido.to_string() + S.litros_elegido,
+                            on_blur=S.poner_litros, input_mode="decimal", aria_label="Litros que caben"),
+                rx.el.small("litros"),
+                class_name="pn-medida",
+            )),
+            rx.cond(S.riego_href != "", rx.el.a(
+                "Programar riego en esta zona", href=S.riego_href, class_name="pn-btn pn-btn--verde pn-btn--mini",
+                title="Abre el riego del panel con esta zona elegida",
+            )),
+            rx.cond((S.elegido_tipo == "zone") & (S.riego_href == ""),
+                    rx.el.small("Guarda para poder programar su riego", class_name="pn-campo__ayuda")),
             rx.el.div(
                 rx.el.button(rx.cond(S.moviendo, "Toca dónde llevarlo…", "Mover"), type="button", on_click=S.mover,
                              aria_pressed=rx.cond(S.moviendo, "true", "false"), class_name="pn-btn pn-btn--linea pn-btn--mini"),
@@ -79,9 +92,12 @@ def _panel() -> rx.Component:
         rx.el.div(
             rx.el.p(S.nombre, class_name="pn-eyebrow"),
             rx.el.p(S.ayuda, class_name="pn-texto", role="status"),
+            rx.cond(S.es_linea, rx.el.button("Terminar línea", type="button", on_click=S.terminar_linea,
+                                             class_name="pn-btn pn-btn--linea pn-btn--mini")),
             rx.el.div(
                 rx.el.div(rx.el.small("Árboles"), rx.el.b(S.n_arboles), class_name="pn-dato"),
                 rx.el.div(rx.el.small("Zonas"), rx.el.b(S.n_zonas), class_name="pn-dato"),
+                rx.el.div(rx.el.small("Tuberías"), rx.el.b(S.n_tuberias), class_name="pn-dato"),
                 class_name="pn-datos",
             ),
             _elegido(),
@@ -94,6 +110,8 @@ def _panel() -> rx.Component:
             class_name="pn-panel__cuerpo",
         ),
         rx.el.div(
+            rx.el.button("Deshacer", type="button", on_click=S.deshacer, disabled=S.historial.length() == 0,
+                         class_name="pn-btn pn-btn--linea", title="Vuelve atrás el último cambio"),
             rx.el.a("Ajustar en 2D", href="/parcelas/nueva?editar=" + S.pid.to_string(), class_name="pn-btn pn-btn--linea",
                     title="Abre el editor del mapa para afinar (guarda antes lo de aquí)"),
             rx.el.button(

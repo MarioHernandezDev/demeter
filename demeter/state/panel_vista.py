@@ -113,12 +113,13 @@ def _faltan(desde: datetime, hasta: datetime) -> str:
     return f"{h} h {m} min" if h else f"{m} min"
 
 
-def riego(advice: dict[str, Any] | None, ahora: datetime | None = None) -> dict[str, Any]:
+def riego(advice: dict[str, Any] | None, ahora: datetime | None = None, zona: int = 0) -> dict[str, Any]:
     """Lo que pinta la tarjeta de riego a partir del consejo de la API.
 
     ``kick`` (zona y cuándo), ``litros`` y ``minutos`` (los propone el consejo), ``caudal`` (L/min,
     para recalcular los litros al mover la barra), ``zona_id``, ``inicio`` (ISO, para programar),
-    ``frase`` (resumen del consejo), ``accion`` y los factores en texto."""
+    ``frase`` (resumen del consejo), ``accion`` y los factores en texto. Con ``zona`` (la que se pidió desde
+    «Editar finca») se usa esa zona del consejo o, si el consejo no la trae, al menos su id para programar."""
     ahora = ahora or datetime.now(timezone.utc)
     base = {
         "hay": False, "accion": "", "kick": "Riego", "frase": "", "litros": "", "minutos": MINUTOS_POR_DEFECTO,
@@ -138,9 +139,11 @@ def riego(advice: dict[str, Any] | None, ahora: datetime | None = None) -> dict[
         "deposito": "" if f.get("tank_level_pct") is None else f"{vista.num(f['tank_level_pct'])} %",
         "suficiente": bool(advice.get("enough_water", True)),
     }
+    if zona and not any(int(z.get("zone_id") or 0) == zona for z in zonas):
+        return {**out, "zona_id": zona}
     if not zonas:
         return out
-    z = zonas[0]
+    z = next((z for z in zonas if int(z.get("zone_id") or 0) == zona), zonas[0])
     minutos = int(z.get("duration_min") or 0) or MINUTOS_POR_DEFECTO
     litros = float(z.get("liters") or 0)
     inicio = str(z.get("start_at") or "")

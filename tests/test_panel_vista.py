@@ -60,3 +60,11 @@ def test_riego_con_zona():
     assert r["kick"] == "Riego · Bancal 3 · faltan 1 h 12 min para las 12:00"  # hora de Madrid
     assert r["litros"] == "2.400" and r["minutos"] == 25 and r["caudal"] == 96
     assert r["suelo"] == "19 %" and r["deposito"] == "68 %" and r["accion"] == "Regar"
+
+
+def test_riego_con_la_zona_pedida_desde_editar_finca():
+    advice = {"action": "irrigate", "zones": [{"zone_id": 3, "zone_name": "Bancal 3", "duration_min": 25},
+                                              {"zone_id": 7, "zone_name": "Olivos", "duration_min": 10}]}
+    assert cm.riego(advice, zona=7)["zona_id"] == 7 and "Olivos" in cm.riego(advice, zona=7)["kick"]
+    assert cm.riego(advice, zona=9)["zona_id"] == 9  # el consejo no la trae: se programa en ella igual
+    assert cm.riego(advice)["zona_id"] == 3

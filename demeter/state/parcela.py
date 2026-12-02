@@ -590,7 +590,8 @@ class ParcelaState(rx.State):
         self.plano_escala_px, self.plano_escala_txt = pl["escala_px"], pl["escala_txt"]
 
     def _pintar_riego(self) -> None:
-        r = cm.riego(self._riego)
+        zona = str(self.router.url.query_parameters.get("zona", ""))
+        r = cm.riego(self._riego, zona=int(zona) if zona.isdigit() else 0)  # ?zona=: desde «Editar finca»
         self.riego_hay, self.riego_accion, self.riego_kick = r["hay"], r["accion"], r["kick"]
         self.riego_frase, self.riego_caudal = r["frase"], r["caudal"]
         self.riego_zona_id, self.riego_inicio = r["zona_id"], r["inicio"]
