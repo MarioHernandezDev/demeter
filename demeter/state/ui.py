@@ -12,9 +12,9 @@ import reflex as rx
 class UIState(rx.State):
     """Estado del layout."""
 
-    # Vale 2 (las de la maqueta) hasta que una página lo ponga con :meth:`poner_alertas`: hoy lo
-    # hace el panel (/dashboard) con ``GET /api/alerts?unread_only=true`` (cabecera X-Total-Count).
-    # TODO(D3 · feature/alertas-pagina): ponerlo también al cargar el resto de páginas privadas.
+    # Vale 2 (las de la maqueta) hasta que llega el dato de la API (``GET /api/alerts?unread_only=true``,
+    # cabecera X-Total-Count): lo pone el panel (/dashboard) con :meth:`poner_alertas` y, en todas las
+    # pantallas con sesión, la vigilancia de alertas del layout (``state/avisos.py``) cada 10 s.
     alertas_sin_leer: int = 2
 
     @rx.event

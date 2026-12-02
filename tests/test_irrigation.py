@@ -239,3 +239,9 @@ def test_opciones_de_reparto():
     assert planes["cultivo"].liters[2] > planes["cultivo"].liters[1]
     assert planes["necesidad"].liters == {1: 1000.0, 2: 3000.0}  # sobra agua: se queda en el depósito
     assert all(3 not in p.liters for p in planes.values())
+
+
+def test_el_resumen_da_los_litros_redondeados_con_punto_de_miles():
+    a = consejo(zonas=[zona(1, w=200, h=100)], depositos=[deposito(20000)])
+    litros = a.summary.split(" L ")[0].removeprefix("Regar ")
+    assert "," not in litros and (len(litros) <= 3 or "." in litros)

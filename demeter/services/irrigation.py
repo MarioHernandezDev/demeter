@@ -178,6 +178,11 @@ def distribution_options(
 # ------------------------------------------------------------------ recomendador (#7)
 
 
+def _litros(x: float) -> str:
+    """Litros redondeados con punto de miles, como en el resto de la app: 16617.2 → «16.617»."""
+    return f"{round(x):,}".replace(",", ".")
+
+
 def _fmt(x: float) -> str:
     """Número a la española para las frases: 14150 → «14 150», 22.0 → «22»."""
     if abs(x - round(x)) < 0.05:
@@ -310,9 +315,9 @@ def recommend(
     total = sum(p.liters for p in plan)
     hour = start.astimezone(LOCAL_TZ).strftime("%H:%M")
     zonas = "1 zona" if len(plan) == 1 else f"{len(plan)} zonas"
-    summary = f"Regar {_fmt(total)} L repartidos en {zonas}, empezando a las {hour}."
+    summary = f"Regar {_litros(total)} L repartidos en {zonas}, empezando a las {hour}."
     if short:
-        summary += (f" Harían falta {_fmt(needed_total)} L, pero solo hay {_fmt(available_l)} L en los "
+        summary += (f" Harían falta {_litros(needed_total)} L, pero solo hay {_litros(available_l)} L en los "
                     "depósitos: el reparto se ha recortado.")
     if useful_rain > 0:
         summary += f" Ya descuenta {_fmt(rain_mm)} mm de lluvia prevista."

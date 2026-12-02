@@ -4,6 +4,7 @@ Lo que no se puede romper al retocar el diseño: que la página use el estado y 
 estén todas las capas y filtros, que no quede nada de la maqueta y que existan sus archivos.
 """
 
+import inspect
 import re
 from pathlib import Path
 
@@ -251,3 +252,24 @@ def test_la_hoja_del_movil_cuenta_desde_las_pestanas():
     assert "calc(100% - var(--parc-tabs) - var(--parc-asoma))" in css  # «asomada» nunca queda tras las pestañas
     assert "82px" not in css.split("@media (max-width: 760px)")[-1]
     assert "--parc-asoma" in js and '".tabs"' in js  # los topes del arrastre usan las mismas medidas
+
+
+def test_la_ficha_del_mapa_solo_se_abre_al_elegir_y_se_cierra():
+    """Sin elección no hay ficha; × / Escape / clic en el mapa vacío vuelven a `seleccionada` = 0."""
+    jsx = (ASSETS / "parcelas" / "mapa.jsx").read_text(encoding="utf-8")
+    assert "seleccionada > 0 ?" in jsx and "x.id === destacada" not in jsx  # ya no sale de la finca destacada
+    assert "vivo.current.elegir?.(0)" in jsx and '"Escape"' in jsx and "queryRenderedFeatures" in jsx
+    # El lado de la ficha (arriba, abajo, derecha, izquierda) se elige por el solape con los demás marcadores.
+    assert "function mejorLado" in jsx and "LADOS" in jsx and "--parc-ficha-arr" in jsx
+    css = (ASSETS / "parcelas" / "parcelas.css").read_text(encoding="utf-8")
+    assert "--parc-ficha-arr" in css
+    # Los marcadores no pueden ser `position: relative` (MapLibre los coloca con `absolute`).
+    mapa_css = (ASSETS / "parcelas" / "mapa.css").read_text(encoding="utf-8")
+    assert ".pm-tag { display: flex;" in mapa_css
+
+
+def test_seleccionar_cero_cierra_y_elegir_baja_la_hoja_del_movil():
+    est = estado.ParcelasState
+    assert est.seleccionar.fn.__doc__ and "0" in est.seleccionar.fn.__doc__
+    src = inspect.getsource(est.seleccionar.fn)
+    assert "self.seleccionada = int(finca_id or 0)" in src and 'self.hoja = "asomada"' in src

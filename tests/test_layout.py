@@ -86,8 +86,8 @@ def test_la_paleta_oscura_cubre_las_variables_del_prototipo():
 
 def test_cada_pagina_del_prototipo_tiene_su_plantilla():
     # /parcelas y /dashboard ya no son maqueta: están hechas con componentes Reflex
-    # (tests/test_parcelas.py y tests/test_panel_parcela.py).
-    for nombre in ("inicio", "alertas", "ajustes", "no_encontrada"):
+    # (tests/test_parcelas.py y tests/test_panel_parcela.py), y /ajustes también (tests/test_ajustes.py).
+    for nombre in ("inicio", "alertas", "no_encontrada"):
         html = prototipo.plantilla(nombre)
         assert "<main" in html
         # Los enlaces ya apuntan a las rutas de Reflex, no a los .html del prototipo.
@@ -164,3 +164,67 @@ def test_solo_son_publicas_la_portada_el_login_y_las_pantallas_de_cuenta():
 )
 def test_ver_el_panel_lleva_al_panel_o_al_login(con_sesion, esperado):
     assert destino_panel(con_sesion) == esperado
+
+
+def test_el_contador_de_alertas_es_una_pastilla_legible():
+    """El `[data-unread]` sigue ahí (los scripts del prototipo lo actualizan) y su CSS lo pinta como pastilla de 18 px."""
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "app.css").read_text(encoding="utf-8")
+    bloque = css[css.index(".bar__nav b, .tabs b {"):]
+    bloque = bloque[: bloque.index("}")]
+    for pieza in ("min-width: 18px", "height: 18px", "padding: 0 6px", "border-radius: 99px", "background: var(--warn)", "Geist Mono", "600 11.5px"):
+        assert pieza in bloque
+    assert ".bar__nav b:empty, .tabs b:empty { display: none; }" in css  # con 0 no se ve
+    assert "data_unread" in (Path(__file__).resolve().parent.parent / "demeter" / "components" / "layout.py").read_text(encoding="utf-8")
+
+
+def test_la_404_dice_pagina_y_solo_dice_parcela_si_la_direccion_es_de_una_parcela():
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parent.parent
+    html = (raiz / "demeter" / "pages" / "plantillas" / "no_encontrada.html").read_text(encoding="utf-8")
+    assert '<h1 class="h" data-404-titulo>Esta página <em>no existe.</em></h1>' in html
+    js = (raiz / "assets" / "proto" / "mascota.js").read_text(encoding="utf-8")
+    assert "/^\\/parcelas\\/.+/" in js and "has(\"parcela\")" in js and "Esta parcela " in js
+
+
+def test_en_tableta_la_barra_con_sesion_cabe_aunque_salga_usuarios():
+    """De 761 a 1000 px la barra aprieta el espaciado y del usuario deja solo la inicial (C6, #34)."""
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "app.css").read_text(encoding="utf-8")
+    bloque = css.split("@media (min-width: 761px) and (max-width: 1000px)", 1)[1].split("\n}\n", 1)[0]
+    assert "body.app .bar__user { font-size: 0" in bloque
+    assert "body.app .bar__nav a { padding: 0 11px" in bloque
+
+
+def test_al_cambiar_de_pestana_las_hojas_ya_estan_y_no_sale_la_pantalla_de_carga():
+    """Todas las hojas de las pantallas van en el <head> (app.css apagada hasta entrar en la app) y carga.js, al
+    navegar, usa la barra fina (dm-navegando) en vez de la pantalla completa del aguacate."""
+    from pathlib import Path
+
+    from demeter.components import tema
+
+    cabeza = " ".join(str(c) for c in tema.cabeza())
+    for hoja in ("/parcelas/parcelas.css", "/app/cuenta.css", "/login/login.css", "/proto/mascota.css"):
+        assert hoja in tema.HOJAS_PANTALLAS and hoja in cabeza
+    assert 'media:"not all"' in cabeza and "dm-app-css" in cabeza
+    js = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "carga.js").read_text(encoding="utf-8")
+    assert "dm-navegando" in js and "dm-entra" in js and "dm-app-css" in js
+
+
+def test_las_secciones_cambian_con_view_transition_y_la_pastilla_se_desliza():
+    """Los enlaces de la barra y de las pestañas cambian de página dentro de una View Transition (React Router) y
+    carga.css la coreografía: pastilla activa que viaja, barra quieta y página nueva que entra nítida."""
+    from pathlib import Path
+
+    import reflex as rx
+
+    from demeter.components.layout import layout
+
+    html = str(layout(rx.el.p("x"), activa="/parcelas"))
+    assert html.count("viewTransition:true") >= 8  # 4 secciones en la barra + 4 en las pestañas
+    css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "carga.css").read_text(encoding="utf-8")
+    assert "view-transition-name: dm-activa" in css and "html.dm-vt::view-transition-new(root)" in css
+    assert "prefers-reduced-motion" in css

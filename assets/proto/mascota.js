@@ -1,5 +1,6 @@
 // Demeter · Demetreo, la mascota (aguacate vestido de griego).
-// Sale solo en tres sitios: el pie de página, la página 404 y el aviso cuando entra una alerta nueva.
+// Sale en cuatro sitios: el pie de página, la página 404, el aviso cuando entra una alerta nueva y la guía de
+// /parcelas («Demetreo, enséñame los avisos»), donde parcelas.js lo dibuja con window.demeterMascota.
 // Estados (data-mood): "ok" (adormilado), "alerta" (ojos abiertos, sudando) y "perdido" (404, mira a todos lados).
 // Los ojos siguen al puntero en el navegador; el estado de ánimo sale de los datos (avisos sin leer).
 (() => {
@@ -182,6 +183,14 @@ function wander(svg) {
 
 function setMood(svg, mood) { svg.dataset.mood = mood; svg.style.setProperty("--lid", lidFor(svg)); }
 
+// Para otras pantallas: la guía de /parcelas pinta a Demetreo en su [data-mascot-guia] (un hueco vacío que React no
+// rellena) y le cambia la cara en cada paso. `dibujar` devuelve el <svg> ya con los ojos siguiendo al puntero.
+window.demeterMascota = {
+  dibujar(host, mood = "ok", pose = "senal") { host.innerHTML = aguacate(mood, `ag--guia`, pose); const svg = $(".ag", host); track(svg); return svg; },
+  animo: setMood,
+  soltar(svg) { live.delete(svg); io && io.unobserve(svg); },
+};
+
 /* ---------------------------------------------------------------- avisos sin leer (de la página) */
 const unread = () => { const b = $("[data-unread]"); return b ? parseInt(b.textContent, 10) || 0 : 0; };
 const isApp = document.body.classList.contains("has-tabs"); // páginas con sesión iniciada
@@ -192,6 +201,10 @@ if (host404) {
   host404.innerHTML = aguacate("perdido", "ag--hero", "mapa");
   const svg = $(".ag", host404); track(svg); wander(svg);
   const p = $("[data-404-path]"); if (p) p.textContent = location.pathname.split("/").pop() || "/";
+  // «Esta parcela no existe» solo si la dirección era de una parcela; para cualquier otra, «Esta página no existe».
+  const t = $("[data-404-titulo]");
+  const deParcela = /^\/parcelas\/.+/.test(location.pathname) || (/^\/dashboard\/?$/.test(location.pathname) && new URLSearchParams(location.search).has("parcela"));
+  if (t && deParcela) t.firstChild.textContent = "Esta parcela ";
   return; // en la 404 la mascota es la protagonista: sin pie ni avisos
 }
 
@@ -248,7 +261,7 @@ peek.className = "mpeek"; peek.hidden = true;
 peek.innerHTML = `
   <div class="mpeek__bubble" role="status" aria-live="polite">
     <p class="mpeek__k mono"></p><p class="mpeek__t"></p><p class="mpeek__s"></p><p class="mpeek__more mono"></p>
-    <div class="mpeek__act"><a class="mpeek__go" href="/alertas">Ver alerta</a><button type="button" class="mpeek__no">Ahora no</button></div>
+    <div class="mpeek__act"><a class="mpeek__go" href="/alertas">Ver alerta</a><a class="mpeek__otro" href="/alertas" hidden>Ver en el panel</a><button type="button" class="mpeek__no">Ahora no</button></div>
   </div>
   <div class="mpeek__pit">${aguacate("alerta", "ag--peek", "senal")}</div>`;
 document.body.appendChild(peek);
@@ -262,24 +275,37 @@ function hide() {
 }
 function arm() { clearTimeout(timer); timer = setTimeout(hide, SHOW); }
 
-function newAlert(force = false) {
-  const a = NEW[i++ % NEW.length];
-  $$("[data-unread]").forEach((b) => (b.textContent = (parseInt(b.textContent, 10) || 0) + 1));
+// Mientras Demetreo hace la guía de /parcelas (<main data-guia="1">) no sale otro Demetreo con una alerta: espera.
+const guiaAbierta = () => !!document.querySelector('[data-guia="1"]');
+// `real` es una alerta de la API ({k, t, s, href}, ver más abajo); sin ella, una de las de ejemplo de NEW (botón de
+// demo del pie). Las reales no tocan el contador: ese lo pone el estado de la app con el dato de la API.
+function newAlert(force = false, real = null) {
+  if (guiaAbierta()) { setTimeout(() => newAlert(force, real), 1500); return; }
+  const a = real || NEW[i++ % NEW.length];
+  // Con una alerta real, el botón principal es «¿Qué hago?»: abre la guía de Parcelas en esa finca (qué pasa, por
+  // qué importa y qué hacer, con «Hecho, siguiente»); «Ver en el panel» queda como segunda opción.
+  const pid = real ? new URL(real.href || "/", location.origin).searchParams.get("parcela") : null;
+  const ir = pid ? "¿Qué hago?" : real ? "Ver en el panel" : "Ver alerta";
+  if (!real) $$("[data-unread]").forEach((b) => (b.textContent = (parseInt(b.textContent, 10) || 0) + 1));
+  $(".mpeek__go", peek).href = pid ? `/parcelas?guia=${pid}` : (real && real.href) || "/alertas";
+  const otro = $(".mpeek__otro", peek);
+  otro.hidden = !pid;
+  if (pid) otro.href = real.href;
   if (peek.classList.contains("is-in")) {      // ya está a la vista: agrupa
     shown++; $(".mpeek__k", peek).textContent = `${shown} alertas nuevas`;
     $(".mpeek__more", peek).textContent = `+ ${a.t.toLowerCase()} · ${a.k}`;
-    $(".mpeek__go", peek).textContent = "Ver alertas";
+    $(".mpeek__go", peek).textContent = real ? ir : "Ver alertas";
     peekAg.classList.remove("is-jolt"); void peekAg.offsetWidth; peekAg.classList.add("is-jolt");
     arm(); return;
   }
   if (!force && Date.now() - store.get() < GAP) return; // hace poco que avisó: solo sube el contador
   store.set(Date.now());
   shown = 1;
-  $(".mpeek__k", peek).textContent = `Alerta nueva · ${a.k}`;
+  $(".mpeek__k", peek).textContent = real ? a.k : `Alerta nueva · ${a.k}`;
   $(".mpeek__t", peek).textContent = a.t;
   $(".mpeek__s", peek).textContent = a.s;
   $(".mpeek__more", peek).textContent = "";
-  $(".mpeek__go", peek).textContent = "Ver alerta";
+  $(".mpeek__go", peek).textContent = ir;
   peek.hidden = false; void peek.offsetWidth; peek.classList.add("is-in");
   arm();
 }
@@ -287,10 +313,41 @@ peek.addEventListener("pointerenter", () => clearTimeout(timer));
 peek.addEventListener("pointerleave", arm);
 peek.addEventListener("focusin", () => clearTimeout(timer));
 $(".mpeek__no", peek).addEventListener("click", hide);
+// Los enlaces del aviso navegan dentro de la app (React Router escucha popstate), sin recargar la página.
+peek.addEventListener("click", (e) => {
+  const enlace = e.target.closest("a[href]");
+  if (!enlace || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  hide();
+  history.pushState({}, "", enlace.getAttribute("href"));
+  dispatchEvent(new PopStateEvent("popstate"));
+});
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !peek.hidden) hide(); });
 $("[data-mascot-demo]")?.addEventListener("click", () => newAlert(true));
 
-// en el prototipo, el simulador de sensores "dispara" una alerta a los 8 s de entrar. Las páginas
-// con datos de la API (<body class="datos-reales">) no: sumaría una alerta inventada al contador.
-if (!document.body.classList.contains("datos-reales")) setTimeout(() => newAlert(false), 8000);
+// Alertas de verdad: las pantallas con sesión llevan un nodo oculto [data-aviso-real] que la app (AvisosState) rellena
+// con la última alerta nueva de la API. Cuando cambia su data-id, Demetreo se asoma con ella, siempre que esa
+// alerta no se haya contado ya en esta pestaña (al navegar se vuelve a pintar el nodo con la misma).
+const vistos = { get() { try { return +sessionStorage.getItem("mascota:aviso") || 0; } catch { return vistos._m || 0; } },
+                 set(v) { try { sessionStorage.setItem("mascota:aviso", v); } catch { vistos._m = v; } } };
+function avisoReal(n, obs) {
+  // Al cambiar de página este script se vuelve a ejecutar y el aviso de la vez anterior se quita del DOM: esa
+  // copia vieja deja de escuchar (si no, se quedaría la alerta y la nueva ya no la vería).
+  if (!peek.isConnected) { obs.disconnect(); return; }
+  const id = +n.dataset.id || 0;
+  if (id <= vistos.get()) return;
+  vistos.set(id);
+  newAlert(true, { k: n.dataset.k, t: n.dataset.t, s: n.dataset.s, href: n.dataset.href });
+}
+const nodoReal = () => $("[data-aviso-real]");
+if (nodoReal()) {
+  // la primera vez la alerta que ya traiga el nodo no es nueva (venía de otra pantalla, ya avisada o vieja)
+  vistos.set(Math.max(vistos.get(), +nodoReal().dataset.id || 0));
+  const obs = new MutationObserver((cambios) => cambios.forEach((c) => c.target.matches?.("[data-aviso-real]") && avisoReal(c.target, obs)));
+  obs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-id"] });
+}
+
+// En el prototipo, el simulador de sensores "dispara" una alerta de ejemplo a los 8 s de entrar. Las páginas con
+// datos de la API (<body class="datos-reales">) o con avisos de verdad ([data-aviso-real]) no: sería inventada.
+setTimeout(() => { if (!document.body.classList.contains("datos-reales") && !nodoReal()) newAlert(false); }, 8000);
 })();

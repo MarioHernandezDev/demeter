@@ -24,7 +24,8 @@
 html.dark .parc .maplibregl-ctrl-attrib-button { filter: invert(1); }
 
 /* ---------------------------------------------------------------- marcadores: pastilla + tallo hasta el suelo */
-.pm-tag { position: relative; display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; background: none; cursor: pointer; color: var(--p-tinta); font: inherit;
+/* sin `position`: MapLibre da `absolute` a los marcadores (con `relative` cada marcador bajaba 44 px más que el anterior) */
+.pm-tag { display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; background: none; cursor: pointer; color: var(--p-tinta); font: inherit;
   transition: opacity var(--d3) var(--ease-out); transition-delay: calc(var(--k, 0) * 70ms); }
 .pm-tag.is-apagada { opacity: .3; }
 .pm-tag__pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 10px; border-radius: var(--p-pildora); background: var(--p-panel-s); box-shadow: var(--p-sh-2);
@@ -52,10 +53,17 @@ html.dark .parc .maplibregl-ctrl-attrib-button { filter: invert(1); }
 .pm-tag--alerta .pm-tag__punto::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--p-acento); animation: pm-anillo 1.9s var(--ease-out) infinite; }
 @keyframes pm-anillo { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(3.1); opacity: 0; } }
 
-/* ---------------------------------------------------------------- ficha flotante de la finca destacada */
+/* ---------------------------------------------------------------- ficha flotante de la finca elegida */
 .pm-card { position: relative; width: 300px; padding: var(--p-s2); border-radius: var(--p-r3); background: var(--p-panel-s); color: var(--p-tinta); font-family: var(--f-ui);
-  box-shadow: var(--p-sh-2); cursor: default; animation: pm-ficha var(--d3) var(--ease-out) both; transform-origin: 50% 100%; }
-@keyframes pm-ficha { from { opacity: 0; transform: translateY(8px) scale(.965); } }
+  box-shadow: var(--p-sh-2); cursor: default; animation: pm-ficha var(--d3) var(--ease-out) both; transform-origin: 50% 100%; --fx: 0px; --fy: 8px; }
+/* La ficha nace del marcador, esté en el lado que esté (mapa.jsx pone data-lado según dónde molesta menos) */
+.pm-card[data-lado="abajo"] { transform-origin: 50% 0; --fy: -8px; }
+.pm-card[data-lado="derecha"] { transform-origin: 0 50%; --fx: -8px; --fy: 0px; }
+.pm-card[data-lado="izquierda"] { transform-origin: 100% 50%; --fx: 8px; --fy: 0px; }
+@keyframes pm-ficha { from { opacity: 0; transform: translate(var(--fx), var(--fy)) scale(.965); } }
+/* Al cerrarla o cambiar de finca: salida corta (más rápida que la entrada) y sin recibir clics */
+.pm-card.is-sale { pointer-events: none; animation: pm-ficha-sale 140ms var(--ease-out) both; }
+@keyframes pm-ficha-sale { to { opacity: 0; transform: translate(var(--fx), var(--fy)) scale(.97); } }
 .pm-card--alerta { box-shadow: 0 0 0 1.5px var(--p-acento), var(--p-sh-2); }
 .pm-card__foto { position: relative; height: 104px; border-radius: var(--p-r2); overflow: hidden; background: var(--p-verde-1); outline: 1px solid var(--p-contorno-img); outline-offset: -1px; }
 .pm-card__foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -104,7 +112,7 @@ html.dark .parc .maplibregl-ctrl-attrib-button { filter: invert(1); }
   .pm-card__meta { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pm-tag--alerta .pm-tag__pill::after, .pm-tag--alerta .pm-tag__punto::after, .pm-tag.is-cambia .pm-tag__dato, .pm-card { animation: none; }
+  .pm-tag--alerta .pm-tag__pill::after, .pm-tag--alerta .pm-tag__punto::after, .pm-tag.is-cambia .pm-tag__dato, .pm-card, .pm-card.is-sale { animation: none; }
   .pm-tag, .pm-tag__pill, .pm-tag__punto, .pm__boton, .pm__zoom button, .pm-card__go { transition: none; }
   .pm-tag:active .pm-tag__pill, .pm__boton:active, .pm__zoom button:active { transform: none; }
 }
@@ -151,3 +159,331 @@ html.dark .parc .maplibregl-ctrl-attrib-button { filter: invert(1); }
   .pm--viaje .pm-ficha .pm-card { translate: none; }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) { .pm__viaje, .pm__viaje.is-on { translate: 0 0; } }
+
+/* ==========================================================================
+   VISTA DESDE EL SENSOR (issue #31)
+   Al elegir un sensor la cámara baja hasta él y el mapa se convierte en un punto de vista de campo:
+   los sensores se levantan como postes con su lectura, sube la hoja con los datos y arriba aparece la miga.
+   mapa.jsx pone `.pm--sensor` en la raíz `.pm` mientras la vista está activa y escribe los marcadores,
+   la hoja y la miga; aquí solo vive el aspecto. Los paneles de la página (.parc-*) se apartan por WAAPI en
+   el JS, no desde aquí. Contrato de clases: spec-vista-sensor.md.
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- raíz: lo que se aparta y el cursor */
+/* Las etiquetas de finca se desvanecen (y dejan de recibir clics) y los mandos del mapa y la barra del viaje se ocultan. */
+.parc .pm-tag > * { transition: opacity var(--d3) var(--ease-out); }
+.parc .pm--sensor .pm-tag > * { opacity: 0; }
+.parc .pm--sensor .pm-tag { pointer-events: none; }
+.parc .pm__mandos { transition: opacity var(--d3) var(--ease-out), visibility 0s linear 0s; }
+.parc .pm--sensor .pm__mandos, .parc .pm--sensor .pm__viaje, .parc .pm--sensor .pm__viaje.is-on {
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--d3) var(--ease-out), visibility 0s linear var(--d3); }
+/* Arrastrar = mirar alrededor (no desplaza el mapa): mano abierta y, mientras se arrastra, cerrada.
+   `touch-action: none` evita que el dedo haga scroll de la página en vez de girar la cámara. */
+.parc .pm--sensor .maplibregl-canvas-container.maplibregl-interactive, .parc .pm--sensor .maplibregl-canvas { cursor: grab; touch-action: none; }
+.parc .pm--sensor.is-arrastra .maplibregl-canvas-container.maplibregl-interactive, .parc .pm--sensor.is-arrastra .maplibregl-canvas { cursor: grabbing; }
+
+/* Velo «cine»: viñeta en los bordes y bruma hacia el horizonte; sutil, no tapa los datos (pointer-events none).
+   Entra despacio y con retraso (900 ms tras 300 ms), sale más deprisa. */
+.parc .pm__cine { --cine: 18%; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 500ms ease;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--p-papel) 40%, transparent) 0, transparent 35%),
+    radial-gradient(ellipse at 50% 50%, transparent 55%, color-mix(in srgb, var(--p-tinta) var(--cine), transparent) 135%); }
+.parc .pm--sensor .pm__cine { opacity: 1; transition: opacity 900ms ease 300ms; }
+html.dark .parc .pm__cine { --cine: 35%; }
+
+/* ---------------------------------------------------------------- marcador de sensor: cabeza, poste, base y etiqueta */
+/* Sin `position` (MapLibre le da absolute) ni fondo ni borde. El botón mide 28 × 0 y su borde inferior ES el punto
+   del suelo (anchor "bottom"); todo lo demás se coloca en absoluto respecto a ese punto. El `transform` del botón
+   es de MapLibre, así que la escala por distancia (--z, la pone el JS en cada `render`) va en `.pm-sen__in` con
+   la propiedad individual `scale`. --alto: lo que sube el poste. */
+.parc .pm-sen { --alto: 46px; --c: var(--p-vacio); display: block; width: 28px; height: 0; padding: 0; border: 0; background: none; overflow: visible; color: var(--p-tinta); font: inherit; cursor: pointer; }
+.parc .pm-sen--ok { --c: var(--p-ok); }
+.parc .pm-sen--alerta { --c: var(--p-acento); }
+.parc .pm-sen--sin_senal { --c: var(--p-sin); }
+.parc .pm-sen--sin_datos { --c: var(--p-vacio); }
+.parc .pm--sensor .pm-sen.is-sel { z-index: 2; } /* el elegido por encima de los vecinos */
+.parc .pm-sen__in { position: absolute; inset: auto 0 0 0; height: 0; transform-origin: 50% 100%; scale: var(--z, 1); }
+/* Nace uno tras otro (--i = su orden; --d0 = 900 ms si la cámara aún está volando hacia la finca, 0 si no) */
+.parc .pm-sen.is-nace .pm-sen__in { animation: pm-sen-nace 520ms var(--ease-out) both; animation-delay: calc(var(--d0, 0ms) + var(--i, 0) * 70ms); }
+@keyframes pm-sen-nace { 0% { opacity: 0; transform: scale(.4); } 60% { opacity: 1; transform: scale(1.12); } 100% { opacity: 1; transform: scale(1); } }
+
+/* Cabeza: punto de 14 px con borde de papel; fuera de la vista sensor queda centrada en el punto del suelo.
+   Con la propiedad `translate` se coloca y con `scale` se agranda (el elegido, el toque), sin pisarse. */
+.parc .pm-sen__cabeza { --s: 1; position: absolute; left: 50%; bottom: 0; box-sizing: border-box; width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 2.5px solid var(--p-papel);
+  box-shadow: 0 0 0 1px var(--p-anillo), 0 2px 6px color-mix(in srgb, var(--p-tinta) 32%, transparent);
+  translate: -50% 50%; scale: var(--s);
+  transition: translate 700ms var(--ease-out), scale var(--d3) var(--ease-out), background-color var(--d3) var(--ease-out); }
+/* zona de toque generosa (la cabeza sola mide 14 px) */
+.parc .pm-sen__cabeza::before { content: ""; position: absolute; inset: -14px; border-radius: 50%; }
+/* Alerta: un anillo respira alrededor de la cabeza (misma curva que el punto de las etiquetas de finca) */
+.parc .pm-sen--alerta .pm-sen__cabeza::after { content: ""; position: absolute; inset: -2.5px; border-radius: 50%; background: var(--p-acento); pointer-events: none; z-index: -1; animation: pm-anillo 1.9s var(--ease-out) infinite; }
+.parc .pm-sen:active .pm-sen__cabeza { --s: .86; }
+
+/* Poste: 2 px de tinta que se desvanece hacia el suelo. Sube con scaleY (más barato que animar la altura). */
+.parc .pm-sen__poste { position: absolute; left: 50%; bottom: 0; width: 2px; height: var(--alto); margin-left: -1px; border-radius: 1px;
+  background: linear-gradient(var(--p-tinta), transparent); opacity: .7; transform: scaleY(0); transform-origin: 50% 100%;
+  transition: transform 700ms var(--ease-out); }
+/* Base: elipse de sombra en el suelo, solo en la vista sensor */
+.parc .pm-sen__base { position: absolute; left: 50%; bottom: 0; width: 16px; height: 6px; translate: -50% 50%; border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--p-tinta) 38%, transparent), transparent);
+  transition: opacity 700ms var(--ease-out); }
+
+/* Etiqueta con la lectura: píldora sobre la cabeza. Su entrada (opacity y translate) lleva el retraso de la subida;
+   el 85 % de las no elegidas va en `filter: opacity()` para que cambiar de elegido no vuelva a esperar. */
+.parc .pm-sen__eti { position: absolute; left: 50%; bottom: calc(var(--alto) + 15px); display: flex; flex-direction: column; align-items: center; padding: 4px 9px; border-radius: 12px; white-space: nowrap;
+  background: var(--p-panel-s); box-shadow: var(--p-sh-1); pointer-events: none; opacity: 0; translate: -50% 8px; filter: opacity(.85);
+  transition: opacity var(--d3) var(--ease-out), translate var(--d3) var(--ease-out), filter var(--d3) var(--ease-out); }
+.parc .pm-sen__v { font: 500 12px/1.1 var(--f-mono); letter-spacing: -.01em; font-variant-numeric: tabular-nums; transition: font-size var(--d3) var(--ease-out); }
+.parc .pm-sen--alerta .pm-sen__v { color: var(--p-acento); }
+/* el nombre de la zona solo se lee en el elegido (se pliega sin saltos) */
+.parc .pm-sen__n { max-height: 0; margin-top: 0; overflow: hidden; opacity: 0; font: 560 11px/1.2 var(--f-ui); color: var(--p-suave);
+  transition: max-height var(--d3) var(--ease-out), margin-top var(--d3) var(--ease-out), opacity var(--d3) var(--ease-out); }
+
+/* En la vista sensor: el poste se levanta y la etiqueta aparece, con la cadencia del guion (900 ms + 60 ms por sensor).
+   Al salir no hay retraso: las reglas de arriba no lo llevan y bajan de golpe. */
+.parc .pm--sensor .pm-sen__cabeza { translate: -50% calc(50% - var(--alto)); transition-delay: calc(900ms + var(--i, 0) * 60ms), 0s, 0s; }
+.parc .pm--sensor .pm-sen__poste { transform: scaleY(1); transition-delay: calc(900ms + var(--i, 0) * 60ms); }
+.parc .pm--sensor .pm-sen__base { opacity: 1; transition-delay: calc(900ms + var(--i, 0) * 60ms); }
+.parc .pm--sensor .pm-sen__eti { opacity: 1; translate: -50% 0; transition-delay: calc(900ms + var(--i, 0) * 60ms), calc(900ms + var(--i, 0) * 60ms), 0s; }
+/* El elegido: cabeza de 18 px (14 × 1,29) y etiqueta grande con el valor a 22 px y el nombre debajo */
+.parc .pm--sensor .pm-sen.is-sel .pm-sen__cabeza { --s: 1.29; }
+.parc .pm--sensor .pm-sen.is-sel:active .pm-sen__cabeza { --s: 1.1; }
+.parc .pm--sensor .pm-sen.is-sel .pm-sen__eti { bottom: calc(var(--alto) + 19px); padding: 6px 12px 7px; filter: opacity(1); box-shadow: var(--p-sh-2); }
+.parc .pm--sensor .pm-sen.is-sel .pm-sen__v { font-size: 22px; letter-spacing: -.03em; }
+.parc .pm--sensor .pm-sen.is-sel .pm-sen__n { max-height: 16px; margin-top: 3px; opacity: 1; }
+/* Foco de teclado: aro de acento alrededor de la cabeza (el botón en sí no pinta contorno) */
+.parc .pm-sen:focus-visible { outline: none; }
+.parc .pm-sen:focus-visible .pm-sen__cabeza { outline: 2px solid var(--p-acento); outline-offset: 3px; }
+
+/* ---------------------------------------------------------------- hoja del sensor (abajo) */
+/* Desde abajo: `translate` la deja fuera de pantalla; al entrar, 620 ms con --ease-out (el JS la enciende a t≈1250 ms).
+   Al salir baja sin retraso y más deprisa, y luego se oculta (`inert` la quita del foco y de los clics). */
+.parc .pm-hoja { position: absolute; z-index: 9; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); width: min(860px, calc(100% - 32px)); padding: var(--p-s4) var(--p-s5) var(--p-s4);
+  border-radius: var(--p-r3); background: var(--p-panel-s); color: var(--p-tinta); font-family: var(--f-ui); box-shadow: var(--p-sh-2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
+  translate: -50% calc(100% + 24px); visibility: hidden; pointer-events: none;
+  transition: translate 380ms var(--ease-io), visibility 0s linear 380ms; }
+.parc .pm-hoja.is-on { translate: -50% 0; visibility: visible; pointer-events: auto; transition: translate 620ms var(--ease-out), visibility 0s linear 0s; }
+.parc .pm-hoja :focus-visible { outline: 2px solid var(--p-acento); outline-offset: 2px; border-radius: var(--p-r1); }
+/* Contenido: a la izquierda cabecera, cifras, gráfica y acciones; a la derecha el minimapa, que ocupa todas las filas.
+   (Sin `row-gap`: si no hay gráfica la fila queda vacía y no deja hueco.) Al cambiar de sensor la `key` nueva
+   remonta el bloque y este fundido corto marca el cambio. */
+.parc .pm-hoja__in { display: grid; grid-template-columns: minmax(0, 1fr) 148px; column-gap: var(--p-s5); animation: pm-hoja-in 240ms var(--ease-out) both; }
+@keyframes pm-hoja-in { from { opacity: 0; transform: translateY(4px); } }
+.parc .pm-hoja__in > :not(.pm-hoja__mini) { grid-column: 1; }
+
+/* Cabecera: [estado] [en directo] ………… [‹ 2 de 5 ›] [×] y debajo el nombre del sensor */
+.parc .pm-hoja__cab { display: grid; grid-template-columns: auto auto 1fr auto auto; align-items: center; column-gap: var(--p-s3); row-gap: 8px; }
+.parc .pm-hoja__estado { --c: var(--p-vacio); --ct: var(--p-tinta); display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 10px; border-radius: var(--p-pildora); background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--ct);
+  font: 500 10.5px/1 var(--f-mono); letter-spacing: .09em; text-transform: uppercase; white-space: nowrap; }
+.parc .pm-hoja__estado::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
+.parc .pm-hoja__estado--ok { --c: var(--p-ok); --ct: var(--p-ok-t); }
+.parc .pm-hoja__estado--alerta { --c: var(--p-acento); --ct: var(--p-acento); }
+.parc .pm-hoja__estado--sin_senal { --c: var(--p-sin); }
+.parc .pm-hoja__estado--sin_datos { --c: var(--p-vacio); }
+/* «en directo»: el punto verde late como el de la barra de mando */
+.parc .pm-hoja__vivo { display: inline-flex; align-items: center; gap: 7px; font: 500 11.5px/1 var(--f-mono); color: var(--p-suave); white-space: nowrap; }
+.parc .pm-hoja__vivo::before { content: ""; position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--p-ok); flex: none; box-shadow: 0 0 0 0 color-mix(in srgb, var(--p-ok) 55%, transparent); animation: pm-hoja-late 1.8s var(--ease-out) infinite; }
+@keyframes pm-hoja-late { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--p-ok) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--p-ok) 0%, transparent); } }
+.parc .pm-hoja__t { grid-column: 1 / -1; grid-row: 2; margin: 0; font: 620 20px/1.2 var(--f-ui); letter-spacing: -.02em; text-wrap: balance; }
+.parc .pm-hoja .pm-hoja__t:focus, .parc .pm-hoja .pm-hoja__t:focus-visible { outline: none; } /* recibe foco por programa (tabindex -1): sin recuadro */
+.parc .pm-hoja__t > span { font-weight: 450; color: var(--p-suave); letter-spacing: -.01em; }
+.parc .pm-hoja__nav { grid-column: 4; grid-row: 1; display: inline-flex; align-items: center; gap: 2px; }
+.parc .pm-hoja__nav > span { min-width: 54px; text-align: center; font: 500 12px/1 var(--f-mono); font-variant-numeric: tabular-nums; color: var(--p-suave); white-space: nowrap; }
+.parc .pm-hoja__nav button, .parc .pm-hoja__x { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--p-tinta);
+  transition: transform var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out), opacity var(--d2) var(--ease-out); }
+.parc .pm-hoja__nav button { box-shadow: inset 0 0 0 1px var(--p-linea); }
+.parc .pm-hoja__nav button::after, .parc .pm-hoja__x::after { content: ""; position: absolute; inset: -6px; } /* toque de 44 px */
+.parc .pm-hoja__nav button:active, .parc .pm-hoja__x:active { transform: scale(.94); }
+.parc .pm-hoja__nav button:disabled { opacity: .35; pointer-events: none; }
+.parc .pm-hoja__x { grid-column: 5; grid-row: 1; background: var(--p-hover); }
+@media (hover: hover) and (pointer: fine) { .parc .pm-hoja__nav button:hover, .parc .pm-hoja__x:hover { background: var(--p-hover); } .parc .pm-hoja__x:hover { background: color-mix(in srgb, var(--p-tinta) 12%, transparent); } }
+
+/* Tres cifras grandes en mono tabular (la primera, la lectura, con el color del estado), separadas por filetes.
+   El estado vive en la cabecera; `:has` lo traslada a la cifra y al último punto de la gráfica. */
+.parc .pm-hoja__cifras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: var(--p-s4); }
+.parc .pm-hoja__cifra { min-width: 0; padding: 0 var(--p-s3); }
+.parc .pm-hoja__cifra:first-child { padding-left: 0; }
+.parc .pm-hoja__cifra + .pm-hoja__cifra { border-left: 1px solid var(--p-linea); }
+.parc .pm-hoja__cifra b { display: block; font: 500 30px/1 var(--f-mono); letter-spacing: -.035em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.parc .pm-hoja__cifra small { display: block; margin-top: 7px; font-size: 11.5px; line-height: 1.25; color: var(--p-suave); }
+.parc .pm-hoja__in:has(.pm-hoja__estado--ok) { --cv: var(--p-ok-t); --cp: var(--p-ok); }
+.parc .pm-hoja__in:has(.pm-hoja__estado--alerta) { --cv: var(--p-acento); --cp: var(--p-acento); }
+.parc .pm-hoja__in:has(.pm-hoja__estado--sin_senal) { --cv: var(--p-suave); --cp: var(--p-sin); }
+.parc .pm-hoja__in:has(.pm-hoja__estado--sin_datos) { --cv: var(--p-suave); --cp: var(--p-vacio); }
+.parc .pm-hoja__cifra:first-child b { color: var(--cv, var(--p-tinta)); }
+
+/* Gráfica: rótulo mono arriba y debajo un lienzo con el svg (banda del margen con el verde «ok» al 12 % y línea de tinta de
+   1,75 px), el último punto como span HTML (así es redondo aunque el svg se estire) y los rótulos de los límites. */
+.parc .pm-hoja__graf { margin: var(--p-s3) 0 0; }
+.parc .pm-hoja__graf figcaption { margin: 0 0 6px; font: 500 10.5px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--p-suave); }
+.parc .pm-hoja__lienzo { position: relative; width: 100%; height: 72px; }
+.parc .pm-hoja__lienzo svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.parc .pm-hoja__banda { fill: color-mix(in srgb, var(--p-ok) 12%, transparent); }
+.parc .pm-hoja__linea { fill: none; stroke: var(--p-tinta); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.parc .pm-hoja__ult { position: absolute; left: var(--x); top: var(--y); width: 9px; height: 9px; border-radius: 50%; translate: -50% -50%; background: var(--cp, var(--p-tinta)); box-shadow: 0 0 0 2px var(--p-papel); pointer-events: none; }
+/* en alerta, un halo suave respira alrededor del punto */
+.parc .pm-hoja__in:has(.pm-hoja__estado--alerta) .pm-hoja__ult::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--p-acento); animation: pm-anillo 1.9s var(--ease-out) infinite; }
+/* Límites: una línea discontinua fina cruza el lienzo a esa altura (--y) y el valor, en mono pequeño, queda a la derecha
+   y dentro de la banda (el alto se lee debajo de su línea; el bajo, encima). El contenedor mide 0 de alto, centrado en la línea. */
+.parc .pm-hoja__lim { position: absolute; left: 0; right: 0; top: var(--y); height: 0; display: flex; justify-content: flex-end; pointer-events: none; font: 500 10px/1 var(--f-mono); color: var(--p-suave); white-space: nowrap; }
+.parc .pm-hoja__lim::before { content: ""; position: absolute; left: 0; right: 0; top: 0; border-top: 1px dashed color-mix(in srgb, var(--p-tinta) 24%, transparent); }
+.parc .pm-hoja__lim--alto { align-items: flex-start; padding-top: 3px; }
+.parc .pm-hoja__lim--bajo { align-items: flex-end; padding-bottom: 3px; }
+
+/* Acciones: «Ver histórico →» (secundario, con filete) y, en alerta, «¿Qué hago?» (acento, como .parc-btn--acento) */
+.parc .pm-hoja__acc { display: flex; flex-wrap: wrap; gap: var(--p-s2); margin-top: var(--p-s4); }
+.parc .pm-hoja__btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 var(--p-s4); border-radius: var(--p-r2); box-shadow: inset 0 0 0 1px var(--p-linea);
+  color: var(--p-tinta); font-weight: 560; font-size: 13.5px; text-decoration: none; white-space: nowrap;
+  transition: transform var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out), box-shadow var(--d2) var(--ease-out), color var(--d2) var(--ease-out); }
+.parc .pm-hoja__btn:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .parc .pm-hoja__btn:hover { background: var(--p-hover); } }
+.parc .pm-hoja__btn--acento { background: var(--p-acento); color: var(--p-on-acento);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .18) inset, 0 6px 14px -6px color-mix(in srgb, var(--p-acento) 70%, transparent); }
+@media (hover: hover) and (pointer: fine) { .parc .pm-hoja__btn--acento:hover { background: color-mix(in srgb, var(--p-acento) 90%, var(--p-tinta)); } }
+
+/* Minimapa: la finca vista desde arriba, con los sensores, el elegido con anillo y el cono hacia donde mira la cámara */
+.parc .pm-hoja__mini { grid-column: 2; grid-row: 1 / span 4; align-self: start; box-sizing: border-box; width: 148px; aspect-ratio: 1; padding: 8px; border-radius: var(--p-r2); background: var(--p-papel-2); box-shadow: inset 0 0 0 1px var(--p-linea); }
+.parc .pm-hoja__mini svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.parc .pm-hoja__mini path:not(.pm-hoja__cono) { fill: color-mix(in srgb, var(--p-tinta) 7%, transparent); stroke: color-mix(in srgb, var(--p-tinta) 45%, transparent); stroke-width: 1.2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.parc .pm-hoja__mini circle:not(.pm-hoja__anillo) { fill: var(--p-suave); stroke: var(--p-papel-2); stroke-width: 1.5; cursor: pointer; transition: fill var(--d2) var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .parc .pm-hoja__mini circle:not(.pm-hoja__anillo):hover { fill: var(--p-tinta); } }
+.parc .pm-hoja__mini circle.is-sel, .parc .pm-hoja__mini circle[aria-current="true"] { fill: var(--p-tinta); }
+.parc .pm-hoja__mini .pm-hoja__anillo { fill: none; stroke: var(--p-tinta); stroke-width: 1.5; pointer-events: none; }
+.parc .pm-hoja__cono { fill: color-mix(in srgb, var(--p-tinta) 14%, transparent); stroke: none; pointer-events: none; }
+
+/* Pantallas bajas (portátil, tableta apaisada): hoja más compacta para dejar ver el campo */
+@media (max-height: 860px) {
+  .parc .pm-hoja { padding: var(--p-s3) var(--p-s4); }
+  .parc .pm-hoja__in { grid-template-columns: minmax(0, 1fr) 124px; column-gap: var(--p-s4); }
+  .parc .pm-hoja__mini { width: 124px; padding: 6px; }
+  .parc .pm-hoja__t { font-size: 17px; }
+  .parc .pm-hoja__cifras { margin-top: var(--p-s3); }
+  .parc .pm-hoja__cifra b { font-size: 24px; }
+  .parc .pm-hoja__cifra small { margin-top: 5px; }
+  .parc .pm-hoja__graf { margin-top: 10px; }
+  .parc .pm-hoja__lienzo { height: 52px; }
+  .parc .pm-hoja__acc { margin-top: var(--p-s3); }
+  .parc .pm-hoja__btn { height: 36px; }
+}
+
+/* ---------------------------------------------------------------- miga y pista (arriba) */
+/* Entra con fundido y 8 px de bajada tras 550 ms; al salir no espera */
+.parc .pm-miga { position: absolute; z-index: 7; top: var(--p-s4); left: var(--p-s4); display: flex; align-items: center; gap: var(--p-s2); max-width: calc(100% - var(--p-s4) * 2);
+  opacity: 0; visibility: hidden; pointer-events: none; translate: 0 -8px;
+  transition: opacity 300ms var(--ease-out), translate 300ms var(--ease-out), visibility 0s linear 300ms; }
+.parc .pm-miga.is-on { opacity: 1; visibility: visible; pointer-events: auto; translate: 0 0; transition-delay: 550ms, 550ms, 0s; }
+.parc .pm-miga :focus-visible { outline: 2px solid var(--p-acento); outline-offset: 2px; }
+.parc .pm-miga__volver, .parc .pm-miga__giro { position: relative; display: inline-flex; align-items: center; gap: 7px; flex: none; height: 36px; border-radius: var(--p-pildora); font-weight: 600; font-size: 13px; white-space: nowrap;
+  transition: transform var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out), color var(--d2) var(--ease-out); }
+.parc .pm-miga__volver::after, .parc .pm-miga__giro::after { content: ""; position: absolute; inset: -4px -2px; }
+.parc .pm-miga__volver:active, .parc .pm-miga__giro:active { transform: scale(.96); }
+.parc .pm-miga__volver { padding: 0 16px 0 13px; background: var(--p-tinta); color: var(--p-papel); box-shadow: var(--p-sh-1); }
+@media (hover: hover) and (pointer: fine) { .parc .pm-miga__volver:hover { background: color-mix(in srgb, var(--p-tinta) 86%, var(--p-papel)); } }
+.parc .pm-miga__ruta { display: inline-block; min-width: 0; max-width: min(520px, 46vw); height: 36px; padding: 0 14px; border-radius: var(--p-pildora); background: var(--p-panel-s); box-shadow: var(--p-sh-1);
+  font: 500 12px/36px var(--f-mono); color: var(--p-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); }
+.parc .pm-miga__ruta b { font-weight: 600; color: var(--p-tinta); }
+.parc .pm-miga__giro { padding: 0 14px 0 11px; background: var(--p-panel-s); color: var(--p-tinta); box-shadow: var(--p-sh-1); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); }
+.parc .pm-miga__giro svg { flex: none; transition: rotate var(--d4) var(--ease-out); }
+.parc .pm-miga__giro[aria-pressed="true"] { background: var(--p-tinta); color: var(--p-papel); }
+.parc .pm-miga__giro[aria-pressed="true"] svg { rotate: 90deg; }
+@media (hover: hover) and (pointer: fine) { .parc .pm-miga__giro[aria-pressed="false"]:hover { background: var(--p-hover); } }
+
+/* Pista: aparece a los 2,6 s de entrar, se queda ~1 s y se va sola a los 4 s. La animación solo corre con
+   `.pm--sensor`, así se repite cada vez que se entra. */
+.parc .pm-pista { position: absolute; z-index: 7; top: calc(var(--p-s4) + 36px + var(--p-s3)); left: 50%; margin: 0; padding: 8px 14px; border-radius: var(--p-pildora); pointer-events: none; white-space: nowrap;
+  background: color-mix(in srgb, var(--p-tinta) 72%, transparent); color: var(--p-papel); font: 500 12px/1 var(--f-mono); letter-spacing: .01em;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); opacity: 0; translate: -50% 0; }
+.parc .pm--sensor .pm-pista { animation: pm-pista 1400ms var(--ease-out) 2600ms both; }
+@keyframes pm-pista { 0% { opacity: 0; translate: -50% -6px; } 21% { opacity: 1; translate: -50% 0; } 79% { opacity: 1; translate: -50% 0; } 100% { opacity: 0; translate: -50% 0; } }
+
+/* ---------------------------------------------------------------- ficha flotante: pie con «Ver desde dentro» y «Abrir la finca» */
+.parc .pm-card__pie { display: grid; grid-template-columns: auto 1fr; gap: var(--p-s2); }
+.parc .pm-card__pie:has(.pm-card__dentro[hidden]) { grid-template-columns: 1fr; } /* finca sin sensores: el enlace ocupa todo el pie */
+.parc .pm-card__dentro { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 40px; padding: 0 12px; border-radius: var(--p-r2); background: transparent; box-shadow: inset 0 0 0 1px var(--p-linea);
+  color: var(--p-tinta); font-weight: 560; font-size: 13px; white-space: nowrap;
+  transition: transform var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out); }
+.parc .pm-card__dentro[hidden] { display: none; }
+.parc .pm-card__dentro svg { flex: none; }
+.parc .pm-card__dentro:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .parc .pm-card__dentro:hover { background: var(--p-hover); } }
+.parc .pm-card__pie .pm-card__go { min-width: 0; }
+
+/* La etiqueta de la finca elegida mientras enseña sus sensores (el JS la sube sobre el corro): sombra más marcada
+   y sin tallo, porque ya no señala al suelo. */
+.parc .pm-tag.is-con-sensores .pm-tag__pill { box-shadow: 0 0 0 1px var(--p-anillo), 0 4px 8px rgba(18, 24, 26, .1), 0 18px 40px -10px rgba(18, 24, 26, .38), 0 36px 72px -24px rgba(18, 24, 26, .3); }
+.parc .pm-tag.is-con-sensores .pm-tag__tallo { opacity: 0; }
+
+/* ---------------------------------------------------------------- móvil: hoja a todo el ancho, sin minimapa */
+@media (max-width: 760px) {
+  /* por encima de la barra de pestañas de la app (--parc-tabs) y con scroll propio si no cabe */
+  .parc .pm-hoja { width: calc(100% - 16px); bottom: calc(var(--parc-tabs, 0px) + 8px); padding: var(--p-s3) var(--p-s4); max-height: calc(100svh - var(--parc-tabs, 0px) - 150px); overflow-y: auto; overscroll-behavior: contain; }
+  .parc .pm-hoja__in { grid-template-columns: minmax(0, 1fr); }
+  .parc .pm-hoja__mini { display: none; }
+  /* cabecera en dos filas: [estado] [en directo] con flechas y cerrar fijas arriba a la derecha (sin «N de M»), y el título debajo a todo el ancho */
+  .parc .pm-hoja__cab { position: relative; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--p-s2); row-gap: 8px; min-height: 32px; padding-right: 108px; }
+  .parc .pm-hoja__nav, .parc .pm-hoja__x { position: absolute; top: 0; }
+  .parc .pm-hoja__nav { right: 36px; }
+  .parc .pm-hoja__x { right: 0; }
+  .parc .pm-hoja__nav > span { display: none; }
+  .parc .pm-hoja__t { flex: 0 0 calc(100% + 108px); margin-right: -108px; font-size: 18px; }
+  .parc .pm-hoja__cifras { margin-top: var(--p-s3); }
+  .parc .pm-hoja__cifra { padding: 0 10px; }
+  .parc .pm-hoja__cifra b { font-size: 22px; }
+  .parc .pm-hoja__cifra small { margin-top: 5px; font-size: 11px; }
+  .parc .pm-hoja__graf { margin-top: 10px; }
+  .parc .pm-hoja__lienzo { height: 44px; }
+  .parc .pm-hoja__acc { margin-top: var(--p-s3); }
+  .parc .pm-hoja__btn { flex: 1 1 0; padding: 0 var(--p-s3); height: 40px; }
+  .parc .pm-miga { top: var(--p-s2); left: var(--p-s2); max-width: calc(100% - var(--p-s2) * 2); }
+  .parc .pm-miga__ruta { display: none; } /* la ruta no cabe: quedan «← Finca» y «Girar» */
+  .parc .pm-pista { top: calc(var(--p-s2) + 36px + var(--p-s2)); }
+  .parc .pm-card__pie { grid-template-columns: 1fr; }
+}
+
+/* ---------------------------------------------------------------- tema oscuro: solo donde los tokens no bastan */
+/* La sombra del suelo con tinta (clara en oscuro) saldría como un halo: aquí es una mancha negra */
+html.dark .parc .pm-sen__base { background: radial-gradient(closest-side, rgba(0, 0, 0, .55), transparent); }
+html.dark .parc .pm-sen__poste { opacity: .55; }
+
+/* ---------------------------------------------------------------- movimiento reducido: sin transiciones ni animaciones */
+@media (prefers-reduced-motion: reduce) {
+  .parc .pm-sen.is-nace .pm-sen__in,
+.parc .pm-hoja__in:has(.pm-hoja__estado--alerta) .pm-hoja__ult::after,
+.parc .pm-sen--alerta .pm-sen__cabeza::after,
+.parc .pm-hoja__in,
+.parc .pm-hoja__vivo::before,
+.parc .pm--sensor .pm-pista { animation: none; }
+  .parc .pm__cine,
+.parc .pm--sensor .pm__cine,
+.parc .pm-tag > *,
+.parc .pm__mandos,
+.parc .pm--sensor .pm__mandos,
+.parc .pm--sensor .pm__viaje,
+.parc .pm--sensor .pm__viaje.is-on,
+.parc .pm-sen__cabeza,
+.parc .pm-sen__poste,
+.parc .pm-sen__base,
+.parc .pm-sen__eti,
+.parc .pm-sen__v,
+.parc .pm-sen__n,
+.parc .pm-hoja,
+.parc .pm-hoja.is-on,
+.parc .pm-hoja__nav button,
+.parc .pm-hoja__x,
+.parc .pm-hoja__btn,
+.parc .pm-hoja__mini circle,
+.parc .pm-miga,
+.parc .pm-miga.is-on,
+.parc .pm-miga__volver,
+.parc .pm-miga__giro,
+.parc .pm-miga__giro svg,
+.parc .pm-card__dentro { transition: none; }
+  .parc .pm-sen:active .pm-sen__cabeza { --s: 1; }
+  .parc .pm-hoja__nav button:active,
+.parc .pm-hoja__x:active,
+.parc .pm-hoja__btn:active,
+.parc .pm-miga__volver:active,
+.parc .pm-miga__giro:active,
+.parc .pm-card__dentro:active { transform: none; }
+}

@@ -34,6 +34,24 @@ NOMBRES_TIPO: dict[str, str] = {
     "nivel_deposito": "Depósito",
 }
 
+def _zona(sensor: dict) -> str:
+    """El nombre que el agricultor le dio al sensor o a su sitio («Bancal 3», «Estación norte»); vacío si no hay."""
+    return (sensor.get("description") or "").strip()
+
+
+def _tipo_legible(sensor: dict) -> str:
+    """El tipo de sensor en claro («Humedad del suelo»), nunca su código («h001»)."""
+    tipo = sensor.get("type", "")
+    return NOMBRES_TIPO.get(tipo, tipo.replace("_", " ").capitalize() or "Sensor")
+
+
+def _el_sensor(sensor: dict) -> str:
+    """«el sensor de humedad del suelo (Bancal 3)»: cómo se nombra un sensor en una frase. El código (a001) no sale:
+    el agricultor no lo conoce; queda solo en el texto de ayuda (``title``) de los puntos de la ficha."""
+    zona = _zona(sensor)
+    return f"el sensor de {_tipo_legible(sensor).lower()}" + (f" ({zona})" if zona else "")
+
+
 # Foto de la tarjeta según el cultivo, mientras la BD no guarde una por parcela.
 # Son las imágenes del prototipo (assets/proto/img).
 FOTOS_CULTIVO: dict[str, str] = {
@@ -146,6 +164,12 @@ def _sensor_critico(snaps: list[dict]) -> dict | None:
         if s["sensor"].get("type") == "humedad_suelo" and s.get("last"):
             return s
     return next((s for s in snaps if s.get("last")), snaps[0])
+
+
+def _sensor_aviso(snaps: list[dict]) -> dict | None:
+    """El sensor del que habla :func:`accion`: el primero fuera de margen o, si no hay, el primero sin señal."""
+    return next((x for x in snaps if x.get("status") in ("LOW", "HIGH")), None) or \
+        next((x for x in snaps if x.get("status") == "offline"), None)
 
 
 def spark(valores: list[float], bajo: float | None = None, alto: float | None = None, hueco: bool = False) -> dict:
@@ -292,7 +316,8 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: b
     if fuera:
         s = fuera[0]
         sensor, last = s["sensor"], s.get("last") or {}
-        tipo, sitio = sensor.get("type", ""), sensor.get("description") or sensor.get("id", "")
+        tipo, zona = sensor.get("type", ""), _zona(sensor)
+        sitio = zona or "el suelo"  # «Regar Bancal 3» / «Regar el suelo»
         valor, unidad = last.get("value"), sensor.get("unit", "")
         if s["status"] == "LOW":
             limite = f"mínimo {_num(sensor.get('threshold_low'), unidad)}"
@@ -307,7 +332,7 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: b
                     "texto": f"El suelo está al {_num(valor, unidad)} ({limite}). Revisa el riego.", "tono": "alerta"}
         nombre = NOMBRES_TIPO.get(tipo, tipo)
         alto_bajo = "baja" if s["status"] == "LOW" else "alta"
-        return {"titulo": f"{nombre} {alto_bajo} en {sitio}",
+        return {"titulo": f"{nombre} {alto_bajo}" + (f" en {zona}" if zona else ""),
                 "texto": f"Marca {_num(valor, unidad)} ({limite}).", "tono": "alerta"}
     if sin_senal:
         s = sin_senal[0]
@@ -316,7 +341,7 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: b
         cuanto = hace(last.get("timestamp"), ahora).removeprefix("hace ")
         desde = f" desde hace {cuanto}" if last.get("timestamp") else ""
         return {"titulo": f"{nombre} sin señal",
-                "texto": f"El sensor {sensor.get('id', '')} no envía datos{desde}. Revísalo.",
+                "texto": f"{_el_sensor(sensor)[0].upper()}{_el_sensor(sensor)[1:]} no envía datos{desde}. Revísalo.",
                 "tono": "sin_senal"}
     if not snaps or all(not s.get("last") for s in snaps):
         return {"titulo": "Esperando datos", "texto": "Los sensores aún no han enviado lecturas.", "tono": "sin_datos"}
@@ -351,6 +376,115 @@ def marca_riego(riego: dict | None, snaps: list[dict], bloque: dict | None) -> d
     return no_regar if factores.get("soil_moisture_pct") is not None and hay_prevision else sin
 
 
+# ---------------------------------------------------------------------------------------- vista desde el sensor
+# Lo que enseña la ficha de abajo de la «vista desde el sensor» del mapa (mapa.jsx): las tres cifras grandes (la
+# lectura, el margen y desde cuándo está así) y la gráfica de las últimas 24 h con la franja del margen.
+SERIE_PUNTOS = 48  # puntos de la gráfica: las lecturas de 24 h se resumen en medias de media hora
+
+TEXTO_STATUS = {"LOW": "Por debajo del mínimo", "HIGH": "Por encima del máximo", "offline": "Sin señal", "ok": "En margen"}
+
+
+def _corto(texto_hace: str) -> str:
+    """«hace 42 min» → «42 min» (la etiqueta de debajo ya dice de qué es)."""
+    return texto_hace.removeprefix("hace ")
+
+
+def margen_sensor(bajo: float | None, alto: float | None, unidad: str) -> tuple[str, str]:
+    """La segunda cifra de la ficha y su etiqueta: «25–60 %» / «margen», «25 %» / «mínimo»…"""
+    if bajo is not None and alto is not None:
+        return f"{_num(bajo)}–{_num(alto, unidad)}", "margen"
+    if bajo is not None:
+        return _num(bajo, unidad), "mínimo"
+    if alto is not None:
+        return _num(alto, unidad), "máximo"
+    return "—", "sin margen"
+
+
+def fuera_desde(lecturas: list[dict] | None, bajo: float | None, alto: float | None) -> datetime | None:
+    """Cuándo empezó la racha de lecturas fuera de margen que sigue hasta ahora (None si la última está bien)."""
+    serie = sorted(
+        ((t, v) for r in lecturas or [] if (v := _valor(r)) is not None and (t := _fecha(r.get("timestamp")))),
+        key=lambda x: x[0],
+    )
+    inicio = None
+    for t, v in reversed(serie):
+        if (bajo is not None and v < bajo) or (alto is not None and v > alto):
+            inicio = t
+        else:
+            break
+    return inicio
+
+
+def _valor(r: dict) -> float | None:
+    """El valor numérico de una lectura; None si falta o no es un número."""
+    try:
+        return None if r.get("value") is None else float(r["value"])
+    except (TypeError, ValueError):
+        return None
+
+
+def _cubos_24h(lecturas: list[dict] | None, ahora: datetime) -> list[float | None] | None:
+    """Una media cada media hora de las últimas 24 h (None donde el sensor no habló). None si no hay ninguna lectura
+    utilizable dentro de la ventana."""
+    inicio = ahora - timedelta(hours=HORAS_TIRA)
+    paso = HORAS_TIRA * 3600 / SERIE_PUNTOS
+    cubos: list[list[float]] = [[] for _ in range(SERIE_PUNTOS)]
+    for r in lecturas or []:
+        t, v = _fecha(r.get("timestamp")), _valor(r)
+        if t is None or v is None or not (inicio <= t <= ahora):
+            continue
+        cubos[min(SERIE_PUNTOS - 1, int((t - inicio).total_seconds() // paso))].append(v)
+    if not any(cubos):
+        return None
+    return [round(sum(c) / len(c), 2) if c else None for c in cubos]
+
+
+def serie_sensor(lecturas: list[dict] | None, recientes: list[float] | None, ahora: datetime) -> list[float | None]:
+    """Valores de la gráfica, de antiguo a reciente. Con lecturas de 24 h: una media cada media hora (None donde el
+    sensor no habló, para que la línea se corte). Sin ellas (o sin ninguna dentro de las 24 h), las últimas lecturas
+    que da el panel."""
+    return _cubos_24h(lecturas, ahora) or [float(v) for v in recientes or [] if v is not None]
+
+
+def sensor_mapa(snap: dict, estado: str, lecturas: list[dict] | None, ahora: datetime) -> dict:
+    """Un sensor de la finca tal y como lo usan el mapa y la vista desde el sensor."""
+    sen, last = snap["sensor"], snap.get("last") or {}
+    unidad = sen.get("unit", "")
+    bajo, alto = sen.get("threshold_low"), sen.get("threshold_high")
+    margen, margen_lbl = margen_sensor(bajo, alto, unidad)
+    status = snap.get("status", "")
+    cubos = _cubos_24h(lecturas, ahora)
+    serie = cubos or [float(x) for x in snap.get("recent") or [] if x is not None]
+    # Tercera cifra: desde cuándo está así.
+    if estado == "alerta" and (t := fuera_desde(lecturas, bajo, alto)):
+        dura, dura_lbl = _corto(hace(t.isoformat(), ahora)), "fuera de margen"
+    elif estado == "sin_senal":
+        dura, dura_lbl = (_corto(hace(last.get("timestamp"), ahora)) if last else "—"), "sin enviar datos"
+    else:
+        dura, dura_lbl = (_corto(hace(last.get("timestamp"), ahora)) if last else "—"), "última lectura"
+    return {
+        "id": sen.get("id", ""),
+        "tipo": sen.get("type", ""),
+        "nombre": _tipo_legible(sen),
+        "zona": _zona(sen),
+        "lat": sen.get("latitude"),
+        "lon": sen.get("longitude"),
+        "valor": last.get("value"),
+        "valor_txt": _num(last.get("value"), unidad) if last else "—",
+        "unidad": unidad,
+        "bajo": bajo,
+        "alto": alto,
+        "estado": estado,
+        "estado_txt": TEXTO_STATUS.get(status, "Esperando datos"),
+        "margen": margen,
+        "margen_lbl": margen_lbl,
+        "dura": dura,
+        "dura_lbl": dura_lbl,
+        "serie": serie,
+        "serie_24h": cubos is not None,  # «Últimas 24 h» o «Últimas lecturas»
+    }
+
+
 # ---------------------------------------------------------------------------------------- finca
 def finca(
     parcela: dict, detalle: dict | None, panel: dict | None, riego: dict | None, ahora: datetime,
@@ -371,7 +505,9 @@ def finca(
         sen, last = s["sensor"], s.get("last") or {}
         nombre = NOMBRES_TIPO.get(sen.get("type", ""), sen.get("type", ""))
         valor = _num(last.get("value"), sen.get("unit", "")) if last else "sin datos"
-        puntos.append({"estado": e, "titulo": f"{sen.get('id', '')} · {nombre} · {valor}"})
+        # Texto de ayuda de cada punto: primero lo que entiende el agricultor; el código del sensor, al final.
+        zona = _zona(sen)
+        puntos.append({"estado": e, "titulo": " · ".join(t for t in (nombre, zona, valor, sen.get("id", "")) if t)})
 
     crit = {"nombre": "", "valor": "—", "alerta": False, "puntos": "", "umbral_y": -1, "hueco": "", "desde": ""}
     if critico:
@@ -394,20 +530,11 @@ def finca(
     deposito = ultimo("nivel_deposito")
     ultima = max((s["last"]["timestamp"] for s in snaps if s.get("last")), default=None, key=lambda t: _fecha(t) or ahora)
     boundary = (detalle or {}).get("boundary")
-    sensores_mapa = [
-        {
-            "id": s["sensor"].get("id", ""),
-            "tipo": s["sensor"].get("type", ""),
-            "lat": s["sensor"].get("latitude"),
-            "lon": s["sensor"].get("longitude"),
-            "valor": (s.get("last") or {}).get("value"),
-            "estado": e,
-        }
-        for s, e in zip(snaps, estados)
-    ]
+    sensores_mapa = [sensor_mapa(s, e, (lecturas or {}).get(s["sensor"].get("id", "")), ahora) for s, e in zip(snaps, estados)]
     lluvia_txt = lluvia((panel or {}).get("weather"), ahora)
     bloque = bloque_riego(riego, snaps, lluvia_txt, ahora) if parcela.get("is_active", True) else None
     hacer = accion(snaps, riego, ahora, con_bloque=bool(bloque and bloque["tipo"] == "regar"))
+    aviso = _sensor_aviso(snaps)
     tira = tira_24h([s["sensor"] for s in snaps], lecturas, ahora) if lecturas is not None else []
     hoy_riego = marca_riego(riego if parcela.get("is_active", True) else None, snaps, bloque)
     return {
@@ -443,6 +570,10 @@ def finca(
         "accion_titulo": hacer["titulo"],
         "accion_texto": hacer["texto"],
         "accion_tono": hacer["tono"],
+        # el sensor del aviso (el mismo que usa la acción): de qué tipo es y qué le pasa, para la guía
+        "aviso_tipo": (aviso or {}).get("sensor", {}).get("type", ""),
+        "aviso_estado": (aviso or {}).get("status", ""),
+        "aviso_zona": _zona((aviso or {}).get("sensor", {})),
         "humedad": ultimo("humedad_suelo"),
         "deposito": deposito,
         "deposito_txt": f"Depósito · {_num(deposito, '%')}" if deposito is not None else "",
@@ -568,10 +699,10 @@ def texto_sin_senal(n: int, total: int) -> str:
 
 # ---------------------------------------------------------------------------------------- 24 horas
 HORAS_TIRA = 24
-CERCA = 0.10  # «cerca del límite»: a menos de un 10 % del rango del umbral
+CERCA = 0.10  # «cerca del margen»: a menos de un 10 % del rango del umbral
 TEXTO_HORA = {
     "ok": "en margen",
-    "cerca": "cerca del límite",
+    "cerca": "cerca del margen",
     "alerta": "fuera de margen",
     "sin_senal": "algún sensor callado",
     "sin_datos": "sin lecturas",
@@ -645,19 +776,20 @@ def tira_24h(sensores: list[dict], lecturas: dict[str, list[dict]], ahora: datet
 def _tarea_texto(tipo_alerta: str, sensor: dict, riego: dict | None) -> tuple[str, str]:
     """(qué hacer, cuándo) para una alerta abierta."""
     tipo = sensor.get("type", "")
-    sitio = sensor.get("description") or sensor.get("id", "")
+    zona = _zona(sensor)
+    sitio = zona or "el suelo"
     if tipo_alerta == "OFFLINE":
-        return f"Revisar el sensor {sensor.get('id', '')} ({sitio})", "hoy: no envía datos"
+        return f"Revisar {_el_sensor(sensor)}", "hoy: no envía datos"
     if tipo == "humedad_suelo" and tipo_alerta == "LOW":
         if riego and riego.get("action") == "irrigate" and riego.get("summary"):
             return f"Regar {sitio}", riego["summary"]
         return f"Regar {sitio}", "hoy: el suelo está por debajo del mínimo"
     if tipo == "humedad_suelo":
-        return f"Revisar si hay encharcamiento en {sitio}", "hoy: el suelo está por encima del máximo"
+        return f"Revisar si hay encharcamiento en {zona or 'el suelo'}", "hoy: el suelo está por encima del máximo"
     if tipo == "nivel_deposito" and tipo_alerta == "LOW":
-        return f"Rellenar {sitio}", "hoy: el depósito está bajo"
+        return f"Rellenar {zona or 'el depósito'}", "hoy: el depósito está bajo"
     nombre = NOMBRES_TIPO.get(tipo, tipo).lower()
-    return f"Vigilar la {nombre} en {sitio}", "hoy: " + ("por debajo del mínimo" if tipo_alerta == "LOW" else "por encima del máximo")
+    return f"Vigilar la {nombre}" + (f" en {zona}" if zona else ""), "hoy: " + ("por debajo del mínimo" if tipo_alerta == "LOW" else "por encima del máximo")
 
 
 def _categoria(a: dict, sensor: dict) -> str:
@@ -743,3 +875,198 @@ def texto_pastilla(tareas_: list[dict]) -> str:
     if len(pendientes) == len(tareas_):
         return f"{_plural(len(tareas_), 'tarea', 'tareas')} · {avisos}"
     return f"{len(pendientes)} de {len(tareas_)} por hacer · {avisos}"
+
+
+# ---------------------------------------------------------------------------------------- guía de Demetreo
+# «Demetreo, enséñame los avisos»: la mascota recorre una a una las fincas con algún aviso, de la más urgente a la
+# menos, y en cada una cuenta qué pasa y qué hacer con los datos de su tarjeta. Al final, un paso de cierre.
+ANIMO_GUIA = {"alerta": "alerta", "sin_senal": "perdido"}  # cara de Demetreo (mascota.js); el cierre, «ok»
+
+
+# Lo que la guía añade a la ficha: por qué importa el aviso y qué hacer, paso a paso, según el tipo de sensor y lo
+# que le pasa (LOW: por debajo del margen, HIGH: por encima, offline: sin señal). {cultivo} y {sitio} se rellenan
+# con los de la finca. Son consejos generales de campo, no un diagnóstico: el técnico manda.
+CONSEJOS: dict[tuple[str, str], dict[str, Any]] = {
+    ("humedad_suelo", "LOW"): {
+        "porque": "Con el suelo seco, el {cultivo} deja de crecer y, si además hace calor, puede tirar flor y fruto.",
+        "pasos": ["Comprueba que el goteo de {sitio} riega: goteros, filtro y presión.",
+                  "Riega hoy, mejor a primera hora o al atardecer.",
+                  "Vuelve a mirar el sensor en un par de horas."],
+    },
+    ("humedad_suelo", "HIGH"): {
+        "porque": "Con el suelo encharcado las raíces se ahogan y aparecen hongos; el aguacate lo sufre mucho.",
+        "pasos": ["Para o retrasa el próximo riego.",
+                  "Busca una fuga o un gotero que se haya quedado abierto en {sitio}.",
+                  "Mira que el agua drena y no se queda en charcos."],
+    },
+    ("temperatura", "HIGH"): {
+        "porque": "Con tanto calor el {cultivo} pierde agua muy rápido y la fruta se puede quemar.",
+        "pasos": ["Si es invernadero, abre la ventilación o pon el sombreo.",
+                  "Asegúrate de que el riego llega: el calor seca antes el suelo.",
+                  "Deja podas y tratamientos para cuando refresque."],
+    },
+    ("temperatura", "LOW"): {
+        "porque": "El frío frena el {cultivo} y, cerca de 0 °C, puede helar brotes y fruta.",
+        "pasos": ["Si puede helar, riega antes de la noche: el suelo húmedo guarda el calor.",
+                  "Cierra el invernadero o cubre las plantas jóvenes.",
+                  "Vigila la temperatura de madrugada."],
+    },
+    ("humedad_ambiente", "HIGH"): {
+        "porque": "Con tanta humedad en el aire salen hongos en hojas y fruta.",
+        "pasos": ["Ventila: abre las ventanas si es invernadero.",
+                  "No riegues por aspersión hasta que baje.",
+                  "Revisa hojas y frutos por si salen manchas."],
+    },
+    ("humedad_ambiente", "LOW"): {
+        "porque": "Con el aire tan seco el {cultivo} transpira de más y se estresa aunque el suelo esté bien.",
+        "pasos": ["Comprueba que el suelo tiene agua suficiente.",
+                  "En invernadero, sombrea en las horas centrales."],
+    },
+    ("luminosidad", "LOW"): {
+        "porque": "Con poca luz la planta hace menos fotosíntesis y crece menos.",
+        "pasos": ["Si es invernadero, limpia la cubierta o quita el sombreo.",
+                  "Si es un día nublado, no hace falta hacer nada: vigílalo unos días."],
+    },
+    ("luminosidad", "HIGH"): {
+        "porque": "Tanta luz directa puede quemar hojas y fruta.",
+        "pasos": ["Pon malla de sombreo en las horas centrales.",
+                  "Asegúrate de que el riego llega."],
+    },
+    ("nivel_deposito", "LOW"): {
+        "porque": "Si el depósito se vacía, el riego se para sin avisar.",
+        "pasos": ["Rellena el depósito o abre la toma de agua.",
+                  "Comprueba que la bomba no se ha quedado en seco."],
+    },
+    ("nivel_deposito", "HIGH"): {
+        "porque": "El depósito está casi lleno y puede rebosar.",
+        "pasos": ["Cierra la entrada de agua.",
+                  "Revisa la boya o el sensor de nivel."],
+    },
+}
+CONSEJO_SIN_SENAL: dict[str, Any] = {
+    "porque": "Mientras {el_sensor} no envíe datos no sabrás si {lo_que_mide} está bien; el resto de la finca sigue vigilado.",
+    "pasos": ["Mira si tiene batería y la luz encendida.",
+              "Comprueba que no se ha soltado ni lo tapan tierra, agua o ramas.",
+              "Si en una hora sigue sin enviar, avisa al técnico."],
+}
+
+
+def consejo(f: dict) -> dict[str, Any]:
+    """Por qué importa el aviso de la finca y qué hacer (``porque`` y ``pasos``); vacío si no hay aviso."""
+    tipo, estado = f.get("aviso_tipo", ""), f.get("aviso_estado", "")
+    cultivo = f.get("cultivo") or "cultivo"
+    sitio = f.get("aviso_zona") or "la finca"
+    if estado == "offline":
+        sensor = {"type": tipo, "description": f.get("aviso_zona", "")}
+        base, datos = CONSEJO_SIN_SENAL, {"el_sensor": _el_sensor(sensor),
+                                         "lo_que_mide": f"la {NOMBRES_TIPO.get(tipo, 'medida').lower()}"}
+    else:
+        base, datos = CONSEJOS.get((tipo, estado)), {}
+        if not base:
+            return {"porque": "", "pasos": []}
+    datos.update(cultivo=cultivo, sitio=sitio)
+    pasos = list(base["pasos"])
+    if (tipo, estado) == ("humedad_suelo", "LOW") and f.get("riego_tipo") == "regar" and f.get("riego_txt"):
+        pasos[1] = f["riego_txt"]  # con orden de riego de la API, sus litros y su hora en vez del consejo general
+    return {"porque": base["porque"].format(**datos), "pasos": [p.format(**datos) for p in pasos]}
+
+
+def pendientes(f: dict) -> list[int]:
+    """Los ids de las alertas de «Hoy toca» de la finca que aún no están tachadas."""
+    return [a["id"] for t in f.get("tareas", []) for a in t["alertas"] if not a["hecha"]]
+
+
+def fincas_guia(fincas: list[dict]) -> list[int]:
+    """Los ids de las fincas que enseña la guía: activas, fuera de margen o sin señal, por urgencia."""
+    return [f["id"] for f in ordenar(fincas) if f["activa"] and f["estado"] in ANIMO_GUIA]
+
+
+def burbuja_guia(fincas: list[dict]) -> dict[str, Any]:
+    """La burbuja de Demetreo sobre la franja de 24 h, que invita a empezar la guía.
+
+    ``hay`` es falso si no hay avisos (no se pinta). ``nombre`` y ``titulo`` son de la finca más urgente;
+    ``boton``, el texto del botón según cuántas fincas hay que mirar.
+    """
+    ids = fincas_guia(fincas)
+    if not ids:
+        return {"hay": False, "nombre": "", "titulo": "", "boton": ""}
+    f = next(x for x in fincas if x["id"] == ids[0])
+    n = len(ids)
+    return {
+        "hay": True,
+        "nombre": f["nombre"],
+        "titulo": f["accion_titulo"],
+        "boton": "Enséñamelo" if n == 1 else f"Enséñame las {n}",
+    }
+
+
+def _ademas(f: dict) -> str:
+    """«Además, 2 sensores más fuera de margen y 1 sin señal.»: lo que no cabe en la frase principal."""
+    partes = []
+    if f["n_fuera"] > 1:
+        partes.append(f"{_plural(f['n_fuera'] - 1, 'sensor más', 'sensores más')} fuera de margen")
+    if f["estado"] == "alerta" and f["n_sin_senal"]:
+        partes.append(f"{f['n_sin_senal']} sin señal")
+    elif f["estado"] == "sin_senal" and f["n_sin_senal"] > 1:
+        partes.append(f"{_plural(f['n_sin_senal'] - 1, 'sensor más', 'sensores más')} sin señal")
+    return f"Además, {' y '.join(partes)}." if partes else ""
+
+
+def paso_guia(
+    fincas: list[dict], ids: list[int], paso: int, hechas: list[int] | None = None, puede_marcar: bool = False,
+) -> dict[str, Any]:
+    """Lo que dice Demetreo en el paso ``paso`` de la guía (``ids``: las fincas de :func:`fincas_guia`).
+
+    Los pasos ``0 … len(ids) - 1`` son las fincas; ``len(ids)`` es el cierre. Los datos se leen de las tarjetas
+    actuales, así que si una finca vuelve al margen durante la guía, Demetreo lo dice. ``hechas``: las fincas que ya
+    se dieron por hechas en esta guía. Claves: ``id`` (0 en el cierre), ``animo``, ``etiqueta`` («Aviso 1 de 3 ·
+    Fuera de margen»), ``nombre``, ``titulo``, ``texto``, ``porque``, ``pasos``, ``riego``, ``ademas``, ``puntos``
+    (uno por paso, con ``activo`` y ``hecha``), ``primero``, ``cierre``, ``total``, ``puede_hecho`` (hay tareas que
+    tachar y el usuario puede) y ``hecha`` (esta finca ya se dio por hecha).
+    """
+    hechas = hechas or []
+    total = len(ids)
+    paso = max(0, min(paso, total))
+    puntos = [{"activo": i == paso, "hecha": i < total and ids[i] in hechas} for i in range(total + 1)] if total else []
+    base = {"id": 0, "riego": "", "ademas": "", "porque": "", "pasos": [], "puntos": puntos, "primero": paso == 0,
+            "total": total, "puede_hecho": False, "hecha": False}
+    por_id = {f["id"]: f for f in fincas}
+    if paso == total:
+        if not total:
+            return {**base, "animo": "ok", "etiqueta": "Guía", "nombre": "Hoy todo está en margen 🌱",
+                    "titulo": "", "texto": "No hay ninguna finca con avisos. Vuelve cuando quieras.", "cierre": True}
+        n = len([i for i in ids if i in hechas])
+        if n == total:
+            texto = ("Has resuelto el aviso de hoy." if total == 1 else f"Has resuelto los {total} avisos de hoy.") + \
+                " Si vuelve a pasar algo, te aviso."
+            nombre = "¡Todo hecho!"
+        elif n:
+            texto = f"Has resuelto {n} de {total} avisos de hoy. Lo que queda está en «Hoy toca»."
+            nombre = "Eso es todo por ahora"
+        else:
+            vistas = "la finca" if total == 1 else f"las {total} fincas"
+            texto = f"Ya has visto {vistas} con avisos. Cuando lo arregles, márcalo en «Hoy toca»."
+            nombre = "Eso es todo por ahora"
+        return {**base, "animo": "ok", "etiqueta": "Fin de la guía", "nombre": nombre, "titulo": "", "cierre": True,
+                "texto": texto}
+    f = por_id.get(ids[paso])
+    etiqueta = f"Aviso {paso + 1} de {total}"
+    if not f:  # se ha dado de baja o ya no se ve: Demetreo no se inventa nada
+        return {**base, "animo": "perdido", "etiqueta": etiqueta, "nombre": "Esta finca ya no está",
+                "titulo": "", "texto": "Pasa a la siguiente.", "cierre": False}
+    return {
+        **base,
+        "id": f["id"],
+        "animo": ANIMO_GUIA.get(f["estado"], "ok"),
+        "etiqueta": f"{etiqueta} · {f['estado_txt']}",
+        "nombre": f["nombre"],
+        "titulo": f["accion_titulo"].rstrip("."),
+        "texto": f["accion_texto"],
+        # el riego va como paso de «qué hacer» cuando falta agua; si no, en su línea aparte
+        "riego": f["riego_txt"] if f.get("riego_tipo") == "regar" and f.get("aviso_tipo") != "humedad_suelo" else "",
+        "ademas": _ademas(f),
+        **consejo(f),
+        "puede_hecho": puede_marcar and bool(pendientes(f)) and f["id"] not in hechas,
+        "hecha": f["id"] in hechas,
+        "cierre": False,
+    }
