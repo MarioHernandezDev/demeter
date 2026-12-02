@@ -42,6 +42,10 @@ class Gemelo3D(rx.Component):
     on_alturas: rx.EventHandler[lambda datos: [datos]]
     on_resumen: rx.EventHandler[lambda datos: [datos]]
     on_caducada: rx.EventHandler[lambda: []]  # la API respondió 401
+    # «Editar finca» (fase 3 del editor de fincas): tocar el terreno avisa con {lon, lat} en vez de elegir bancal
+    on_suelo: rx.EventHandler[lambda datos: [datos]]
+    colocar: Var[bool]  # cursor de colocar
+    marca: Var[list]  # [lon, lat] del elemento elegido (anillo amarillo); vacío = ninguno
 
 
 gemelo3d = Gemelo3D.create

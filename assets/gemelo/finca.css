@@ -1,0 +1,14 @@
+/* «Editar finca» (editor de fincas, fase 3): lo propio de /parcelas/finca sobre la maqueta de nueva.css */
+.g3--colocar .g3__lienzo { cursor: crosshair; }
+.ef-panel { display: flex; flex-direction: column; }
+.ef-panel .pn-panel__cuerpo { flex: 1; overflow-y: auto; }
+.ef-grupo h3 { font-size: 13px; font-weight: 600; margin: 6px 0 8px; }
+.ef-tarjetas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ef-tarjeta { text-transform: none; }
+.ef-tarjeta[aria-pressed="true"] { border-color: var(--p-verde); box-shadow: 0 0 0 2px var(--p-verde); }
+.ef-elegido { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px;
+  border: 1px solid #ffd84a; background: color-mix(in srgb, #ffd84a 12%, transparent); }
+.ef-elegido__botones { display: flex; flex-wrap: wrap; gap: 6px; }
+.ef-fallo { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+/* Hueco del chatbot de Demetreo (abajo a la derecha): Guardar no queda debajo */
+.ef-pie { padding-right: 88px; }

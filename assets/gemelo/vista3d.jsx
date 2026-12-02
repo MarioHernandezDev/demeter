@@ -16,6 +16,8 @@
 //    onSensor(id). No se tocan cotas.
 //  · Objetos de la finca (fase 6, modelos3d.js): árboles, invernaderos, tuberías y postes de sensores sobre
 //    la cota del terreno. `objetos` los manda el editor; sin él se piden los guardados (GET …/elementos).
+//  · Con onSuelo («Editar finca», fase 3 del editor de fincas): tocar el terreno avisa con onSuelo({lon, lat})
+//    en vez de elegir un bancal. `colocar` pone el cursor de colocar y `marca` [lon, lat] señala el elegido.
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -50,6 +52,18 @@ function aUtm(lon, lat, epsg) {
   return [x, y];
 }
 
+// UTM → [lon, lat]: se itera aUtm (Newton con la escala local), centímetros en 4 pasadas.
+function deUtm(x, y, epsg) {
+  const huso = epsg > 25800 && epsg < 25861 ? epsg - 25800 : 30;
+  let lon = (huso - 1) * 6 - 180 + 3, lat = y / 110574;
+  for (let i = 0; i < 6; i++) {
+    const [ex, ey] = aUtm(lon, lat, epsg);
+    lat += (y - ey) / 110574;
+    lon += (x - ex) / (111320 * Math.cos((lat * Math.PI) / 180));
+  }
+  return [lon, lat];
+}
+
 const fmt = (x, d = 2) => Number(x).toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtArea = (m2) => (m2 >= 10000 ? `${fmt(m2 / 10000, 2)} ha` : `${Math.round(m2).toLocaleString("es-ES")} m²`);
 
@@ -57,6 +71,7 @@ export function Gemelo3D({
   api = "", token = "", parcela = 0, version = 0, modo = "editor", capa = "color", sensores = [], sel: sensorSel = "",
   objetos = null, // elementos [lon, lat] (árboles, invernaderos, tuberías); null = los guardados en la API
   onAlturas, onResumen, onCaducada, onSensor,
+  onSuelo = null, colocar = false, marca = null, // «Editar finca»: tocar el terreno, cursor de colocar y marca del elegido
 }) {
   const panel = modo === "panel";
   const caja = useRef(null);
@@ -72,7 +87,7 @@ export function Gemelo3D({
   const sens = useRef([]);
   sens.current = sensores || [];
   const cb = useRef({});
-  cb.current = { onAlturas, onResumen, onCaducada, onSensor };
+  cb.current = { onAlturas, onResumen, onCaducada, onSensor, onSuelo };
 
   // ---- escena three.js (una vez)
   useEffect(() => {
@@ -354,9 +369,20 @@ export function Gemelo3D({
       p.position.set(...aEscena(s.lon, s.lat));
       grupo.add(p);
     }
+    if (marca && marca.length === 2) {
+      const anillo = new THREE.Mesh(
+        new THREE.RingGeometry(1.6, 2.2, 40),
+        new THREE.MeshBasicMaterial({ color: 0xffd84a, side: THREE.DoubleSide, depthTest: false, transparent: true }),
+      );
+      anillo.rotation.x = -Math.PI / 2;
+      anillo.renderOrder = 10;
+      const [x, y, z] = aEscena(marca[0], marca[1]);
+      anillo.position.set(x, y + 0.15, z);
+      grupo.add(anillo);
+    }
     t.scene.add(grupo);
     return () => { t.scene.remove(grupo); modelos.liberar(grupo); };
-  }, [claveObjetos, estado, exag]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [claveObjetos, estado, exag, JSON.stringify(marca)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- capa del panel: color real (ortofoto) o blanco y negro
   useEffect(() => {
@@ -385,8 +411,15 @@ export function Gemelo3D({
       const r = el.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), t.camera);
       const hit = ray.intersectObject(t.mesh)[0];
-      if (!hit) { setSel(-1); return; }
       const ancho = (d.nx - 1) * d.res, alto = (d.ny - 1) * d.res;
+      if (cb.current.onSuelo) {
+        if (!hit) return;
+        const e = d.x0 + hit.point.x + ancho / 2, n = d.y1 - (hit.point.z + alto / 2);
+        const [lon, lat] = deUtm(e, n, d.epsg);
+        cb.current.onSuelo({ lon: Math.round(lon * 1e7) / 1e7, lat: Math.round(lat * 1e7) / 1e7 });
+        return;
+      }
+      if (!hit) { setSel(-1); return; }
       const c = Math.round((hit.point.x + ancho / 2) / d.res), f = Math.round((hit.point.z + alto / 2) / d.res);
       const e2 = c >= 0 && f >= 0 && c < d.nx && f < d.ny ? d.et[f * d.nx + c] : -1;
       setSel(e2 >= 0 ? e2 : -1);
@@ -485,7 +518,7 @@ export function Gemelo3D({
   }
 
   return (
-    <div className="g3">
+    <div className={colocar ? "g3 g3--colocar" : "g3"}>
       <div ref={caja} className="g3__lienzo" role="img" aria-label="Gemelo digital de la parcela en 3D" />
       {estado === "cargando" ? (
         <div className="g3__aviso" role="status"><span className="em-girando" aria-hidden="true" /><b>Levantando el gemelo…</b><small>Relieve e imagen del IGN</small></div>
@@ -513,7 +546,7 @@ export function Gemelo3D({
               {elegido.manual ? <button type="button" className="em-pop__btn" onClick={automatica}>Automática</button> : null}
             </div>
           ) : null}
-          <p className="em-ayuda g3__ayuda">Arrastra para girar · rueda o pellizco para acercar · toca un bancal para cambiar su cota</p>
+          {onSuelo ? null : <p className="em-ayuda g3__ayuda">Arrastra para girar · rueda o pellizco para acercar · toca un bancal para cambiar su cota</p>}
         </>
       ) : null}
     </div>
