@@ -6,6 +6,7 @@ Cuatro bloques, de lo más urgente a lo más «de oficina»:
 2. **Próximas 24 h**: la predicción de cada sensor con su banda y el aviso de si saldrá de margen.
 3. **Sensores**: cuánto de la finca vigilan los de suelo y cuántos harían falta (idea #57).
 4. **Economía**: ingresos, gastos (con el agua aparte) y saldo por periodo; apuntar movimientos.
+5. **Pregúntale a Demetreo**: chatbot de árbol de decisiones (``components/chatbot.py``).
 
 Arriba, «Descargar lecturas» baja todas las lecturas de la semana en CSV o para Excel (#8).
 Estilos: ``assets/app/insights.css`` sobre ``parcela.css``. Lógica: ``InsightsState``.
@@ -14,6 +15,7 @@ Estilos: ``assets/app/insights.css`` sobre ``parcela.css``. Lógica: ``InsightsS
 import reflex as rx
 
 from demeter.components import prototipo
+from demeter.components.chatbot import chatbot
 from demeter.components.layout import layout
 from demeter.state.auth import AuthState
 from demeter.state.insights_state import InsightsState as S
@@ -265,7 +267,7 @@ def _contenido() -> rx.Component:
         rx.cond(
             S.cargando,
             rx.el.p("Calculando…", class_name="dt-vacio__txt", role="status"),
-            rx.cond(S.pid > 0, rx.fragment(_riego(), _prediccion(), _cobertura(), _economia())),
+            rx.cond(S.pid > 0, rx.fragment(_riego(), _prediccion(), _cobertura(), _economia(), chatbot())),
         ),
     )
 

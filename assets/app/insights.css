@@ -75,3 +75,17 @@
   .in-factores { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .in * { transition: none !important; } }
+
+/* ---- «Pregúntale a Demetreo» (chatbot de árbol de decisiones) */
+.dm-chat { display: grid; gap: 14px; padding: 18px; }
+.dm-chat__log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column-reverse; gap: 10px; max-height: 420px; overflow-y: auto; }
+.dm-chat__b { max-width: min(560px, 88%); padding: 12px 14px; border-radius: 18px; line-height: 1.45; display: grid; gap: 8px; }
+.dm-chat__b p { margin: 0; }
+.dm-chat__b--demetreo { align-self: flex-start; background: var(--dm-papel-2); border-bottom-left-radius: 6px; }
+.dm-chat__b--demetreo[data-animo="alerta"] { border-left: 3px solid var(--dm-acento); }
+.dm-chat__b--demetreo[data-animo="perdido"] { border-left: 3px solid var(--dm-sin-senal); }
+.dm-chat__b--tu { align-self: flex-end; background: var(--dm-tinta); color: var(--dm-papel-2); border-bottom-right-radius: 6px; }
+.dm-chat__pasos { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
+.dm-chat__enlace { font-weight: 600; color: inherit; }
+.dm-chat__pensando { margin: 0; font-size: 13px; color: var(--dm-tinta-suave); }
+.dm-chat__opciones { display: flex; flex-wrap: wrap; gap: 8px; }
