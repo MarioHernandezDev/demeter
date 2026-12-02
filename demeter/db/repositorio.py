@@ -13,6 +13,7 @@ El contrato (qué funciones hay, qué reciben y qué devuelven) está en
 """
 
 import math
+from collections.abc import Iterable
 from datetime import datetime, timezone
 
 from sqlalchemy import and_, func, or_, update
@@ -291,6 +292,77 @@ def _insert_reading(session: Session, sensor_id: str, when: datetime, value: flo
         .execution_options(synchronize_session="fetch")
     )
     return True
+
+
+def save_readings_bulk(
+    lecturas: Iterable[tuple[str, datetime, float]], chunk_size: int = 20_000
+) -> int:
+    """Carga MASIVA de lecturas ``(sensor_id, hora, valor)``. Devuelve cuántas se guardaron.
+
+    Es para el histórico de la demo (``python -m simulator.historico``): unas 600.000 lecturas en
+    unos segundos. ``save_reading`` guarda de una en una, y para 30 días de 14 sensores eso, o las
+    600 llamadas a ``POST /data/batch``, sería muchísimo más lento.
+
+    - **Sin alertas**: es historia, no lo que pasa ahora. No pasa por el motor de alertas.
+    - **Todo o nada**: una sola transacción. Si falla algo, no se guarda NADA de lo anterior.
+    - Sensor inexistente: ``NotFoundError``. Valor no finito (``NaN``, ``inf``): ``ValueError``.
+    - Las repetidas (mismo sensor y misma hora) se ignoran y no cuentan en el resultado, igual que
+      en ``save_reading``. Por eso se puede repetir la carga sin duplicar nada.
+    - ``sensors.last_seen_at`` solo AVANZA, como en ``save_reading``. Importa: sin esto, un sensor
+      con 30 días de lecturas aparecería «sin señal», porque la última vez que se vio seguiría
+      vacía.
+    - ``lecturas`` puede ser un generador: se consume por trozos de ``chunk_size`` y no se carga
+      entera en memoria.
+    """
+    if chunk_size < 1:
+        raise ValueError("chunk_size tiene que ser al menos 1")
+    guardadas = 0
+    ultima: dict[str, datetime] = {}  # sensor -> su lectura más reciente de esta carga
+    trozo: list[dict] = []
+
+    with conexion.open_session() as session:
+        conocidos = set(session.exec(select(Sensor.id)).all())
+
+        def volcar() -> int:
+            if not trozo:
+                return 0
+            # Una sola instrucción repetida para todo el trozo. ``on_conflict_do_nothing`` salta
+            # las repetidas (índice único ``uq_sensor_data_sensor_recorded``) sin lanzar error.
+            # Se ejecuta por ``session.connection()`` y no por ``session.exec``: con una lista de
+            # filas, ``exec`` toma el camino de inserción masiva del ORM, cuyo resultado no dice
+            # cuántas filas entraron de verdad; esta vía sí (``rowcount``) y es igual de rápida.
+            insertadas = session.connection().execute(
+                sqlite_insert(SensorData).on_conflict_do_nothing(
+                    index_elements=["sensor_id", "recorded_at"]
+                ),
+                trozo,
+            ).rowcount
+            trozo.clear()
+            return insertadas
+
+        for sensor_id, hora, valor in lecturas:
+            if sensor_id not in conocidos:
+                raise NotFoundError(f"El sensor {sensor_id!r} no existe")
+            if not math.isfinite(valor):
+                raise ValueError(f"Valor no válido para una lectura: {valor!r}")
+            cuando = _as_utc(hora)
+            trozo.append({"sensor_id": sensor_id, "recorded_at": cuando, "value": valor})
+            if sensor_id not in ultima or cuando > ultima[sensor_id]:
+                ultima[sensor_id] = cuando
+            if len(trozo) >= chunk_size:
+                guardadas += volcar()
+        guardadas += volcar()
+
+        # «Visto por última vez»: solo hacia delante, y una instrucción por sensor (no por lectura).
+        for sensor_id, cuando in ultima.items():
+            session.exec(
+                update(Sensor)
+                .where(Sensor.id == sensor_id)
+                .where(or_(Sensor.last_seen_at.is_(None), Sensor.last_seen_at < cuando))
+                .values(last_seen_at=cuando)
+            )
+        session.commit()
+    return guardadas
 
 
 def readings(

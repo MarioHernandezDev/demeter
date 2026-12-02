@@ -2140,3 +2140,131 @@ def test_la_base_de_datos_impide_subir_el_rol_dejando_la_solicitud(db):
         with conexion.open_session() as session:
             session.get(User, ana.id).role = "tecnico"
             session.commit()
+
+
+# ---------------------------------------------------------------------------------------
+# save_readings_bulk (carga masiva del histórico de la demo, issue #16)
+# ---------------------------------------------------------------------------------------
+
+
+def _bulk(n: int, sensor: str = "t001", start: int = 0):
+    """``n`` lecturas de un sensor, una por minuto, como las generaría el histórico."""
+    return [(sensor, at(start + i), 20.0 + i) for i in range(n)]
+
+
+def test_bulk_guarda_todas_y_dice_cuantas(db):
+    assert repositorio.save_readings_bulk(_bulk(5)) == 5
+    assert [(r.sensor_id, r.value) for r in _rows(db)] == [("t001", 20.0 + i) for i in range(5)]
+
+
+def test_bulk_sin_lecturas_devuelve_cero(db):
+    assert repositorio.save_readings_bulk([]) == 0
+    assert _rows(db) == []
+
+
+def test_bulk_admite_un_generador_y_varios_sensores(db):
+    generador = (lectura for sensor in ("t001", "h001") for lectura in _bulk(3, sensor))
+    assert repositorio.save_readings_bulk(generador) == 6
+    assert len(_rows(db)) == 6
+
+
+@pytest.mark.parametrize("trozo", [1, 2, 3, 7, 10, 11, 1000])
+def test_bulk_da_igual_el_tamano_del_trozo(db, trozo):
+    # Las lecturas que caen justo en el límite de un trozo no se pierden ni se repiten.
+    assert repositorio.save_readings_bulk(_bulk(10), chunk_size=trozo) == 10
+    assert len(_rows(db)) == 10
+
+
+def test_bulk_rechaza_un_tamano_de_trozo_imposible(db):
+    with pytest.raises(ValueError):
+        repositorio.save_readings_bulk(_bulk(3), chunk_size=0)
+    assert _rows(db) == []
+
+
+def test_bulk_las_repetidas_se_ignoran_y_no_cuentan(db):
+    repositorio.save_reading("t001", at(0), 99.0)  # ya estaba
+    lecturas = _bulk(3) + [("t001", at(1), 5.0)]  # y una repetida dentro de la propia carga
+    assert repositorio.save_readings_bulk(lecturas, chunk_size=2) == 2  # solo at(1) y at(2)
+    valores = {r.recorded_at.replace(tzinfo=timezone.utc): r.value for r in _rows(db)}
+    assert valores[at(0)] == 99.0 and valores[at(1)] == 21.0  # se conserva la primera
+
+
+def test_bulk_repetir_la_carga_no_duplica_nada(db):
+    repositorio.save_readings_bulk(_bulk(5))
+    assert repositorio.save_readings_bulk(_bulk(5)) == 0
+    assert len(_rows(db)) == 5
+
+
+def test_bulk_un_sensor_inexistente_no_guarda_nada_ni_de_los_anteriores(db):
+    lecturas = _bulk(4) + [("zzz", at(9), 1.0)]
+    with pytest.raises(repositorio.NotFoundError):
+        repositorio.save_readings_bulk(lecturas, chunk_size=2)  # los 4 primeros ya iban por la BD
+    assert _rows(db) == [] and _last_seen(db, "t001") is None
+
+
+@pytest.mark.parametrize("malo", [float("nan"), float("inf"), float("-inf")])
+def test_bulk_un_valor_no_finito_no_guarda_nada(db, malo):
+    lecturas = _bulk(4) + [("t001", at(9), malo)]
+    with pytest.raises(ValueError):
+        repositorio.save_readings_bulk(lecturas, chunk_size=2)
+    assert _rows(db) == [] and _last_seen(db, "t001") is None
+
+
+def test_bulk_fija_last_seen_at_en_la_ultima_lectura_de_cada_sensor(db):
+    # Sin esto, un sensor con 30 días de lecturas aparecería «sin señal».
+    repositorio.save_readings_bulk(_bulk(5, "t001") + _bulk(3, "h001", start=10))
+    assert _last_seen(db, "t001") == at(4) and _last_seen(db, "h001") == at(12)
+    assert _last_seen(db, "t003") is None  # un sensor sin lecturas no se toca
+
+
+def test_bulk_last_seen_at_no_retrocede(db):
+    repositorio.save_reading("t001", at(100), 20.0)
+    repositorio.save_readings_bulk(_bulk(5))  # historia anterior a lo que ya hay
+    assert _last_seen(db, "t001") == at(100)
+
+
+def test_bulk_no_depende_del_orden_de_las_lecturas(db):
+    repositorio.save_readings_bulk(list(reversed(_bulk(5))))
+    assert _last_seen(db, "t001") == at(4)
+
+
+def test_bulk_acepta_sensores_desactivados(db):
+    assert repositorio.save_readings_bulk(_bulk(2, "a001")) == 2  # a001 está dado de baja
+
+
+def test_bulk_trata_una_fecha_sin_zona_como_utc_y_convierte_otras_zonas(db):
+    madrid = timezone(timedelta(hours=1))
+    repositorio.save_readings_bulk([
+        ("t001", datetime(2026, 11, 24, 8, 0), 1.0),                       # sin zona = UTC
+        ("t001", datetime(2026, 11, 24, 9, 1, tzinfo=madrid), 2.0),        # 08:01 UTC
+    ])
+    assert _last_seen(db, "t001") == at(1)
+    assert repositorio.save_readings_bulk([("t001", at(0), 9.0)]) == 0  # at(0) ya existía
+
+
+def test_bulk_no_abre_alertas_ni_con_valores_fuera_de_umbral(db):
+    # El histórico es historia: no pasa por el motor de alertas.
+    repositorio.save_readings_bulk([("t001", at(0), -30.0), ("t001", at(1), 90.0)])
+    with Session(db) as session:
+        assert session.exec(select(Alert)).all() == []
+
+
+def test_bulk_guarda_la_hora_con_el_mismo_formato_que_save_reading(db):
+    # El histórico agregado (strftime en SQL) lee el texto guardado: si el formato difiriera, las
+    # lecturas de la carga masiva no se verían en las gráficas aunque estuvieran en la tabla.
+    repositorio.save_reading("t001", at(0), 1.0)
+    repositorio.save_readings_bulk([("t001", at(1), 2.0)])
+    with Session(db) as session:
+        textos = [fila[0] for fila in session.exec(text("select recorded_at from sensor_data order by id"))]
+    assert len(textos) == 2 and len(textos[0]) == len(textos[1])
+    assert textos[0][:11] == textos[1][:11] and textos[0][16:] == textos[1][16:]
+
+
+def test_bulk_las_lecturas_cargadas_salen_en_el_historico_agregado(db):
+    from demeter.services import history
+
+    ahora = at(24 * 60)  # justo 24 h después de at(0)
+    repositorio.save_readings_bulk(_bulk(24 * 60))  # una por minuto durante un día
+    desde, hasta, paso, tramos = history.aggregate("t001", "24h", now=ahora)
+    assert sum(t.count for t in tramos) == 24 * 60 and len(tramos) == 144  # 144 tramos de 10 min
+    assert tramos[0].minimum == 20.0 and tramos[-1].maximum == 20.0 + 24 * 60 - 1
