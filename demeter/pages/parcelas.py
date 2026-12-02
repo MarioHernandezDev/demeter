@@ -732,8 +732,8 @@ def _fila_tira(f) -> rx.Component:
             class_name=rx.cond(f["tira_vacia"].to(bool), "parc-tira__horas is-vacia", "parc-tira__horas"),
             aria_label=rx.cond(
                 f["tira_vacia"].to(bool),
-                f"{f['nombre']}: sin lecturas en las últimas {S.titulo_rango}",
-                f"{f['nombre']}: estado de la franja en las últimas {S.titulo_rango}",
+                f"{f['nombre']}: sin lecturas en {S.rango_completo}",
+                f"{f['nombre']}: estado de la franja en {S.rango_completo}",
             ),
         ),
         class_name="parc-tira__fila",
@@ -767,7 +767,7 @@ def _tira_panel(hoja: bool = False) -> rx.Component:
     (``role="slider"``: ← → hora a hora, espacio reproduce y pausa). Todo eso lo hace parcelas.js.
     """
     cabecera = [
-        rx.el.h2("Las últimas ", rx.el.em(S.titulo_rango)),
+        rx.el.h2(rx.cond(S.rango_valido == "24h", "Las últimas ", "Los últimos "), rx.el.em(S.titulo_rango)),
         rx.el.div(
             rx.foreach(
                 S.rangos_tira,
@@ -800,7 +800,7 @@ def _tira_panel(hoja: bool = False) -> rx.Component:
             rx.el.button(
                 _ic("chev"),
                 type="button",
-                aria_label=f"Plegar o desplegar las últimas {S.titulo_rango}",
+                aria_label=f"Plegar o desplegar {S.rango_completo}",
                 aria_expanded=rx.cond(S.tira_plegada, "false", "true"),
                 aria_controls="parc-tira",
                 on_click=S.alternar_tira,
@@ -818,7 +818,7 @@ def _tira_panel(hoja: bool = False) -> rx.Component:
                         class_name="parc-tira__escala parc-tira__mando",
                         role="slider",
                         tab_index=0,
-                        aria_label=f"Viajar en el tiempo por las últimas {S.titulo_rango}",
+                        aria_label=f"Viajar en el tiempo por {S.rango_completo}",
                         aria_valuemin="0",
                         aria_valuemax="24",
                         aria_valuenow="24",
@@ -827,7 +827,7 @@ def _tira_panel(hoja: bool = False) -> rx.Component:
                     ),
                 ),
                 rx.el.p(
-                    f"Aún no hay lecturas de las últimas {S.titulo_rango}: cuando los sensores envíen datos, aquí verás cada finca casilla a casilla.",
+                    f"Aún no hay lecturas de {S.rango_completo}: cuando los sensores envíen datos, aquí verás cada finca casilla a casilla.",
                     class_name="parc-agenda__vacio",
                 ),
             ),
@@ -840,7 +840,7 @@ def _tira_panel(hoja: bool = False) -> rx.Component:
         rx.el.div(*cabecera, class_name="parc-tira-panel__cab"),
         cuerpo,
         class_name=clase if hoja else rx.cond(S.tira_plegada, "parc-tira-panel parc-surf is-plegada", "parc-tira-panel parc-surf"),
-        aria_label=f"Últimas {S.titulo_rango}",
+        aria_label=f"Franja de {S.rango_completo}",
     )
 
 

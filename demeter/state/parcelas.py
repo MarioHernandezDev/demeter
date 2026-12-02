@@ -266,6 +266,11 @@ class ParcelasState(rx.State):
         return vista.TEXTO_RANGO_TIRA[self.rango_valido]
 
     @rx.var
+    def rango_completo(self) -> str:
+        """«las últimas 24 horas» o «los últimos 7 días»: para las etiquetas de la franja."""
+        return f"{'las últimas' if self.rango_valido == '24h' else 'los últimos'} {self.titulo_rango}"
+
+    @rx.var
     def marcas_tira(self) -> list[str]:
         return vista.MARCAS_TIRA[self.rango_valido]
 
