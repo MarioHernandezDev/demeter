@@ -1,0 +1,145 @@
+"""Textos y gráficas de la página de Insights (``demeter/state/insights_vista.py``, #6 e idea #58)."""
+
+from datetime import date, datetime, timedelta, timezone
+
+from demeter.state.insights_vista import (
+    ALTO, ANCHO, desde_periodo, euros, grafica_prediccion, vista_cobertura, vista_economia, vista_riego,
+)
+
+T0 = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
+SENSOR = {"id": "h001", "type": "humedad_suelo", "unit": "%", "description": "Bancal 3",
+          "threshold_low": 25, "threshold_high": 60}
+
+
+def iso(dt):
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def prediccion(valores, crossing=None, trend="falling"):
+    return {"trend": trend, "crossing": crossing, "points": [
+        {"time": iso(T0 + timedelta(hours=i + 1)), "value": v, "lower": v - 1, "upper": v + 1}
+        for i, v in enumerate(valores)]}
+
+
+# ---------------------------------------------------------------- gráfica
+
+
+def test_grafica_traza_linea_y_banda_dentro_del_lienzo():
+    g = grafica_prediccion(prediccion([40 - i for i in range(24)]), SENSOR, T0)
+    assert g["hay"] and g["linea"].startswith("M0.0,") and g["banda"].endswith(" Z")
+    coords = [c for parte in g["linea"][1:].split(" L") for c in [parte.split(",")]]
+    assert all(0 <= float(x) <= ANCHO and 0 <= float(y) <= ALTO for x, y in coords)
+    assert g["tendencia"] == "Baja" and g["flecha"] == "↘"
+    assert g["ahora"] == "40 %" and g["dentro_24h"] == "17 %"
+
+
+def test_umbral_fuera_de_lo_que_se_ve_no_se_dibuja():
+    g = grafica_prediccion(prediccion([40] * 24, trend="stable"), SENSOR, T0)
+    assert g["y_bajo"] == -1 and g["y_alto"] == -1  # 25 y 60 quedan lejos de 39–41
+
+
+def test_cruce_de_umbral_se_marca_y_se_cuenta():
+    vals = [30 - i for i in range(24)]
+    cruce = {"type": "LOW", "at": iso(T0 + timedelta(hours=7)), "value": 24}
+    g = grafica_prediccion(prediccion(vals, cruce), SENSOR, T0)
+    assert g["cruce_x"] > 0 and g["cruce_y"] >= 0 and g["y_bajo"] >= 0
+    assert g["tono"] == "alerta"
+    assert "por debajo de su mínimo hoy a las 18:00" in g["aviso"]  # 17:00 UTC = 18:00 en Madrid
+
+
+def test_si_ya_esta_fuera_de_margen_lo_dice():
+    g = grafica_prediccion(prediccion([22 - i * 0.5 for i in range(24)]), SENSOR, T0)  # mínimo 25
+    assert g["tono"] == "alerta" and g["aviso"].startswith("Ya está por debajo de su mínimo (25 %)")
+
+
+def test_sin_puntos_avisa():
+    g = grafica_prediccion({"points": []}, SENSOR, T0)
+    assert not g["hay"] and "Sin datos" in g["aviso"]
+
+
+def test_serie_plana_no_divide_entre_cero():
+    assert grafica_prediccion(prediccion([20.0] * 24, trend="stable"), SENSOR, T0)["linea"]
+
+
+# ---------------------------------------------------------------- riego
+
+
+def test_consejo_de_regar_con_zonas_en_hora_local():
+    v = vista_riego({
+        "action": "irrigate", "summary": "Regar 14 150 L…", "total_liters": 14150, "available_l": 14150,
+        "enough_water": True, "factors": {"soil_moisture_pct": 22.0, "rain_probability_pct": 35,
+                                          "rain_mm_24h": 1.2, "tank_level_pct": 56.6},
+        "zones": [{"zone_name": "Aguacates norte", "liters": 8613, "start_at": "2026-12-03T06:00:00Z",
+                   "duration_min": 29, "reason": "Suelo al 22 %"}],
+    })
+    assert v["titulo"] == "Regar" and v["tono"] == "riego"
+    assert v["litros"] == "14.150 L" and v["zonas"][0]["hora"] == "07:00"
+    assert v["factores"][0] == {"k": "Humedad del suelo", "v": "22,0 %"}
+
+
+def test_consejo_sin_datos_y_falta_de_agua():
+    assert not vista_riego(None)["hay"]
+    v = vista_riego({"action": "wait", "summary": "…", "total_liters": 0, "available_l": 0, "enough_water": False,
+                     "factors": {}, "zones": []})
+    assert v["factores"][0]["v"] == "—" and "no alcanzan" in v["agua"] and v["litros"] == ""
+
+
+# ---------------------------------------------------------------- cobertura
+
+
+def test_cobertura_textos():
+    v = vista_cobertura({"coverage_before_pct": 6.8, "coverage_after_pct": 95.9, "existing": 1,
+                         "proposals": [{}] * 20})
+    assert v["antes"] == "7 %" and v["ancho_despues"] == "96%"
+    assert "20 sensores de suelo más" in v["texto"]
+    assert "ya vigilan" in vista_cobertura({"coverage_before_pct": 100, "coverage_after_pct": 100, "existing": 2,
+                                            "proposals": []})["texto"]
+    assert "Dibuja las zonas" in vista_cobertura({"coverage_before_pct": 0, "coverage_after_pct": 0, "proposals": []})["texto"]
+    assert not vista_cobertura(None)["hay"]
+
+
+# ---------------------------------------------------------------- economía
+
+HOY = date(2026, 12, 2)
+MOVS = [
+    {"id": 1, "kind": "income", "category": "venta", "amount": 1850.0, "occurred_on": "2026-10-28", "description": "Venta de aguacate"},
+    {"id": 2, "kind": "expense", "category": "agua", "amount": 126.40, "occurred_on": "2026-10-31", "description": None},
+    {"id": 3, "kind": "expense", "category": "abono", "amount": 310.0, "occurred_on": "2026-11-03", "description": None},
+    {"id": 4, "kind": "expense", "category": "agua", "amount": 98.75, "occurred_on": "2026-12-01", "description": "Recarga"},
+    {"id": 5, "kind": "income", "category": "venta", "amount": 920.0, "occurred_on": "2027-01-05", "description": "Futuro"},
+]
+
+
+def test_euros():
+    assert euros(1850) == "1.850,00 €" and euros(-98.75) == "−98,75 €" and euros(0) == "0,00 €"
+
+
+def test_periodos():
+    assert desde_periodo("mes", HOY) == date(2026, 12, 1)
+    assert desde_periodo("anio", HOY) == date(2026, 1, 1)
+    assert desde_periodo("trimestre", HOY) == HOY - timedelta(days=90)
+    assert desde_periodo("todo", HOY) is None
+
+
+def test_balance_de_todo_ignora_lo_futuro():
+    v = vista_economia(MOVS, "todo", HOY)
+    assert v["ingresos"] == "1.850,00 €" and v["gastos"] == "−535,15 €" and v["saldo"] == "1.314,85 €"
+    assert v["tono_saldo"] == "ok" and v["agua"] == "−225,15 €" and v["agua_pct"] == "42 % de los gastos"
+    assert [m["fecha"] for m in v["movimientos"]] == ["1/12/2026", "3/11/2026", "31/10/2026", "28/10/2026"]
+
+
+def test_balance_del_mes_y_saldo_negativo():
+    v = vista_economia(MOVS, "mes", HOY)
+    assert v["ingresos"] == "0,00 €" and v["saldo"] == "−98,75 €" and v["tono_saldo"] == "alerta"
+    assert len(v["movimientos"]) == 1 and v["movimientos"][0]["concepto"] == "Recarga"
+
+
+def test_categorias_ordenadas_y_barras_proporcionales():
+    cats = vista_economia(MOVS, "todo", HOY)["categorias"]
+    assert cats[0] == {"nombre": "Ventas", "importe": "1.850,00 €", "ancho": "100%", "tipo": "ingreso"}
+    assert {c["nombre"] for c in cats} == {"Ventas", "Abono", "Agua"}
+
+
+def test_periodo_vacio():
+    v = vista_economia([], "mes", HOY)
+    assert v["vacio"] and v["categorias"] == [] and v["agua_pct"] == ""
