@@ -5,8 +5,10 @@ Antes, volver a empezar de cero eran tres pasos que todo el equipo tuvo que repe
 ``python -m demeter.db.seed``. Este módulo los junta y, sobre todo, los hace SIN poder equivocarse
 de fichero:
 
-    python -m demeter.db.reset_demo          # pide confirmación
-    python -m demeter.db.reset_demo --si     # sin preguntar (para scripts)
+    python -m demeter.db.reset_demo                  # pide confirmación
+    python -m demeter.db.reset_demo --si             # sin preguntar (para scripts)
+    python -m demeter.db.reset_demo --historico      # y además 30 días de lecturas (la demo)
+    python -m demeter.db.reset_demo --historico 7    # ... o los días que se quieran
 
 Antes de ejecutarlo hay que cerrar la aplicación (``reflex run``) y la API: si tienen la base de
 datos abierta, Windows no deja borrarla y el script avisa en vez de dejarla a medias.
@@ -105,29 +107,57 @@ def seed_database() -> dict[str, int]:
     return creados
 
 
+def historico_database(dias: int) -> int:
+    """Carga ``dias`` días de lecturas inventadas (``simulator.historico``). Devuelve cuántas.
+
+    Se importa aquí dentro y no arriba: el simulador depende de este paquete (usa su seed), y así
+    este módulo no carga el simulador entero cuando no se pide el histórico.
+    """
+    from simulator.historico import cargar
+
+    return cargar(dias)
+
+
 def reset(
     url: str,
     *,
     migrate: Callable[[], None] = migrate_database,
     seed_fn: Callable[[], dict[str, int]] = seed_database,
+    historico_fn: Callable[[int], int] = historico_database,
+    dias_historico: int = 0,
 ) -> dict[str, int]:
     """Borra la base de datos, la migra y la rellena, en ese orden. Devuelve lo que creó el seed.
 
-    ``migrate`` y ``seed_fn`` se pueden cambiar para probar el orden y los fallos sin ejecutar
-    migraciones de verdad (el simulador hace lo mismo con sus dependencias).
+    Con ``dias_historico`` > 0, después del seed carga esos días de lecturas y añade al resultado la
+    clave ``lecturas`` con cuántas guardó. Va siempre DESPUÉS del seed: las lecturas necesitan que
+    los sensores existan.
+
+    ``migrate``, ``seed_fn`` e ``historico_fn`` se pueden cambiar para probar el orden y los fallos
+    sin ejecutar migraciones de verdad (el simulador hace lo mismo con sus dependencias).
     """
     ruta = sqlite_file(url)  # antes de borrar: si la dirección no vale, no se toca nada
     delete_database(ruta)
     migrate()
-    return seed_fn()
+    creados = seed_fn()
+    if dias_historico > 0:
+        try:
+            creados = {**creados, "lecturas": historico_fn(dias_historico)}
+        except Exception as error:  # noqa: BLE001 - se le explica al usuario qué queda hecho
+            raise ResetError(
+                f"La base de datos está creada y sembrada, pero ha fallado el histórico: {error}\n"
+                "Se puede repetir sin rehacer nada con: python -m simulator.historico"
+            ) from error
+    return creados
 
 
-def _confirmar(ruta: Path) -> bool:
+def _confirmar(ruta: Path, dias_historico: int = 0) -> bool:
     """Enseña qué se va a borrar y pide escribir «si». Sin teclado (EOF) cuenta como un no."""
     estado = "existe" if ruta.exists() else "todavía no existe"
     print("Se va a BORRAR y volver a crear la base de datos de demostración:")
     print(f"  {ruta}  ({estado})")
     print("Se pierde todo lo que tenga: lecturas, alertas, usuarios creados a mano...")
+    if dias_historico:
+        print(f"Después se cargarán {_dias(dias_historico)} de lecturas inventadas (tarda unos segundos).")
     try:
         respuesta = input("Escribe «si» para continuar: ")
     except EOFError:
@@ -136,11 +166,16 @@ def _confirmar(ruta: Path) -> bool:
     return respuesta.strip().lower() in ("si", "sí")
 
 
+def _dias(n: int) -> str:
+    return "1 día" if n == 1 else f"{n} días"
+
+
 def main(
     argv: list[str] | None = None,
     *,
     migrate: Callable[[], None] = migrate_database,
     seed_fn: Callable[[], dict[str, int]] = seed_database,
+    historico_fn: Callable[[int], int] = historico_database,
 ) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m demeter.db.reset_demo",
@@ -148,24 +183,43 @@ def main(
         epilog="Cierra antes la aplicación (reflex run) y la API: con la base abierta no se puede borrar.",
     )
     parser.add_argument("--si", action="store_true", help="no preguntar antes de borrar")
+    parser.add_argument(
+        "--historico", nargs="?", type=int, const=30, default=None, metavar="DIAS",
+        help="después del seed, cargar DIAS días de lecturas inventadas (30 si no se indica)",
+    )
     args = parser.parse_args(argv)
+    dias_historico = 0  # 0 = sin histórico (no se pidió ``--historico``)
+    if args.historico is not None:
+        from simulator.historico import MAX_DIAS  # import perezoso: ver ``historico_database``
+
+        # Antes de borrar nada: un número imposible no debe costar la base de datos.
+        if not 1 <= args.historico <= MAX_DIAS:
+            parser.error(f"--historico tiene que estar entre 1 y {MAX_DIAS} días")
+        dias_historico = args.historico
 
     url = conexion.database_url()
     try:
         ruta = sqlite_file(url)
-        if not args.si and not _confirmar(ruta):
+        if not args.si and not _confirmar(ruta, dias_historico):
             print("Cancelado: no se ha tocado nada.")
             return 1
         print(f"Rehaciendo {ruta} ...")
-        creados = reset(url, migrate=migrate, seed_fn=seed_fn)
+        creados = reset(
+            url, migrate=migrate, seed_fn=seed_fn,
+            historico_fn=historico_fn, dias_historico=dias_historico,
+        )
     except ResetError as error:
         print(f"Error: {error}")
         return 1
 
-    print(
+    resumen = (
         f"Listo. Base de datos nueva con {creados['users']} usuarios, {creados['parcels']} fincas, "
-        f"{creados['sensors']} sensores y {creados['tanks']} depósitos."
+        f"{creados['sensors']} sensores y {creados['tanks']} depósitos"
     )
+    if "lecturas" in creados:
+        lecturas = f"{creados['lecturas']:,}".replace(",", ".")  # 604.800, a la española
+        resumen += f", más {_dias(dias_historico)} de histórico ({lecturas} lecturas)"
+    print(resumen + ".")
     usuarios = ", ".join(username for username, _email, _rol in seed.USERS)
     print(f"Usuarios de prueba: {usuarios} (contraseña: {seed.DEMO_PASSWORD}).")
     return 0
