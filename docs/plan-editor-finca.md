@@ -174,7 +174,7 @@ Commits:
 2. `feat(gemelo): invernaderos en 3D (multitúnel y raspa y amagado)`
 3. `test(gemelo): invernaderos dentro de la parcela y superficie cubierta`
 
-### Fase 9 · Sensores a mano
+### Fase 9 · Sensores a mano ✅
 
 **Lista de sensores** (catálogo para elegir antes de ponerlo en el mapa):
 
@@ -198,6 +198,28 @@ Commits:
 2. `feat(gemelo): capa Sensores (poner, mover y dar de baja en el mapa)`
 3. `feat(gemelo): sensores en 3D con su valor en directo`
 4. `test(api): alta de sensores, códigos únicos, permisos y parcela de baja`
+
+### Fase 9b · De dónde sale el agua: depósito o red
+
+En la Costa Tropical el agua de riego llega de dos formas: de un **depósito o balsa** propios (y entonces
+importa cuántos litros quedan) o **directamente de la red** (agua pública o comunidad de regantes, por
+turnos o con contador), sin depósito; ahí un sensor de nivel no tiene sentido.
+
+- Parcela: campo nuevo `water_source` = `deposito` | `red` (migración; las que ya existen se quedan en
+  `deposito`). `PATCH /api/parcels/{id}/water-source` (técnico dueño o admin).
+- Depósitos: `POST /api/parcels/{id}/tanks` `{name, capacity_l, latitude, longitude, level_sensor_id?}` y
+  `PATCH /api/tanks/{id}`. La tabla `tanks` ya existía (litros = capacidad × nivel % del sensor `d…`).
+- Editor, capa Sensores: arriba «¿De dónde sale el agua?» con dos opciones. Con **depósito**: nombre y
+  **tamaño en litros** (o m³); al poner un sensor «Nivel de depósito» se enlaza a ese depósito. Con
+  **red**: la tarjeta de nivel de depósito se apaga y explica por qué.
+- Riego: con `red` no se avisa de «no hay agua en los depósitos» (`enough_water` siempre cierto; el
+  aviso pasa a ser informativo: «agua de red: comprueba tu turno»).
+
+Commits:
+1. `feat(api): origen del agua de la parcela y alta de depósitos`
+2. `feat(gemelo): «¿De dónde sale el agua?» y tamaño del depósito en la capa Sensores`
+3. `feat(riego): con agua de red no se limita por depósito`
+4. `test: origen del agua, depósitos y simulador con red`
 
 ### Fase 10 · Riego
 - **Sectores**: dibujar zonas de cultivo (`zones`) con su cultivo; el consejo de riego ya las usa.
