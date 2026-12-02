@@ -12,6 +12,7 @@
 //    o lo último que mandó el estado; cada cambio vuelve a Reflex con onElementos.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fila, poligonoQueContiene, rellenar } from "./plantacion.js";
+import { AvisoDibujo } from "./dibujo.jsx";
 
 // herramientas: revisar, poner y borrar las tiene toda capa; «fila» y «rellenar» son de los árboles (fase 7)
 export const CAPAS = {
@@ -199,7 +200,7 @@ export function CapaElementos({
   const crear = useCallback((geometry) => {
     const { conf: c, defecto: d } = est.current;
     if (!c) return;
-    const e = { type: c.tipo, subtype: d.subtype || null, height_m: d.height_m ?? null, geometry };
+    const e = { type: c.tipo, subtype: d.subtype || null, height_m: d.height_m ?? null, geometry, ...(d.crop ? { crop: d.crop } : {}) };
     fijar([...est.current.lista, e]);
   }, [fijar]);
   // varios elementos de golpe (una fila, un relleno): un solo paso de deshacer
@@ -389,9 +390,12 @@ export function CapaElementos({
     ? (conf.geom === "Point" ? `Toca el mapa para poner un ${conf.nombre}` : nuevo.length ? "Sigue con más puntos. Doble clic o Intro para terminar · Esc cancela" : `Toca el mapa para empezar el ${conf.nombre}`)
     : herramienta === "borrar" ? `Toca un ${conf.nombre} para quitarlo` : conf.geom === "Point" ? `Toca un ${conf.nombre} para elegirlo o arrástralo para moverlo` : `Toca un ${conf.nombre} para elegirlo`;
 
+  const dibuja = !ocupado && (herramienta === "fila" || (herramienta === "poner" && conf.geom !== "Point"));
+  const que = herramienta === "fila" ? "la fila" : `${conf.nombre.endsWith("a") ? "la" : "el"} ${conf.nombre}`;
   return (
     <div className="em-dock-zona">
-      {!ocupado ? <p className="em-ayuda" role="status">{ayuda}</p> : null}
+      <AvisoDibujo mapa={mapa} modo={dibuja} trazando={nuevo.length > 0} que={que} />
+      {!ocupado && !dibuja ? <p className="em-ayuda" role="status">{ayuda}</p> : null}
       <div className="em-dock" role="toolbar" aria-label={`Herramientas de ${conf.plural}`}>
         {(conf.herramientas || ["revisar", "poner", "borrar"]).map((h) => [h, ...NOMBRE_HERRAMIENTA[h]]).map(([h, txt, k]) => (
           <button key={h} type="button" className="em-dock__btn" aria-pressed={herramienta === h} onClick={() => elegir(h)} title={`${txt} (${k})`} disabled={ocupado}>

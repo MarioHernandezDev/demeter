@@ -19,6 +19,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { CapaMuros } from "./muros.jsx";
 import { CapaElementos } from "./elementos.jsx";
+import { AvisoDibujo } from "./dibujo.jsx";
 
 const OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const PNOA =
@@ -405,7 +406,9 @@ export function EditorContorno({
     const b = new maplibregl.LngLatBounds();
     p.forEach((x) => b.extend(x));
     const ancho = caja.current?.clientWidth || 800;
-    map.fitBounds(b, { padding: Math.min(90, ancho * 0.12), maxZoom: 19, duration: suave ? 700 : 0 });
+    const m = Math.min(90, ancho * 0.12);
+    const tapa = caja.current ? parseFloat(getComputedStyle(caja.current).getPropertyValue("--pn-tapa")) || 0 : 0;
+    map.fitBounds(b, { padding: { top: m, bottom: m, left: m, right: m + tapa }, maxZoom: 19, duration: suave ? 700 : 0 });
   };
 
   // ---- interacción con el ratón / dedo
@@ -636,6 +639,8 @@ export function EditorContorno({
 
       {editable && !sinWebgl ? (
         <div className="ec__abajo">
+          <AvisoDibujo mapa={listo ? mapa.current : null} modo={editable && !cerrado} trazando={pts.length > 0} que="el contorno"
+            fin="Toca el primer punto o haz doble clic para cerrarlo" />
           <p className={`ec__ayuda${cerrado && !r.valido ? " ec__ayuda--mal" : ""}`} role="status">{ayuda}</p>
           {pts.length >= 2 ? (
             <div className="ec__cifras" aria-label="Medidas del contorno">

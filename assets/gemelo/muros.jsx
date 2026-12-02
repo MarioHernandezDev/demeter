@@ -12,6 +12,7 @@
 //    como borrador en el navegador (por parcela), para no perder nada si se recarga la página.
 import { useCallback, useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
+import { AvisoDibujo } from "./dibujo.jsx";
 
 const UMBRAL_DUDA = 0.7;
 const COLOR = { ok: "#8fd46a", duda: "#f2b134", ajustado: "#5fd8e6", manual: "#9cc9ff", borrar: "#f07a45" };
@@ -219,7 +220,8 @@ export function CapaMuros({ mapa, activo, visible, parcela = 0, actuales = [], e
     if (!mapa || !m) return;
     const b = new maplibregl.LngLatBounds();
     m.coordinates.forEach((p) => b.extend(p));
-    mapa.fitBounds(b, { padding: 120, maxZoom: 19.5, duration: 600 });
+    const tapa = parseFloat(getComputedStyle(mapa.getContainer()).getPropertyValue("--pn-tapa")) || 0;
+    mapa.fitBounds(b, { padding: { top: 120, bottom: 120, left: 120, right: 120 + tapa }, maxZoom: 19.5, duration: 600 });
   }, [mapa]);
   const siguienteDudoso = useCallback(() => {
     const lista = est.current.muros.filter(esDudoso);
@@ -352,7 +354,8 @@ export function CapaMuros({ mapa, activo, visible, parcela = 0, actuales = [], e
       ) : null}
 
       <div className="em-dock-zona">
-        {ayuda && !ocupado ? <p className="em-ayuda" role="status">{ayuda}</p> : null}
+        <AvisoDibujo mapa={mapa} modo={!ocupado && herramienta === "dibujar"} trazando={nuevo.length > 0} que="el muro" />
+        {ayuda && !ocupado && herramienta !== "dibujar" ? <p className="em-ayuda" role="status">{ayuda}</p> : null}
         <div className="em-dock" role="toolbar" aria-label="Herramientas de muros">
           {[["revisar", "Revisar", "V"], ["dibujar", "Dibujar", "D"], ["borrar", "Borrar", "B"]].map(([h, txt, k]) => (
             <button key={h} type="button" className="em-dock__btn" aria-pressed={herramienta === h} onClick={() => elegir(h)} title={`${txt} (${k})`} disabled={ocupado}>
