@@ -221,6 +221,51 @@ Commits:
 3. `feat(riego): con agua de red no se limita por depósito`
 4. `test: origen del agua, depósitos y simulador con red`
 
+### Fase 9c · Zonas (cultivo, árboles, invernadero) y dónde poner los sensores ✅
+
+**Zonas**: capa nueva «Zonas» en el editor; se dibujan como polígonos (clics + Intro) de tres tipos:
+**cultivo** (hortícola al aire libre), **árboles** (frutales) e **invernadero**. Se guardan en la tabla
+`zones` que ya existía (`type="crop"`) con una columna nueva `kind` (migración; las de antes se leen por su
+cultivo: aguacate, mango… → árboles; hortalizas → cultivo). `GET/PUT /api/parcels/{id}/zonas` guarda la
+lista entera conservando los ids (los riegos apuntan a su zona: una zona con riegos no se puede quitar, 409).
+
+**Recomendación de sensores** (`POST /api/gemelo/sensores-recomendados`, solo calcula). Todo en UTM 25830
+(metros de verdad) y con el relieve del MDT del IGN (5 m, o MDT02 si está), interpolado bilineal:
+
+1. **Rejilla** dentro de cada zona: un punto cada 1–5 m (≤ 2500 por zona), quitando una franja de **4 m
+   junto al borde** (el borde se riega, se calienta y le da el viento distinto: no representa la zona).
+2. **Relieve en cada punto**: cota, pendiente y **TPI** (cota menos la media en 15 m: negativo = hondonada,
+   más húmeda y donde se acumula el aire frío; positivo = loma, más seca).
+3. **Humedad del suelo = sectores homogéneos**. Nº de sensores por zona = el mayor de
+   ⌈m² / m² por sensor⌉ (árboles 5000, cultivo 2500, invernadero 2000) y 1 + ⌊desnivel / 6 m⌋ (la parte
+   alta de una ladera se seca antes que la baja), entre 1 y 8. Los puntos se agrupan con **k-means**
+   (k-means++, 8 arranques, semilla fija) en el espacio (x, y, cota, TPI) escalado para que los grupos
+   salgan compactos y a la misma altura. El sensor va en el **punto más típico de su grupo** (el más
+   cercano al centro del grupo en ese espacio), evitando taludes (pendiente por encima de la mediana del
+   grupo penaliza). En **árboles** se lleva al árbol más cercano (≤ 8 m) y se pone **a 60 cm del tronco,
+   ladera abajo** (bulbo húmedo del gotero). Profundidad: árboles 30 cm; cultivo e invernadero 15 cm.
+4. **Temperatura al aire libre**: en el **punto más frío probable** de las zonas de cultivo y árboles (el
+   más bajo y más hondo: cota + TPI mínimos), a 1,5 m con protector solar; prioridad alta con cultivos
+   que se hielan (aguacate, mango, chirimoya, cítricos). Con más de 15 m de desnivel o más de 3 ha, otro en
+   lo más alto (golpes de calor y viento). **Humedad ambiente** junto al de temperatura (opcional).
+5. **Invernadero**: una «estación» con temperatura, humedad ambiente y luminosidad en el **punto más
+   alejado de las paredes** (lejos de puertas y ventanas), a 1,5–2 m; más su humedad del suelo (paso 3).
+6. **Depósitos** sin sensor: un «Nivel de depósito» en el depósito.
+7. **Lo que ya hay cuenta**: un sensor de humedad que cae en un grupo ya lo cubre; uno de temperatura,
+   humedad o luz a menos de 40 m al aire libre (o dentro del mismo invernadero) también. Esos se devuelven
+   como «ya cubierto por h004» y no se proponen.
+8. Sin zonas dibujadas se usa la parcela entera (tipo según su cultivo) y se avisa de que dibujarlas afina.
+
+Cada propuesta lleva coordenadas (7 decimales, ~1 cm), tipo, zona, prioridad, por qué y cómo
+colocarlo (profundidad o altura). En el editor: «Recomendar dónde ponerlos» enseña la lista y
+«Ponerlos en el mapa» los añade como sensores nuevos para moverlos o quitarlos antes de guardar.
+
+Commits:
+1. `feat(api): tipo de zona (cultivo, árboles, invernadero) y GET/PUT de zonas`
+2. `feat(gemelo): algoritmo de recomendación de sensores con relieve y API`
+3. `feat(gemelo): capa Zonas y «Recomendar dónde ponerlos» en el editor`
+4. `test: zonas y recomendación de sensores`
+
 ### Fase 10 · Riego
 - **Sectores**: dibujar zonas de cultivo (`zones`) con su cultivo; el consejo de riego ya las usa.
 - **Tuberías** (principal y laterales) y **depósitos** (`tanks`: capacidad y sensor de nivel).
