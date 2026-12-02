@@ -347,6 +347,11 @@ def _contenido() -> rx.Component:
             ),
         ),
         rx.el.p(NOTA_ESTIMACION, class_name="aj-pie"),
+        rx.el.div(
+            rx.el.p("Demetreo vuelve a enseñarte la pantalla de parcelas", class_name="aj-pie"),
+            rx.el.a("Ver la bienvenida", href="/parcelas?bienvenida=1", class_name="aj-btn aj-btn--linea"),
+            class_name="aj-acc",
+        ),
     )
 
 
