@@ -94,7 +94,13 @@ export function describirRespuesta(status, cuerpo) {
   if (status === 401) return { tipo: "error", texto: "La clave de ingesta no es correcta" };
   if (status === 404) return { tipo: "error", texto: "Ese sensor no existe en el servidor" };
   if (status === 422) return { tipo: "error", texto: detalle(cuerpo) || "El servidor rechaza ese valor" };
-  if (status === 0) return { tipo: "error", texto: "No se puede conectar con el servidor" };
+  if (status === 0) {
+    return {
+      tipo: "error",
+      texto: "No se puede conectar con el servidor. Revisa la dirección y el puerto (con reflex run, el 8000; con Docker, "
+        + "el 3000) y que el servidor tenga esta página en DEMETER_CORS_ORIGINS",
+    };
+  }
   return { tipo: "error", texto: `Error ${status} del servidor` };
 }
 

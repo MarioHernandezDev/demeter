@@ -149,7 +149,8 @@ function iniciarAjustes() {
       estado.textContent = r.ok ? `Conectado (Demeter ${d.version ?? ""})`.trim() : `El servidor responde ${r.status}`;
     } catch {
       estado.className = "msg error";
-      estado.textContent = "No se puede conectar: revisa la dirección, la wifi y DEMETER_CORS_ORIGINS en el servidor";
+      estado.textContent = "No se puede conectar: revisa la dirección y el puerto (con reflex run, el 8000; con Docker, el 3000), "
+        + "la wifi y DEMETER_CORS_ORIGINS en el servidor";
     }
   });
 }

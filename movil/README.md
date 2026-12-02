@@ -35,6 +35,20 @@ sin dependencias). Solo habla con la API de Demeter por HTTP (`docs/integracion-
 4. **Como una app:** en Chrome de Android, menú ⋮ → «Añadir a pantalla de inicio». Queda un icono de Demetreo que
    abre la página en pantalla completa. No es una PWA con sin conexión: es un atajo.
 
+### Si dice «No se puede conectar con el servidor»
+
+Es un error de red del navegador, y casi siempre es una de estas tres:
+
+1. **Puerto equivocado.** Con `reflex run` la API está en el **8000** (`http://localhost:8000`); con Docker, todo va por
+   el **3000**. La dirección por defecto de la app es la de Docker.
+2. **El servidor no deja entrar a esta página (CORS).** La dirección desde la que abres la app tiene que estar en
+   `DEMETER_CORS_ORIGINS` del servidor, **exacta** (con el puerto: `http://localhost:8080` no es lo mismo que
+   `http://127.0.0.1:8080`). Hay que reiniciar Demeter después de cambiarlo. Para pruebas en local vale `*`.
+3. **El servidor no está arrancado** o el móvil no está en la misma red.
+
+«Probar conexión» en los ajustes distingue si llega o no. Una clave mal puesta no da este error: da «La clave de
+ingesta no es correcta».
+
 ## Qué hace cada cosa
 
 | Control | Qué hace |
