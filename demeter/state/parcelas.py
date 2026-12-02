@@ -29,7 +29,7 @@ from demeter.state.auth import AuthState
 REFRESCO_S = 10  # cada cuánto se vuelven a pedir los datos con la página abierta
 REFRESCO_TIRA_S = 300  # la tira de 24 h pide el histórico de cada sensor: basta cada 5 min
 MAX_TAREAS = 5  # tareas (grupos de alertas) que enseña «Hoy toca»; el resto, en /alertas
-LECTURAS_TIRA = 1000  # máximo que da la API por sensor (con una lectura por minuto, ~16 h)
+LECTURAS_TIRA = 1000  # máximo que da la API por sensor (~16 h a una lectura por minuto): solo corta la gráfica del sensor, no la franja
 TIMEOUT_S = 8
 
 CAPAS = ("estado", "humedad", "depositos", "riego", "sin_senal")
@@ -66,14 +66,22 @@ async def _lecturas_24h(client: httpx.AsyncClient, base: str, headers: dict, sen
     return {sid: (r.json() if r is not None and r.status_code == 200 else []) for sid, r in zip(sensores, resps)}
 
 
+async def _historico(
+    client: httpx.AsyncClient, base: str, headers: dict, sensores: list[str], rango: str
+) -> dict[str, list[dict]]:
+    """Los tramos agregados (``/history``) del rango de cada sensor, todos a la vez."""
+    resps = await asyncio.gather(*(_get(client, f"{base}/api/sensors/{sid}/history", headers, range=rango) for sid in sensores))
+    return {sid: (r.json()["points"] if r is not None and r.status_code == 200 else []) for sid, r in zip(sensores, resps)}
+
+
 async def cargar_fincas(
-    base: str, headers: dict, con_bajas: bool = False, con_tira: bool = True
+    base: str, headers: dict, con_bajas: bool = False, con_tira: bool = True, rango: str = "24h"
 ) -> tuple[list[dict], str]:
     """Pide todo lo que necesita la pantalla y devuelve ``(fincas, error)``.
 
     ``error`` es un texto para el usuario, vacío si todo fue bien. Una parcela cuyo dashboard
     falla sale igualmente, con sus sensores «esperando datos». Con ``con_tira`` también pide el
-    histórico de 24 h de cada sensor para la tira de la agenda; sin él, la tira sale vacía.
+    histórico de cada sensor (del ``rango``) para la franja inferior; sin él, la tira sale vacía.
     """
     async with _cliente() as client:
         r = await _get(client, f"{base}/api/parcels", headers, **({"include_inactive": "true"} if con_bajas else {}))
@@ -96,11 +104,13 @@ async def cargar_fincas(
             )
             ok = lambda resp: resp.json() if resp is not None and resp.status_code == 200 else None  # noqa: E731
             panel = ok(dash)
-            lecturas = None
+            lecturas = historico = None
             if con_tira:
                 ids = [snap["sensor"]["id"] for snap in (panel or {}).get("sensors") or []]
-                lecturas = await _lecturas_24h(client, base, headers, ids)
-            return vista.finca(p, ok(det), panel, ok(rie), datetime.now(timezone.utc), lecturas)
+                lecturas, historico = await asyncio.gather(
+                    _lecturas_24h(client, base, headers, ids), _historico(client, base, headers, ids, rango)
+                )
+            return vista.finca(p, ok(det), panel, ok(rie), datetime.now(timezone.utc), lecturas, historico, rango)
 
         fincas = await asyncio.gather(*(una(p) for p in parcelas))
     fincas = vista.ordenar(list(fincas))
@@ -150,6 +160,9 @@ class ParcelasState(rx.State):
     guia_hechas: list[int] = []  # fincas que se han dado por hechas en esta guía («Hecho, siguiente»)
     # Demetreo lee en voz alta cada paso de la guía (lo hace parcelas.js con la voz del navegador); se recuerda
     guia_voz: str = rx.LocalStorage("0", name="demeter_guia_voz")
+
+    # Rango de la franja inferior (24h | 7d | 30d); se recuerda entre visitas.
+    rango_tira: str = rx.LocalStorage("24h", name="demeter_rango_tira")
 
     _vigilando: bool = False
     _tira_hace: float = 0.0  # time.monotonic() de la última vez que se pidió el histórico
@@ -244,6 +257,25 @@ class ParcelasState(rx.State):
         return any(f.get("tira") and not f.get("tira_vacia") for f in self.visibles)
 
     @rx.var
+    def rango_valido(self) -> str:
+        """El rango de la franja; si el LocalStorage trae basura, 24h."""
+        return self.rango_tira if self.rango_tira in vista.RANGOS_TIRA else "24h"
+
+    @rx.var
+    def titulo_rango(self) -> str:
+        return vista.TEXTO_RANGO_TIRA[self.rango_valido]
+
+    @rx.var
+    def marcas_tira(self) -> list[str]:
+        return vista.MARCAS_TIRA[self.rango_valido]
+
+    @rx.var
+    def rangos_tira(self) -> list[dict]:
+        """Los botones del selector de rango: id, texto corto y si es el elegido."""
+        textos = {"24h": "24 h", "7d": "7 días", "30d": "30 días"}
+        return [{"id": r, "texto": t, "elegido": r == self.rango_valido} for r, t in textos.items()]
+
+    @rx.var
     def hay_fincas(self) -> bool:
         return bool(self.fincas)
 
@@ -257,7 +289,7 @@ class ParcelasState(rx.State):
         base = rx.config.get_config().api_url
         self.puede_marcar = auth.role in ("admin", "tecnico")
         con_tira = not self._tira_hace or time.monotonic() - self._tira_hace > REFRESCO_TIRA_S
-        fincas, error = await cargar_fincas(base, auth.headers, self.ver_bajas and auth.is_admin, con_tira)
+        fincas, error = await cargar_fincas(base, auth.headers, self.ver_bajas and auth.is_admin, con_tira, self.rango_valido)
         if con_tira and not error:
             self._tira_hace = time.monotonic()
         elif not con_tira:  # entre una carga del histórico y otra se conserva la tira anterior
@@ -338,6 +370,15 @@ class ParcelasState(rx.State):
     @rx.event
     async def cambiar_bajas(self, valor: bool):
         self.ver_bajas = bool(valor)
+        await self._recargar()
+
+    @rx.event
+    async def elegir_rango(self, rango: str):
+        """Cambia el rango de la franja y pide ya su histórico."""
+        if rango not in vista.RANGOS_TIRA:
+            return
+        self.rango_tira = rango
+        self._tira_hace = 0.0
         await self._recargar()
 
     @rx.event

@@ -488,11 +488,12 @@ def sensor_mapa(snap: dict, estado: str, lecturas: list[dict] | None, ahora: dat
 # ---------------------------------------------------------------------------------------- finca
 def finca(
     parcela: dict, detalle: dict | None, panel: dict | None, riego: dict | None, ahora: datetime,
-    lecturas: dict[str, list[dict]] | None = None,
+    lecturas: dict[str, list[dict]] | None = None, historico: dict[str, list[dict]] | None = None, rango: str = "24h",
 ) -> dict:
     """La tarjeta de una parcela, lista para pintar y para el mapa.
 
-    ``lecturas`` (sensor → lecturas de 24 h) es opcional: sin ella la tira de 24 h sale vacía.
+    ``lecturas`` (sensor → lecturas de 24 h) alimenta la gráfica de cada sensor; ``historico`` (sensor →
+    tramos de ``/history`` del ``rango``) alimenta la franja: sin él, la franja sale vacía.
     """
     snaps = list((panel or {}).get("sensors") or [])
     estados = [estado_sensor(s.get("status", "")) for s in snaps]
@@ -535,7 +536,7 @@ def finca(
     bloque = bloque_riego(riego, snaps, lluvia_txt, ahora) if parcela.get("is_active", True) else None
     hacer = accion(snaps, riego, ahora, con_bloque=bool(bloque and bloque["tipo"] == "regar"))
     aviso = _sensor_aviso(snaps)
-    tira = tira_24h([s["sensor"] for s in snaps], lecturas, ahora) if lecturas is not None else []
+    franja = tira([s["sensor"] for s in snaps], historico, ahora, rango) if historico is not None else []
     hoy_riego = marca_riego(riego if parcela.get("is_active", True) else None, snaps, bloque)
     return {
         "id": int(parcela["id"]),
@@ -585,8 +586,8 @@ def finca(
         "en_aviso": False,  # lo pone etiquetar_aviso() con todas las fincas a la vista
         "sin_senal_txt": texto_sin_senal(estados.count("sin_senal"), len(snaps)),
         "sensores": sensores_mapa,
-        "tira": tira,
-        "tira_vacia": all(t["estado"] == "sin_datos" for t in tira),  # ninguna lectura en 24 h (o aún sin pedir)
+        "tira": franja,
+        "tira_vacia": all(t["estado"] == "sin_datos" for t in franja),  # ninguna lectura en el rango (o aún sin pedir)
         "riego_marca": hoy_riego["estado"],
         "riego_marca_litros": hoy_riego["litros"],
         "riego_marca_txt": hoy_riego["txt"],
@@ -707,6 +708,7 @@ TEXTO_HORA = {
     "sin_senal": "algún sensor callado",
     "sin_datos": "sin lecturas",
 }
+PESO_HORA = {"alerta": 0, "cerca": 1, "ok": 2}
 
 
 def _estado_valor(v: float, bajo: float | None, alto: float | None) -> str:
@@ -722,54 +724,75 @@ def _estado_valor(v: float, bajo: float | None, alto: float | None) -> str:
     return "ok"
 
 
-def tira_24h(sensores: list[dict], lecturas: dict[str, list[dict]], ahora: datetime) -> list[dict]:
-    """La finca hora a hora en las últimas 24 h, de la más antigua a la actual.
+CASILLAS_TIRA = 24  # siempre 24: parcelas.js y mapa.jsx cuentan con ellas; cada una dura 1 h, 7 h o 30 h
+RANGOS_TIRA = {"24h": timedelta(hours=24), "7d": timedelta(days=7), "30d": timedelta(days=30)}
+TEXTO_RANGO_TIRA = {"24h": "24 horas", "7d": "7 días", "30d": "30 días"}
+# Duración de los tramos de ``/history`` en cada rango (la API no la repite en cada punto).
+TRAMO_TIRA = {"24h": timedelta(minutes=10), "7d": timedelta(hours=1), "30d": timedelta(hours=6)}
+# Marcas bajo la franja: se reparten con space-between, así que van equiespaciadas.
+MARCAS_TIRA = {
+    "24h": ["hace 24 h", "hace 12 h", "ahora"],
+    "7d": [*(f"hace {d} d" for d in range(7, 0, -1)), "ahora"],
+    "30d": ["hace 30 d", "hace 20 d", "hace 10 d", "ahora"],
+}
+DIAS_CORTOS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+MESES_CORTOS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 
-    ``sensores``: los de la finca (como los da la API); ``lecturas``: id del sensor → sus
-    lecturas de las últimas 24 h (``GET /api/sensors/{id}/data?since=``).
 
-    Cada hora toma el peor estado de sus sensores. Si en esa hora no habla ninguno, «sin
-    lecturas»; si hablan unos sí y otros no, «algún sensor callado».
+def tira(sensores: list[dict], historico: dict[str, list[dict]], ahora: datetime, rango: str = "24h") -> list[dict]:
+    """La finca en 24 casillas a lo largo de ``rango`` (24 h, 7 d o 30 d), de la más antigua a la actual.
 
-    Cada hora lleva además ``hm`` (la hora local en que empieza, «01:00») y ``dato`` (la media
-    de esa hora del sensor que peor estaba, «18 %»; vacío si no hubo lecturas): el viaje en el
-    tiempo del mapa los enseña en los marcadores.
+    ``sensores``: los de la finca (como los da la API); ``historico``: id del sensor → ``points`` de
+    ``GET /api/sensors/{id}/history?range=``. Un rango desconocido cuenta como «24h».
+
+    Cada casilla toma el peor estado de sus sensores, mirando el mínimo y el máximo de cada tramo. Si en
+    ella no habla ninguno, «sin lecturas»; si hablan unos sí y otros no, «algún sensor callado».
+
+    Cada casilla lleva además ``hm`` (cuándo empieza, en hora local), ``cuando`` (el texto corto del viaje
+    en el tiempo) y ``dato`` (la media del sensor que peor estaba, ponderada por ``count``, «18 %»; vacío
+    si no hubo lecturas).
     """
-    inicio = ahora - timedelta(hours=HORAS_TIRA)
-    # hora → sensor → lecturas de esa hora (valor y estado)
-    cubos: list[dict[str, list[tuple[float, str]]]] = [{} for _ in range(HORAS_TIRA)]
+    rango = rango if rango in RANGOS_TIRA else "24h"
+    inicio, paso = ahora - RANGOS_TIRA[rango], RANGOS_TIRA[rango] / CASILLAS_TIRA
+    # casilla → sensor → tramos (estado, media, nº de lecturas)
+    cubos: list[dict[str, list[tuple[str, float, int]]]] = [{} for _ in range(CASILLAS_TIRA)]
     for sen in sensores:
-        sid = sen.get("id", "")
-        for r in lecturas.get(sid) or []:
-            t = _fecha(r.get("timestamp"))
-            if t is None or not (inicio <= t <= ahora) or r.get("value") is None:
+        sid, bajo, alto = sen.get("id", ""), sen.get("threshold_low"), sen.get("threshold_high")
+        for p in historico.get(sid) or []:
+            t = _fecha(p.get("time"))
+            if t is None or not (inicio - TRAMO_TIRA[rango] <= t <= ahora) or p.get("min") is None or p.get("max") is None:
                 continue
-            i = min(HORAS_TIRA - 1, int((t - inicio).total_seconds() // 3600))
-            v = float(r["value"])
-            cubos[i].setdefault(sid, []).append((v, _estado_valor(v, sen.get("threshold_low"), sen.get("threshold_high"))))
-    peso = {"alerta": 0, "cerca": 1, "ok": 2}
+            i = max(0, min(CASILLAS_TIRA - 1, int((t - inicio) / paso)))
+            estado = min((_estado_valor(p["min"], bajo, alto), _estado_valor(p["max"], bajo, alto)), key=PESO_HORA.get)
+            media = p["avg"] if p.get("avg") is not None else (p["min"] + p["max"]) / 2
+            cubos[i].setdefault(sid, []).append((estado, float(media), p.get("count") or 1))
     por_id = {sen.get("id", ""): sen for sen in sensores}
-    tira = []
+    casillas = []
     for i, cubo in enumerate(cubos):
         dato = ""
         if not cubo:
             estado = "sin_datos"
         else:
-            peores = {sid: min((e for _, e in lecs), key=peso.get) for sid, lecs in cubo.items()}
-            estado = min(peores.values(), key=peso.get)
+            peores = {sid: min((e for e, _, _ in tr), key=PESO_HORA.get) for sid, tr in cubo.items()}
+            estado = min(peores.values(), key=PESO_HORA.get)
+            peor = estado  # el dato es el del primer sensor que está en el peor estado de la casilla
             if estado != "alerta" and len(cubo) < len(sensores):
                 estado = "sin_senal"
-            # El dato es el del primer sensor que está en el peor estado de la hora.
-            peor = min(peores.values(), key=peso.get)
             sid = next(k for k, e in peores.items() if e == peor)
-            media = sum(v for v, _ in cubo[sid]) / len(cubo[sid])
+            media = sum(m * n for _, m, n in cubo[sid]) / sum(n for _, _, n in cubo[sid])
             dato = _num(media, por_id[sid].get("unit", ""))
-        hace_h = HORAS_TIRA - 1 - i
-        cuando = "La última hora" if hace_h == 0 else f"Hace {hace_h + 1} h"
-        hm = (inicio + timedelta(hours=i)).astimezone(ZONA).strftime("%H:%M")
-        titulo = f"{cuando} ({hm}): {TEXTO_HORA[estado]}" + (f" · {dato}" if dato else "")
-        tira.append({"estado": estado, "titulo": titulo, "hm": hm, "dato": dato})
-    return tira
+        local = (inicio + paso * i).astimezone(ZONA)
+        if rango == "24h":
+            hm = local.strftime("%H:%M")
+            hace_h = CASILLAS_TIRA - 1 - i
+            cuando = "La última hora" if hace_h == 0 else f"Hace {hace_h + 1} h"
+            titulo = f"{cuando} ({hm}): {TEXTO_HORA[estado]}"
+        else:
+            hm = f"{DIAS_CORTOS[local.weekday()]} {local:%H:%M}" if rango == "7d" else f"{local.day} {MESES_CORTOS[local.month - 1]}"
+            cuando = hm
+            titulo = f"{hm}: {TEXTO_HORA[estado]}"
+        casillas.append({"estado": estado, "titulo": titulo + (f" · {dato}" if dato else ""), "hm": hm, "cuando": cuando, "dato": dato})
+    return casillas
 
 
 # ---------------------------------------------------------------------------------------- hoy toca
