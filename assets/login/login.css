@@ -305,3 +305,16 @@ body.p-login .bar__cta--ghost { color: #fff; border-color: rgba(255, 255, 255, .
   .pl4__alt .pl4__ghost { padding: 0 16px; font-size: 14px; }
   .pl4__alt .pl4__link { font-size: 12.5px; white-space: nowrap; }
 }
+
+/* ---- escritorio: la caja en el centro de la ventana y Demetreo encima ----
+   La barra del login es transparente y su centro está vacío, así que el salto del aguacate puede pasar por
+   delante de ella: basta con que su punto más alto quede a ~18 px del borde de la ventana para no cortarse.
+   Medido en el navegador: el salto sube 0,8·--av + 16 px por encima del aguacate sentado, y el aguacate
+   sentado asoma 0,62·--av por encima de la caja. Así que, para que la caja quede centrada, el aguacate
+   tiene como mucho ((alto - caja) / 2 - 34 px) / 1,42 de ancho (entre 120 y 180 px). Si la ventana es tan
+   baja que ni con 120 px cabe, la caja baja lo justo para que el salto no se corte. */
+@media (min-width: 761px) {
+  .pl-login { --av: clamp(120px, calc(((100svh - var(--caja, 460px)) / 2 - 34px) / 1.42), 180px); }
+  .pl-login .pl4 { align-content: start;
+    padding-top: max(calc(34px + var(--av) * .8), calc((100svh - var(--caja, 460px)) / 2 - var(--av) * .62)); }
+}

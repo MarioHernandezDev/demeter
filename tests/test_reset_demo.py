@@ -220,3 +220,118 @@ def test_main_la_primera_vez_sin_base_de_datos_tambien_funciona(base):
     assert not base.exists()
     assert reset_demo.main(["--si"], migrate=_crear_tablas) == 0
     assert base.exists()
+
+
+# --- --historico (issue #16): 30 días de lecturas después del seed
+
+DATOS_SEED = {"users": 3, "parcels": 3, "sensors": 14, "tanks": 3}
+
+
+def test_reset_con_historico_lo_carga_despues_del_seed_y_cuenta_las_lecturas(base):
+    pasos = []
+
+    def sembrar():
+        pasos.append("sembrar")
+        return dict(DATOS_SEED)
+
+    def historico(dias):
+        pasos.append(("historico", dias))
+        return 1234
+
+    creados = reset_demo.reset(
+        conexion.database_url(), migrate=lambda: pasos.append("migrar"), seed_fn=sembrar,
+        historico_fn=historico, dias_historico=7,
+    )
+    assert pasos == ["migrar", "sembrar", ("historico", 7)]  # las lecturas necesitan los sensores
+    assert creados["lecturas"] == 1234 and creados["sensors"] == 14
+
+
+def test_reset_sin_historico_no_lo_pide_ni_añade_la_clave(base):
+    creados = reset_demo.reset(
+        conexion.database_url(), migrate=lambda: None, seed_fn=lambda: dict(DATOS_SEED),
+        historico_fn=_sin_preguntar,
+    )
+    assert "lecturas" not in creados
+
+
+def test_reset_si_falla_el_historico_lo_explica_y_la_base_queda_sembrada(base):
+    def historico(_dias):
+        raise RuntimeError("disco lleno")
+
+    with pytest.raises(reset_demo.ResetError) as error:
+        reset_demo.reset(
+            conexion.database_url(), migrate=_crear_tablas, seed_fn=reset_demo.seed_database,
+            historico_fn=historico, dias_historico=30,
+        )
+    texto = str(error.value)
+    assert "disco lleno" in texto and "python -m simulator.historico" in texto
+    with Session(conexion.get_engine()) as session:
+        assert len(session.exec(select(User)).all()) == 3  # lo anterior se conserva
+
+
+def test_reset_si_falla_la_migracion_no_se_carga_el_historico(base):
+    def migrar():
+        raise reset_demo.ResetError("Han fallado las migraciones")
+
+    with pytest.raises(reset_demo.ResetError):
+        reset_demo.reset(
+            conexion.database_url(), migrate=migrar, seed_fn=_sin_preguntar,
+            historico_fn=_sin_preguntar, dias_historico=30,
+        )
+
+
+@pytest.mark.parametrize("argumentos, dias", [(["--historico"], 30), (["--historico", "7"], 7), (["--historico", "1"], 1)])
+def test_main_historico_sin_numero_son_30_dias_y_con_numero_los_que_sean(base, capsys, argumentos, dias):
+    recibidos = []
+
+    def historico(n):
+        recibidos.append(n)
+        return 1234567
+
+    assert reset_demo.main(
+        ["--si", *argumentos], migrate=_crear_tablas, historico_fn=historico
+    ) == 0
+    assert recibidos == [dias]
+    texto = "1 día" if dias == 1 else f"{dias} días"
+    assert f"más {texto} de histórico (1.234.567 lecturas)." in capsys.readouterr().out
+
+
+def test_main_sin_historico_no_lo_carga_y_el_mensaje_no_cambia(base, capsys):
+    assert reset_demo.main(["--si"], migrate=_crear_tablas, historico_fn=_sin_preguntar) == 0
+    salida = capsys.readouterr().out
+    assert "3 depósitos." in salida and "histórico" not in salida
+
+
+@pytest.mark.parametrize("dias", ["0", "-5", "91", "1000"])
+def test_main_un_numero_de_dias_imposible_se_rechaza_ANTES_de_borrar_nada(base, dias, capsys):
+    base.write_text("la base de datos que no se debe tocar")
+    with pytest.raises(SystemExit) as salida:
+        reset_demo.main(["--si", "--historico", dias], migrate=_sin_preguntar, seed_fn=_sin_preguntar)
+    assert salida.value.code == 2 and "--historico" in capsys.readouterr().err
+    assert base.read_text() == "la base de datos que no se debe tocar"
+
+
+def test_main_la_confirmacion_avisa_del_historico(base, monkeypatch, capsys):
+    monkeypatch.setattr("builtins.input", lambda _p: "si")
+    reset_demo.main(["--historico", "7"], migrate=_crear_tablas, historico_fn=lambda _n: 0)
+    assert "7 días de lecturas" in capsys.readouterr().out
+
+
+def test_main_si_falla_el_historico_lo_dice_y_no_dice_listo(base, capsys):
+    def historico(_dias):
+        raise RuntimeError("boom")
+
+    assert reset_demo.main(["--si", "--historico"], migrate=_crear_tablas, historico_fn=historico) == 1
+    salida = capsys.readouterr().out
+    assert "Error" in salida and "boom" in salida and "Listo" not in salida
+
+
+def test_main_con_historico_de_verdad_deja_la_base_con_lecturas_y_sensores_con_senal(base, capsys):
+    """De punta a punta, sin sustituir nada salvo las migraciones: base nueva, seed y 1 día real."""
+    from demeter.models import Sensor, SensorData
+
+    assert reset_demo.main(["--si", "--historico", "1"], migrate=_crear_tablas) == 0
+    assert "más 1 día de histórico (20.160 lecturas)." in capsys.readouterr().out  # 14 x 1.440
+    with Session(conexion.get_engine()) as session:
+        assert len(session.exec(select(SensorData.id)).all()) == 14 * 1440
+        assert all(s.last_seen_at is not None for s in session.exec(select(Sensor)))
