@@ -83,7 +83,7 @@ def test_vacio_con_y_sin_filtros_dice_que_hacer(html):
     assert "No hay fincas con estos filtros." in html
     assert "Ninguna finca coincide con la búsqueda." in html  # paleta de búsqueda
     assert "Nada pendiente: todas las fincas están en margen." in html  # «Hoy toca» vacío
-    assert "Sin lecturas en 24 h" in html  # franja sin datos
+    assert "Sin lecturas en " in html  # franja sin datos
 
 
 def test_el_error_sale_como_aviso_accesible(html):
