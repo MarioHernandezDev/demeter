@@ -354,7 +354,7 @@ def test_zonas_de_la_api_al_editor_y_vuelta():
     cuerpo = cuerpo_zonas([*els, nueva, {"type": "tree", "geometry": {}}], guardadas, "aguacate")["zonas"]
     assert [(z.get("id"), z["name"], z["kind"], z["crop"]) for z in cuerpo] == [
         (3, "Bancal grande", "arboles", "aguacate"), (4, "Túnel", "invernadero", "tomate"),
-        (None, "Invernadero 1", "invernadero", "hortalizas")]
+        (None, "Invernadero 1", "invernadero", "tomate")]
 
 
 def test_nombres_de_zonas_nuevas_sin_repetir():
@@ -390,3 +390,21 @@ def test_poner_los_recomendados_sin_repetir_ni_los_cubiertos():
     nuevos = sensores_recomendados(recs, [puesto])
     assert [(e["subtype"], e["geometry"]["coordinates"]) for e in nuevos] == [
         ("humedad_suelo", [-3.5, 36.7001]), ("temperatura", [-3.5, 36.7])]
+
+
+# ---------------------------------------------------------------- cultivo de cada zona
+from demeter.state.parcela_nueva import CULTIVOS_ZONA, cultivo_por_defecto  # noqa: E402
+
+
+def test_cultivo_por_defecto_de_una_zona():
+    assert cultivo_por_defecto("arboles", "olivo") == "olivo"  # el de la parcela, si encaja
+    assert cultivo_por_defecto("arboles", "hortalizas") == "aguacate"  # si no, el primero del tipo
+    assert cultivo_por_defecto("invernadero") == CULTIVOS_ZONA["invernadero"][0]
+
+
+def test_la_zona_guarda_el_cultivo_elegido():
+    olivar = {"type": "zone", "subtype": "arboles", "crop": "olivo", "geometry": _POL}
+    sin = {"type": "zone", "subtype": "arboles", "geometry": _POL}
+    zonas = cuerpo_zonas([olivar, sin], {}, "mango")["zonas"]
+    assert [z["crop"] for z in zonas] == ["olivo", "mango"]
+    assert zonas_como_elementos([{"id": 1, "kind": "arboles", "crop": "olivo", "boundary": _POL}])[0]["crop"] == "olivo"

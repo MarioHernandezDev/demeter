@@ -39,6 +39,17 @@ TIPOS_ZONA = {  # fase 9c: qué hay en cada zona de cultivo
     "cultivo": ("Cultivo", "Hortícola al aire libre", "#e0b84a"),
     "invernadero": ("Invernadero", "Cultivo bajo plástico", "#bcd7e6"),
 }
+CULTIVOS_ZONA = {  # lo que se puede elegir en cada tipo de zona (el primero, por defecto)
+    "arboles": ("aguacate", "mango", "chirimoya", "olivo", "almendro", "cítricos"),
+    "cultivo": ("hortalizas", "tomate", "pimiento", "judía", "patata", "lechuga"),
+    "invernadero": ("tomate", "pimiento", "pepino", "calabacín", "judía", "sandía"),
+}
+
+
+def cultivo_por_defecto(tipo: str, cultivo_parcela: str = "") -> str:
+    """El cultivo de una zona nueva: el de la parcela si encaja con el tipo; si no, el primero."""
+    opciones = CULTIVOS_ZONA.get(tipo, CULTIVOS_ZONA["cultivo"])
+    return cultivo_parcela if cultivo_parcela in opciones else opciones[0]
 TIPOS_ELEMENTOS = ("tree", "greenhouse", "pipe")  # los que guarda PUT /api/parcels/{id}/elementos  # pasos a los que solo se llega con la parcela creada
 TIMEOUT_DETECCION_S = 120  # la primera vez descarga la ortofoto del IGN: puede tardar
 UMBRAL_DUDA = 0.7  # por debajo de esta confianza un muro detectado se marca «por revisar»
@@ -224,7 +235,7 @@ def zonas_como_elementos(zonas: list[dict]) -> list[dict]:
 
     return [
         {"type": "zone", "subtype": z.get("kind") or tipo_por_cultivo(z.get("crop")), "id": z["id"],
-         "height_m": None, "geometry": z["boundary"]}
+         "height_m": None, "geometry": z["boundary"], "crop": z.get("crop")}
         for z in zonas
         if isinstance(z.get("boundary"), dict)
     ]
@@ -261,7 +272,7 @@ def cuerpo_zonas(elementos: list[dict], guardadas: dict[str, dict], cultivo: str
     for e, nombre in zip(zonas, nombres):
         tipo = e.get("subtype") if e.get("subtype") in TIPOS_ZONA else "cultivo"
         g = guardadas.get(str(e.get("id"))) or {}
-        crop = g.get("crop") or (cultivo if tipo == "arboles" else "hortalizas") or None
+        crop = e.get("crop") or g.get("crop") or cultivo_por_defecto(tipo, cultivo)
         out.append({**({"id": e["id"]} if e.get("id") is not None else {}), "name": nombre, "kind": tipo,
                     "crop": crop, "boundary": e["geometry"]})
     return {"zonas": out}
@@ -527,6 +538,7 @@ class ParcelaNuevaState(rx.State):
     sensores_guardados: dict[str, list[float]] = {}  # código → [lon, lat] de los que ya están en la API
     # Zonas y recomendación de sensores (fase 9c)
     zona_tipo: str = "arboles"
+    zona_cultivo: str = "aguacate"  # el cultivo de las zonas que se dibujen (p. ej. «todo olivos»)
     zonas_guardadas: dict[str, dict] = {}  # id → {name, crop} de las que ya están en la API
     recomendaciones: list[dict] = []
     avisos_recomendacion: list[str] = []
@@ -593,7 +605,7 @@ class ParcelaNuevaState(rx.State):
         if self.capa == "sensores":
             return {"subtype": self.sensor_tipo}
         if self.capa == "zonas":
-            return {"subtype": self.zona_tipo}
+            return {"subtype": self.zona_tipo, "crop": self.zona_cultivo}
         return {"subtype": self.cultivo_parcela} if self.capa == "arboles" and self.cultivo_parcela else {}
 
     @rx.var
@@ -635,6 +647,26 @@ class ParcelaNuevaState(rx.State):
              "m2": (f"{m2[t]:,.0f} m²".replace(",", ".") if m2.get(t) else "")}
             for t, (nombre, para, color) in TIPOS_ZONA.items()
         ]
+
+    @rx.var
+    def cultivos_zona(self) -> list[str]:
+        return list(CULTIVOS_ZONA.get(self.zona_tipo, ()))
+
+    @rx.var
+    def lista_zonas(self) -> list[dict]:
+        """Las zonas dibujadas, para cambiar el cultivo de cada una."""
+        nombres = nombres_zonas(self.elementos, self.zonas_guardadas)
+        salida, k = [], 0
+        for i, e in enumerate(self.elementos):
+            if e.get("type") != "zone":
+                continue
+            tipo = e.get("subtype") if e.get("subtype") in TIPOS_ZONA else "cultivo"
+            crop = e.get("crop") or cultivo_por_defecto(tipo, self.cultivo_parcela)
+            opciones = list(CULTIVOS_ZONA[tipo])
+            salida.append({"i": i, "nombre": nombres[k], "color": TIPOS_ZONA[tipo][2], "cultivo": crop,
+                           "opciones": opciones if crop in opciones else [crop, *opciones]})
+            k += 1
+        return salida
 
     @rx.var
     def n_zonas(self) -> int:
@@ -1088,6 +1120,24 @@ class ParcelaNuevaState(rx.State):
     def elegir_zona_tipo(self, tipo: str):
         if tipo in TIPOS_ZONA:
             self.zona_tipo = tipo
+            self.zona_cultivo = cultivo_por_defecto(tipo, self.cultivo_parcela)
+
+    @rx.event
+    def elegir_zona_cultivo(self, cultivo: str):
+        self.zona_cultivo = str(cultivo)[:40].strip().lower() or cultivo_por_defecto(self.zona_tipo, self.cultivo_parcela)
+
+    @rx.event
+    def cambiar_cultivo_zona(self, i: int, cultivo: str):
+        """Cambia el cultivo de una zona ya dibujada (también en el mapa)."""
+        i = int(i)
+        if not (0 <= i < len(self.elementos)) or self.elementos[i].get("type") != "zone":
+            return
+        lista = list(self.elementos)
+        lista[i] = {**lista[i], "crop": str(cultivo)[:40].strip().lower()}
+        self.elementos = lista
+        self.elementos_entrada = list(lista)
+        self.version_elementos += 1
+        self.guardado = False
 
     @rx.event
     async def recomendar_sensores(self):

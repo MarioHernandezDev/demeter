@@ -462,3 +462,78 @@ html.dark .pn-reco__chip[data-prioridad="alta"] { color: #121f06; }
 .pn-reco__donde { font-family: var(--p-mono); font-size: 11px; color: var(--p-suave); }
 .pn-reco__motivo { margin: 0; font-size: 12.5px; line-height: 1.4; }
 .pn-reco__como { font-size: 12px; color: var(--p-suave); }
+
+/* ================================================================ cultivo de cada zona */
+.pn-zona-cultivo, .pn-zonas-lista { display: grid; gap: 6px; }
+.pn-zona-cultivo > small, .pn-zonas-lista > small { font: 600 11px var(--p-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--p-suave); }
+.pn-chip { text-transform: capitalize; }
+.pn-zona-fila { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--p-linea); background: var(--p-sup); }
+.pn-zona-fila__nombre { flex: 1; font-weight: 600; font-size: 13.5px; }
+.pn-zona-fila__cultivo { padding: 6px 8px; border-radius: 9px; border: 1px solid var(--p-linea); background: var(--p-sup-2); color: inherit; font: inherit; font-size: 13px; text-transform: capitalize; }
+
+/* ================================================================ dibujar: aviso y borde del mapa */
+.gm-aviso {
+  position: absolute; z-index: 5; top: 14px; left: 50%; transform: translateX(-50%); max-width: min(560px, calc(100% - 32px));
+  display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 999px; font-size: 13px; line-height: 1.35;
+  background: rgba(14, 22, 12, .86); color: #f1f5ee; backdrop-filter: blur(8px); box-shadow: 0 10px 30px -12px rgba(0,0,0,.6);
+  pointer-events: auto;
+}
+.gm-aviso b { color: #b9e58f; }
+.gm-aviso__punto { width: 9px; height: 9px; flex: none; border-radius: 50%; background: #8fbf6a; }
+.gm-aviso--activo .gm-aviso__punto { background: #b9e58f; animation: gm-latido 1.2s ease-in-out infinite; }
+.gm-aviso--lejos { background: rgba(80, 52, 8, .9); }
+.gm-aviso--lejos button {
+  flex: none; padding: 5px 12px; border-radius: 999px; border: 0; cursor: pointer; font: 600 12.5px inherit;
+  background: #f2b134; color: #241703;
+}
+.gm-modo-dibujo .maplibregl-canvas { cursor: crosshair; }
+.gm-dibujando::after {
+  content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit;
+  box-shadow: inset 0 0 0 3px rgba(143, 191, 106, .9), inset 0 0 60px rgba(143, 191, 106, .25);
+}
+@keyframes gm-latido { 50% { transform: scale(1.5); opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .gm-aviso--activo .gm-aviso__punto { animation: none; } }
+
+/* ================================================================ estética de /parcelas («Atlas de campo»)
+   Mismos colores y letras que la app (--dm-* de theme.py y tema.css: Mona Sans, Instrument Serif en
+   cursiva para los acentos y Geist Mono para cifras), superficies de cristal y el panel flotando sobre
+   el mapa, como en /parcelas. */
+.pn {
+  --p-fondo: var(--dm-papel); --p-sup: color-mix(in srgb, #fff 52%, var(--dm-papel)); --p-sup-2: var(--dm-papel-2);
+  --p-tinta: var(--dm-tinta); --p-suave: var(--dm-tinta-suave); --p-linea: var(--dm-linea);
+  --p-cristal: color-mix(in srgb, var(--dm-papel) 88%, transparent);
+  --p-anillo: rgba(18, 24, 26, .10);
+  --p-sombra: 0 0 0 1px var(--p-anillo), 0 2px 4px rgba(18, 24, 26, .05), 0 14px 34px -10px rgba(18, 24, 26, .26), 0 30px 64px -24px rgba(18, 24, 26, .2);
+  --p-sans: var(--dm-fuente-sans), system-ui, sans-serif; --p-mono: var(--dm-fuente-mono), ui-monospace, monospace;
+  --p-serif: var(--dm-fuente-serif), Georgia, serif; --p-acento: var(--dm-acento);
+}
+html.dark .pn {
+  --p-fondo: var(--dm-papel); --p-sup: color-mix(in srgb, var(--dm-papel-2) 78%, transparent); --p-sup-2: var(--dm-papel-2);
+  --p-tinta: var(--dm-tinta); --p-suave: var(--dm-tinta-suave); --p-linea: var(--dm-linea);
+  --p-cristal: color-mix(in srgb, var(--dm-papel) 84%, transparent);
+  --p-anillo: rgba(230, 235, 233, .10);
+  --p-sombra: 0 0 0 1px var(--p-anillo), 0 2px 4px rgba(0, 0, 0, .35), 0 14px 34px -10px rgba(0, 0, 0, .65), 0 30px 64px -24px rgba(0, 0, 0, .6);
+}
+body.p-nueva { background: var(--dm-papel); }
+.pn em { font-family: var(--p-serif); font-style: italic; font-weight: 400; font-size: 1.2em; letter-spacing: -.005em; line-height: 1; }
+.pn-panel__cab h1 { font-size: 24px; font-weight: 600; letter-spacing: -.012em; display: flex; align-items: baseline; gap: 6px; }
+.pn-panel__cab h1 em { font-size: 30px; }
+.pn-panel__cuerpo h2 { font-size: 20px; letter-spacing: -.012em; }
+.pn-btn { border-radius: 16px; font-size: 14px; font-weight: 560; min-height: 44px; }
+.pn-btn--verde { background: var(--p-acento); color: #fff; box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--p-acento) 80%, transparent); }
+html.dark .pn-btn--verde { color: #1a0c05; }
+.pn-btn--verde:hover:not(:disabled), html.dark .pn-btn--verde:hover:not(:disabled) { background: color-mix(in srgb, var(--p-acento) 88%, #000); }
+.pn-btn--linea { background: var(--p-sup); box-shadow: 0 0 0 1px var(--p-anillo); border-color: transparent; }
+.ec__buscar, .ec__resultados, .ec__herramientas, .em-dock, .g3__herramientas { box-shadow: var(--p-sombra); }
+
+@media (min-width: 901px) {
+  /* el mapa sigue por debajo del panel, que flota con aire alrededor */
+  .pn { --pn-tapa: 432px; grid-template-columns: 1fr 432px; }
+  .pn-mapa { z-index: 0; }
+  .ec { overflow: visible; }
+  .ec__lienzo { right: calc(-1 * var(--pn-tapa)); }
+  .pn-panel {
+    margin: 16px; border: 0; border-radius: 24px; background: var(--p-cristal); box-shadow: var(--p-sombra);
+    -webkit-backdrop-filter: blur(16px) saturate(1.25); backdrop-filter: blur(16px) saturate(1.25);
+  }
+}

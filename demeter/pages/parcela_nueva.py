@@ -351,6 +351,34 @@ def _cuerpo_zonas() -> rx.Component:
         ),
         rx.el.div(rx.foreach(S.tipos_zona, _tarjeta_zona), class_name="pn-sensores", role="group",
                   aria_label="Tipo de zona"),
+        rx.el.div(
+            rx.el.small("¿Qué hay plantado? (las zonas que dibujes)"),
+            rx.el.div(
+                rx.foreach(S.cultivos_zona, lambda c: rx.el.button(
+                    c, type="button", on_click=S.elegir_zona_cultivo(c),
+                    aria_pressed=rx.cond(S.zona_cultivo == c, "true", "false"), class_name="pn-chip",
+                )),
+                class_name="pn-chips",
+            ),
+            class_name="pn-zona-cultivo",
+        ),
+        rx.cond(
+            S.lista_zonas.length() > 0,
+            rx.el.div(
+                rx.el.small("Tus zonas"),
+                rx.foreach(S.lista_zonas, lambda z: rx.el.label(
+                    rx.el.span(class_name="pn-zona__muestra", style={"background": z["color"]}, aria_hidden="true"),
+                    rx.el.span(z["nombre"], class_name="pn-zona-fila__nombre"),
+                    rx.el.select(
+                        rx.foreach(z["opciones"].to(list[str]), lambda o: rx.el.option(o, value=o)),
+                        value=z["cultivo"], on_change=lambda v: S.cambiar_cultivo_zona(z["i"], v),
+                        aria_label="Cultivo de la zona", class_name="pn-zona-fila__cultivo",
+                    ),
+                    class_name="pn-zona-fila",
+                )),
+                class_name="pn-zonas-lista",
+            ),
+        ),
         rx.el.p(
             rx.el.b("Para qué sirven: "), "el riego se calcula por zona y, en «Sensores», "
             "«Recomendar dónde ponerlos» usa cada zona con su relieve para decirte dónde va cada sensor.",
@@ -746,7 +774,11 @@ def _listo() -> rx.Component:
 def _panel() -> rx.Component:
     return rx.el.aside(
         rx.el.div(
-            rx.el.h1(rx.cond(S.editando, "Editar gemelo", rx.cond(S.contorno_de > 0, "Contorno de " + S.contorno_de_nombre, "Nueva parcela"))),
+            rx.el.h1(rx.cond(
+                S.editando, rx.fragment("Editar ", rx.el.em("gemelo")),
+                rx.cond(S.contorno_de > 0, rx.fragment("Contorno de ", rx.el.em(S.contorno_de_nombre)),
+                        rx.fragment("Nueva ", rx.el.em("parcela"))),
+            )),
             rx.el.a(_icono(CERRAR), href="/parcelas", class_name="pn-cerrar", aria_label="Cancelar y volver a parcelas", title="Volver a parcelas"),
             class_name="pn-panel__cab",
         ),
