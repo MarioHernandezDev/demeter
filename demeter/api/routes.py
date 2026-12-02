@@ -37,6 +37,7 @@ from demeter.db import conexion
 from demeter.db import repositorio as repo
 from demeter.services.alert_rules import card_status
 from demeter.services import avisos_correo, correo, correo_html, eventos, google_auth, limite
+from demeter.services import export as export_service
 from demeter.services import history as history_service
 from demeter.services import weather as weather_service
 from demeter.services.forecast import predict_sensor
@@ -792,6 +793,57 @@ def sensor_history(
         summary=None if summary is None else s.HistorySummary(
             min=summary.minimum, avg=summary.average, max=summary.maximum, count=summary.count),
     )
+
+
+# ---------------------------------------------------------------- exportar a CSV (E6, issue #8)
+
+ExportFormat = Query(default="csv", alias="format", pattern="^(csv|excel)$",
+                     description="csv (coma y punto decimal) o excel (punto y coma, coma decimal y BOM)")
+ExportFrom = Query(default=None, alias="from", description="Desde esta fecha ISO 8601, incluida (por defecto, 7 días antes de «to»)")
+ExportTo = Query(default=None, description="Hasta esta fecha ISO 8601, incluida (por defecto, ahora)")
+
+
+def _csv_response(text: str, name: str) -> Response:
+    return Response(
+        content=text.encode("utf-8"), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+def _export_window(from_: Optional[datetime], to: Optional[datetime]) -> tuple[datetime, datetime]:
+    try:
+        return export_service.window(from_, _segundo_entero(to) if to else None, datetime.now(timezone.utc))
+    except export_service.ExportError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@router.get("/sensors/{sensor_id}/export.csv", response_class=Response, tags=["sensores"],
+            responses={200: {"content": {"text/csv": {}}}})
+def export_sensor(
+    sensor_id: str, from_: Optional[datetime] = ExportFrom, to: Optional[datetime] = ExportTo,
+    fmt: str = ExportFormat, user: s.User = ANY,
+):
+    """Descarga las lecturas de un sensor en CSV, una fila por lectura (como mucho 92 días)."""
+    sensor = _readable_sensor(sensor_id, user)
+    start, end = _export_window(from_, to)
+    rows = export_service.sensor_rows(sensor, start, end)
+    return _csv_response(export_service.to_csv(rows, fmt), export_service.filename(sensor.id, start, end))
+
+
+@router.get("/parcels/{parcel_id}/export.csv", response_class=Response, tags=["sensores"],
+            responses={200: {"content": {"text/csv": {}}}})
+def export_parcel(
+    parcel_id: int, from_: Optional[datetime] = ExportFrom, to: Optional[datetime] = ExportTo,
+    fmt: str = ExportFormat, user: s.User = ANY,
+):
+    """Las lecturas de todos los sensores de la parcela en un solo CSV, ordenadas por sensor y fecha.
+    Un lector no recibe los sensores dados de baja (igual que en la lista de sensores)."""
+    parcel, _ = _visible_parcel(parcel_id, user)
+    start, end = _export_window(from_, to)
+    sensors = [x for x in repo.parcel_sensors(parcel_id) if x.is_active or user.role != "lector"]
+    rows = [row for x in sorted(sensors, key=lambda x: x.id) for row in export_service.sensor_rows(x, start, end)]
+    return _csv_response(export_service.to_csv(rows, fmt),
+                         export_service.filename(f"parcela{parcel_id}", start, end))
 
 
 # Lo que se admite como hora de una lectura en vivo: algo de margen hacia atrás (una placa
