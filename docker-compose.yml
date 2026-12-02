@@ -9,8 +9,8 @@
 # La base de datos (SQLite) se guarda en el volumen «demeter-data», así sobrevive a reinicios.
 # Para empezar de cero: docker compose down -v
 #
-# Cuando exista el simulador de sensores (B4, carpeta simulator/) se añade aquí como un
-# segundo servicio que envía lecturas a http://app:3000/api con DEMETER_INGEST_KEY.
+# «simulador» (B4) arranca solo cuando la app está lista y manda lecturas en modo rápido (un día
+# en 24 min), así el panel se mueve en directo. Sin él: docker compose up app
 
 services:
   app:
@@ -28,6 +28,19 @@ services:
       DEMETER_SEED: "1"
     volumes:
       - demeter-data:/app/data
+    restart: unless-stopped
+
+  simulador:
+    image: demeter:local
+    container_name: demeter-simulador
+    depends_on:
+      app:
+        condition: service_healthy
+    entrypoint: ["python", "-m", "simulator"]
+    command: ["--rapido"]
+    environment:
+      DEMETER_API_URL: http://app:3000
+      DEMETER_INGEST_KEY: ${DEMETER_INGEST_KEY:-demo-ingest-key}
     restart: unless-stopped
 
 volumes:
