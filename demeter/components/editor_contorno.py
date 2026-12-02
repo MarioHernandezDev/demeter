@@ -51,6 +51,7 @@ class EditorContorno(rx.Component):
     defecto_elemento: Var[dict]  # subtype y height_m de los nuevos (p. ej. el cultivo de la parcela)
     marco_plantacion: Var[dict]  # {entre, calle} en metros, para «Fila» y «Rellenar» (fase 7)
     zonas: Var[list]  # anillos [[lon, lat]...] de los bancales guardados: lo que «Rellenar» llena
+    rellenar_todo: Var[int]  # al subir, rellena todos los bancales de una vez (fase 7b)
 
     on_contorno: rx.EventHandler[lambda datos: [datos]]
     on_vista: rx.EventHandler[lambda datos: [datos]]

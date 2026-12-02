@@ -91,6 +91,7 @@ export function CapaElementos({
   defecto = {}, ocupado = false, onElementos,
   // fase 7: marco de plantación {entre, calle} (m), bancales [[lon, lat]...] y contorno de la finca
   marco = { entre: 4, calle: 6 }, zonas = [], contorno = [],
+  rellenarTodo = 0, // fase 7b: al subir, rellena todos los bancales (o la finca) de una vez
 }) {
   const conf = CAPAS[capa] || null;
   const inicial = useRef(null);
@@ -193,30 +194,45 @@ export function CapaElementos({
     fijar([...l, ...nuevos]);
     return nuevos.length;
   }, [fijar]);
-  const rellenarEn = useCallback((punto) => {
-    const { zonas: zs, contorno: cont, marco: mc, lista: l, conf: c } = est.current;
-    const anillo = poligonoQueContiene(punto, zs) || (cont && cont.length >= 3 ? cont : null);
-    if (!anillo) return;
-    // sin repetir árboles: fuera los que caen a menos de SEPARACION_MIN_M de uno que ya hay
-    const k = Math.cos((punto[1] * Math.PI) / 180), aM = ([lon, lat]) => [lon * 111320 * k, lat * 110540];
+  // ¿hay sitio? fuera los puntos a menos de SEPARACION_MIN_M de un árbol que ya hay (o de otro nuevo)
+  const filtroLibre = useCallback((latRef) => {
+    const { lista: l, conf: c } = est.current;
+    const k = Math.cos((latRef * Math.PI) / 180), aM = ([lon, lat]) => [lon * 111320 * k, lat * 110540];
     const celda = (x, y) => `${Math.floor(x / SEPARACION_MIN_M)},${Math.floor(y / SEPARACION_MIN_M)}`;
     const ocupadas = new Map();
-    for (const e of l) {
-      if (e.type !== c.tipo || e.geometry?.type !== "Point") continue;
-      const [x, y] = aM(e.geometry.coordinates);
-      ocupadas.set(celda(x, y), [x, y]);
-    }
-    const libre = (pt) => {
+    const marcar = ([x, y]) => ocupadas.set(celda(x, y), [x, y]);
+    for (const e of l) if (e.type === c?.tipo && e.geometry?.type === "Point") marcar(aM(e.geometry.coordinates));
+    return (pt) => {
       const [x, y] = aM(pt);
       const cx = Math.floor(x / SEPARACION_MIN_M), cy = Math.floor(y / SEPARACION_MIN_M);
       for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
         const o = ocupadas.get(`${cx + dx},${cy + dy}`);
         if (o && Math.hypot(o[0] - x, o[1] - y) < SEPARACION_MIN_M) return false;
       }
+      marcar([x, y]);
       return true;
     };
-    crearVarios(rellenar(anillo, mc.entre, mc.calle).filter(libre));
-  }, [crearVarios]);
+  }, []);
+  const rellenarEn = useCallback((punto) => {
+    const { zonas: zs, contorno: cont, marco: mc } = est.current;
+    const anillo = poligonoQueContiene(punto, zs) || (cont && cont.length >= 3 ? cont : null);
+    if (!anillo) return;
+    crearVarios(rellenar(anillo, mc.entre, mc.calle).filter(filtroLibre(punto[1])));
+  }, [crearVarios, filtroLibre]);
+
+  // «Rellenar todos los bancales» (fase 7b): todos de una vez, un solo paso de deshacer
+  const rellenarVisto = useRef(rellenarTodo);
+  useEffect(() => {
+    if (rellenarTodo === rellenarVisto.current) return;
+    rellenarVisto.current = rellenarTodo;
+    const { zonas: zs, contorno: cont, marco: mc } = est.current;
+    const anillos = zs && zs.length ? zs : cont && cont.length >= 3 ? [cont] : [];
+    if (!anillos.length) return;
+    const libre = filtroLibre(anillos[0][0][1]);
+    const puntos = [];
+    for (const a of anillos) for (const p of rellenar(a, mc.entre, mc.calle)) if (libre(p)) puntos.push(p);
+    crearVarios(puntos);
+  }, [rellenarTodo, crearVarios, filtroLibre]);
 
   const terminar = useCallback(() => {
     const { conf: c, herramienta: h, marco: mc } = est.current;

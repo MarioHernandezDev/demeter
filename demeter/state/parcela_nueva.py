@@ -139,6 +139,44 @@ def con_cultivo(elementos: list[dict], cultivo: str) -> list[dict]:
     return [{**e, "subtype": cultivo} if e.get("type") == "tree" else e for e in elementos]
 
 
+SEPARACION_ARBOLES_M = 1.5  # un árbol nuevo no se pone a menos de esto de otro (fase 7b)
+
+
+def anadir_arboles(elementos: list[dict], puntos: list[list[float]], cultivo: str) -> tuple[list[dict], int]:
+    """Añade árboles en ``puntos`` ``[lon, lat]`` sin repetir los que ya hay (a menos de 1,5 m).
+
+    Devuelve la lista nueva y cuántos se han añadido."""
+    if not puntos:
+        return elementos, 0
+    k = math.cos(math.radians(puntos[0][1]))
+    a_m = lambda p: (p[0] * 111_320 * k, p[1] * 110_540)  # noqa: E731
+    celda = lambda x, y: (math.floor(x / SEPARACION_ARBOLES_M), math.floor(y / SEPARACION_ARBOLES_M))  # noqa: E731
+    ocupadas: dict[tuple[int, int], list[tuple[float, float]]] = {}
+
+    def libre(x: float, y: float) -> bool:
+        cx, cy = celda(x, y)
+        return not any(
+            math.hypot(ox - x, oy - y) < SEPARACION_ARBOLES_M
+            for dx in (-1, 0, 1) for dy in (-1, 0, 1) for ox, oy in ocupadas.get((cx + dx, cy + dy), [])
+        )
+
+    def marcar(x: float, y: float) -> None:
+        ocupadas.setdefault(celda(x, y), []).append((x, y))
+
+    for e in elementos:
+        g = e.get("geometry") or {}
+        if e.get("type") == "tree" and g.get("type") == "Point":
+            marcar(*a_m(g["coordinates"]))
+    nuevos = []
+    for p in puntos:
+        x, y = a_m(p)
+        if libre(x, y):
+            marcar(x, y)
+            nuevos.append({"type": "tree", "subtype": cultivo or None, "height_m": None,
+                           "geometry": {"type": "Point", "coordinates": [round(p[0], 7), round(p[1], 7)]}})
+    return elementos + nuevos, len(nuevos)
+
+
 def muros_guardados(gemelo: dict) -> list[dict]:
     """Los muros de ``GET /api/parcels/{id}/gemelo`` en el formato del editor (ya revisados)."""
     return [
@@ -285,6 +323,8 @@ class ParcelaNuevaState(rx.State):
     marco_entre: float = 4.0  # m entre árboles de una fila
     marco_calle: float = 6.0  # m entre filas
     bancales_anillos: list[list[list[float]]] = []  # bancales guardados: lo que «Rellenar» llena
+    rellenar_todo_pedido: int = 0  # al subir, el editor rellena todos los bancales (fase 7b)
+    buscando_arboles: bool = False
 
     # ---------------------------------------------------------------- derivados
     @rx.var
@@ -330,7 +370,7 @@ class ParcelaNuevaState(rx.State):
 
     @rx.var
     def ocupado(self) -> bool:
-        return self.detectando or self.ajustando or self.guardando
+        return self.detectando or self.ajustando or self.guardando or self.buscando_arboles
 
     @rx.var
     def n_arboles(self) -> int:
@@ -679,6 +719,42 @@ class ParcelaNuevaState(rx.State):
     def elegir_cultivo_arboles(self, cultivo: str):
         """Cultivo de los árboles nuevos."""
         self.cultivo_parcela = cultivo
+
+    @rx.event
+    def rellenar_todos(self):
+        """«Rellenar todos los bancales»: lo hace el editor del mapa con el marco de plantación."""
+        if not self.ocupado:
+            self.rellenar_todo_pedido += 1
+            self.guardado = False
+
+    @rx.event
+    async def detectar_arboles(self):
+        """«Detectar árboles en la ortofoto»: copas encontradas por el servidor, sin repetir las que ya hay."""
+        if self.ocupado or not self.boundary:
+            return
+        self.buscando_arboles = True
+        self.aviso = ""
+        yield
+        token = (await self.get_state(AuthState)).token
+        body = {"boundary": self.boundary, "separacion_m": max(1.5, min(10.0, round(self.marco_entre * 0.75, 1)))}
+        try:
+            r = await api.send("POST", "/api/gemelo/arboles", token, body, timeout=TIMEOUT_DETECCION_S)
+        except api.ApiError as exc:
+            self.buscando_arboles = False
+            siguiente = self._fallo(exc, "buscar los árboles")
+            if siguiente:
+                yield siguiente
+            return
+        puntos = [a["coordinates"] for a in r.get("arboles") or []]
+        self.elementos, n = anadir_arboles(self.elementos, puntos, self.cultivo_parcela)
+        self.elementos_entrada = self.elementos
+        self.version_elementos += 1
+        self.buscando_arboles = False
+        if n:
+            self.guardado = False
+            yield rx.toast.success(f"{n} árboles encontrados en la ortofoto: revisa y borra los que sobren")
+        else:
+            yield rx.toast.info("No he encontrado árboles nuevos en la ortofoto")
 
     @rx.event
     def cultivo_a_todos(self):

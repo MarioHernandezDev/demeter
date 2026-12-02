@@ -37,6 +37,7 @@ FLECHA = '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'
 ATRAS = '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>'
 CUBO = '<path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/>'
 LAPIZ = '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>'
+LLENAR = '<path d="M4 4h16v16H4z"/><path d="M8 8h.01M12 8h.01M16 8h.01M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>'
 CERRAR = '<path d="M6 6l12 12M18 6 6 18"/>'
 BRILLO = '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'
 
@@ -316,9 +317,24 @@ def _cuerpo_arboles() -> rx.Component:
     return rx.fragment(
         rx.el.h2("Pon los árboles"),
         rx.el.p(
-            "Pon árboles sueltos, en «Fila» (traza la línea y se pone uno cada tantos metros) o «Rellenar» un "
-            "bancal entero con el marco de plantación. Con «Revisar» los arrastras y con «Borrar» los quitas.",
+            "Lo más rápido: «Detectar en la ortofoto» si la finca ya está plantada, o «Rellenar» todos los "
+            "bancales con tu marco de plantación. Después revisa: con «Revisar» los arrastras y con «Borrar» los "
+            "quitas. También puedes poner filas o árboles sueltos.",
             class_name="pn-texto",
+        ),
+        rx.el.div(
+            rx.el.button(
+                rx.cond(S.buscando_arboles, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(BRILLO)),
+                rx.cond(S.buscando_arboles, "Buscando copas…", "Detectar en la ortofoto"),
+                type="button", on_click=S.detectar_arboles, disabled=S.ocupado, class_name="pn-btn pn-btn--verde",
+                title="Busca las copas de los árboles en la foto aérea y pone uno en cada una",
+            ),
+            rx.el.button(
+                _icono(LLENAR), rx.cond(S.bancales_anillos.length() > 0, "Rellenar todos los bancales", "Rellenar la finca"),
+                type="button", on_click=S.rellenar_todos, disabled=S.ocupado, class_name="pn-btn pn-btn--linea",
+                title="Planta todos los bancales con el marco de plantación de una vez",
+            ),
+            class_name="pn-dos",
         ),
         rx.el.div(
             rx.el.div(rx.el.small("Árboles"), rx.el.b(S.n_arboles), class_name="pn-dato"),
@@ -593,6 +609,7 @@ def parcela_nueva() -> rx.Component:
                     on_elementos=S.poner_elementos,
                     marco_plantacion=S.marco_plantacion,
                     zonas=S.bancales_anillos,
+                    rellenar_todo=S.rellenar_todo_pedido,
                     on_muros=S.poner_muros,
                     on_iman=S.iman,
                 ),

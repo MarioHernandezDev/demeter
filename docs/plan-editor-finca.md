@@ -149,6 +149,21 @@ Commits:
 2. `feat(gemelo): árboles en 3D con InstancedMesh y resumen de árboles/ha`
 3. `test(gemelo): marco de plantación y filas (cuántos árboles, dentro del bancal)`
 
+### Fase 7b · Árboles sin ir uno a uno ✅
+Objetivo: poner los árboles de una finca entera en segundos (ponerlos de uno en uno es un suplicio).
+
+- **«Rellenar todos los bancales»**: un botón que aplica el marco de plantación a todos los bancales guardados
+  (o a la finca entera si no tiene bancales) de una vez, sin repetir los árboles que ya hay. Un solo paso de deshacer.
+- **«Detectar árboles en la ortofoto»**: el servidor busca las copas en la foto aérea del PNOA (manchas verdes y
+  más oscuras que el suelo, del tamaño de una copa) y devuelve un punto por árbol con su confianza. Para una finca
+  ya plantada es lo más rápido: detectar, revisar y borrar los que sobren.
+  API: `POST /api/gemelo/arboles {boundary}` → `{arboles: [{coordinates, conf}], segundos}`.
+
+Commits:
+1. `feat(gemelo): rellenar todos los bancales con el marco de plantación de un clic`
+2. `feat(gemelo): detectar árboles en la ortofoto (copas) y API /api/gemelo/arboles`
+3. `test(gemelo): detección de copas con ortofoto sintética y relleno de todos los bancales`
+
 ### Fase 8 · Invernaderos
 - Dibujar el polígono (como el contorno) o un **rectángulo con giro** (lo más habitual), tipo y altura.
 - No pueden salirse de la parcela; aviso si pisan un bancal o árboles.
@@ -160,6 +175,18 @@ Commits:
 3. `test(gemelo): invernaderos dentro de la parcela y superficie cubierta`
 
 ### Fase 9 · Sensores a mano
+
+**Lista de sensores** (catálogo para elegir antes de ponerlo en el mapa):
+
+| Sensor | Código | Unidad | Para qué | Umbrales de partida |
+|---|---|---|---|---|
+| Humedad del suelo | `h…` | % | Cuándo regar cada bancal o sector | bajo 25 · alto 60 |
+| Temperatura | `t…` | ºC | Heladas y golpes de calor | bajo 5 · alto 38 |
+| Humedad ambiente | `a…` | % | Hongos y estrés por aire seco | bajo 30 · alto 90 |
+| Luminosidad | `l…` | klx | Sombreo e invernaderos | — |
+| Nivel de depósito | `d…` | % | Agua disponible para regar | bajo 20 |
+
+
 - API: `POST /api/parcels/{id}/sensors` (técnico o admin): tipo, nombre y posición; el servidor genera el
   código (`h007`, `t012`…) y devuelve cómo conectarlo (clave de ingesta y ejemplo de petición).
 - Capa Sensores: colocar, **arrastrar para moverlo** (`PATCH` lat/lon) y dar de baja (no se borra:

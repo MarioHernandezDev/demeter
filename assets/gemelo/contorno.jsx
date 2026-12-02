@@ -171,6 +171,7 @@ export function EditorContorno({
   // editor por capas (fase 6, elementos.jsx): «bancales» o una capa de elementos (árboles…)
   capa = "bancales", elementos = [], elementosActuales = [], versionElementos = 0, defectoElemento = {}, onElementos,
   marcoPlantacion = { entre: 4, calle: 6 }, zonas = [], // fase 7: marco (m) y bancales guardados [[lon, lat]...]
+  rellenarTodo = 0, // fase 7b: al subir, rellena todos los bancales
 }) {
   const caja = useRef(null);
   const mapa = useRef(null);
@@ -678,6 +679,7 @@ export function EditorContorno({
           version={versionElementos}
           defecto={defectoElemento}
           marco={marcoPlantacion}
+          rellenarTodo={rellenarTodo}
           zonas={zonas}
           contorno={contorno?.coordinates?.[0] || []}
           ocupado={ocupado}
