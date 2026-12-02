@@ -855,6 +855,7 @@ def _zone(row: Zone) -> s.Zone:
         crop=row.crop,
         boundary=s.Polygon.model_validate_json(row.boundary),
         area_m2=row.area_m2,
+        kind=row.kind,
     )
 
 
@@ -1046,10 +1047,59 @@ def create_zone(parcel_id: int, body: s.ZoneCreate, area_m2: float | None) -> s.
             crop=body.crop,
             boundary=body.boundary.model_dump_json(),
             area_m2=area_m2,
+            kind=body.kind,
         )
         session.add(row)
         session.commit()
         return _zone(row)
+
+
+class ZoneInUseError(Exception):
+    """Se intenta quitar una zona que tiene riegos apuntándola."""
+
+
+def crop_zones(parcel_id: int) -> list[s.Zone]:
+    """Las zonas de cultivo de la parcela (las de no cultivo no se editan desde el editor)."""
+    with conexion.open_session() as session:
+        rows = session.exec(select(Zone).where(Zone.parcel_id == parcel_id, Zone.type == "crop").order_by(Zone.id)).all()
+        return [_zone(r) for r in rows]
+
+
+def replace_crop_zones(parcel_id: int, zonas: list[tuple[s.ZonaEditor, float]]) -> list[s.Zone]:
+    """Deja las zonas de cultivo de la parcela como dice el editor, en una transacción.
+
+    ``zonas``: (zona, m²). Con ``id`` de esta parcela se actualiza; sin él, se crea. Las que ya no están se
+    borran, salvo si un riego apunta a ellas: ``ZoneInUseError`` y no se cambia nada. Un ``id`` que no es de
+    una zona de cultivo de esta parcela: ``NotFoundError``."""
+    with conexion.open_session() as session:
+        _require_parcel(session, parcel_id)
+        actuales = {r.id: r for r in session.exec(
+            select(Zone).where(Zone.parcel_id == parcel_id, Zone.type == "crop")).all()}
+        vistas = set()
+        for z, sup in zonas:
+            if z.id is not None:
+                row = actuales.get(z.id)
+                if row is None:
+                    raise NotFoundError(f"La zona {z.id} no es de esta parcela")
+                vistas.add(z.id)
+            else:
+                row = Zone(parcel_id=parcel_id, type="crop", name="", boundary="")
+                session.add(row)
+            row.name, row.kind, row.crop = z.name.strip(), z.kind, (z.crop or None)
+            row.boundary, row.area_m2 = z.boundary.model_dump_json(), sup
+        quitar = [r for i, r in actuales.items() if i not in vistas]
+        if quitar:
+            usadas = set(session.exec(select(Irrigation.zone_id).where(
+                Irrigation.zone_id.in_([r.id for r in quitar]))).all())
+            if usadas:
+                nombres = ", ".join(sorted(r.name for r in quitar if r.id in usadas))
+                session.rollback()
+                raise ZoneInUseError(f"No se puede quitar {nombres}: tiene riegos apuntados")
+            for r in quitar:
+                session.delete(r)
+        session.commit()
+        rows = session.exec(select(Zone).where(Zone.parcel_id == parcel_id, Zone.type == "crop").order_by(Zone.id)).all()
+        return [_zone(r) for r in rows]
 
 
 def create_element(parcel_id: int, body: s.ElementCreate) -> s.TerrainElement:

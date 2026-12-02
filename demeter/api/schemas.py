@@ -31,6 +31,7 @@ SensorType = Literal[
 AlertType = Literal["LOW", "HIGH", "OFFLINE"]
 SensorStatus = Literal["ok", "LOW", "HIGH", "offline", "sin_datos"]
 ZoneType = Literal["crop", "no_crop"]
+ZoneKind = Literal["cultivo", "arboles", "invernadero"]  # qué hay en una zona de cultivo (fase 9c)
 WaterSource = Literal["deposito", "red"]  # depósito o balsa propios, o agua de red (pública o regantes)
 # ``wall``: muro de bancal (LineString, ``height_m`` = su altura). Lo guarda el gemelo digital junto con
 # los ``terrace`` (Polygon, ``height_m`` = cota de la plataforma sobre el bancal más bajo).
@@ -615,6 +616,7 @@ class Zone(BaseModel):
     crop: Optional[str] = None
     boundary: Polygon
     area_m2: Optional[float] = None  # lo calcula el servidor a partir del contorno
+    kind: Optional[ZoneKind] = None  # cultivo | arboles | invernadero (vacío en las de antes)
 
 
 class ZoneCreate(BaseModel):
@@ -623,6 +625,18 @@ class ZoneCreate(BaseModel):
     name: str = Field(min_length=1)
     type: ZoneType
     crop: Optional[str] = None
+    boundary: Polygon
+    kind: Optional[ZoneKind] = None
+
+
+class ZonaEditor(BaseModel):
+    """Una zona de cultivo dibujada en el editor (``PUT /api/parcels/{id}/zonas``). Con ``id`` se cambia
+    esa zona; sin él se crea."""
+
+    id: Optional[int] = None
+    name: str = Field(min_length=1, max_length=60)
+    kind: ZoneKind
+    crop: Optional[str] = Field(default=None, max_length=40)
     boundary: Polygon
 
 

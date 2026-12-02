@@ -251,6 +251,46 @@ def _caja(parcel) -> tuple[float, float, float, float] | None:
     return min(lons) - m, min(lats) - m, max(lons) + m, max(lats) + m
 
 
+class ZonasGuardar(BaseModel):
+    zonas: list[schemas.ZonaEditor] = Field(max_length=200)
+
+
+@router.get("/{parcel_id}/zonas", response_model=list[schemas.Zone])
+def zonas(parcel_id: int, user: schemas.User = ANY):
+    """Las zonas de cultivo de la parcela (cultivo, árboles o invernadero)."""
+    from demeter.api.routes import _visible_parcel
+
+    _visible_parcel(parcel_id, user)
+    return repo.crop_zones(parcel_id)
+
+
+@router.put("/{parcel_id}/zonas", response_model=list[schemas.Zone])
+def guardar_zonas(parcel_id: int, body: ZonasGuardar, user: schemas.User = EDITOR):
+    """Deja las zonas de cultivo como en el editor: con ``id`` se cambian, sin él se crean y las que faltan
+    se quitan. Una zona con riegos apuntados no se puede quitar (409). Cada zona dentro de la parcela."""
+    from demeter.api.routes import _editable_parcel
+
+    parcel = _editable_parcel(parcel_id, user)
+    caja = _caja(parcel)
+    lista = []
+    for z in body.zonas:
+        pts = z.boundary.coordinates[0] if z.boundary.coordinates else []
+        if len(pts) < 4:
+            raise HTTPException(422, f"La zona «{z.name}» necesita al menos 3 puntos")
+        if caja and not all(caja[0] <= p[0] <= caja[2] and caja[1] <= p[1] <= caja[3] for p in pts):
+            raise HTTPException(422, f"La zona «{z.name}» se sale de la parcela")
+        try:
+            lista.append((z, polygon_area_m2(z.boundary)))
+        except ValueError as e:
+            raise HTTPException(422, f"La zona «{z.name}»: {e}")
+    try:
+        return repo.replace_crop_zones(parcel_id, lista)
+    except repo.ZoneInUseError as e:
+        raise HTTPException(409, str(e))
+    except repo.NotFoundError as e:
+        raise HTTPException(404, str(e))
+
+
 @router.get("/{parcel_id}/elementos", response_model=list[schemas.TerrainElement])
 def elementos(parcel_id: int, tipos: str = Query(",".join(EDITABLES)), user: schemas.User = ANY):
     """Los árboles, invernaderos o tuberías de la parcela (``tipos`` separados por comas)."""
