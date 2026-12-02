@@ -1,0 +1,237 @@
+"""Lo que pinta la página de Insights (``/insights``, E7 issue #6 e idea #58), en funciones puras.
+
+Reciben el JSON de la API tal cual y devuelven diccionarios de **textos ya formateados** (y los
+trazos de las gráficas en SVG), así la página solo coloca cosas y todo esto se prueba sin
+navegador (``tests/test_insights_vista.py``):
+
+- :func:`grafica_prediccion`: la gráfica de 24 h de un sensor (línea, banda y umbrales).
+- :func:`vista_riego`: el consejo de riego con su porqué y el horario por zonas.
+- :func:`vista_cobertura`: cuánto de la finca vigilan los sensores de suelo (idea #57).
+- :func:`vista_economia`: ingresos, gastos, saldo y movimientos de un periodo (idea #58).
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from demeter.state.parcela_vista import ZONA, decimales, hora, local, nombre_tipo, num
+
+# ---------------------------------------------------------------- gráfica de predicción
+
+ANCHO, ALTO = 300.0, 96.0  # viewBox del SVG
+MARGEN_Y = 8.0  # aire arriba y abajo para que la línea no toque el borde
+
+TENDENCIA = {"rising": ("Sube", "↗"), "falling": ("Baja", "↘"), "stable": ("Estable", "→")}
+
+
+def _escala(valores: list[float]) -> tuple[float, float]:
+    lo, hi = min(valores), max(valores)
+    if hi - lo < 1e-9:
+        lo, hi = lo - 1, hi + 1
+    pad = (hi - lo) * 0.08
+    return lo - pad, hi + pad
+
+
+def _y(v: float, escala: tuple[float, float]) -> float:
+    lo, hi = escala
+    return round(ALTO - MARGEN_Y - (v - lo) / (hi - lo) * (ALTO - 2 * MARGEN_Y), 1)
+
+
+def _x(i: int, n: int) -> float:
+    return round(i * ANCHO / max(1, n - 1), 1)
+
+
+def grafica_prediccion(pred: dict[str, Any], sensor: dict[str, Any], ahora: datetime | None = None) -> dict[str, Any]:
+    """Una tarjeta de predicción: trazos SVG (``linea``, ``banda``, umbrales) y textos.
+
+    ``pred`` es ``GET /api/sensors/{id}/prediction``; ``sensor``, el de ``/api/parcels/{id}/sensors``.
+    Los umbrales solo se dibujan si caen dentro de lo que se ve (si no, la gráfica se aplastaría).
+    """
+    puntos = pred.get("points") or []
+    unidad = sensor.get("unit", "")
+    tipo = sensor.get("type", "")
+    dec = decimales(tipo)
+    base = {
+        "id": sensor.get("id", ""), "nombre": nombre_tipo(tipo), "descripcion": sensor.get("description") or "",
+        "unidad": unidad, "hay": bool(puntos),
+    }
+    if not puntos:
+        return {**base, "linea": "", "banda": "", "y_bajo": -1.0, "y_alto": -1.0, "cruce_x": -1.0,
+                "cruce_y": -1.0, "tendencia": "", "flecha": "", "tono": "", "aviso": "Sin datos suficientes para predecir",
+                "desde": "", "hasta": "", "ahora": "", "dentro_24h": ""}
+    vals = [p["value"] for p in puntos]
+    bajos = [p["lower"] for p in puntos]
+    altos = [p["upper"] for p in puntos]
+    low, high = sensor.get("threshold_low"), sensor.get("threshold_high")
+    escala = _escala(vals + bajos + altos)
+    n = len(puntos)
+    linea = "M" + " L".join(f"{_x(i, n)},{_y(v, escala)}" for i, v in enumerate(vals))
+    arriba = [f"{_x(i, n)},{_y(v, escala)}" for i, v in enumerate(altos)]
+    abajo = [f"{_x(i, n)},{_y(v, escala)}" for i, v in reversed(list(enumerate(bajos)))]
+    banda = "M" + " L".join(arriba + abajo) + " Z"
+
+    def umbral(u):
+        return _y(u, escala) if u is not None and escala[0] <= u <= escala[1] else -1.0
+
+    cruce = pred.get("crossing")
+    cruce_x = cruce_y = -1.0
+    if cruce:
+        idx = next((i for i, p in enumerate(puntos) if p["time"] == cruce["at"]), None)
+        if idx is not None:
+            cruce_x, cruce_y = _x(idx, n), _y(puntos[idx]["value"], escala)
+    texto, flecha = TENDENCIA.get(pred.get("trend", ""), ("", ""))
+    if cruce:
+        lado = "por debajo de su mínimo" if cruce["type"] == "LOW" else "por encima de su máximo"
+        cuando = local(cruce["at"])
+        dia = ""
+        if cuando is not None:
+            hoy = (ahora or datetime.now(ZONA)).astimezone(ZONA).date()
+            dia = "hoy" if cuando.date() == hoy else "mañana" if cuando.date() == hoy + timedelta(days=1) else f"el {cuando.day}/{cuando.month}"
+        aviso = f"Se espera {lado} {dia} a las {hora(cruce['at'])} ({num(cruce['value'], dec)} {unidad})".replace("  ", " ")
+        tono = "alerta"
+    else:
+        aviso, tono = "No se espera que salga de su margen en 24 h", "ok"
+    return {
+        **base, "linea": linea, "banda": banda, "y_bajo": umbral(low), "y_alto": umbral(high),
+        "cruce_x": cruce_x, "cruce_y": cruce_y, "tendencia": texto, "flecha": flecha, "tono": tono, "aviso": aviso,
+        "desde": hora(puntos[0]["time"]), "hasta": hora(puntos[-1]["time"]),
+        "ahora": f"{num(vals[0], dec)} {unidad}", "dentro_24h": f"{num(vals[-1], dec)} {unidad}",
+    }
+
+
+# ---------------------------------------------------------------- consejo de riego
+
+ACCION = {
+    "irrigate": ("Regar", "riego"),
+    "skip": ("No regar: va a llover", "lluvia"),
+    "wait": ("Esperar", "espera"),
+}
+
+
+def vista_riego(advice: dict[str, Any] | None) -> dict[str, Any]:
+    """El consejo de riego en textos. ``None`` (no se pudo pedir) → tarjeta vacía con aviso."""
+    if not advice:
+        return {"hay": False, "titulo": "", "tono": "", "resumen": "No se pudo calcular el consejo de riego.",
+                "litros": "", "agua": "", "factores": [], "zonas": []}
+    titulo, tono = ACCION.get(advice.get("action", ""), ("", ""))
+    f = advice.get("factors") or {}
+    factores = [
+        {"k": "Humedad del suelo", "v": "—" if f.get("soil_moisture_pct") is None else f"{num(f['soil_moisture_pct'], 1)} %"},
+        {"k": "Probabilidad de lluvia", "v": "—" if f.get("rain_probability_pct") is None else f"{num(f['rain_probability_pct'])} %"},
+        {"k": "Lluvia en 24 h", "v": "—" if f.get("rain_mm_24h") is None else f"{num(f['rain_mm_24h'], 1)} mm"},
+        {"k": "Nivel de los depósitos", "v": "—" if f.get("tank_level_pct") is None else f"{num(f['tank_level_pct'])} %"},
+    ]
+    zonas = [
+        {
+            "nombre": z.get("zone_name", ""), "litros": f"{num(z.get('liters'))} L", "hora": hora(z.get("start_at", "")),
+            "duracion": f"{z.get('duration_min', 0)} min", "razon": z.get("reason", ""),
+        }
+        for z in advice.get("zones") or []
+    ]
+    total = advice.get("total_liters") or 0
+    return {
+        "hay": True, "titulo": titulo, "tono": tono, "resumen": advice.get("summary", ""),
+        "litros": f"{num(total)} L" if total else "",
+        "agua": f"{num(advice.get('available_l'))} L disponibles" + ("" if advice.get("enough_water", True) else " (no alcanzan)"),
+        "factores": factores, "zonas": zonas,
+    }
+
+
+# ---------------------------------------------------------------- cobertura de sensores (idea #57)
+
+
+def vista_cobertura(plan: dict[str, Any] | None) -> dict[str, Any]:
+    """Cuánto vigilan los sensores de suelo y cuántos harían falta para llegar al objetivo."""
+    if not plan:
+        return {"hay": False, "antes": "", "despues": "", "ancho_antes": "0%", "ancho_despues": "0%", "texto": ""}
+    antes, despues = plan.get("coverage_before_pct", 0), plan.get("coverage_after_pct", 0)
+    nuevos = len(plan.get("proposals") or [])
+    if despues == 0:
+        texto = "Dibuja las zonas de cultivo de la finca para calcular dónde poner sensores."
+    elif nuevos == 0:
+        texto = f"Los {plan.get('existing', 0)} sensores de suelo ya vigilan lo que hace falta."
+    else:
+        texto = (f"Con {nuevos} sensor{'es' if nuevos != 1 else ''} de suelo más, bien colocado{'s' if nuevos != 1 else ''}, "
+                 f"pasarías del {num(antes)} % al {num(despues)} % de la finca vigilada.")
+    return {
+        "hay": True, "antes": f"{num(antes)} %", "despues": f"{num(despues)} %",
+        "ancho_antes": f"{min(100, max(0, antes)):.0f}%", "ancho_despues": f"{min(100, max(0, despues)):.0f}%",
+        "texto": texto,
+    }
+
+
+# ---------------------------------------------------------------- economía (idea #58)
+
+PERIODOS: dict[str, str] = {"mes": "Este mes", "trimestre": "Últimos 3 meses", "anio": "Este año", "todo": "Todo"}
+CATEGORIAS = {"agua": "Agua", "abono": "Abono", "venta": "Ventas", "semillas": "Semillas", "mano_obra": "Mano de obra",
+              "maquinaria": "Maquinaria", "otros": "Otros"}
+
+
+def euros(valor: float) -> str:
+    """``1850 → "1.850,00 €"``; los negativos con signo menos."""
+    signo = "−" if valor < 0 else ""
+    return f"{signo}{num(abs(valor), 2)} €"
+
+
+def desde_periodo(periodo: str, hoy: date) -> date | None:
+    """Primer día que entra en el periodo (``None`` = todo)."""
+    if periodo == "mes":
+        return hoy.replace(day=1)
+    if periodo == "trimestre":
+        return hoy - timedelta(days=90)
+    if periodo == "anio":
+        return hoy.replace(month=1, day=1)
+    return None
+
+
+def _fecha(valor: str) -> date | None:
+    try:
+        return date.fromisoformat(str(valor)[:10])
+    except ValueError:
+        return None
+
+
+def vista_economia(movimientos: list[dict[str, Any]], periodo: str = "todo", hoy: date | None = None) -> dict[str, Any]:
+    """Ingresos, gastos y saldo del periodo, el desglose por categoría y la lista de movimientos.
+
+    ``movimientos`` es ``GET /api/parcels/{id}/transactions``. Las barras del desglose son
+    proporcionales al importe mayor; el agua sale aparte porque es lo que más mira un regante.
+    """
+    hoy = hoy or datetime.now(ZONA).date()
+    inicio = desde_periodo(periodo, hoy)
+    filas = []
+    for m in movimientos:
+        cuando = _fecha(m.get("occurred_on", ""))
+        if cuando is None or (inicio is not None and cuando < inicio) or cuando > hoy:
+            continue
+        filas.append((cuando, m))
+    filas.sort(key=lambda x: (x[0], x[1].get("id", 0)), reverse=True)
+    ingresos = sum(m["amount"] for _, m in filas if m.get("kind") == "income")
+    gastos = sum(m["amount"] for _, m in filas if m.get("kind") == "expense")
+    por_cat: dict[tuple[str, str], float] = {}
+    for _, m in filas:
+        clave = (m.get("kind", ""), m.get("category", "otros"))
+        por_cat[clave] = por_cat.get(clave, 0) + m["amount"]
+    mayor = max(por_cat.values(), default=0) or 1
+    categorias = [
+        {"nombre": CATEGORIAS.get(cat, cat.replace("_", " ").capitalize()), "importe": euros(v if kind == "income" else -v),
+         "ancho": f"{100 * v / mayor:.0f}%", "tipo": "ingreso" if kind == "income" else "gasto"}
+        for (kind, cat), v in sorted(por_cat.items(), key=lambda x: -x[1])
+    ]
+    agua = sum(m["amount"] for _, m in filas if m.get("kind") == "expense" and m.get("category") == "agua")
+    lista = [
+        {"fecha": f"{c.day}/{c.month}/{c.year}", "concepto": m.get("description") or CATEGORIAS.get(m.get("category", ""), m.get("category", "")),
+         "categoria": CATEGORIAS.get(m.get("category", ""), m.get("category", "")),
+         "importe": euros(m["amount"] if m.get("kind") == "income" else -m["amount"]),
+         "tipo": "ingreso" if m.get("kind") == "income" else "gasto"}
+        for c, m in filas
+    ]
+    saldo = ingresos - gastos
+    return {
+        "ingresos": euros(ingresos), "gastos": euros(-gastos) if gastos else euros(0), "saldo": euros(saldo),
+        "tono_saldo": "ok" if saldo >= 0 else "alerta", "agua": euros(-agua) if agua else euros(0),
+        "agua_pct": f"{100 * agua / gastos:.0f} % de los gastos" if gastos else "",
+        "categorias": categorias, "movimientos": lista,
+        "vacio": "No hay movimientos en este periodo." if not lista else "",
+    }
