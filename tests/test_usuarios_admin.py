@@ -26,7 +26,8 @@ class Falso:
 
 LISTA = [
     {"id": 1, "username": "admin", "email": "admin@x.es", "role": "admin", "is_active": True, "email_verified": True},
-    {"id": 2, "username": "ana", "email": "ana@x.es", "role": "lector", "is_active": True, "email_verified": False},
+    {"id": 2, "username": "ana", "email": "ana@x.es", "role": "lector", "is_active": True, "email_verified": False,
+     "requested_role": "tecnico"},
     {"id": 3, "username": "luis", "email": "luis@x.es", "role": "tecnico", "is_active": False, "email_verified": True},
 ]
 
@@ -280,3 +281,64 @@ def test_la_barra_de_la_app_se_lee_aunque_falte_la_clase_niebla():
     assert "body.app.has-tabs .bar__nav a { color: var(--ink);" in css
     # y en oscuro, el enlace de la página actual lleva texto oscuro sobre su fondo claro
     assert 'html.dark body.app.has-tabs .bar__nav a[aria-current="page"] { background: var(--ink); color: #12181a;' in css
+
+
+# ---------------------------------------------------------------- solicitud de rol («Quiero ser técnico»)
+
+def test_la_lista_marca_a_quien_pide_ser_tecnico_y_las_cuenta(estado):
+    correr(S.cargar, estado)
+    assert [u["solicita"] for u in estado.usuarios] == ["0", "1", "0"]
+    assert estado.pendientes == 1
+
+
+def test_el_contador_filtra_a_quien_pide_y_se_quita_con_los_filtros(estado):
+    correr(S.cargar, estado)
+    correr(S.alternar_solicitudes, estado)
+    assert [u["username"] for u in estado.visibles] == ["ana"] and estado.hay_filtro
+    correr(S.alternar_solicitudes, estado)
+    assert len(estado.visibles) == 3
+    correr(S.alternar_solicitudes, estado)
+    correr(S.limpiar_filtros, estado)
+    assert not estado.solo_solicitudes and len(estado.visibles) == 3
+
+
+def test_aprobar_sube_a_tecnico_con_su_mensaje(estado):
+    correr(S.cargar, estado)
+    estado.llamadas.clear()
+    correr(S.aprobar_solicitud, estado, "2")
+    assert escrituras(estado) == [("PATCH", "/api/users/2", "tok", {"role": "tecnico"})]
+    assert estado.aviso == "Solicitud aprobada: ahora es técnico." and estado.error == ""
+
+
+def test_descartar_manda_null_y_no_toca_el_rol(estado):
+    correr(S.cargar, estado)
+    estado.llamadas.clear()
+    correr(S.descartar_solicitud, estado, "2")
+    assert escrituras(estado) == [("PATCH", "/api/users/2", "tok", {"requested_role": None})]
+    assert estado.aviso == "Solicitud descartada: sigue siendo lector."
+
+
+def test_si_la_api_rechaza_descartar_se_enseña_el_motivo(estado):
+    estado.respuestas[("PATCH", "/api/users/2")] = cliente_api.ApiError(404, "Usuario no encontrado")
+    correr(S.descartar_solicitud, estado, "2")
+    assert estado.error == "Usuario no encontrado" and estado.aviso == ""
+
+
+def test_la_pantalla_enseña_aprobar_descartar_y_el_contador():
+    from demeter.pages import usuarios as pagina
+
+    html = str(pagina.usuarios())
+    # (el texto sale con la «é» escapada en el JS generado: se busca el principio)
+    for pieza in ("aprobar_solicitud", "descartar_solicitud", "alternar_solicitudes", "Pide ser t",
+                  "Aprobar como t"):
+        assert pieza in html, pieza
+
+
+def test_al_atender_la_ultima_solicitud_el_filtro_se_quita_solo(estado):
+    correr(S.cargar, estado)
+    correr(S.alternar_solicitudes, estado)
+    assert estado.solo_solicitudes
+    sin_solicitud = [{**u, "requested_role": None} for u in LISTA]
+    estado.respuestas[("GET", "/api/users")] = sin_solicitud  # lo que devolverá la API tras aprobar
+    correr(S.aprobar_solicitud, estado, "2")
+    assert not estado.solo_solicitudes and len(estado.visibles) == 3 and estado.pendientes == 0

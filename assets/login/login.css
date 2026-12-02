@@ -247,6 +247,15 @@ body.p-login .bar__cta--ghost { color: #fff; border-color: rgba(255, 255, 255, .
 .pl4__foot { display: grid; gap: 10px; justify-items: center; padding: 16px 32px 22px; background: var(--pl-ink); color: #dfe6cf; font: 13px var(--pl-sans); text-align: center; }
 @media (max-width: 520px) { .pl4__foot { padding: 14px 22px 20px; } }
 
+/* casilla «Quiero ser técnico» del registro (misma piel de cristal que los campos) */
+.pl-check { display: flex; align-items: center; gap: 10px; cursor: pointer; font: 500 15px var(--pl-sans); color: #fff; }
+.pl-check__box { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 0; border-radius: 7px; cursor: pointer;
+  border: 1.5px solid rgba(255, 255, 255, .5); background: rgba(18, 24, 26, .3); display: grid; place-items: center;
+  transition: background-color .15s ease, border-color .15s ease; }
+.pl-check__box:checked { background: var(--pl-accent); border-color: var(--pl-accent); }
+.pl-check__box:checked::after { content: ""; width: 6px; height: 11px; margin-top: -2px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.pl-check__box:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.pl-check__box:hover { border-color: #fff; }
 /* alto de la caja de cada pantalla de acceso (lo pone login.acceso con la clase pl-caja-N) */
 .pl-caja-365 { --caja: 365px; }
 .pl-caja-390 { --caja: 390px; }

@@ -65,7 +65,7 @@ class DbUserStore:
             return None
         user = s.User(
             id=row.id, username=row.username, role=row.role, is_active=row.is_active,
-            email=row.email, email_verified=row.email_verified,
+            email=row.email, email_verified=row.email_verified, requested_role=row.requested_role,
         )
         # Un usuario que solo entra con Google no tiene contraseña. ``DUMMY_HASH`` es de una
         # contraseña inventada y aleatoria, así que nunca coincide: para el login es una

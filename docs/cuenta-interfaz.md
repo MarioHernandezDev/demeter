@@ -104,7 +104,10 @@ llamara a la API por otro camino recibiría 403.
 - **Enviar enlace de contraseña:** manda al usuario el correo de recuperar; el admin nunca ve ni elige la contraseña.
 - **Nuevo usuario:** usuario, correo, contraseña inicial y rol. La cuenta sale con el correo verificado.
 - Toda cuenta que se registra empieza como **lector**; un admin la sube de rol aquí.
+- **Solicitudes de rol:** en `/registro` hay una casilla «Quiero ser técnico» (campo `requested_role`). Quien la marca
+  sigue siendo lector, pero aparece en Usuarios con la insignia **«Pide ser técnico»**, y la cabecera cuenta cuántas
+  hay («1 pide ser técnico»; pulsarlo filtra a esas personas). En su fila: **«Aprobar como técnico»** (sube el rol y la
+  solicitud se cierra sola) y **«Descartar»** (la cierra sin cambiar el rol). Al atender la última, el filtro se quita
+  solo. En «Mi cuenta» el interesado ve «Pediste ser técnico · pendiente de revisión» mientras no haya respuesta.
 - Mensajes de error y éxito: `error` / `aviso` del estado, como en el resto de pantallas de cuenta.
 
-Pendiente (necesita cambiar la base de datos, de David): una «solicitud de rol» al registrarse, para que el admin vea
-quién pide ser técnico.

@@ -46,6 +46,19 @@ def _campo(etiqueta: str, id_: str, nombre: str, tipo: str = "text", auto: str =
     )
 
 
+def _casilla(texto: str, id_: str, nombre: str, valor: str, ayuda: str) -> rx.Component:
+    """Casilla de la escena de acceso. Marcada, el formulario manda ``nombre=valor``; sin marcar, no manda nada."""
+    return rx.el.div(
+        rx.el.label(
+            rx.el.input(type="checkbox", id=id_, name=nombre, value=valor, class_name="pl-check__box",
+                        aria_describedby=id_ + "-ayuda"),
+            rx.el.span(texto), html_for=id_, class_name="pl-check",
+        ),
+        rx.el.p(ayuda, id=id_ + "-ayuda", class_name="pl-help"),
+        class_name="pl-field",
+    )
+
+
 def _mostrar() -> rx.Component:
     """«Mostrar» de la contraseña: lo gestiona ``demetreo.js`` (cambia el tipo y la pose de Demetreo)."""
     return rx.el.button(
@@ -115,6 +128,8 @@ def registro() -> rx.Component:
         _campo("Contraseña", "pl4-password", "password", "password", "new-password", extra=_mostrar()),
         _ayuda(f"De {PASSWORD_MIN} a {PASSWORD_MAX} caracteres."),
         _campo("Repite la contraseña", "reg-password2", "password2", "password", "new-password"),
+        _casilla("Quiero ser técnico", "reg-tecnico", "requested_role", "tecnico",
+                 "Pedirlo no da el permiso: un administrador lo revisa y te contesta."),
         _error(),
         _boton("Crear cuenta", "Creando…"),
     )
@@ -126,7 +141,7 @@ def registro() -> rx.Component:
         "Cuenta nueva",
         _titulo("Crea tu ", "cuenta."),
         rx.cond(~CuentaState.registro_abierto, cerrado, rx.cond(CuentaState.hecho, hecho, formulario)),
-        _ayuda("Tu cuenta empieza en solo lectura: un administrador te cambia el rol cuando haga falta."),
+        _ayuda("Tu cuenta empieza en solo lectura: un administrador te cambia el rol cuando haga falta (o cuando lo pidas)."),
         saludo="¡Bienvenido a Demeter!",
         pie=_pie(rx.el.span("¿Ya tienes cuenta?"), _volver("Entrar", "/login", flecha=False)),
         caja=720,
@@ -274,6 +289,11 @@ def _cabecera() -> rx.Component:
                 CuentaState.perfil_verificado,
                 rx.el.span(rx.el.i(), "Correo verificado", class_name="pd-estado"),
                 rx.el.span(rx.el.i(), "Correo sin verificar", class_name="pd-estado warn"),
+            ),
+            rx.cond(
+                CuentaState.perfil_solicitud,
+                rx.el.span(rx.el.i(), "Pediste ser técnico · pendiente de revisión", class_name="pd-estado warn",
+                           role="status"),
             ),
             class_name="pd-cab__meta",
         ),

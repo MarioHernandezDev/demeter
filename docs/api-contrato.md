@@ -122,6 +122,22 @@ sensor de tipo `nivel_deposito`, rol `lector`, y modelos nuevos de terreno, agua
 7. **Umbrales**: los editan **admin y técnico** (decidido: el técnico es quien sabe el margen de cada cultivo); el lector no.
 8. **Reflex**: falta enganchar con `api_transformer` cuando Mario H. suba el esqueleto.
 
+## Solicitud de rol («Quiero ser técnico»)
+
+Quien se registra puede avisar al admin de que quiere ser técnico. **No concede nada**: la cuenta es lector igualmente.
+Lo guarda la columna `users.requested_role` (modelo v1.3, decisión 32): solo `tecnico`, y la base de datos impide
+que lo tenga alguien que no sea lector.
+
+| Dónde | Qué |
+|---|---|
+| `POST /api/auth/register` | `requested_role: "tecnico"` opcional. Otro valor, 422. Un `role` en el cuerpo se ignora. Si el correo ya existe, responde igual que siempre y no crea nada. |
+| `User` (`/auth/me`, `/users`) | Trae `requested_role` (`"tecnico"` o `null`). |
+| `GET /api/users?requested_role=tecnico` | (admin) Solo quienes tienen la solicitud pendiente. |
+| `PATCH /api/users/{id}` con `{"requested_role": null}` | (admin) **Descartar** la solicitud sin cambiar el rol. Es el único campo que admite `null`; `"tecnico"` da 422 (las solicitudes las crea quien se registra). |
+| `PATCH /api/users/{id}` con `{"role": "tecnico"}` | (admin) **Aprobar**: sube el rol y la solicitud se cierra sola (también al subirlo a admin o dar de baja). Dejarlo como `lector` **no** la cierra. |
+
+Hay que ejecutar `reflex db migrate` (o `python -m demeter.db.reset_demo`) para tener la columna.
+
 ## IP y límites de intentos
 
 Los límites (login, registro, recuperar contraseña…) cuentan por IP. La interfaz llama a la API desde la misma

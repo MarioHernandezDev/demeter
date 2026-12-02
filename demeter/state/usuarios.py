@@ -35,6 +35,8 @@ def _fila(u: dict, yo: str) -> dict[str, str]:
         "activo": "1" if u.get("is_active", True) else "0",
         "verificado": "1" if u.get("email_verified") else "0",
         "yo": "1" if u.get("username", "") == yo else "0",
+        # «Quiero ser técnico»: solo la tiene un lector que lo pidió al registrarse y aún no ha recibido respuesta
+        "solicita": "1" if u.get("requested_role") == "tecnico" else "0",
     }
 
 
@@ -51,6 +53,7 @@ class UsuariosState(rx.State):
     q: str = ""
     filtro_rol: str = "todos"
     filtro_estado: str = "todos"
+    solo_solicitudes: bool = False  # ver solo a quienes piden ser técnico
 
     # qué acción espera confirmación: "baja:5" o "del:5"
     confirmar: str = ""
@@ -67,6 +70,7 @@ class UsuariosState(rx.State):
             if (not q or q in u["username"].lower() or q in u["email"].lower())
             and (self.filtro_rol == "todos" or u["role"] == self.filtro_rol)
             and (self.filtro_estado == "todos" or (u["activo"] == "1") == (self.filtro_estado == "activos"))
+            and (not self.solo_solicitudes or u["solicita"] == "1")
         ]
 
     @rx.var
@@ -79,8 +83,14 @@ class UsuariosState(rx.State):
         return base if n == total else f"{n} de {base}"
 
     @rx.var
+    def pendientes(self) -> int:
+        """Cuántas personas piden ser técnico y esperan respuesta."""
+        return sum(1 for u in self.usuarios if u["solicita"] == "1")
+
+    @rx.var
     def hay_filtro(self) -> bool:
-        return bool(self.q.strip()) or self.filtro_rol != "todos" or self.filtro_estado != "todos"
+        return (bool(self.q.strip()) or self.filtro_rol != "todos" or self.filtro_estado != "todos"
+                or self.solo_solicitudes)
 
     # ------------------------------------------------------------------ cargar
 
@@ -113,6 +123,8 @@ class UsuariosState(rx.State):
             self.error = mensaje_error(e, {403: "Solo un administrador puede ver los usuarios."})
             return None
         self.usuarios = [_fila(u, auth.username) for u in lista]
+        if self.solo_solicitudes and not self.pendientes:
+            self.solo_solicitudes = False  # se atendió la última solicitud: no dejar un filtro que ya no enseña nada
         return None
 
     # ------------------------------------------------------------------ filtros
@@ -130,8 +142,14 @@ class UsuariosState(rx.State):
         self.filtro_estado = valor
 
     @rx.event
+    def alternar_solicitudes(self):
+        """El contador «N piden ser técnico» de la cabecera: enseña solo a esas personas (y otra vez, a todas)."""
+        self.solo_solicitudes = not self.solo_solicitudes
+
+    @rx.event
     def limpiar_filtros(self):
         self.q, self.filtro_rol, self.filtro_estado = "", "todos", "todos"
+        self.solo_solicitudes = False
 
     # ------------------------------------------------------------------ acciones sobre un usuario
 
@@ -182,6 +200,23 @@ class UsuariosState(rx.State):
         """Dar de baja (corta su acceso y se puede deshacer) o reactivar."""
         msg = "Usuario dado de baja: ya no puede entrar." if dar_de_baja else "Usuario reactivado."
         async for x in self._llamar("PATCH", f"/api/users/{int(user_id)}", {"is_active": not dar_de_baja}, msg):
+            yield x
+
+    @rx.event
+    async def descartar_solicitud(self, user_id: str):
+        """«Descartar»: cierra la solicitud de ser técnico sin cambiar el rol (``requested_role: null``).
+
+        Aprobarla no necesita un evento propio: es ``cambiar_rol(id, "tecnico")``, y la API cierra la solicitud sola.
+        """
+        async for x in self._llamar("PATCH", f"/api/users/{int(user_id)}", {"requested_role": None},
+                                    "Solicitud descartada: sigue siendo lector."):
+            yield x
+
+    @rx.event
+    async def aprobar_solicitud(self, user_id: str):
+        """«Aprobar»: lo sube a técnico. Es el cambio de rol de siempre, con un mensaje que dice lo que ha pasado."""
+        async for x in self._llamar("PATCH", f"/api/users/{int(user_id)}", {"role": "tecnico"},
+                                    "Solicitud aprobada: ahora es técnico."):
             yield x
 
     @rx.event

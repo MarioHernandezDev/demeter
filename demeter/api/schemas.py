@@ -77,6 +77,9 @@ class User(BaseModel):
     is_active: bool = True
     email: Optional[str] = None
     email_verified: bool = False
+    # «Quiero ser técnico»: lo pide quien se registra; no cambia su rol (sigue siendo lector) hasta que un admin
+    # lo apruebe (cambiando el rol, que cierra la solicitud) o la descarte. ``None`` = sin solicitud.
+    requested_role: Optional[Literal["tecnico"]] = None
 
 
 class LoginResponse(BaseModel):
@@ -103,6 +106,8 @@ class RegisterRequest(BaseModel):
     username: str = Field(pattern=r"^[A-Za-z0-9_.-]{3,30}$")  # se guarda en minúsculas
     email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)
     password: str = Field(min_length=8, max_length=72)  # bcrypt solo lee 72 bytes
+    # Opcional: avisa al admin de que quiere ser técnico. No concede nada: la cuenta es lector igualmente.
+    requested_role: Optional[Literal["tecnico"]] = None
 
 
 class RegisterResult(BaseModel):
@@ -148,6 +153,9 @@ class UserUpdate(BaseModel):
     is_active: Optional[bool] = None
     username: Optional[str] = Field(default=None, min_length=1, max_length=60, pattern=r"^[^@\s]+$")
     email: Optional[str] = Field(default=None, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)
+    # Solo se admite ``null`` (descartar la solicitud de rol sin cambiar el rol). Para aprobarla basta cambiar ``role``:
+    # la solicitud se cierra sola. Mandar ``"tecnico"`` aquí es 422: las solicitudes las crea quien se registra.
+    requested_role: Optional[Literal["tecnico"]] = None
 
 
 class ProfileUpdate(BaseModel):
