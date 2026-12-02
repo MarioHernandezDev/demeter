@@ -1,7 +1,7 @@
-"""``/parcelas/finca?id=ID``: «Editar finca» (editor de fincas, fase 3, #141).
+"""``/parcelas/finca?id=ID``: «Editar finca» (editor de fincas, fases 3 a 6, #141 a #144).
 
 El 3D de la finca a la izquierda (``vista3d.jsx``) y, a la derecha, el catálogo de lo que se puede
-añadir: árboles por cultivo y zonas de cultivo. Se elige una tarjeta y se toca el terreno; tocar algo
+añadir: árboles, zonas, riego, depósitos y sensores. Se elige una tarjeta y se toca el terreno; tocar algo
 ya puesto lo elige para moverlo o borrarlo. «Ajustar en 2D» abre el editor del mapa para afinar.
 Usa la maqueta y las clases del asistente (``/gemelo/nueva.css``). El pie del panel deja libre la
 esquina de abajo a la derecha, donde se abre el chatbot de Demetreo.
@@ -63,6 +63,7 @@ def _elegido() -> rx.Component:
                 rx.el.small("litros"),
                 class_name="pn-medida",
             )),
+            rx.cond(S.elegido_tipo == "sensor", _sensor()),
             rx.cond(S.riego_href != "", rx.el.a(
                 "Programar riego en esta zona", href=S.riego_href, class_name="pn-btn pn-btn--verde pn-btn--mini",
                 title="Abre el riego del panel con esta zona elegida",
@@ -79,6 +80,55 @@ def _elegido() -> rx.Component:
             class_name="ef-elegido", role="region", aria_label="Elemento elegido",
         ),
     )
+
+
+def _conectar() -> rx.Component:
+    """Cómo manda datos un sensor guardado: su código y una petición de ejemplo, sin la clave de ingesta."""
+    return rx.el.details(
+        rx.el.summary("Cómo conectarlo"),
+        rx.el.pre(rx.el.code(S.ejemplo), class_name="ef-codigo"),
+        rx.el.small("La clave de ingesta no se enseña aquí: pídesela a quien administra el servidor.",
+                    class_name="pn-campo__ayuda"),
+        class_name="ef-conectar",
+    )
+
+
+def _sensor() -> rx.Component:
+    """Lo propio de un sensor elegido: sin guardar no tiene código; guardado, umbrales y cómo conectarlo."""
+    return rx.cond(
+        S.elegido_codigo == "",
+        rx.el.small("Su código (h004, t005…) sale al pulsar Guardar", class_name="pn-campo__ayuda"),
+        rx.fragment(
+            rx.el.form(
+                rx.el.label(rx.el.span("Bajo"), rx.el.input(name="bajo", default_value=S.umbral_bajo, input_mode="decimal",
+                                                            aria_label="Umbral bajo"), class_name="pn-medida"),
+                rx.el.label(rx.el.span("Alto"), rx.el.input(name="alto", default_value=S.umbral_alto, input_mode="decimal",
+                                                            aria_label="Umbral alto"), class_name="pn-medida"),
+                rx.el.button("Guardar umbrales", type="submit", class_name="pn-btn pn-btn--linea pn-btn--mini"),
+                key=S.elegido_codigo + S.umbral_bajo + S.umbral_alto, on_submit=S.guardar_umbrales,
+                class_name="ef-umbrales", aria_label="Umbrales del sensor",
+            ),
+            _conectar(),
+            rx.el.a("Ver en el panel", href=S.panel_href, class_name="pn-btn pn-btn--verde pn-btn--mini"),
+        ),
+    )
+
+
+def _recien() -> rx.Component:
+    """Tras guardar sensores nuevos: sus códigos ya reales y cómo conectarlos (#144)."""
+    return rx.cond(S.recien.length() > 0, rx.el.div(
+        rx.el.b("Sensores nuevos: ", S.recien_txt),
+        rx.el.p("Cada placa manda sus datos con su código. Así, con el primero:", class_name="pn-texto"),
+        rx.el.pre(rx.el.code(S.ejemplo), class_name="ef-codigo"),
+        rx.el.small("La clave de ingesta no se enseña aquí: pídesela a quien administra el servidor.",
+                    class_name="pn-campo__ayuda"),
+        rx.el.div(
+            rx.el.a("Ver en el panel", href=S.panel_href, class_name="pn-btn pn-btn--verde pn-btn--mini"),
+            rx.el.button("Entendido", type="button", on_click=S.cerrar_recien, class_name="pn-btn pn-btn--linea pn-btn--mini"),
+            class_name="ef-elegido__botones",
+        ),
+        class_name="ef-elegido", role="status",
+    ))
 
 
 def _panel() -> rx.Component:
@@ -98,10 +148,24 @@ def _panel() -> rx.Component:
                 rx.el.div(rx.el.small("Árboles"), rx.el.b(S.n_arboles), class_name="pn-dato"),
                 rx.el.div(rx.el.small("Zonas"), rx.el.b(S.n_zonas), class_name="pn-dato"),
                 rx.el.div(rx.el.small("Tuberías"), rx.el.b(S.n_tuberias), class_name="pn-dato"),
+                rx.el.div(rx.el.small("Sensores"), rx.el.b(S.n_sensores), class_name="pn-dato"),
                 class_name="pn-datos",
             ),
+            _recien(),
             _elegido(),
-            *[_grupo(c) for c in CATEGORIAS],
+            *[_grupo(c) for c in CATEGORIAS[:3]],
+            rx.el.section(
+                rx.el.h3("Sensores"),
+                rx.el.button(
+                    rx.cond(S.recomendando, "Calculando…", "Recomendar dónde ponerlos"), type="button",
+                    on_click=S.recomendar, disabled=S.recomendando, class_name="pn-btn pn-btn--linea pn-btn--mini",
+                    title="Propone sitios según el relieve, las zonas y lo que ya hay; luego se revisan y se guardan",
+                ),
+                rx.el.div(rx.foreach(S.catalogo, lambda t: rx.cond(t["grupo"] == "Sensores", _tarjeta(t))),
+                          class_name="ef-tarjetas"),
+                class_name="ef-grupo",
+            ),
+            *[_grupo(c) for c in CATEGORIAS[4:]],
             rx.cond(S.fallo != "", rx.el.div(
                 rx.el.p(S.fallo),
                 rx.el.button("Reintentar", type="button", on_click=S.guardar, class_name="pn-btn pn-btn--linea pn-btn--mini"),
@@ -140,6 +204,7 @@ def editar_finca() -> rx.Component:
                     gemelo3d(
                         objetos=S.elementos, api=S.api_url, token=AuthState.token, parcela=S.pid, version=S.version3d,
                         on_suelo=S.suelo, colocar=(S.tarjeta != "") | S.moviendo, marca=S.marca,
+                        sensores=S.pines, sel=S.elegido_codigo, on_sensor=S.elegir_sensor,
                         on_caducada=AuthState.sesion_caducada,
                     ),
                 ),

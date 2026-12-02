@@ -146,7 +146,7 @@ export function Gemelo3D({
     const bucle = () => {
       if (!vivo) return;
       controls.update(); renderer.render(scene, camera);
-      if (panel) colocar();
+      colocar(); // etiquetas de los sensores (panel y «Editar finca»)
       requestAnimationFrame(bucle);
     };
     bucle();
@@ -496,25 +496,30 @@ export function Gemelo3D({
     ? { cota: d.cotas[sel], area: d.area[sel], manual: d.manual[sel], auto: d.autoConocida[sel] ? d.auto[sel] : null }
     : null;
 
+  // etiquetas de los sensores con su valor y su estado (las coloca `colocar` en cada fotograma)
+  const etiquetas = (
+    <div className="tw__labels">
+      {estado === "listo" ? (sensores || []).map((s) => (
+        <button
+          key={s.id}
+          type="button"
+          ref={(n) => { pines.current[s.id] = n; }}
+          className={`tw__pin${s.clase ? ` is-${s.clase}` : ""}${s.id === sensorSel ? " is-sel" : ""}`}
+          style={{ visibility: "hidden" }}
+          onClick={() => cb.current.onSensor?.(s.id)}
+          title={`${s.nombre} · ${s.id}`}
+        >
+          <b>{s.valor}</b><span>{s.nombre}</span><i />
+        </button>
+      )) : null}
+    </div>
+  );
+
   if (panel) {
     return (
       <div className="g3 g3--panel">
         <div ref={caja} className="g3__lienzo" role="img" aria-label="Gemelo digital de la parcela en 3D: arrastra para girarlo" />
-        <div className="tw__labels">
-          {estado === "listo" ? (sensores || []).map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              ref={(n) => { pines.current[s.id] = n; }}
-              className={`tw__pin${s.clase === "warn" ? " is-warn" : ""}${s.clase === "off" ? " is-off" : ""}${s.id === sensorSel ? " is-sel" : ""}`}
-              style={{ visibility: "hidden" }}
-              onClick={() => cb.current.onSensor?.(s.id)}
-              title={`${s.nombre} · ${s.id}`}
-            >
-              <b>{s.valor}</b><span>{s.nombre}</span><i />
-            </button>
-          )) : null}
-        </div>
+        {etiquetas}
         {estado === "cargando" ? (
           <div className="g3__aviso" role="status"><b>Levantando el gemelo…</b><small>Relieve e imagen del IGN</small></div>
         ) : null}
@@ -533,6 +538,7 @@ export function Gemelo3D({
   return (
     <div className={colocar ? "g3 g3--colocar" : "g3"}>
       <div ref={caja} className="g3__lienzo" role="img" aria-label="Gemelo digital de la parcela en 3D" />
+      {etiquetas}
       {estado === "cargando" ? (
         <div className="g3__aviso" role="status"><span className="em-girando" aria-hidden="true" /><b>Levantando el gemelo…</b><small>Relieve e imagen del IGN</small></div>
       ) : null}

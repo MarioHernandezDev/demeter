@@ -150,3 +150,53 @@ def test_plan_de_depositos_altas_cambios_y_bajas():
     assert [i for i, _ in plan["nuevos"]] == [1] and plan["nuevos"][0][1]["latitude"] == LAT
     assert plan["quitados"] == [2]
     s.TankCreate(**plan["nuevos"][0][1])  # el cuerpo vale para la API
+
+
+# ---------------------------------------------------------------- sensores (fase 6)
+from demeter.state.editar_finca import ejemplo_ingesta, etiquetas, sensores_vivos, umbral  # noqa: E402
+from demeter.state.parcela_nueva import plan_sensores  # noqa: E402
+
+
+def test_poner_un_sensor_no_lo_crea_hasta_guardar(ed):
+    E = EditarFincaState
+    E.elegir_tarjeta.fn(ed, "sensor:humedad_suelo")
+    _tocar(ed, 0, 0)
+    s = ed.elementos[0]
+    assert s["type"] == "sensor" and s["subtype"] == "humedad_suelo" and s["id"] is None and ed.n_sensores == 1
+    assert plan_sensores(ed.elementos, {})["nuevos"] == [0]  # Guardar hará el POST
+    E.soltar.fn(ed)
+    _tocar(ed, 1, 0)  # tocarlo lo elige; sin código aún
+    assert ed.elegido_tipo == "sensor" and ed.elegido_codigo == "" and "sin guardar" in ed.elegido_txt
+    assert ed.pines == [{"id": "nuevo-0", "nombre": ed.pines[0]["nombre"], "valor": "Sin guardar", "clase": "wait",
+                         "lon": LON, "lat": LAT}]
+    E.soltar.fn(ed)
+    E.elegir_sensor.fn(ed, "nuevo-0")  # tocar su etiqueta en el 3D también lo elige
+    assert ed.elegido == 0
+
+
+def _dash(valor, estado):
+    return {"parcel": {"id": 1, "name": "F", "location": "", "crop": "mango"},
+            "sensors": [{"sensor": {"id": "h004", "parcel_id": 1, "type": "humedad_suelo", "unit": "%",
+                                    "threshold_low": 20.0, "threshold_high": None},
+                         "last": {"sensor_id": "h004", "timestamp": "2026-12-01T10:00:00Z", "value": valor},
+                         "status": estado}]}
+
+
+def test_el_sensor_guardado_enseña_su_valor_estado_y_como_conectarlo(ed):
+    vivos = sensores_vivos(_dash(12.0, "LOW"))
+    assert vivos["h004"]["clase"] == "warn" and vivos["h004"]["bajo"] == "20,0" and vivos["h004"]["alto"] == ""
+    assert sensores_vivos({"nada": 1}) == {}
+    ed.vivos = vivos
+    ed.elementos = [{"type": "sensor", "subtype": "humedad_suelo", "id": "h004", "height_m": None,
+                     "geometry": {"type": "Point", "coordinates": [LON, LAT]}}]
+    assert etiquetas(ed.elementos, vivos)[0]["clase"] == "warn"
+    EditarFincaState.elegir_sensor.fn(ed, "h004")
+    assert ed.elegido_codigo == "h004" and ed.umbral_bajo == "20,0" and "sensor=h004" in ed.panel_href
+    assert "/api/sensors/h004/data" in ed.ejemplo and "TU_CLAVE_DE_INGESTA" in ed.ejemplo
+    assert "demo-ingest-key" not in ejemplo_ingesta("http://x", "h004")  # la clave nunca sale
+
+
+def test_umbral_acepta_coma_y_vacio():
+    assert umbral("18,5") == 18.5 and umbral(" ") is None
+    with pytest.raises(ValueError):
+        umbral("alto")
