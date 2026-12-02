@@ -1,6 +1,6 @@
 # «Pregúntale a Demetreo»: chatbot de árbol de decisiones
 
-Está al final de la página de **Insights**. No es una inteligencia artificial: Demetreo pregunta y
+Es un botón flotante con Demetreo (abajo a la derecha) que abre el chat en **/dashboard, /parcelas y /alertas** (lo monta `layout()`); de momento sigue también al final de **Insights**. No es una inteligencia artificial: Demetreo pregunta y
 el usuario **responde con botones**. Cada botón lleva a otro punto del árbol, así que nunca hay
 preguntas que no entienda ni respuestas inventadas, y se puede probar entero.
 
@@ -14,7 +14,7 @@ preguntas que no entienda ni respuestas inventadas, y se puede probar entero.
 | ¿Cómo va el dinero? | Ingresos, gastos y saldo de la finca |
 | ¿Cómo se usa la app? | Dónde se hace cada cosa (mapa, límites, programar riego, apuntar gastos, descargar datos) con enlace directo |
 
-Las respuestas con datos reales usan la parcela que está abierta en Insights.
+Las respuestas con datos reales usan la finca del chat: la de `?parcela=` si existe; en /parcelas, la abierta en el mapa; si no, la primera. Con más de una finca hay pastillas para cambiarla (el árbol vuelve al inicio). Los enlaces a /insights llevan a `/dashboard?parcela=ID`.
 
 ## Cómo añadir una pregunta
 
@@ -28,5 +28,5 @@ Las respuestas con datos reales usan la parcela que está abierta en Insights.
 |---|---|
 | Árbol y frases con datos | `demeter/services/chatbot.py` |
 | Estado de la conversación | `demeter/state/chatbot_state.py` |
-| Caja del chat | `demeter/components/chatbot.py` (estilos en `assets/app/insights.css`) |
+| Caja del chat | `demeter/components/chatbot.py` (estilos en `assets/app/insights.css` y `assets/app/chatbot.css`) |
 | Pruebas | `tests/test_chatbot.py` |
