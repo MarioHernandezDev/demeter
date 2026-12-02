@@ -249,7 +249,12 @@ def _bancales() -> rx.Component:
     return rx.fragment(
         rx.el.p("Paso 4 de 5", class_name="pn-eyebrow"),
         _barra_capas(),
-        rx.cond(S.capa == "bancales", _cuerpo_bancales(detectar, a_mano), _cuerpo_arboles()),
+        rx.match(
+            S.capa,
+            ("arboles", _cuerpo_arboles()),
+            ("sensores", _cuerpo_sensores()),
+            _cuerpo_bancales(detectar, a_mano),
+        ),
         rx.cond(S.aviso != "", rx.el.p(S.aviso, class_name="pn-error", role="alert")),
         _acciones(
             rx.cond(
@@ -281,7 +286,10 @@ def _barra_capas() -> rx.Component:
         )
 
     return rx.el.div(
-        rx.el.div(capa("bancales", "Bancales"), capa("arboles", "Árboles"), class_name="pn-capas", role="group", aria_label="Capas"),
+        rx.el.div(
+            capa("bancales", "Bancales"), capa("arboles", "Árboles"), capa("sensores", "Sensores"),
+            class_name="pn-capas", role="group", aria_label="Capas",
+        ),
         rx.el.button(
             rx.cond(S.previa3d, "2D", "3D"), type="button", on_click=S.alternar_previa3d, disabled=S.ocupado,
             aria_pressed=rx.cond(S.previa3d, "true", "false"), class_name="pn-capa pn-capa--3d",
@@ -303,6 +311,43 @@ def _marco(etiqueta: str, valor, al_cambiar) -> rx.Component:
             class_name="pn-metros",
         ),
         class_name="pn-campo pn-campo--mini",
+    )
+
+
+def _tarjeta_sensor(x: rx.Var) -> rx.Component:
+    """Un tipo de la lista de sensores: se elige para «Poner» en el mapa."""
+    return rx.el.button(
+        rx.el.span(class_name="pn-sensor__punto", style={"background": x["color"]}, aria_hidden="true"),
+        rx.el.span(
+            rx.el.b(x["nombre"]), rx.el.small(x["para"]),
+            rx.el.small(x["unidad"], " · ", x["umbrales"], class_name="pn-sensor__datos"),
+            class_name="pn-sensor__txt",
+        ),
+        rx.cond(x["puestos"].to(int) > 0, rx.el.span(x["puestos"], class_name="pn-sensor__cuenta", title="Puestos en el mapa")),
+        type="button", on_click=S.elegir_sensor(x["tipo"]),
+        aria_pressed=rx.cond(S.sensor_tipo == x["tipo"], "true", "false"), class_name="pn-sensor",
+    )
+
+
+def _cuerpo_sensores() -> rx.Component:
+    return rx.fragment(
+        rx.el.h2("Pon los sensores"),
+        rx.el.p(
+            "Elige el tipo en la lista y toca el mapa donde está (o donde lo vas a poner). Con «Revisar» lo "
+            "arrastras y con «Borrar» lo quitas.",
+            class_name="pn-texto",
+        ),
+        rx.el.div(rx.foreach(S.catalogo_sensores, _tarjeta_sensor), class_name="pn-sensores", role="group",
+                  aria_label="Lista de sensores"),
+        rx.el.div(
+            rx.el.div(rx.el.small("Sensores"), rx.el.b(S.n_sensores), class_name="pn-dato"),
+            class_name="pn-datos",
+        ),
+        rx.el.p(
+            rx.el.b("Al guardar: "), "los nuevos se dan de alta con su código (h004, t005…) para conectarlos; "
+            "los que muevas se actualizan y los que quites se dan de baja, sin perder sus lecturas.",
+            class_name="pn-nota",
+        ),
     )
 
 

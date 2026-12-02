@@ -21,6 +21,7 @@ import math
 
 import reflex as rx
 
+from demeter.services import sensores_catalogo
 from demeter.state import api
 from demeter.state.auth import AuthState
 
@@ -30,7 +31,7 @@ TITULOS = {
 }
 CON_PARCELA = ("bancales", "gemelo", "listo")
 # Capas del editor de la finca (fase 6): «bancales» (muros) y las de elementos de assets/gemelo/elementos.jsx
-CAPAS_EDITOR = ("bancales", "arboles")
+CAPAS_EDITOR = ("bancales", "arboles", "sensores")
 TIPOS_ELEMENTOS = ("tree", "greenhouse", "pipe")  # los que guarda PUT /api/parcels/{id}/elementos  # pasos a los que solo se llega con la parcela creada
 TIMEOUT_DETECCION_S = 120  # la primera vez descarga la ortofoto del IGN: puede tardar
 UMBRAL_DUDA = 0.7  # por debajo de esta confianza un muro detectado se marca «por revisar»
@@ -175,6 +176,39 @@ def anadir_arboles(elementos: list[dict], puntos: list[list[float]], cultivo: st
             nuevos.append({"type": "tree", "subtype": cultivo or None, "height_m": None,
                            "geometry": {"type": "Point", "coordinates": [round(p[0], 7), round(p[1], 7)]}})
     return elementos + nuevos, len(nuevos)
+
+
+def sensores_como_elementos(sensores: list[dict]) -> list[dict]:
+    """Los sensores activos con posición, como elementos del editor (``type="sensor"``, ``id`` = su código)."""
+    return [
+        {"type": "sensor", "subtype": s["type"], "id": s["id"], "height_m": None,
+         "geometry": {"type": "Point", "coordinates": [s["longitude"], s["latitude"]]}}
+        for s in sensores
+        if s.get("is_active", True) and s.get("latitude") is not None and s.get("longitude") is not None
+    ]
+
+
+def plan_sensores(elementos: list[dict], guardados: dict[str, list[float]]) -> dict:
+    """Qué hay que hacer en la API al guardar los sensores del editor.
+
+    ``nuevos``: índices (en ``elementos``) de los sensores sin código → ``POST``; ``movidos``:
+    ``(código, lon, lat)`` de los que cambiaron de sitio → ``PATCH``; ``quitados``: códigos que ya no
+    están → baja (``PATCH is_active=false``; conservan sus lecturas)."""
+    nuevos, movidos, vistos = [], [], set()
+    for i, e in enumerate(elementos):
+        if e.get("type") != "sensor":
+            continue
+        lon, lat = e["geometry"]["coordinates"][:2]
+        codigo = e.get("id")
+        if not codigo:
+            nuevos.append(i)
+            continue
+        vistos.add(codigo)
+        antes = guardados.get(codigo)
+        if antes is None or abs(antes[0] - lon) > 1e-7 or abs(antes[1] - lat) > 1e-7:
+            movidos.append((codigo, lon, lat))
+    quitados = [c for c in guardados if c not in vistos]
+    return {"nuevos": nuevos, "movidos": movidos, "quitados": quitados}
 
 
 def muros_guardados(gemelo: dict) -> list[dict]:
@@ -324,6 +358,9 @@ class ParcelaNuevaState(rx.State):
     marco_calle: float = 6.0  # m entre filas
     bancales_anillos: list[list[list[float]]] = []  # bancales guardados: lo que «Rellenar» llena
     rellenar_todo_pedido: int = 0  # al subir, el editor rellena todos los bancales (fase 7b)
+    # Sensores (fase 9)
+    sensor_tipo: str = "humedad_suelo"  # el elegido en la lista para «Poner»
+    sensores_guardados: dict[str, list[float]] = {}  # código → [lon, lat] de los que ya están en la API
     buscando_arboles: bool = False
 
     # ---------------------------------------------------------------- derivados
@@ -378,7 +415,28 @@ class ParcelaNuevaState(rx.State):
 
     @rx.var
     def defecto_elemento(self) -> dict[str, str]:
+        if self.capa == "sensores":
+            return {"subtype": self.sensor_tipo}
         return {"subtype": self.cultivo_parcela} if self.capa == "arboles" and self.cultivo_parcela else {}
+
+    @rx.var
+    def n_sensores(self) -> int:
+        return sum(1 for e in self.elementos if e.get("type") == "sensor")
+
+    @rx.var
+    def catalogo_sensores(self) -> list[dict]:
+        """La lista de sensores, con cuántos de cada tipo hay puestos."""
+        cuenta: dict[str, int] = {}
+        for e in self.elementos:
+            if e.get("type") == "sensor":
+                cuenta[e.get("subtype") or ""] = cuenta.get(e.get("subtype") or "", 0) + 1
+        salida = []
+        for x in sensores_catalogo.lista():
+            umbrales = " · ".join(
+                f"{t} {v:g}" for t, v in (("bajo", x["umbral_bajo"]), ("alto", x["umbral_alto"])) if v is not None
+            ) or "sin umbrales"
+            salida.append({**x, "umbrales": umbrales, "puestos": cuenta.get(x["tipo"], 0)})
+        return salida
 
     @rx.var
     def marco_plantacion(self) -> dict[str, float]:
@@ -422,14 +480,15 @@ class ParcelaNuevaState(rx.State):
         """Abre el editor de bancales con la parcela y los muros que ya tiene guardados."""
         token = (await self.get_state(AuthState)).token
         try:
-            p, gem, elems = await api.get_many(
+            p, gem, elems, sens = await api.get_many(
                 token,
                 (f"/api/parcels/{int(parcela_id)}", None),
                 (f"/api/parcels/{int(parcela_id)}/gemelo", None),
                 (f"/api/parcels/{int(parcela_id)}/elementos", None),
+                (f"/api/parcels/{int(parcela_id)}/sensors", None),
             )
         except api.ApiError as exc:  # pragma: no cover - get_many no lanza
-            p, gem, elems = exc, exc, exc
+            p, gem, elems, sens = exc, exc, exc, exc
         if isinstance(p, api.ApiError):
             if p.caducada:
                 return AuthState.sesion_caducada
@@ -443,7 +502,10 @@ class ParcelaNuevaState(rx.State):
         self.creada_area = float(p.get("area_m2") or 0)
         self.cultivo_parcela = str(p.get("crop") or "")
         self.boundary = p["boundary"]
-        elementos = elems if isinstance(elems, list) else []
+        sensores = sens if isinstance(sens, list) else []
+        de_sensores = sensores_como_elementos(sensores)
+        self.sensores_guardados = {e["id"]: list(e["geometry"]["coordinates"][:2]) for e in de_sensores}
+        elementos = (elems if isinstance(elems, list) else []) + de_sensores
         self.elementos = elementos
         self.elementos_entrada = elementos
         self.version_elementos += 1
@@ -721,6 +783,11 @@ class ParcelaNuevaState(rx.State):
         self.cultivo_parcela = cultivo
 
     @rx.event
+    def elegir_sensor(self, tipo: str):
+        if tipo in sensores_catalogo.CATALOGO:
+            self.sensor_tipo = tipo
+
+    @rx.event
     def rellenar_todos(self):
         """«Rellenar todos los bancales»: lo hace el editor del mapa con el marco de plantación."""
         if not self.ocupado:
@@ -801,7 +868,11 @@ class ParcelaNuevaState(rx.State):
             )
         except api.ApiError as exc:
             return None, exc
+        err = await self._guardar_sensores(token)
+        if err is not None:
+            return None, err
         self.elementos_entrada = list(self.elementos)
+        self.version_elementos += 1
         self.guardado = True
         self.cambios_alturas = 0
         self.n_bancales = len(r.get("bancales") or [])
@@ -813,6 +884,30 @@ class ParcelaNuevaState(rx.State):
         # arranca con esto y no con lo que había al abrirla)
         self.muros_entrada = list(self.muros)
         return r, None
+
+    async def _guardar_sensores(self, token: str):
+        """Altas, movimientos y bajas de los sensores puestos en el editor. ``None`` o el error."""
+        plan = plan_sensores(self.elementos, self.sensores_guardados)
+        elementos = list(self.elementos)
+        try:
+            for i in plan["nuevos"]:
+                e = elementos[i]
+                lon, lat = e["geometry"]["coordinates"][:2]
+                s = await api.send("POST", f"/api/parcels/{int(self.creada_id)}/sensors", token,
+                                   {"type": e.get("subtype") or "humedad_suelo", "latitude": lat, "longitude": lon})
+                elementos[i] = {**e, "id": s["id"]}
+                self.sensores_guardados[s["id"]] = [lon, lat]
+            for codigo, lon, lat in plan["movidos"]:
+                await api.send("PATCH", f"/api/sensors/{codigo}", token, {"latitude": lat, "longitude": lon})
+                self.sensores_guardados[codigo] = [lon, lat]
+            for codigo in plan["quitados"]:
+                await api.send("PATCH", f"/api/sensors/{codigo}", token, {"is_active": False})
+                self.sensores_guardados.pop(codigo, None)
+        except api.ApiError as exc:
+            self.elementos = elementos
+            return exc
+        self.elementos = elementos
+        return None
 
     @rx.event
     async def guardar_y_ver(self):

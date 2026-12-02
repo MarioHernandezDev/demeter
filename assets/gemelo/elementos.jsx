@@ -19,7 +19,14 @@ export const CAPAS = {
     tipo: "tree", geom: "Point", nombre: "árbol", plural: "árboles", color: "#6fcf5a",
     herramientas: ["revisar", "poner", "fila", "rellenar", "borrar"],
   },
+  // fase 9: sensores de la lista (subtype = su tipo); al guardar se dan de alta, se mueven o se dan de baja
+  sensores: {
+    tipo: "sensor", geom: "Point", nombre: "sensor", plural: "sensores", color: "#3d86a8",
+    herramientas: ["revisar", "poner", "borrar"],
+  },
 };
+const COLOR_SENSOR = ["match", ["get", "sub"], "humedad_suelo", "#3d86a8", "temperatura", "#d2a033",
+  "humedad_ambiente", "#7fb6c9", "luminosidad", "#f2b134", "nivel_deposito", "#2f6f91", "#ffffff"];
 const NOMBRE_HERRAMIENTA = { revisar: ["Revisar", "V"], poner: ["Poner", "P"], fila: ["Fila", "F"], rellenar: ["Rellenar", "R"], borrar: ["Borrar", "B"] };
 const SEPARACION_MIN_M = 1.5; // al rellenar, no se pone un árbol a menos de esto de otro que ya hay
 
@@ -65,7 +72,8 @@ function prepararCapas(map) {
   // zona que se va a rellenar (bajo el ratón, herramienta Rellenar)
   map.addLayer({ id: "elem-zona", type: "fill", source: "elem-zona", paint: { "fill-color": "#6fcf5a", "fill-opacity": 0.18 } });
   map.addLayer({ id: "elem-zona-borde", type: "line", source: "elem-zona", paint: { "line-color": "#6fcf5a", "line-width": 2, "line-dasharray": [2, 1] } });
-  const color = ["match", ["get", "tipo"], "tree", COLORES.tree, "greenhouse", COLORES.greenhouse, "pipe", COLORES.pipe, "#ffffff"];
+  const color = ["match", ["get", "tipo"], "tree", COLORES.tree, "greenhouse", COLORES.greenhouse, "pipe", COLORES.pipe,
+    "sensor", COLOR_SENSOR, "#ffffff"];
   const atenuado = ["case", ["==", ["get", "activa"], true], 1, 0.45];
   map.addLayer({ id: "elem-relleno", type: "fill", source: "elementos", filter: ["==", ["geometry-type"], "Polygon"],
     paint: { "fill-color": color, "fill-opacity": ["*", 0.35, atenuado] } });
@@ -76,9 +84,11 @@ function prepararCapas(map) {
     paint: { "line-color": ["case", ["==", ["get", "sel"], true], "#f2b134", color], "line-width": 3, "line-opacity": atenuado } });
   map.addLayer({ id: "elem-punto", type: "circle", source: "elementos", filter: ["==", ["geometry-type"], "Point"],
     paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 15, 2.5, 18, 5, 20, 8],
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 15, ["case", ["==", ["get", "tipo"], "sensor"], 5, 2.5],
+        18, ["case", ["==", ["get", "tipo"], "sensor"], 8, 5], 20, ["case", ["==", ["get", "tipo"], "sensor"], 11, 8]],
       "circle-color": ["case", ["==", ["get", "sel"], true], "#f2b134", color],
-      "circle-stroke-color": "#0b120c", "circle-stroke-width": 1.2, "circle-opacity": atenuado, "circle-stroke-opacity": atenuado,
+      "circle-stroke-color": ["case", ["==", ["get", "tipo"], "sensor"], "#ffffff", "#0b120c"],
+      "circle-stroke-width": ["case", ["==", ["get", "tipo"], "sensor"], 2.5, 1.2], "circle-opacity": atenuado, "circle-stroke-opacity": atenuado,
     } });
   map.addLayer({ id: "elem-nuevo-linea", type: "line", source: "elem-nuevo", filter: ["==", ["geometry-type"], "LineString"],
     paint: { "line-color": "#ffffff", "line-width": 2, "line-dasharray": [1.5, 1] } });
@@ -162,7 +172,7 @@ export function CapaElementos({
     if (!mapa || !mapa.getSource("elementos")) return;
     const tipoActivo = conf?.tipo;
     mapa.getSource("elementos").setData(fc(lista.map((e, i) => ({
-      type: "Feature", properties: { i, tipo: e.type, sel: activo && i === sel, activa: !activo || e.type === tipoActivo }, geometry: e.geometry,
+      type: "Feature", properties: { i, tipo: e.type, sub: e.subtype || "", sel: activo && i === sel, activa: !activo || e.type === tipoActivo }, geometry: e.geometry,
     }))));
   }, [mapa, lista, sel, activo, conf]);
   useEffect(() => {

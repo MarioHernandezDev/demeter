@@ -337,6 +337,10 @@ export function Gemelo3D({
           const pts = g.coordinates[0].slice(0, -1).map(([lon, lat]) => aEscena(lon, lat));
           const base = Math.min(...pts.map((p) => p[1]));
           grupo.add(modelos.invernadero(pts.map((p) => [p[0], p[2]]), base, el.height_m || 4, el.subtype || "multitunel"));
+        } else if (el.type === "sensor" && g.type === "Point") {
+          const p = modelos.sensor(el.subtype || "defecto");
+          p.position.set(...aEscena(g.coordinates[0], g.coordinates[1]));
+          grupo.add(p);
         } else if (el.type === "pipe" && g.type === "LineString") {
           const pts = g.coordinates.map(([lon, lat]) => aEscena(lon, lat)).map(([x, y, z]) => [x, y + 0.08, z]);
           if (pts.length >= 2) grupo.add(modelos.tuberia(pts, el.subtype || "lateral"));
