@@ -74,3 +74,15 @@ def test_poner_elegir_mover_y_borrar(ed):
     assert ed.elementos[0]["geometry"]["coordinates"] == destino and not ed.moviendo
     E.borrar.fn(ed)
     assert ed.elementos == [] and ed.elegido == -1
+
+
+def test_pasar_todos_los_arboles_al_cultivo_de_la_tarjeta(ed):
+    E = EditarFincaState
+    ed.elementos = [_arbol(0, 0, "mango"), _arbol(5, 0, "olivo"), nuevo("zone:cultivo", LON, LAT, "")]
+    E.elegir_tarjeta.fn(ed, "tree:aguacate")
+    assert ed.cultivo_tarjeta == "aguacate"
+    E.cultivo_a_todos.fn(ed)
+    assert [e["subtype"] for e in ed.elementos if e["type"] == "tree"] == ["aguacate", "aguacate"]
+    assert ed.elementos[2]["subtype"] == "cultivo" and ed.cambios  # la zona no cambia
+    E.elegir_tarjeta.fn(ed, "zone:cultivo")
+    assert ed.cultivo_tarjeta == ""
