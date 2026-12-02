@@ -32,7 +32,7 @@ HOJAS_PANTALLAS = tuple(
         "/login/login.css",
         "/parcelas/parcelas.css", "/parcelas/mapa.css", "/parcelas/movimiento.css",
         "/ajustes/ajustes.css",
-        "/app/parcela.css", "/app/cuenta.css", "/app/usuarios.css", "/app/insights.css",
+        "/app/parcela.css", "/app/cuenta.css", "/app/usuarios.css", "/app/insights.css", "/app/chatbot.css",
         "/gemelo/nueva.css",
     )
     if (_ASSETS / h.lstrip("/")).is_file()
