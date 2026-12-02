@@ -606,6 +606,32 @@ class BoundaryUpdate(BaseModel):
     boundary: Polygon
 
 
+class SensorPlacementPoint(BaseModel):
+    """Sitio propuesto para un sensor nuevo."""
+
+    latitude: float
+    longitude: float
+    zone_id: Optional[int] = None  # zona de cultivo donde cae
+    covers_pct: float  # cuánto % de la superficie de cultivo añade este sensor
+
+
+class SensorPlacement(BaseModel):
+    """Dónde poner sensores. ``GET /api/parcels/{id}/sensor-placement`` (idea #57).
+
+    ``coverage_*_pct``: porcentaje de la superficie de cultivo a menos de ``radius_m`` de algún
+    sensor de ``sensor_type``, con los que ya hay (antes) y añadiendo los propuestos (después).
+    """
+
+    parcel_id: int
+    sensor_type: SensorType
+    radius_m: float
+    target_pct: float
+    existing: int
+    coverage_before_pct: float
+    coverage_after_pct: float
+    proposals: list[SensorPlacementPoint] = Field(default_factory=list)
+
+
 class Terrain(BaseModel):
     """Todo lo que necesita el editor 3D en una sola llamada. ``GET /api/parcels/{id}/terrain``."""
 
