@@ -285,3 +285,51 @@ def test_plan_sensores_altas_movidos_y_bajas():
     ]
     assert plan_sensores(elementos, guardados) == {"nuevos": [3], "movidos": [("h002", -3.515, 36.71)], "quitados": ["t001"]}
     assert plan_sensores([], {}) == {"nuevos": [], "movidos": [], "quitados": []}
+
+
+# ---------------------------------------------------------------- fase 9b: origen del agua y depósitos
+from demeter.state.parcela_nueva import deposito_de, litros_de, plan_depositos, texto_litros  # noqa: E402
+
+
+@pytest.mark.parametrize("texto,litros", [
+    ("20000", 20000), ("20.000", 20000), ("20 000", 20000), ("1.500,5", 1500.5), (" 750 ", 750),
+    ("", None), ("0", None), ("-5", None), ("mucho", None), (None, None),
+])
+def test_litros_de_lo_que_se_escribe(texto, litros):
+    assert litros_de(texto) == litros
+
+
+def test_texto_litros():
+    assert texto_litros(20000) == "20.000 L · 20 m³"
+    assert texto_litros(750) == "750 L"
+    assert texto_litros(1_250_000) == "1.250.000 L · 1.250 m³"
+    assert texto_litros(2500) == "2.500 L · 2,5 m³"
+    assert texto_litros(12_345_678) == "12.345.678 L · 12.346 m³"
+
+
+def test_deposito_de_la_api():
+    assert deposito_de({"id": 3, "name": "Balsa", "capacity_l": 50000.0, "level_sensor_id": "d001"}) == {
+        "id": 3, "name": "Balsa", "litros": "50000", "level_sensor_id": "d001"}
+
+
+def test_plan_depositos_enlaza_crea_cambia_y_quita():
+    nivel = {"d001": [-3.5, 36.7], "d004": [-3.6, 36.8]}
+    guardados = {
+        "1": {"name": "Balsa", "capacity_l": 50000.0, "level_sensor_id": "d001", "latitude": 36.7, "longitude": -3.5},
+        "2": {"name": "Viejo", "capacity_l": 1000.0, "level_sensor_id": None, "latitude": None, "longitude": None},
+    }
+    depositos = [
+        {"id": 1, "name": "Balsa", "litros": "50000", "level_sensor_id": "d001"},   # igual: nada
+        {"id": None, "name": "", "litros": "20.000", "level_sensor_id": None},       # nuevo: se enlaza a d004
+        {"id": None, "name": "Aljibe", "litros": "", "level_sensor_id": None},       # sin tamaño: no se toca
+    ]
+    plan = plan_depositos(depositos, guardados, nivel)
+    assert plan["nuevos"] == [(1, {"name": "Depósito 2", "capacity_l": 20000.0, "level_sensor_id": "d004",
+                                    "longitude": -3.6, "latitude": 36.8})]
+    assert plan["cambios"] == [] and plan["quitados"] == [2] and plan["invalidos"] == [2]
+
+
+def test_plan_depositos_sensor_quitado_y_tamano_cambiado():
+    guardados = {"1": {"name": "Balsa", "capacity_l": 50000.0, "level_sensor_id": "d001", "latitude": 36.7, "longitude": -3.5}}
+    plan = plan_depositos([{"id": 1, "name": "Balsa", "litros": "60000", "level_sensor_id": "d001"}], guardados, {})
+    assert plan["cambios"] == [(1, {"capacity_l": 60000.0, "level_sensor_id": None})]
