@@ -148,6 +148,24 @@ def get_sensor(sensor_id: str) -> s.Sensor | None:
 _SENSOR_EDITABLE = {"threshold_low", "threshold_high", "latitude", "longitude", "is_active"}
 
 
+def create_sensor(parcel_id: int, body: s.SensorCreate, unit: str, prefix_code) -> s.Sensor:
+    """Da de alta un sensor en la parcela con el primer código libre (``prefix_code(existentes)``).
+
+    El código es la clave primaria y lo eligen a la vez la API y la base de datos: se calcula y se
+    inserta en la misma transacción. Parcela inexistente: ``NotFoundError``."""
+    with conexion.open_session() as session:
+        _require_parcel(session, parcel_id)
+        codigo = prefix_code(list(session.exec(select(Sensor.id)).all()))
+        row = Sensor(
+            id=codigo, parcel_id=parcel_id, type=body.type, unit=unit, description=body.description.strip(),
+            threshold_low=body.threshold_low, threshold_high=body.threshold_high,
+            latitude=body.latitude, longitude=body.longitude, is_active=True,
+        )
+        session.add(row)
+        session.commit()
+        return _sensor(row)
+
+
 def update_sensor(sensor_id: str, changes: dict) -> s.Sensor | None:
     """Cambia SOLO los campos que vienen en ``changes``; el resto no se toca.
 

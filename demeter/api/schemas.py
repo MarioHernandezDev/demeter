@@ -271,6 +271,20 @@ class Sensor(BaseModel):
     is_active: bool = True
 
 
+class SensorCreate(BaseModel):
+    """Cuerpo de ``POST /api/parcels/{id}/sensors``: dar de alta un sensor a mano desde la lista.
+
+    El código (``h004``…), la unidad y, si no se dan, los umbrales salen del catálogo
+    (``demeter/services/sensores_catalogo.py``)."""
+
+    type: SensorType
+    description: str = Field(default="", max_length=100)  # dónde está o cómo se llama («Bancal 3»)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    threshold_low: Optional[float] = Field(default=None, allow_inf_nan=False)
+    threshold_high: Optional[float] = Field(default=None, allow_inf_nan=False)
+
+
 class SensorUpdate(BaseModel):
     """Cuerpo de ``PATCH /api/sensors/{id}``. Solo se cambian los campos enviados.
 

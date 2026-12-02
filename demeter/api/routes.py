@@ -689,6 +689,27 @@ def list_sensors(parcel_id: int, user: s.User = ANY):
     return sensors if user.role != "lector" else [x for x in sensors if x.is_active]
 
 
+@router.post("/parcels/{parcel_id}/sensors", response_model=s.Sensor, status_code=201, tags=["sensores"])
+def create_sensor(parcel_id: int, body: s.SensorCreate, user: s.User = EDITOR):
+    """Da de alta un sensor a mano (editor de la finca): tipo de la lista, dónde está y su nombre.
+
+    El servidor le pone el código (prefijo del tipo + número libre: ``h004``), la unidad y, si no se
+    envían, los umbrales de partida del catálogo. Para que mande lecturas se usa ese código con la clave
+    de ingesta (``POST /api/sensors/{codigo}/data``). Parcela de baja: 409."""
+    from demeter.services import sensores_catalogo as cat
+
+    _editable_parcel(parcel_id, user)
+    datos = cat.CATALOGO[body.type]
+    if body.threshold_low is None and body.threshold_high is None:
+        body = body.model_copy(update={"threshold_low": datos["umbral_bajo"], "threshold_high": datos["umbral_alto"]})
+    low, high = body.threshold_low, body.threshold_high
+    if low is not None and high is not None and low >= high:
+        raise HTTPException(422, "El umbral mínimo debe ser menor que el máximo")
+    if not body.description.strip():
+        body = body.model_copy(update={"description": datos["nombre"]})
+    return repo.create_sensor(parcel_id, body, datos["unidad"], lambda existentes: cat.siguiente_codigo(body.type, existentes))
+
+
 @router.patch("/sensors/{sensor_id}", response_model=s.Sensor, tags=["sensores"])
 def update_sensor(sensor_id: str, body: s.SensorUpdate, user: s.User = EDITOR):
     sensor = repo.get_sensor(sensor_id)
