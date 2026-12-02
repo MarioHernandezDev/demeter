@@ -2,7 +2,7 @@
 
 Un solo sitio con cada elemento: categoría, nombre, descripción, dibujito (SVG) y el tipo y subtipo con
 que se guarda en la API. ``activo`` dice si «Editar finca» ya sabe colocarlo; los demás se ven con la fase
-que los trae (riego y agua: fase 5; sensores: fase 6; construcciones: fase 3b, #147). Los colores salen de
+que los trae (sensores: fase 6; construcciones: fase 3b, #147). Los colores salen de
 ``PALETA`` en ``assets/gemelo/modelos3d.js``, para que el dibujito y el 3D se parezcan.
 """
 
@@ -83,10 +83,10 @@ ELEMENTOS: list[dict] = [
     _el("zone:invernadero", "Plantación", "Zona bajo plástico", "Cultivo de invernadero", icono_zona(ZONA["invernadero"]),
         "zone", "invernadero", True),
     _el("pipe:principal", "Riego", "Tubería principal", "La que sale del depósito o la red",
-        icono_tuberia(TUBERIA["principal"], 4.5), "pipe", "principal", False, "Fase 5"),
+        icono_tuberia(TUBERIA["principal"], 4.5), "pipe", "principal", True),
     _el("pipe:lateral", "Riego", "Manguera lateral", "Goteo a lo largo de una fila", icono_tuberia(TUBERIA["lateral"], 2.5),
-        "pipe", "lateral", False, "Fase 5"),
-    _el("tank", "Agua", "Depósito o balsa", "Agua guardada para regar", icono_deposito(), "tank", "", False, "Fase 5"),
+        "pipe", "lateral", True),
+    _el("tank", "Agua", "Depósito o balsa", "Agua guardada para regar", icono_deposito(), "tank", "", True),
     *[_el(f"sensor:{t}", "Sensores", d["nombre"], d["para"], icono_sensor(d["color"]), "sensor", t, False, "Fase 6")
       for t, d in sensores_catalogo.CATALOGO.items()],
     *[_el(f"greenhouse:{t}", "Construcciones", f"Invernadero {n.lower()}", "Estructura con su tipo y altura",

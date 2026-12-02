@@ -25,6 +25,8 @@ export const PALETA = {
   tuberia: { principal: 0x2f6f91, lateral: 0x5aa7c9 },
   sensor: { humedad_suelo: 0x3d86a8, temperatura: 0xd2a033, humedad_ambiente: 0x7fb6c9, luminosidad: 0xf2b134, nivel_deposito: 0x2f6f91, defecto: 0x8a9499 },
   poste: 0x56626a,
+  camino: 0xc9b48e,
+  zona: { arboles: 0x6fcf5a, cultivo: 0xe0b84a, invernadero: 0xbcd7e6, defecto: 0xe0b84a }, // como TIPOS_ZONA
 };
 
 // Altura típica (m) de cada cultivo: el tamaño del árbol cuando no se ha dicho otro.
@@ -126,7 +128,7 @@ export function deposito(radio = 3, alto = 2.5, nivel = 0.6) {
 
 /** Tubería: puntos [[x, y, z], ...] ya a ras de suelo. */
 export function tuberia(puntos, tipo = "lateral") {
-  const grosor = tipo === "principal" ? 0.09 : 0.045;
+  const grosor = tipo === "principal" ? 0.3 : 0.15; // más gruesa que la real (9 cm): si no, no se ve a escala de finca
   const camino = new THREE.CurvePath();
   for (let i = 1; i < puntos.length; i++) {
     camino.add(new THREE.LineCurve3(new THREE.Vector3(...puntos[i - 1]), new THREE.Vector3(...puntos[i])));
@@ -135,6 +137,38 @@ export function tuberia(puntos, tipo = "lateral") {
   const tubo = new THREE.Mesh(new THREE.TubeGeometry(camino, tramos, grosor, 5, false), mat(PALETA.tuberia[tipo] ?? PALETA.tuberia.lateral));
   tubo.name = "tuberia";
   return tubo;
+}
+
+/** Camino: puntos [[x, y, z], ...] a ras de suelo; una losa de ``ancho`` m por tramo. */
+export function camino(puntos, ancho = 2.5) {
+  const grupo = new THREE.Group();
+  grupo.name = "camino";
+  const m = mat(PALETA.camino);
+  for (let i = 1; i < puntos.length; i++) {
+    const [x1, y1, z1] = puntos[i - 1], [x2, y2, z2] = puntos[i];
+    const largo = Math.hypot(x2 - x1, z2 - z1);
+    if (largo < 0.01) continue;
+    const losa = new THREE.Mesh(new THREE.BoxGeometry(largo + ancho * 0.5, 0.06, ancho), m);
+    losa.position.set((x1 + x2) / 2, (y1 + y2) / 2 + 0.04, (z1 + z2) / 2);
+    losa.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    grupo.add(losa);
+  }
+  return grupo;
+}
+
+/** Zona de cultivo: lámina translúcida sobre el anillo [[x, z], ...] a la cota ``y``, con su borde. */
+export function zona(anillo, y, tipo = "cultivo") {
+  const color = PALETA.zona[tipo] ?? PALETA.zona.defecto;
+  const forma = new THREE.Shape(anillo.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const lamina = new THREE.Mesh(new THREE.ShapeGeometry(forma).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+  const borde = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(anillo.map(([x, z]) => new THREE.Vector3(x, 0, z))),
+    new THREE.LineBasicMaterial({ color }));
+  const grupo = new THREE.Group();
+  grupo.name = "zona";
+  grupo.add(lamina, borde);
+  grupo.position.y = y;
+  return grupo;
 }
 
 /** Suelta de memoria todo lo que cuelga de ``objeto``. */

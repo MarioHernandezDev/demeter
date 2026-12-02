@@ -16,6 +16,7 @@
 //    onSensor(id). No se tocan cotas.
 //  · Objetos de la finca (fase 6, modelos3d.js): árboles, invernaderos, tuberías y postes de sensores sobre
 //    la cota del terreno. `objetos` los manda el editor; sin él se piden los guardados (GET …/elementos).
+//    También zonas de cultivo (`zone`), caminos (`path`) y depósitos (`tank`, Point con capacity_l).
 //  · Con onSuelo («Editar finca», fase 3 del editor de fincas): tocar el terreno avisa con onSuelo({lon, lat})
 //    en vez de elegir un bancal. `colocar` pone el cursor de colocar y `marca` [lon, lat] señala el elegido.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -357,8 +358,20 @@ export function Gemelo3D({
           p.position.set(...aEscena(g.coordinates[0], g.coordinates[1]));
           grupo.add(p);
         } else if (el.type === "pipe" && g.type === "LineString") {
-          const pts = g.coordinates.map(([lon, lat]) => aEscena(lon, lat)).map(([x, y, z]) => [x, y + 0.08, z]);
+          const pts = g.coordinates.map(([lon, lat]) => aEscena(lon, lat)).map(([x, y, z]) => [x, y + 0.35, z]); // sobre el relieve entre nodos de la rejilla
           if (pts.length >= 2) grupo.add(modelos.tuberia(pts, el.subtype || "lateral"));
+        } else if (el.type === "zone" && g.type === "Polygon") {
+          const pts = g.coordinates[0].slice(0, -1).map(([lon, lat]) => aEscena(lon, lat));
+          grupo.add(modelos.zona(pts.map((p) => [p[0], p[2]]), Math.max(...pts.map((p) => p[1])) + 0.4, el.subtype));
+        } else if (el.type === "path" && g.type === "LineString") {
+          const pts = g.coordinates.map(([lon, lat]) => aEscena(lon, lat));
+          if (pts.length >= 2) grupo.add(modelos.camino(pts));
+        } else if (el.type === "tank" && g.type === "Point") {
+          // radio a escala de los litros (2,5 m de alto), entre 1,5 y 12 m
+          const r = Math.min(12, Math.max(1.5, Math.sqrt((Number(el.capacity_l) || 20000) / 1000 / (Math.PI * 2.5))));
+          const t = modelos.deposito(r, 2.5, 0.6);
+          t.position.set(...aEscena(g.coordinates[0], g.coordinates[1]));
+          grupo.add(t);
         }
       } catch (err) { /* un elemento raro no rompe la escena */ }
     }
