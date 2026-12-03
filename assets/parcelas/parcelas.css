@@ -738,6 +738,7 @@ html.sin-voz .parc-guia__voz { display: none; }
   /* franja y «Hoy toca» están en la hoja (abajo): la tarjeta pasa arriba para no taparla */
   .parc:is([data-bienvenida="franja"], [data-bienvenida="hoy"]) .parc-pie { top: var(--parc-arr); bottom: auto; z-index: 16; }
   .parc:is([data-bienvenida="franja"], [data-bienvenida="hoy"]) .parc-side { top: calc(var(--parc-arr) + 30svh + 8px); } /* la hoja empieza bajo la tarjeta (mismo origen: .parc) */
+  .parc:is([data-bienvenida="franja"], [data-bienvenida="hoy"]) .parc-side > :is(.parc-side__resumen, .parc-aviso, .parc-filtros) { display: none; } /* en pantallas bajas no dejarían sitio a la lista */
   .parc-guia__cab { padding-right: 76px; }
   .parc-guia__nombre { font-size: 19px; }
   .parc-guia__cuerpo { min-height: 0; }
