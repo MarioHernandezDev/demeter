@@ -18,9 +18,11 @@ from sqlmodel import SQLModel
 
 import demeter.models  # noqa: F401  (registra todas las tablas en SQLModel.metadata)
 
-# La migración del catálogo de cultivos y la anterior (issue #173).
+# Las migraciones del catálogo de cultivos (issue #173): la estructura (CATALOGO), la anterior a ella, y los
+# datos iniciales (DATOS), que cuelgan de la estructura.
 CATALOGO = "f3b8c1d27a64"
 ANTERIOR = "8d2f4a6c1b37"
+DATOS = "b91e5d3a7c42"
 TABLAS_CATALOGO = {"crops", "crop_ranges", "plantings"}
 
 
@@ -73,10 +75,16 @@ def test_una_sola_cabeza():
     La regla del equipo: quien añade una migración la cuelga de la última de main."""
     heads = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()
     assert len(heads) == 1, f"Hay {len(heads)} cabezas: {heads}"
-    
+
+
 def test_catalogo_cuelga_de_la_anterior():
     script = ScriptDirectory.from_config(Config("alembic.ini")).get_revision(CATALOGO)
     assert script.down_revision == ANTERIOR
+
+
+def test_los_datos_cuelgan_de_la_estructura():
+    script = ScriptDirectory.from_config(Config("alembic.ini")).get_revision(DATOS)
+    assert script.down_revision == CATALOGO
 
 
 def test_sube_y_baja_entera(alembic_cfg):
@@ -136,7 +144,9 @@ def test_la_migracion_crea_las_restricciones(alembic_cfg, sql, restriccion):
     """Las restricciones ``CHECK`` y ``UNIQUE`` las escribe a mano la migración (Alembic no las detecta): se
     comprueba que de verdad están en la base de datos MIGRADA. Las de ``test_cultivos.py`` usan las tablas
     creadas desde los modelos, así que no verían una restricción olvidada en la migración."""
-    command.upgrade(alembic_cfg, "head")
+    # Hasta la ESTRUCTURA (sin los datos iniciales): así el cultivo 1 y su rango son los de esta prueba y
+    # no los del catálogo, y se sabe exactamente qué choca con qué.
+    command.upgrade(alembic_cfg, CATALOGO)
     with _engine(alembic_cfg).begin() as con:
         _usuario_y_finca(con)
         con.execute(sa.text("INSERT INTO crops (id, name, key) VALUES (1, 'Tomate', 'tomate')"))
@@ -144,6 +154,93 @@ def test_la_migracion_crea_las_restricciones(alembic_cfg, sql, restriccion):
             "INSERT INTO crop_ranges (crop_id, sensor_type, min_value, max_value) VALUES (1, 'temperatura', 12, 30)"))
     with _engine(alembic_cfg).begin() as con, pytest.raises(sa.exc.IntegrityError, match=restriccion):
         con.execute(sa.text(sql))
+
+
+# ------------------------------------------------------------------ la migración de datos (parte b)
+
+
+def _filas(cfg, sql: str) -> list[tuple]:
+    with _engine(cfg).connect() as con:
+        return [tuple(f) for f in con.execute(sa.text(sql))]
+
+
+def test_los_datos_iniciales_llenan_el_catalogo(alembic_cfg):
+    """En una base de datos vacía solo entran los cultivos y sus rangos: no hay fincas que plantar."""
+    from demeter.db.cultivos_datos import CULTIVOS, TIPOS_CON_RANGO
+
+    command.upgrade(alembic_cfg, "head")
+    assert _filas(alembic_cfg, "SELECT count(*) FROM crops") == [(len(CULTIVOS),)]
+    assert _filas(alembic_cfg, "SELECT count(*) FROM crop_ranges") == [(len(CULTIVOS) * len(TIPOS_CON_RANGO),)]
+    assert _filas(alembic_cfg, "SELECT count(*) FROM plantings") == [(0,)]
+    assert _filas(alembic_cfg, "SELECT min_value, max_value FROM crop_ranges r JOIN crops c ON c.id = r.crop_id "
+                               "WHERE c.key = 'aguacate' AND r.sensor_type = 'temperatura'") == [(5.0, 35.0)]
+
+
+def test_las_plantaciones_salen_de_lo_que_ya_hay(alembic_cfg):
+    """Cada finca y cada zona de cultivo con texto de cultivo recibe su plantación, con la fecha de alta de la
+    finca. Un cultivo fuera de la lista se da de alta sin rangos; un texto vacío y una zona de no cultivo
+    no plantan nada."""
+    command.upgrade(alembic_cfg, CATALOGO)
+    with _engine(alembic_cfg).begin() as con:
+        _usuario_y_finca(con)  # finca 1: «Tomate», alta 2026-01-01
+        for pid, nombre, cultivo, alta in [(2, 'G', ' aguacate ', '2026-03-05 10:00:00.000000'),
+                                           (3, 'H', 'Fruta del dragón', '2026-04-01'), (4, 'I', '   ', '2026-05-01')]:
+            con.execute(sa.text(
+                "INSERT INTO parcels (id, owner_id, name, location, crop, latitude, longitude, is_active, created_at) "
+                f"VALUES ({pid}, 1, '{nombre}', 'Motril', '{cultivo}', 36.7, -3.5, 1, '{alta}')"))
+        for zid, pid, tipo, cultivo in [(1, 2, 'crop', 'MANGO'), (2, 2, 'no_crop', None), (3, 1, 'crop', 'tomate')]:
+            con.execute(sa.text(
+                "INSERT INTO zones (id, parcel_id, name, type, crop, boundary) "
+                f"VALUES ({zid}, {pid}, 'Z{zid}', '{tipo}', {'NULL' if cultivo is None else repr(cultivo)}, '{{}}')"))
+
+    command.upgrade(alembic_cfg, "head")
+
+    plantado = _filas(alembic_cfg,
+                      "SELECT p.parcel_id, p.zone_id, c.key, p.planted_at, p.ended_at FROM plantings p "
+                      "JOIN crops c ON c.id = p.crop_id ORDER BY p.parcel_id, p.zone_id")
+    assert plantado == [
+        (1, None, 'tomate', '2026-01-01', None),
+        (1, 3, 'tomate', '2026-01-01', None),
+        (2, None, 'aguacate', '2026-03-05', None),
+        (2, 1, 'mango', '2026-03-05', None),
+        (3, None, 'fruta del dragon', '2026-04-01', None),
+    ]
+    # El cultivo desconocido está en el catálogo, con su nombre bien puesto (con tilde: la clave es la que no
+    # la lleva) y sin rangos.
+    assert _filas(alembic_cfg, "SELECT c.name, (SELECT count(*) FROM crop_ranges r WHERE r.crop_id = c.id) "
+                               "FROM crops c WHERE c.key = 'fruta del dragon'") == [('Fruta del dragón', 0)]
+
+
+def test_los_datos_no_pisan_lo_que_ya_habia(alembic_cfg):
+    """Si alguien ya había dado de alta «Tomate» y corregido su rango, la migración no lo duplica ni lo
+    sobrescribe; solo le añade los rangos que le faltaban."""
+    command.upgrade(alembic_cfg, CATALOGO)
+    with _engine(alembic_cfg).begin() as con:
+        con.execute(sa.text("INSERT INTO crops (id, name, key) VALUES (1, 'Tomate (el mío)', 'tomate')"))
+        con.execute(sa.text("INSERT INTO crop_ranges (crop_id, sensor_type, min_value, max_value) "
+                            "VALUES (1, 'temperatura', 11, 29)"))
+
+    command.upgrade(alembic_cfg, "head")
+
+    assert _filas(alembic_cfg, "SELECT count(*) FROM crops WHERE key = 'tomate'") == [(1,)]
+    assert _filas(alembic_cfg, "SELECT name FROM crops WHERE key = 'tomate'") == [('Tomate (el mío)',)]
+    assert _filas(alembic_cfg, "SELECT sensor_type, min_value, max_value FROM crop_ranges WHERE crop_id = 1 "
+                               "ORDER BY sensor_type") == [
+        ('humedad_ambiente', 35.0, 85.0), ('humedad_suelo', 30.0, 65.0), ('temperatura', 11.0, 29.0)]
+
+
+def test_los_datos_se_pueden_repetir(alembic_cfg):
+    """Bajar y volver a subir deja lo mismo: ni duplicados ni errores (la bajada vacía las tres tablas)."""
+    command.upgrade(alembic_cfg, CATALOGO)
+    with _engine(alembic_cfg).begin() as con:
+        _usuario_y_finca(con)
+    command.upgrade(alembic_cfg, "head")
+    antes = [_filas(alembic_cfg, f"SELECT count(*) FROM {t}") for t in sorted(TABLAS_CATALOGO)]
+
+    command.downgrade(alembic_cfg, CATALOGO)
+    assert [_filas(alembic_cfg, f"SELECT count(*) FROM {t}") for t in sorted(TABLAS_CATALOGO)] == [[(0,)]] * 3
+    command.upgrade(alembic_cfg, "head")
+    assert [_filas(alembic_cfg, f"SELECT count(*) FROM {t}") for t in sorted(TABLAS_CATALOGO)] == antes
 
 
 def test_la_migracion_coincide_con_los_modelos(alembic_cfg):

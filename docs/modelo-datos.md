@@ -545,8 +545,13 @@ La base de datos vigila estas reglas, por si el código fallara:
 Que la zona sea **de la misma finca** y que no se repita el mismo cultivo activo en el
 mismo sitio lo comprueba el repositorio (`demeter/db/cultivos.py`). Hay índices sobre
 `plantings.parcel_id` y `plantings.zone_id`. Al quitar una zona en el editor se borran
-sus plantaciones. Los cultivos y las plantaciones iniciales llegan con una migración de
-datos aparte.
+sus plantaciones.
+
+**Datos iniciales.** La migración `b91e5d3a7c42` rellena el catálogo con 34 cultivos y sus
+rangos y crea las plantaciones de las fincas y zonas que ya existan, a partir de su texto de
+cultivo. Los valores son **orientativos**, sin validar por un agrónomo, y un rango es el margen
+de aviso, no el óptimo agronómico. La lista completa, de dónde salen los datos y cómo
+añadir un cultivo están en `docs/catalogo-cultivos.md`.
 
 ## 5. Valores de las listas cerradas
 
@@ -708,3 +713,12 @@ y en la API.
 36. **`plantings.ended_at` en vez de un «activo».** Una fecha de fin dice si sigue plantado
     y además cuándo dejó de estarlo. Sin ella, al replantar una zona no habría forma
     segura de saber cuál es la plantación de ahora.
+37. **Los rangos del catálogo son márgenes de aviso, no el óptimo.** Un rango sirve para
+    decidir cuándo salta una alerta, así que tiene que ser más ancho que lo que el cultivo
+    prefiere: con el óptimo de un aguacate (20-28 ºC), la demo daría alertas todo el día.
+    Los de aguacate, mango y tomate se comprueban contra el simulador
+    (`tests/test_cultivos_datos.py`).
+38. **`plantings` es informativa y no se sincroniza.** El motor de alertas lee el cultivo del
+    texto de la zona o la finca (`zones.crop`, `parcels.crop`) y lo busca por nombre en el
+    catálogo. Mantener `plantings` al día al crear fincas y zonas tocaría el editor, y nadie
+    decide nada con ella todavía. Se rellena al migrar y con `reset_demo`.

@@ -1,0 +1,175 @@
+"""Datos iniciales del catálogo de cultivos (issue #173, parte b).
+
+Un solo sitio con los cultivos, sus rangos y su Kc, para que los usen la migración que rellena el catálogo
+(``alembic/versions/b91e5d3a7c42_...``), el ``reset_demo`` y las pruebas, sin copiar 34 cultivos en tres
+sitios que acabarían diciendo cosas distintas.
+
+**AVISO: son valores ORIENTATIVOS.** Los he puesto de conocimiento general (el Kc, a partir de las tablas
+de la FAO-56 y del ``CROP_KC`` que ya usa el riego) y NINGÚN agrónomo los ha validado. Sirven para la demo
+y para probar el mecanismo; para decisiones reales de cultivo hay que revisarlos con quien sepa.
+
+**Qué significa un rango aquí.** Es el margen DE AVISO: fuera de él, la alerta salta. No es el óptimo
+agronómico. Si fuera el óptimo (un aguacate rinde mejor entre 20 y 28 ºC), la demo estaría todo el día
+dando alertas, porque el simulador oscila entre 9 y 29 ºC. Por eso la temperatura mínima es la de «aquí ya
+hay riesgo de daño por frío» (5 ºC para el aguacate) y no la de «aquí crece cómodo».
+
+Solo hay rangos de ``temperatura``, ``humedad_suelo`` y ``humedad_ambiente``. La luminosidad y el nivel
+del depósito no dependen del cultivo: esos sensores siguen con su propio umbral.
+
+Los rangos de los tres cultivos del seed (aguacate, mango y tomate) están comprobados contra el simulador
+en ``tests/test_cultivos_datos.py``: el histórico de 30 días queda dentro y cada escenario los cruza.
+Si se tocan, hay que volver a pasar esas pruebas.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+from sqlmodel import Session, select
+
+from demeter.db.cultivos import KC_MAXIMO, crop_key  # noqa: F401  (se reexportan: los usa la migración)
+from demeter.models import Crop, CropRange, Parcel, Planting
+
+# Los tipos de sensor que dependen del cultivo, y por tanto los únicos con rango en el catálogo.
+TIPOS_CON_RANGO = ("temperatura", "humedad_suelo", "humedad_ambiente")
+
+Rango = tuple[float, float]
+
+# Fecha de plantación de las fincas del seed. Es inventada (nadie sabe cuándo se plantó una finca de
+# demostración) y fija, para que dos ``reset_demo`` den exactamente lo mismo.
+PLANTADO_EN_DEMO = date(2026, 1, 1)
+
+
+@dataclass(frozen=True)
+class CultivoDato:
+    """Un cultivo del catálogo inicial: su ficha y sus tres rangos de aviso."""
+
+    nombre: str
+    cientifico: str
+    kc: float
+    temperatura: Rango  # ºC
+    humedad_suelo: Rango  # %
+    humedad_ambiente: Rango  # %
+    grupo: str  # va a ``crops.description``: una etiqueta corta para la ficha
+
+    def rangos(self) -> dict[str, Rango]:
+        """Los rangos por tipo de sensor, tal como los guarda ``crop_ranges``."""
+        return {tipo: getattr(self, tipo) for tipo in TIPOS_CON_RANGO}
+
+
+_SUBTROPICAL = "Frutal subtropical"
+_CITRICO = "Cítrico"
+_FRUTAL = "Frutal y cultivo leñoso"
+_HORTALIZA = "Hortícola"
+_INDUSTRIAL = "Cultivo industrial"
+
+# Orden: los de la Costa Tropical primero. Columnas: nombre, científico, Kc, temperatura, humedad del suelo,
+# humedad ambiente, grupo. El Kc de aguacate, mango, chirimoya y tomate es el de ``CROP_KC``
+# (``demeter/services/irrigation.py``); una prueba obliga a que coincidan mientras existan las dos tablas.
+CULTIVOS: tuple[CultivoDato, ...] = (
+    # --- Frutales subtropicales
+    CultivoDato("Aguacate", "Persea americana", 0.75, (5, 35), (28, 60), (35, 90), _SUBTROPICAL),
+    CultivoDato("Mango", "Mangifera indica", 0.70, (6, 36), (25, 60), (30, 85), _SUBTROPICAL),
+    CultivoDato("Chirimoya", "Annona cherimola", 0.80, (5, 36), (28, 60), (40, 85), _SUBTROPICAL),
+    CultivoDato("Papaya", "Carica papaya", 1.00, (10, 38), (30, 65), (40, 90), _SUBTROPICAL),
+    CultivoDato("Guayaba", "Psidium guajava", 0.85, (8, 38), (25, 60), (30, 85), _SUBTROPICAL),
+    CultivoDato("Lichi", "Litchi chinensis", 0.85, (5, 35), (28, 60), (40, 90), _SUBTROPICAL),
+    CultivoDato("Níspero", "Eriobotrya japonica", 0.85, (-2, 36), (25, 60), (30, 85), _SUBTROPICAL),
+    CultivoDato("Caqui", "Diospyros kaki", 0.85, (-5, 38), (25, 60), (30, 85), _SUBTROPICAL),
+    CultivoDato("Platanera", "Musa acuminata", 1.10, (12, 38), (35, 70), (50, 90), _SUBTROPICAL),
+    CultivoDato("Caña de azúcar", "Saccharum officinarum", 1.25, (10, 40), (30, 70), (40, 90), _INDUSTRIAL),
+    # --- Cítricos y leñosos clásicos
+    CultivoDato("Limonero", "Citrus limon", 0.70, (0, 38), (25, 60), (30, 85), _CITRICO),
+    CultivoDato("Naranjo", "Citrus sinensis", 0.70, (0, 38), (25, 60), (30, 85), _CITRICO),
+    CultivoDato("Mandarino", "Citrus reticulata", 0.65, (0, 38), (25, 60), (30, 85), _CITRICO),
+    CultivoDato("Olivo", "Olea europaea", 0.70, (-3, 38), (20, 55), (25, 85), _FRUTAL),
+    CultivoDato("Almendro", "Prunus dulcis", 0.90, (-2, 38), (20, 55), (25, 80), _FRUTAL),
+    CultivoDato("Vid", "Vitis vinifera", 0.70, (0, 38), (20, 55), (30, 80), _FRUTAL),
+    # --- Hortícolas (aire libre e invernadero) y otros cultivos anuales
+    CultivoDato("Tomate", "Solanum lycopersicum", 1.05, (5, 35), (30, 65), (35, 85), _HORTALIZA),
+    CultivoDato("Pimiento", "Capsicum annuum", 1.05, (8, 35), (30, 65), (40, 85), _HORTALIZA),
+    CultivoDato("Pepino", "Cucumis sativus", 1.00, (10, 35), (35, 70), (45, 90), _HORTALIZA),
+    CultivoDato("Calabacín", "Cucurbita pepo", 0.95, (8, 35), (30, 65), (40, 85), _HORTALIZA),
+    CultivoDato("Berenjena", "Solanum melongena", 1.05, (10, 35), (30, 65), (40, 85), _HORTALIZA),
+    CultivoDato("Judía verde", "Phaseolus vulgaris", 1.05, (8, 32), (30, 65), (40, 85), _HORTALIZA),
+    CultivoDato("Lechuga", "Lactuca sativa", 1.00, (2, 28), (35, 70), (40, 85), _HORTALIZA),
+    CultivoDato("Fresa", "Fragaria x ananassa", 0.85, (2, 30), (35, 70), (40, 85), _HORTALIZA),
+    CultivoDato("Melón", "Cucumis melo", 1.05, (10, 36), (28, 60), (35, 80), _HORTALIZA),
+    CultivoDato("Sandía", "Citrullus lanatus", 1.00, (10, 36), (28, 60), (35, 80), _HORTALIZA),
+    CultivoDato("Patata", "Solanum tuberosum", 1.15, (4, 30), (35, 70), (40, 85), _HORTALIZA),
+    CultivoDato("Cebolla", "Allium cepa", 1.05, (0, 30), (30, 60), (35, 80), _HORTALIZA),
+    CultivoDato("Ajo", "Allium sativum", 1.00, (0, 30), (25, 55), (30, 80), _HORTALIZA),
+    CultivoDato("Zanahoria", "Daucus carota", 1.05, (2, 30), (30, 65), (35, 85), _HORTALIZA),
+    CultivoDato("Maíz", "Zea mays", 1.20, (8, 38), (30, 65), (35, 85), _HORTALIZA),
+    CultivoDato("Espinaca", "Spinacia oleracea", 1.00, (0, 26), (35, 70), (40, 85), _HORTALIZA),
+    CultivoDato("Brócoli", "Brassica oleracea var. italica", 1.05, (2, 28), (35, 70), (40, 85), _HORTALIZA),
+    CultivoDato("Coliflor", "Brassica oleracea var. botrytis", 1.05, (2, 28), (35, 70), (40, 85), _HORTALIZA),
+)
+
+
+def sembrar_catalogo(session: Session) -> dict[str, int]:
+    """Mete en el catálogo los cultivos y rangos de ``CULTIVOS`` que falten. Devuelve cuántos ha creado.
+
+    Idempotente: se puede llamar las veces que se quiera. Un cultivo que ya está (se busca por su nombre
+    normalizado) no se toca, y a uno que ya está le añade solo los rangos que le falten, SIN pisar los que
+    alguien haya corregido a mano. No hace ``commit``: quien la llama decide cuándo guardar.
+    """
+    creados = {"cultivos": 0, "rangos": 0}
+    for dato in CULTIVOS:
+        clave = crop_key(dato.nombre)
+        cultivo = session.exec(select(Crop).where(Crop.key == clave)).first()
+        if cultivo is None:
+            cultivo = Crop(
+                name=dato.nombre, key=clave, scientific_name=dato.cientifico, kc=dato.kc, description=dato.grupo
+            )
+            session.add(cultivo)
+            session.flush()  # los rangos necesitan el ``id`` del cultivo
+            creados["cultivos"] += 1
+        existentes = set(session.exec(select(CropRange.sensor_type).where(CropRange.crop_id == cultivo.id)).all())
+        for tipo, (minimo, maximo) in dato.rangos().items():
+            if tipo not in existentes:
+                session.add(CropRange(crop_id=cultivo.id, sensor_type=tipo, min_value=minimo, max_value=maximo))
+                creados["rangos"] += 1
+    session.flush()
+    return creados
+
+
+def plantar_fincas_del_seed(session: Session) -> int:
+    """Apunta qué hay plantado en cada finca del seed (su cultivo, en toda la finca). Devuelve cuántas creó.
+
+    Idempotente: si la finca ya tiene esa plantación sin terminar, no la repite. Una finca o un cultivo
+    que no estén (porque falte el seed o el catálogo) se saltan en silencio: aquí no se inventa nada.
+    """
+    from demeter.db.seed import PARCELS  # aquí dentro: el seed no tiene por qué cargar el catálogo
+
+    creadas = 0
+    for nombre, _municipio, cultivo_texto, _lat, _lon in PARCELS:
+        finca = session.exec(select(Parcel).where(Parcel.name == nombre)).first()
+        cultivo = session.exec(select(Crop).where(Crop.key == crop_key(cultivo_texto))).first()
+        if finca is None or cultivo is None:
+            continue
+        ya_plantado = session.exec(
+            select(Planting.id).where(
+                Planting.crop_id == cultivo.id,
+                Planting.parcel_id == finca.id,
+                Planting.zone_id.is_(None),
+                Planting.ended_at.is_(None),
+            )
+        ).first()
+        if ya_plantado is None:
+            session.add(Planting(crop_id=cultivo.id, parcel_id=finca.id, planted_at=PLANTADO_EN_DEMO))
+            creadas += 1
+    session.flush()
+    return creadas
+
+
+def seed_cultivos(session: Session) -> dict[str, int]:
+    """El catálogo y las plantaciones de las fincas del seed: lo que ``reset_demo`` añade tras ``seed``.
+
+    Va APARTE de ``seed.seed`` a propósito: ``seed`` lo usan las pruebas de todo el equipo (``api_db``) y
+    meterles de repente 34 cultivos cambiaría lo que ven. Se llama después de ``seed``, en la misma
+    sesión. Sin ``commit``.
+    """
+    catalogo = sembrar_catalogo(session)
+    return {**catalogo, "plantaciones": plantar_fincas_del_seed(session)}
