@@ -70,6 +70,29 @@ cuándo tiene que haber saltado la alerta.
   ve mejor que las tres a la vez.
 - Se puede repetir igual con `--semilla N`.
 
+## Repartir los sensores con otra fuente (`--excluir`)
+
+Si a la vez emite otra fuente (la app del móvil, `movil/`), las dos escribirían en los mismos sensores y se
+pisarían. `--excluir` hace que el simulador emita **todos menos** los que lleva la otra fuente:
+
+```powershell
+python -m simulator --rapido --excluir costa          # todos menos los de Finca La Costa
+python -m simulator --rapido --excluir t001,h001      # todos menos esos dos sensores
+python -m simulator --rapido --excluir costa,t002     # se pueden mezclar fincas y códigos
+```
+
+- Cada elemento es un **código** del seed (`t001`) o una **finca** (nombre o trozo, sin tildes ni mayúsculas, como
+  `--finca`), que excluye todos sus sensores.
+- Con `--sensores`, primero se elige y luego se quita: un sensor en las dos listas se excluye.
+- Se rechaza antes de arrancar un elemento desconocido, un trozo que encaje con varias fincas y una lista que no deje
+  **ningún** sensor. Con `--escenario`, si la finca del escenario queda excluida, tampoco arranca.
+- **En Docker** el comando del simulador está fijo en `docker-compose.yml`. Para configurarlo sin tocarlo, el simulador
+  lee la variable **`DEMETER_SIMULADOR_EXCLUIR`** (misma sintaxis; `--excluir` manda sobre ella). El `docker-compose.yml`
+  tiene que pasarla al contenedor (`DEMETER_SIMULADOR_EXCLUIR: ${DEMETER_SIMULADOR_EXCLUIR:-}`).
+- **Los sensores excluidos tienen que recibir lecturas de la otra fuente durante toda la demo**: si no, a los 10 min
+  saltará la alerta «sin señal». El simulador los lista al arrancar (`Excluidos N sensores…`).
+- Un sensor de una finca creada desde el editor nunca se simula, así que no hace falta excluirlo.
+
 ## Limitaciones
 
 - Un escenario por ejecución; no se puede lanzar a mano con el simulador ya en marcha.
