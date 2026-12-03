@@ -133,6 +133,8 @@ def test_la_portada_lleva_la_cabina_3d_y_el_gemelo(paginas):
     import demeter.pages.inicio as inicio
 
     assert '"scroll-split.js"' in inspect.getsource(inicio)
+    # la sierra en líneas de la primera visita: el script y sus trazos en la plantilla
+    assert '"sierra.js"' in inspect.getsource(inicio) and 'class="sierra"' in prototipo.plantilla("inicio")
     assets = prototipo.PLANTILLAS.parent.parent.parent / "assets"
     ids = [m["id"] for m in mundos()]
     assert ids == ["medir", "avisar", "regar", "gemelo"]
