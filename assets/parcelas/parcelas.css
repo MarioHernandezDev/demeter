@@ -716,6 +716,12 @@ html.sin-voz .parc-guia__voz { display: none; }
   .parc-guia__bocadillo { max-height: 36svh; grid-template-rows: auto minmax(0, 1fr) auto; }
   .parc-guia__cuerpo { overflow-y: auto; min-height: 0; }
   .parc[data-guia="1"] .parc-pie > .parc-tira-panel { display: none; } }
+/* escritorio: en pantallas bajas sin franja durante la guía, y el bocadillo acotado para que no suba hasta «Hoy toca» */
+@media (min-width: 761px) and (max-height: 820px) { .parc[data-guia="1"] .parc-pie > .parc-tira-panel { display: none; } }
+@media (min-width: 1181px) {
+  .parc-guia__bocadillo { max-height: calc(100svh - 300px); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .parc-guia__cuerpo { overflow-y: auto; min-height: 0; }
+}
 
 @media (max-width: 760px) {
   .parc[data-guia="1"] { --parc-abajo: 460px; }
