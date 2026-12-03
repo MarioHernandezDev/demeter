@@ -31,7 +31,7 @@ HOJAS_PANTALLAS = tuple(
         *dict.fromkeys((*theme.HOJAS_PORTADA, *theme.HOJAS_APP)),
         "/login/login.css",
         "/parcelas/parcelas.css", "/parcelas/mapa.css", "/parcelas/movimiento.css",
-        "/ajustes/ajustes.css",
+        "/ajustes/ajustes.css", "/alertas/alertas.css",
         "/app/parcela.css", "/app/cuenta.css", "/app/usuarios.css", "/app/datos.css", "/app/chatbot.css",
         "/gemelo/nueva.css",
     )
