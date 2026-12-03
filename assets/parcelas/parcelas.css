@@ -737,7 +737,7 @@ html.sin-voz .parc-guia__voz { display: none; }
   .parc-guia__bocadillo::before { display: none; } /* sin Demetreo no hay a quién apuntar */
   /* franja y «Hoy toca» están en la hoja (abajo): la tarjeta pasa arriba para no taparla */
   .parc:is([data-bienvenida="franja"], [data-bienvenida="hoy"]) .parc-pie { top: var(--parc-arr); bottom: auto; z-index: 16; }
-  .parc:is([data-bienvenida="franja"], [data-bienvenida="hoy"]) .parc-side__agenda { order: -1; } /* la agenda va al final de la lista: sube para que se vea */
+  .parc:is([data-bienvenida="franja"], [data-bienvenida="hoy"]) .parc-side { top: calc(var(--parc-arr) + 30svh + 8px); } /* la hoja empieza bajo la tarjeta (mismo origen: .parc) */
   .parc-guia__cab { padding-right: 76px; }
   .parc-guia__nombre { font-size: 19px; }
   .parc-guia__cuerpo { min-height: 0; }
