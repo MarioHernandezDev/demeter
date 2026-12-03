@@ -385,4 +385,81 @@ def fila(base: dict, semana: dict | None, borrador: dict | None, estado: dict | 
         "vt_min": _lado(efectivo_bajo, unidad), "vt_max": _lado(efectivo_alto, unidad),
         "resumen": resumen, "frase": frase, "tono": tono, "antes": antes, "etiqueta": etiqueta,
         "fase": estado.get("fase", ""), "texto": estado.get("texto", ""),
+        # ayudas de la pantalla (#172): tipo, margen recomendado y qué hacer para poder guardar
+        "tipo_id": base.get("tipo_id", ""),
+        **recomendacion(base.get("tipo_id", ""), margen, unidad),
+        "pista": pista(cambiado, margen.valido, estado.get("fase", "")),
     }
+
+
+# --------------------------------------------------------------------------------------------- ayudas (#172)
+# Márgenes recomendados por tipo de sensor para la Costa Tropical (los mismos del seed): un punto de partida que se
+# aplica con un clic. ``None`` = sin límite por ese lado (la luz no tiene mínimo; el depósito no tiene máximo).
+RECOMENDADO: dict[str, tuple[float | None, float | None]] = {
+    "temperatura": (8.0, 35.0),
+    "humedad_suelo": (25.0, 60.0),
+    "humedad_ambiente": (30.0, 85.0),
+    "luminosidad": (None, 100.0),
+    "nivel_deposito": (20.0, None),
+}
+FILTROS: dict[str, str] = {"todos": "Todos", "atencion": "Necesitan atención", "ok": "En margen"}
+PRIORIDAD = {"fuera": 0, "sin_senal": 1, "sin_datos": 2, "ok": 3, "baja": 4}  # lo urgente arriba
+
+
+def rango_txt(bajo: float | None, alto: float | None, unidad: str) -> str:
+    """«8 – 35 ºC», «desde 20 %», «hasta 100 klx» o «sin límites»."""
+    u = f" {unidad}" if unidad else ""
+    if bajo is not None and alto is not None:
+        return f"{numero_txt(bajo)} – {numero_txt(alto)}{u}"
+    if bajo is not None:
+        return f"desde {numero_txt(bajo)}{u}"
+    if alto is not None:
+        return f"hasta {numero_txt(alto)}{u}"
+    return "sin límites"
+
+
+def recomendacion(tipo: str, margen: Margen, unidad: str) -> dict[str, Any]:
+    """El margen recomendado del tipo y si lo que hay en los campos ya es ese."""
+    rec = RECOMENDADO.get(tipo)
+    if rec is None:
+        return {"rec_txt": "", "rec_min": "", "rec_max": "", "es_recomendado": True}
+    igual = margen.valido and (margen.minimo, margen.maximo) == rec
+    return {"rec_txt": rango_txt(rec[0], rec[1], unidad), "rec_min": numero_txt(rec[0]), "rec_max": numero_txt(rec[1]),
+            "es_recomendado": igual}
+
+
+def pista(cambiado: bool, valido: bool, fase: str) -> str:
+    """Una frase bajo los botones que dice qué falta, para que «Guardar» desactivado no sea un misterio."""
+    if fase in ("guardando", "guardado"):
+        return ""
+    if not cambiado:
+        return "Cambia el mínimo o el máximo y pulsa Guardar."
+    if not valido:
+        return "Corrige el valor marcado para poder guardar."
+    return "Tienes cambios sin guardar."
+
+
+def necesita_atencion(f: dict[str, Any]) -> bool:
+    return f.get("estado") in ("fuera", "sin_senal")
+
+
+def filtrar(filas: list[dict[str, Any]], filtro: str = "todos", q: str = "") -> list[dict[str, Any]]:
+    """Las tarjetas que dejan pasar el filtro y la búsqueda, con lo urgente arriba."""
+    q = q.strip().lower()
+
+    def pasa(f):
+        if filtro == "atencion" and not necesita_atencion(f):
+            return False
+        if filtro == "ok" and f.get("estado") != "ok":
+            return False
+        if q and not any(q in str(f.get(k, "")).lower() for k in ("nombre", "id", "tipo", "estado_txt")):
+            return False
+        return True
+
+    return sorted((f for f in filas if pasa(f)), key=lambda f: PRIORIDAD.get(f.get("estado", ""), 5))
+
+
+def frase_pendientes(n: int) -> str:
+    if not n:
+        return ""
+    return f"Tienes cambios sin guardar en {n} sensor" + ("" if n == 1 else "es") + "."
