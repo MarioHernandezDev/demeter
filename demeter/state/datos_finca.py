@@ -27,7 +27,7 @@ from demeter.state.auth import AuthState
 from demeter.state.clima_panel import elegir_finca
 
 EDITORES = ("admin", "tecnico")
-SECCIONES = ("riego", "sensores", "economia")  # las del riel, en su orden
+SECCIONES = ("hoy", "sensores", "prediccion", "riego", "economia")  # las del riel, en su orden
 
 
 class DatosFincaState(rx.State):
@@ -37,7 +37,7 @@ class DatosFincaState(rx.State):
     error: str = ""
     aviso: str = ""
     pid: int = 0
-    seccion: str = "riego"
+    seccion: str = "hoy"
 
     riego: dict[str, Any] = {}
     graficas: list[dict[str, Any]] = []
@@ -77,6 +77,8 @@ class DatosFincaState(rx.State):
             self.error = "Todavía no tienes ninguna parcela."
             return
         self.pid = int(finca["id"])
+        if self.router.url.query_parameters.get("sensor"):
+            self.seccion = "sensores"  # «&sensor=h001» abre ese sensor en la gráfica: que se vea
         self.puede_apuntar = auth.role in EDITORES
         sesion = await self._pedir_todo(auth.token)
         self.cargando = False

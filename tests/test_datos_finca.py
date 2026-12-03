@@ -19,7 +19,7 @@ def test_elegir_seccion_solo_acepta_las_del_riel():
 
 def test_indice_mueve_la_pastilla_a_la_seccion_activa():
     indice = DatosFincaState.computed_vars["indice"].fget
-    assert [indice(_estado(s)) for s in SECCIONES] == [0, 1, 2]
+    assert [indice(_estado(s)) for s in SECCIONES] == [0, 1, 2, 3, 4]
     assert indice(_estado("rara")) == 0
 
 
@@ -29,4 +29,7 @@ def test_el_panel_pinta_el_bloque_bajo_el_gemelo_y_no_enlaza_a_insights():
     html = str(panel())
     assert "tablist" in html and "df__riel" in html and "Descargar lecturas" in html
     assert html.index("cmd cm") < html.index("df__caja")  # el bloque va después del centro de mando
+    # y lo de siempre (hoy, sensores, histórico, agua) va dentro del bloque, no suelto debajo
+    for clase in ("dt-hoy", "dt-sens", "dt-graf", "dt-agua"):
+        assert html.index("df__caja") < html.index(clase), clase
     assert "/insights" not in html

@@ -2,8 +2,9 @@
 
 **Responsable:** Mario Luna · **Rama:** `feature/dashboard-insights` · **Depende de:** D5 (`/alertas` con datos reales)
 
-La página `/insights` desaparece. Lo que enseñaba pasa al panel (`/dashboard?parcela=ID`), justo
-debajo del gemelo digital, en un bloque nuevo: **«Datos de la finca»**, con un riel de iconos a la
+La página `/insights` desaparece. Lo que enseñaba pasa al panel (`/dashboard?parcela=ID`). Todo lo
+que va **debajo del gemelo digital** (lo de Insights y lo que ya tenía el panel: «Hoy», sensores,
+histórico y agua) vive ahora en un único bloque, **«Datos de la finca»**, con un riel de iconos a la
 izquierda y una sola sección a la vista a la derecha.
 
 ## Hecho cuando (del issue)
@@ -23,9 +24,11 @@ la economía. El miedo era un panel «a reventar».
 
 La solución, sacada del vídeo de referencia (panel de cristal con riel lateral oscuro):
 
-- **Un único bloque** con altura acotada, que enseña **una sección cada vez**.
+- **Un único bloque** que enseña **una sección cada vez**: debajo del gemelo ya no hay una lista
+  larga de secciones, solo este bloque.
 - **Riel vertical de iconos** (oscuro, redondeado, como el del vídeo) con una pastilla clara que
-  marca la sección activa y se desliza al cambiar. Al pasar el ratón sale la etiqueta al lado.
+  marca la sección activa y se desliza al cambiar. Al pasar el ratón sale la etiqueta al lado. Es
+  `sticky`: en una sección larga (Sensores) acompaña al bajar.
 - Al cambiar de sección, las tarjetas **entran en cascada** (fundido + subir + desenfoque 6 → 0,
   la misma animación `cm-entra` del centro de mando) y **las cifras cuentan** desde 0.
 - Todo con los tokens de Demeter (`--dm-*`, `--p-*`, `.glass`, `.kick`, `.pill`, Geist Mono para
@@ -37,12 +40,32 @@ La solución, sacada del vídeo de referencia (panel de cristal con riel lateral
 └───────────────────────────────────────────────────────────────────────────────────────┘
  DATOS DE LA FINCA ─────────────────────────────── [Descargar lecturas] [Para Excel]
 ┌────┬──────────────────────────────────────────────────────────────────────────────────┐
-│ ◉  │  Riego · Sensores · Economía   ← una sola vista; las tarjetas entran en cascada  │
-│ ○  │                                                                                  │
-│ ○  │                                                                                  │
+│ ✓  │  Hoy · Sensores · Predicción · Riego · Economía                                  │
+│ ∿  │  ← una sola vista; las tarjetas entran en cascada y las cifras cuentan           │
+│ ↗  │                                                                                  │
+│ 💧 │                                                                                  │
+│ €  │                                                                                  │
 └────┴──────────────────────────────────────────────────────────────────────────────────┘
- Hoy en …  /  tarjetas de sensor  /  gráfica  /  agua      (lo de siempre)
+ (pie de página: debajo ya no hay nada más)
 ```
+
+## Las cinco secciones del riel
+
+| Botón | Qué enseña | De dónde sale |
+|---|---|---|
+| **Hoy** (por defecto) | Lo que pide atención y las tareas de hoy | `panel_parcela._hoy` (ya estaba en el panel) |
+| **Sensores** | Las tarjetas de sensor y el histórico del elegido (24 h / 7 d / 30 d, «Exportar CSV ↓») | `_tarjetas` y `_grafica` (ya estaban). Con `&sensor=h001` en la URL el bloque se abre aquí. |
+| **Predicción** | Cobertura de los sensores de suelo y las 24 h de cada sensor | Antes en Insights |
+| **Riego** | Los 4 factores del consejo, el horario por zonas y el agua (depósitos y reparto) | Factores y zonas, de Insights; agua, `_agua` (ya estaba) |
+| **Economía** | Ingresos, gastos, saldo, desglose, movimientos y «+ Apuntar» | Antes en Insights |
+
+Las secciones que ya tenía el panel llegan como argumentos de `datos_finca(hoy=…, sensores=…, agua=…)`,
+así `datos_finca.py` no importa `panel_parcela.py` (que es quien lo usa) y no hay import circular.
+
+> **Cambio de plan durante la fase 5:** al principio el bloque solo tenía Riego, Sensores y Economía
+> y lo de siempre seguía suelto debajo. Al verlo, se decidió que el riel organizase **toda** la parte
+> de abajo del panel. «Agua» se une a «Riego» (hablan de lo mismo: depósitos, reparto y horario por
+> zonas) para quedarse en cinco botones, que caben en el móvil.
 
 ## Qué se queda, qué se quita y por qué
 
@@ -51,8 +74,8 @@ La solución, sacada del vídeo de referencia (panel de cristal con riel lateral
 | Riego de hoy: título, resumen y litros | **Se quita** | Ya lo dice la barra de riego del centro de mando (`.irr`: acción, litros, minutos, lluvia, depósito). Repetirlo dos pantallas más abajo era ruido. |
 | Riego de hoy: los 4 factores (humedad, prob. lluvia, lluvia 24 h, depósitos) | **Sección «Riego»** | Es el *porqué* del consejo y no sale en ningún otro sitio. Van como 4 cifras grandes que cuentan. |
 | Riego de hoy: horario por zonas | **Sección «Riego»** | Información nueva (qué zona, a qué hora, cuántos litros). |
-| Próximas 24 h: una gráfica por sensor | **Sección «Sensores»** | La gráfica grande del panel solo enseña un sensor; aquí se ven todos de un vistazo. |
-| Sensores de suelo (cobertura) | **Sección «Sensores»**, arriba | Es una sola barra; no merece sección propia. Va junto a lo que habla de sensores. |
+| Próximas 24 h: una gráfica por sensor | **Sección «Predicción»** | La gráfica grande del panel solo enseña un sensor; aquí se ven todos de un vistazo. |
+| Sensores de suelo (cobertura) | **Sección «Predicción»**, arriba | Es una sola barra; no merece sección propia. |
 | Economía (KPIs, desglose, movimientos, «+ Apuntar») | **Sección «Economía»** | Entero. La lista de movimientos se acota en altura con scroll para no estirar el bloque. |
 | Pregúntale a Demetreo | **Se quita del bloque** | El chat ya es flotante en `/dashboard` (botón abajo a la derecha). |
 | Descargar lecturas (CSV / Excel) | **Cabecera del bloque** | Lo pide el issue. El «Exportar CSV ↓» de la gráfica sigue: ese baja solo el rango del sensor elegido. |
@@ -83,7 +106,7 @@ así ningún commit de la rama deja la app sin compilar.
 Cambios en el estado:
 
 - Sobra lo que solo usaba la página suelta: lista de parcelas, nombre y lugar, `cambiar_parcela`.
-- Nuevo `seccion` (`"riego"` · `"sensores"` · `"economia"`) y `elegir_seccion`, que valida el valor.
+- Nuevo `seccion` (`"hoy"` · `"sensores"` · `"prediccion"` · `"riego"` · `"economia"`) y `elegir_seccion`, que valida el valor.
 - `cargar` se engancha al `on_load` de `/dashboard`, junto a `ParcelaState.cargar`. Elige la
   misma parcela (`elegir_finca` con `?parcela=`), así que los dos estados hablan de la misma finca.
 
@@ -103,8 +126,8 @@ Peticiones (todas a la vez con `api.get_many`; cada una puede fallar por su lado
 
 ## Fase 2 · El bloque con riel lateral
 
-`demeter/components/datos_finca.py` → `datos_finca()`, que `panel_parcela._detalle()` coloca lo
-primero, justo debajo del centro de mando.
+`demeter/components/datos_finca.py` → `datos_finca()`, que `panel_parcela._detalle()` coloca justo
+debajo del centro de mando; es lo único que hay ahí.
 
 Estructura:
 
@@ -114,9 +137,9 @@ section.sec.df#datos
   .df__caja.glass
     nav.df__riel[role=tablist][aria-orientation=vertical]   (style --i = índice activo)
       span.df__marca            ← la pastilla clara que se desliza
-      button.df__b[role=tab][aria-selected] × 3   (icono + span.df__tip con la etiqueta)
+      button.df__b[role=tab][aria-selected] × 5   (icono + span.df__tip con la etiqueta)
     .df__vista[role=tabpanel]
-      rx.match(seccion, riego | sensores | economia)
+      rx.match(seccion, hoy | sensores | prediccion | riego | economia)
 ```
 
 - **Accesible**: `role="tablist"`/`tab`/`tabpanel`, `aria-selected`, `aria-controls`, etiqueta
@@ -132,7 +155,7 @@ variables `--p-*` y su `@keyframes cm-entra`):
 - Tooltip: pastilla oscura a la derecha del icono; aparece con `:hover` y `:focus-visible`.
 - Vista: tarjetas en rejilla tipo «bento»; cada hija directa lleva `--k` (1, 2, 3…) y entra con
   `cm-entra 520ms var(--ease-out) calc(var(--k) * 70ms) backwards`.
-- Móvil (≤ 760 px): el riel pasa a fila horizontal encima y la marca se desliza en X.
+- Móvil (≤ 760 px): el riel pasa a fila de 5 botones encima (icono + etiqueta corta) y la marca se desliza en X.
 - `prefers-reduced-motion`: solo un fundido corto; ni desplazamiento, ni desenfoque, ni contador.
 - Modo oscuro: el riel pasa a papel claro con iconos en tinta (como `.dt-sen[aria-pressed]`).
 

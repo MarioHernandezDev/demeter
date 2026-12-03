@@ -8,9 +8,9 @@
 .df .sec__h { flex-wrap: wrap; gap: 8px 10px; align-items: center; }
 .df__acciones { display: flex; gap: 8px; flex-wrap: wrap; }
 /* .sec__h button (app.css) deja los botones como texto: aquí son pastillas de verdad */
-.df .df__acciones .pill { height: 32px; padding: 0 14px; border: 1px solid var(--dm-linea); color: var(--dm-tinta); }
-.df .df__acciones .pill--ink { background: var(--ink); color: #fff; border-color: var(--ink); }
-html.dark .df .df__acciones .pill--ink { background: #eef1f0; color: #12181a; border-color: #eef1f0; }
+.df .sec__h .pill { height: 32px; padding: 0 14px; border: 1px solid var(--dm-linea); color: var(--dm-tinta); }
+.df .sec__h .pill--ink { background: var(--ink); color: #fff; border-color: var(--ink); }
+html.dark .df .sec__h .pill--ink { background: #eef1f0; color: #12181a; border-color: #eef1f0; }
 
 /* ---------------------------------------------------------------- caja: riel + vista */
 .df__caja.glass { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; padding: 14px; min-height: 300px;
@@ -18,7 +18,8 @@ html.dark .df .df__acciones .pill--ink { background: #eef1f0; color: #12181a; bo
   -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); }
 
 /* ---- riel */
-.df__riel { position: relative; align-self: start; display: grid; gap: calc(var(--df-paso) - 44px); padding: 6px; border-radius: 99px;
+.df__riel { position: sticky; top: 88px; z-index: 2; align-self: start;   /* acompaña al bajar por una sección larga */
+  display: grid; gap: calc(var(--df-paso) - 44px); padding: 6px; border-radius: 99px;
   background: var(--ink); box-shadow: 0 12px 28px -14px rgba(18, 24, 26, .55); }
 .df__marca { position: absolute; top: 6px; left: 6px; width: 44px; height: 44px; border-radius: 50%; background: #fff;
   box-shadow: 0 4px 14px -4px rgba(0, 0, 0, .45); pointer-events: none;
@@ -51,10 +52,8 @@ html.dark .df .df__acciones .pill--ink { background: #eef1f0; color: #12181a; bo
 .df-tile { display: grid; gap: 10px; align-content: space-between; padding: 16px; min-height: 104px; }
 .df-card { display: grid; gap: 12px; padding: 18px; align-content: start; }
 @media (hover: hover) { .df-tile:hover, .df-card:hover { transform: translateY(-2px); box-shadow: var(--p-sh-1); } }
-.df-card__h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .df .kick { font-size: 10.5px; color: var(--dm-tinta-suave); }
 .df-cifra { margin: 0; font: 500 clamp(26px, 2.6vw, 36px)/1 var(--dm-fuente-sans); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
-.df-dato { font-size: 12px; color: var(--dm-tinta-suave); }
 .df-nota { margin: 0; font-size: 13px; color: var(--dm-tinta-suave); }
 .df-txt { margin: 0; line-height: 1.5; max-width: 60ch; }
 
@@ -97,7 +96,6 @@ html.dark .df .df__acciones .pill--ink { background: #eef1f0; color: #12181a; bo
 .df-g__aviso { margin: 0; font-size: 14px; }
 
 /* ---------------------------------------------------------------- economía */
-.df-barra-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .df-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 99px; background: var(--p-card); box-shadow: 0 0 0 1px var(--p-linea-2); }
 .df-seg__b { height: 30px; padding: 0 12px; border-radius: 99px; border: 0; background: transparent; color: inherit; font: 13px var(--dm-fuente-sans); cursor: pointer;
   transition: background-color var(--d2) var(--ease-out), color var(--d2) var(--ease-out); }
@@ -139,10 +137,10 @@ html.dark .df-seg__b[aria-pressed="true"] { background: #eef1f0; color: #12181a;
 /* ---------------------------------------------------------------- móvil: el riel pasa arriba, con etiquetas */
 @media (max-width: 760px) {
   .df__caja.glass { grid-template-columns: 1fr; gap: 16px; padding: 10px; }
-  .df__riel { grid-template-columns: repeat(3, 1fr); gap: 0; width: 100%; }
-  .df__marca { width: calc((100% - 12px) / 3); height: 44px; border-radius: 99px; transform: translateX(calc(var(--i, 0) * 100%)); }
-  .df__b { width: auto; border-radius: 99px; grid-auto-flow: column; gap: 6px; }
-  .df__tip { position: static; opacity: 1; transform: none; background: none; color: inherit; padding: 0; font-size: 10.5px; }
+  .df__riel { grid-template-columns: repeat(5, 1fr); gap: 0; width: 100%; }
+  .df__marca { width: calc((100% - 12px) / 5); height: 52px; border-radius: 26px; transform: translateX(calc(var(--i, 0) * 100%)); }
+  .df__b { width: auto; height: 52px; border-radius: 26px; gap: 3px; align-content: center; }
+  .df__tip { position: static; opacity: 1; transform: none; background: none; color: inherit; padding: 0; font-size: 8.5px; letter-spacing: .02em; }
   .df__vista { padding: 0; }
   .df-tiles, .df-tiles--3 { grid-template-columns: 1fr 1fr; }
   .df-tiles--3 > :last-child { grid-column: 1 / -1; }   /* el saldo, a lo ancho */

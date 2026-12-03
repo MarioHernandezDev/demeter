@@ -15,9 +15,9 @@ Arriba, a pantalla completa, el **centro de mando** (la estética de la maqueta 
 
 Debajo, el detalle:
 
-1. «Datos de la finca» (:func:`datos_finca`, antes la página ``/insights``): riel lateral con Riego
-   (factores y horario por zonas), Sensores (cobertura y predicción a 24 h) y Economía; y
-   «Descargar lecturas». Ver ``docs/dashboard-datos.md``.
+Todo va dentro de «Datos de la finca» (:func:`datos_finca`, #122): un riel lateral con una sección
+a la vista cada vez — Hoy (2), Sensores (3 y 4), Predicción, Riego y agua (6 y el riego de la antigua
+``/insights``) y Economía — y «Descargar lecturas». Ver ``docs/dashboard-datos.md``.
 
 2. Lo que pide atención: la frase de «Hoy toca» (``parcelas_vista.accion``), los riegos programados
    que tocan, las salidas de umbral previstas y la lluvia; y las tareas de hoy (una por alerta
@@ -713,11 +713,7 @@ def _detalle() -> rx.Component:
                 rx.el.a("Parcelas", href="/parcelas"), " › ", S.nombre,
                 class_name="pd__migas", aria_label="Migas",
             ),
-            datos_finca(),
-            _hoy(),
-            _tarjetas(),
-            _grafica(),
-            _agua(),
+            datos_finca(hoy=_hoy(), sensores=rx.fragment(_tarjetas(), _grafica()), agua=_agua()),
             class_name="page__in pd dt",
         ),
         class_name="page page--below",

@@ -1,12 +1,17 @@
-"""«Datos de la finca»: el bloque del panel justo debajo del gemelo digital (#122; antes ``/insights``).
+"""«Datos de la finca»: todo lo que va debajo del gemelo digital en el panel (#122; antes también ``/insights``).
 
 Un riel de iconos vertical a la izquierda (oscuro, con una pastilla que se desliza a la sección
 activa) y una sola sección a la vista a la derecha, para que el panel no reviente de datos:
 
-- **Riego**: el porqué del consejo (humedad, lluvia, depósitos) y el horario por zonas. El consejo
-  en sí (regar / esperar / no regar, litros y minutos) ya está en la barra de riego del centro de mando.
-- **Sensores**: cuánto de la finca vigilan los de suelo (idea #57) y la predicción a 24 h de cada sensor.
+- **Hoy**: lo que pide atención y las tareas (``panel_parcela._hoy``).
+- **Sensores**: las tarjetas de sensor y el histórico del elegido (``_tarjetas`` y ``_grafica``).
+- **Predicción**: cuánto de la finca vigilan los de suelo (idea #57) y las 24 h de cada sensor.
+- **Riego y agua**: el porqué del consejo (humedad, lluvia, depósitos), el horario por zonas y los
+  depósitos con su reparto (``_agua``). El consejo en sí ya está en la barra de riego del centro de mando.
 - **Economía**: ingresos, gastos (el agua aparte) y saldo por periodo; desglose, movimientos y «+ Apuntar».
+
+Las secciones que ya tenía el panel llegan como argumentos de :func:`datos_finca` (así este
+módulo no importa ``panel_parcela``, que es quien lo usa).
 
 En la cabecera, «Descargar lecturas» (CSV o para Excel, ``GET /api/parcels/{id}/export.csv``).
 Al cambiar de sección, ``rx.match`` monta nodos nuevos y las tarjetas vuelven a entrar en cascada
@@ -23,10 +28,17 @@ from demeter.state.datos_finca_vista import ALTO, ANCHO, CATEGORIAS, PERIODOS
 
 # (clave, etiqueta, trazos del icono 24×24)
 RIEL = (
-    ("riego", "Riego", ("M12 3.5c3.2 3.8 5.5 6.6 5.5 9.5a5.5 5.5 0 01-11 0c0-2.9 2.3-5.7 5.5-9.5z",)),
+    ("hoy", "Hoy", ("M5 12.5l4.5 4.5L19 7.5",)),
     ("sensores", "Sensores", ("M3 12h4l2.5-6 5 12 2.5-6h4",)),
+    ("prediccion", "Predicción", ("M4 17l5.5-5.5 4 4L20 9", "M15 9h5v5")),
+    ("riego", "Riego", ("M12 3.5c3.2 3.8 5.5 6.6 5.5 9.5a5.5 5.5 0 01-11 0c0-2.9 2.3-5.7 5.5-9.5z",)),
     ("economia", "Economía", ("M17 6.8a6.2 6.2 0 1 0 0 10.4", "M4.5 10.5h8.5M4.5 13.5h8.5")),
 )
+
+
+def _cabecera(titulo: str, *derecha: rx.Component) -> rx.Component:
+    """La misma cabecera mono con raya de tinta que las secciones de siempre del panel."""
+    return rx.el.div(rx.el.h3(titulo), *derecha, class_name="sec__h")
 
 
 def _icono(trazos: tuple[str, ...]) -> rx.Component:
@@ -98,16 +110,16 @@ def _tabla(cabeceras: tuple[str, ...], filas, fila) -> rx.Component:
     )
 
 
-def _riego() -> rx.Component:
+def _riego(agua: rx.Component) -> rx.Component:
     r = S.riego
     zonas = r["zonas"].to(list[dict[str, str]])
     return rx.cond(
         r["hay"].to(bool),
         rx.el.div(
+            _cabecera("Riego de hoy", rx.el.span(r["agua"], class_name="dt-sec__dato")),
             rx.el.div(rx.foreach(r["factores"].to(list[dict[str, str]]), _factor), class_name="df-tiles"),
             rx.el.div(
-                rx.el.div(rx.el.p("Horario por zonas", class_name="kick"), rx.el.span(r["agua"], class_name="df-dato mono"),
-                          class_name="df-card__h"),
+                rx.el.p("Horario por zonas", class_name="kick"),
                 rx.cond(
                     zonas.length() > 0,
                     _tabla(("Zona", "Empieza", "Litros", "Dura", "Por qué"), zonas, _zona),
@@ -116,9 +128,10 @@ def _riego() -> rx.Component:
                 class_name="df-card",
             ),
             _nota("Estimación con la humedad del suelo, la previsión del tiempo y el agua de los depósitos. Horas de la finca."),
+            agua,
             class_name="df-sec",
         ),
-        rx.el.div(rx.el.p(r["resumen"], class_name="dt-vacio__txt"), class_name="df-sec"),
+        rx.el.div(_cabecera("Riego de hoy"), rx.el.p(r["resumen"], class_name="dt-vacio__txt"), agua, class_name="df-sec"),
     )
 
 
@@ -177,15 +190,16 @@ def _grafica(g) -> rx.Component:
     )
 
 
-def _sensores() -> rx.Component:
+def _prediccion() -> rx.Component:
     return rx.el.div(
+        _cabecera("Próximas 24 horas"),
         _cobertura(),
         rx.cond(
             S.graficas.length() > 0,
             rx.el.div(rx.foreach(S.graficas, _grafica), class_name="df-graficas"),
             rx.el.p("Esta parcela no tiene sensores activos.", class_name="dt-vacio__txt"),
         ),
-        _nota("Próximas 24 horas: la línea es lo más probable y la sombra, el margen de error (80 %). "
+        _nota("La línea es lo más probable y la sombra, el margen de error (80 %). "
               "Las líneas finas son los límites del sensor."),
         class_name="df-sec",
     )
@@ -240,15 +254,15 @@ def _kpi(titulo: str, valor, *extra, tono=None) -> rx.Component:
 def _economia() -> rx.Component:
     e = S.economia
     return rx.el.div(
-        rx.el.div(
+        _cabecera(
+            "Economía",
             rx.el.div(
                 *[rx.el.button(t, type="button", on_click=S.set_periodo(k), aria_pressed=S.periodo == k,
                                class_name="df-seg__b") for k, t in PERIODOS.items()],
                 class_name="df-seg", role="group", aria_label="Periodo",
             ),
             rx.cond(S.puede_apuntar,
-                    rx.el.button("+ Apuntar", type="button", on_click=S.alternar_apuntar, class_name="pill pill--s")),
-            class_name="df-barra-h",
+                    rx.el.button("+ Apuntar", type="button", on_click=S.alternar_apuntar, class_name="pill pill--s df-apuntar")),
         ),
         rx.cond(S.apuntando, _formulario()),
         rx.el.div(
@@ -276,8 +290,11 @@ def _economia() -> rx.Component:
 # ---------------------------------------------------------------- bloque
 
 
-def datos_finca() -> rx.Component:
-    """El bloque entero (cabecera con «Descargar lecturas», riel y la sección elegida)."""
+def datos_finca(hoy: rx.Component, sensores: rx.Component, agua: rx.Component) -> rx.Component:
+    """El bloque entero (cabecera con «Descargar lecturas», riel y la sección elegida).
+
+    ``hoy``, ``sensores`` y ``agua`` son las secciones de siempre del panel (``panel_parcela``).
+    """
     return rx.el.section(
         rx.el.div(
             rx.el.h3("Datos de la finca"),
@@ -298,7 +315,14 @@ def datos_finca() -> rx.Component:
                 rx.cond(
                     S.cargando,
                     rx.el.p("Calculando…", class_name="dt-vacio__txt", role="status"),
-                    rx.match(S.seccion, ("sensores", _sensores()), ("economia", _economia()), _riego()),
+                    rx.match(
+                        S.seccion,
+                        ("sensores", rx.el.div(sensores, class_name="df-sec")),
+                        ("prediccion", _prediccion()),
+                        ("riego", _riego(agua)),
+                        ("economia", _economia()),
+                        rx.el.div(hoy, class_name="df-sec"),
+                    ),
                 ),
                 id="df-vista",
                 role="tabpanel",
