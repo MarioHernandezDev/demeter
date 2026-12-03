@@ -779,4 +779,24 @@
     limpiar.push(() => { if (svg && M()) M().soltar(svg); hablar(null); });
   }
   guia();
+
+  // En el móvil, los pasos franja y «hoy» de la bienvenida resaltan algo de la hoja que puede quedar fuera de vista:
+  // se desplaza la hoja hasta ello (solo scroll, sin tocar nodos de React).
+  (() => {
+    const main = $(".parc");
+    if (!main) return;
+    const objetivo = { franja: ".parc-tira-panel--hoja", hoy: ".parc-tareas, .parc-agenda__vacio" };
+    let ant = main.dataset.bienvenida;
+    observar(main, { attributes: true, attributeFilter: ["data-bienvenida"] }, async () => {
+      const paso = main.dataset.bienvenida;
+      if (paso === ant) return;
+      ant = paso;
+      if (!movil() || !objetivo[paso]) return;
+      await esperar(400); // la hoja se abre entera con el paso
+      const el = vivo && main.dataset.bienvenida === paso && $(objetivo[paso]);
+      const lista = el && el.closest(".parc-side__lista");
+      // solo la lista: scrollIntoView también movería los contenedores de fuera y subiría toda la página
+      if (lista) lista.scrollTo({ top: lista.scrollTop + el.getBoundingClientRect().top - lista.getBoundingClientRect().top - 8, behavior: quieto() ? "auto" : "smooth" });
+    });
+  })();
 })();

@@ -85,7 +85,7 @@ export function AvisoDibujo({ mapa, modo, trazando, que = "", fin = "Intro o dob
     <div className={`gm-aviso${trazando ? " gm-aviso--activo" : ""}`} role="status">
       <span className="gm-aviso__punto" aria-hidden="true" />
       {trazando
-        ? <span><b>Dibujando{que ? ` ${que}` : ""}.</b> Arrastra el mapa o lleva el ratón al borde para moverte. {fin}</span>
+        ? <span><b>Dibujando{que ? ` ${que}` : ""}.</b> Arrastra el mapa<span className="gm-aviso__raton"> o lleva el ratón al borde</span> para moverte. {fin}</span>
         : <span><b>Modo dibujo.</b> Toca el mapa para empezar{que ? ` ${que}` : ""}.</span>}
     </div>, caja,
   );

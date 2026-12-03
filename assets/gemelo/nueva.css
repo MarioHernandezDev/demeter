@@ -483,6 +483,10 @@ html.dark .pn-reco__chip[data-prioridad="alta"] { color: #121f06; }
 .gm-aviso__punto { width: 9px; height: 9px; flex: none; border-radius: 50%; background: #8fbf6a; }
 .gm-aviso--activo .gm-aviso__punto { background: #b9e58f; animation: gm-latido 1.2s ease-in-out infinite; }
 .gm-aviso--lejos { background: rgba(80, 52, 8, .9); }
+/* móvil: ancho completo (con left:50% se estrechaba a la mitad) y bajo el buscador, que ocupa el borde superior */
+@media (max-width: 900px) { .gm-aviso { top: 64px; width: max-content; max-width: calc(100% - 24px); } }
+/* en táctil no hay ratón que lleve el mapa al borde */
+@media (pointer: coarse) { .gm-aviso__raton { display: none; } }
 .gm-aviso--lejos button {
   flex: none; padding: 5px 12px; border-radius: 999px; border: 0; cursor: pointer; font: 600 12.5px inherit;
   background: #f2b134; color: #241703;

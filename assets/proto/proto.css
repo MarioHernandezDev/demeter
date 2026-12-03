@@ -87,7 +87,7 @@ html.is-fog .bar__cta { background: var(--ink); color: #fff; border-color: var(-
   .bar__cta { height: 34px; padding: 0 14px; font-size: 13px; }
   .scene { left: 22%; }
   /* en el teléfono el nombre se ajusta al ancho de la pantalla (no al de la foto) */
-  .scene__word { left: var(--word-left, 0); right: auto; width: 100vw; font-size: var(--word-size, 31.4vw); top: calc(36.8svh + 20.4vw - .78 * var(--word-size, 31.4vw)); }
+  .scene__word { left: var(--word-left, 0); right: auto; width: 100vw; --w: min(var(--word-size, 31.4vw), 25.5vw); font-size: var(--w); top: calc(36.8svh + 20.4vw - .78 * var(--w)); } /* 25.5vw: con la medida de JS la R se cortaba */
   .act1 { padding: 0 20px 24px; }
   .act1__foot { grid-template-columns: 1fr auto; }
   .act1__foot > :first-child { display: none; }
