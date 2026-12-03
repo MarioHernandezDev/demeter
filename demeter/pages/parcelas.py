@@ -1105,7 +1105,7 @@ def _bienvenida() -> rx.Component:
             ),
             rx.el.div(
                 rx.el.h2(b["titulo"], class_name="parc-guia__nombre"),
-                rx.el.p(b["texto"], class_name="parc-guia__texto"),
+                rx.el.p(b["texto"], rx.el.span(b["extra"], class_name="parc-guia__tecla"), class_name="parc-guia__texto"),
                 class_name="parc-guia__cuerpo",
                 aria_live="polite",
             ),

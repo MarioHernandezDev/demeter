@@ -16,6 +16,7 @@ def test_pasos_de_la_bienvenida_y_fuera_de_rango():
     assert p["zona"] == "buscador" and p["etiqueta"] == "Paso 1 de 4" and p["primero"] and not p["ultimo"]
     u = v.paso_bienvenida(3)
     assert u["zona"] == "hoy" and u["ultimo"] and not u["primero"]
+    assert "Pulsa /" in p["extra"] and "Pulsa /" not in p["texto"] and u["extra"] == ""  # la tecla solo con teclado
     assert v.paso_bienvenida(-1) is None and v.paso_bienvenida(4) is None
 
 
@@ -46,6 +47,17 @@ def test_siguiente_anterior_y_el_ultimo_paso_cierra_y_recuerda(s):
     assert s.bienvenida_paso == 3
     E.bienvenida_siguiente.fn(s)
     assert s.bienvenida_paso == -1 and s.bienvenida_vista == "1" and s.bienvenida_zona == ""
+
+
+def test_franja_y_hoy_abren_la_hoja_entera(s):
+    s.bienvenida_paso = 1
+    E.bienvenida_siguiente.fn(s)
+    assert s.bienvenida_zona == "franja" and s.hoja == "completa"
+    E.bienvenida_anterior.fn(s)
+    assert s.bienvenida_zona == "capas" and s.hoja == "asomada"
+    E.bienvenida_siguiente.fn(s)
+    E.cerrar_bienvenida.fn(s)  # al cerrar en un paso de la hoja, vuelve a asomada
+    assert s.bienvenida_paso == -1 and s.hoja == "asomada"
 
 
 def test_la_x_cierra_y_empezar_la_guia_la_cierra(s):
