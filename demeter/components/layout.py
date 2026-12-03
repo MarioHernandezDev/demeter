@@ -151,7 +151,10 @@ def layout(*contenido: rx.Component, activa: str = "", barra: Barra = "app") -> 
         barra: ``"app"``, ``"portada"`` o ``"acceso"`` (ver arriba).
     """
     piezas = {"app": lambda: _barra_app(activa), "portada": _barra_portada, "acceso": _barra_acceso}[barra]()
-    partes = [rx.el.header(*piezas, class_name="bar"), *contenido]
+    # `bar--app`: la barra de la app lleva su estilo en el propio HTML. Las clases del <body> (`app has-tabs`) las pone
+    # el script de arranque al montarse la página; hasta entonces (o si tarda, o el servidor no responde) el menú salía en
+    # blanco sobre gris claro y no se leía.
+    partes = [rx.el.header(*piezas, class_name="bar bar--app" if barra == "app" else "bar"), *contenido]
     if barra == "app":
         partes.append(
             rx.el.nav(*[_enlace(s, PESTANA_DE.get(activa, activa)) for s in SECCIONES], class_name="tabs",
