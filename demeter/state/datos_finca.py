@@ -51,6 +51,11 @@ class DatosFincaState(rx.State):
 
     _movimientos: list[dict[str, Any]] = []
 
+    @rx.var
+    def indice(self) -> int:
+        """Posición de la sección activa en el riel (mueve la pastilla con ``--i``)."""
+        return SECCIONES.index(self.seccion) if self.seccion in SECCIONES else 0
+
     # ------------------------------------------------------------------ cargar
 
     @rx.event

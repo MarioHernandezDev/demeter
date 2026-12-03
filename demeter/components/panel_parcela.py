@@ -13,7 +13,11 @@ Arriba, a pantalla completa, el **centro de mando** (la estética de la maqueta 
 - Derecha (``.fc``): los 7 días y los depósitos.
 - Abajo (``.irr``): el riego que aconseja la API, minutos con simulación y «Programar riego».
 
-Debajo, el detalle de siempre:
+Debajo, el detalle:
+
+1. «Datos de la finca» (:func:`datos_finca`, antes la página ``/insights``): riel lateral con Riego
+   (factores y horario por zonas), Sensores (cobertura y predicción a 24 h) y Economía; y
+   «Descargar lecturas». Ver ``docs/dashboard-datos.md``.
 
 2. Lo que pide atención: la frase de «Hoy toca» (``parcelas_vista.accion``), los riegos programados
    que tocan, las salidas de umbral previstas y la lluvia; y las tareas de hoy (una por alerta
@@ -33,6 +37,7 @@ import reflex as rx
 
 from demeter.components import prototipo
 from demeter.components.clima_panel import tarjeta_7_dias
+from demeter.components.datos_finca import datos_finca
 from demeter.components.gemelo3d import gemelo3d
 from demeter.state import panel_vista as cm
 from demeter.state.auth import AuthState
@@ -708,6 +713,7 @@ def _detalle() -> rx.Component:
                 rx.el.a("Parcelas", href="/parcelas"), " › ", S.nombre,
                 class_name="pd__migas", aria_label="Migas",
             ),
+            datos_finca(),
             _hoy(),
             _tarjetas(),
             _grafica(),
@@ -745,6 +751,7 @@ def panel() -> rx.Component:
     return rx.fragment(
         *prototipo.hojas(),
         rx.el.link(rel="stylesheet", href="/app/parcela.css"),
+        rx.el.link(rel="stylesheet", href="/app/datos.css"),
         rx.el.main(_contenido(), id="top"),
         prototipo.preparar("app has-tabs p-panel datos-reales", scripts=("mascota.js",)),
     )

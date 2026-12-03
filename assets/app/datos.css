@@ -1,0 +1,151 @@
+/* «Datos de la finca» en el panel (/dashboard, bajo el gemelo; #122, antes /insights).
+   Va tras parcela.css y vive dentro de .dt, así que usa sus tokens (--p-card, --p-panel, --p-r*, --p-sh-*,
+   --ease-out, --d2/--d3) y su @keyframes cm-entra (fundido + subir + blur 6 → 0) y cm-traza.
+   Riel lateral oscuro con una pastilla clara que se desliza a la sección activa (--i, del estado) y
+   etiqueta al lado al pasar el ratón o enfocar. Prefijo .df- para no tocar otras pantallas. */
+
+.df { --df-paso: 52px; }                                  /* alto de un botón del riel + su hueco */
+.df .sec__h { flex-wrap: wrap; gap: 8px 10px; }
+
+/* ---------------------------------------------------------------- caja: riel + vista */
+.df__caja.glass { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; padding: 14px; min-height: 380px;
+  background: var(--p-panel); box-shadow: var(--p-sh-1); border-radius: var(--p-r3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); }
+
+/* ---- riel */
+.df__riel { position: relative; align-self: start; display: grid; gap: calc(var(--df-paso) - 44px); padding: 6px; border-radius: 99px;
+  background: var(--ink); box-shadow: 0 12px 28px -14px rgba(18, 24, 26, .55); }
+.df__marca { position: absolute; top: 6px; left: 6px; width: 44px; height: 44px; border-radius: 50%; background: #fff;
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, .45); pointer-events: none;
+  transform: translateY(calc(var(--i, 0) * var(--df-paso))); transition: transform 460ms var(--ease-out); }
+.df__b { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: rgba(255, 255, 255, .62); cursor: pointer;
+  transition: color var(--d3) var(--ease-out), background-color var(--d2) var(--ease-out), transform var(--d2) var(--ease-out); }
+.df__b:hover { color: #fff; background: rgba(255, 255, 255, .08); }
+.df__b:active { transform: scale(.92); }
+.df__b[aria-selected="true"] { color: var(--ink); background: transparent; }
+.df__b:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+.df__ic { position: relative; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* etiqueta al lado del icono (como en el vídeo: pastilla oscura que asoma a la derecha) */
+.df__tip { position: absolute; left: calc(100% + 14px); top: 50%; z-index: 3; padding: 5px 10px; border-radius: 8px; white-space: nowrap;
+  background: var(--ink); color: #fff; font: 500 11px/1 var(--dm-fuente-mono); letter-spacing: .05em; text-transform: uppercase;
+  opacity: 0; transform: translate(-6px, -50%); pointer-events: none;
+  transition: opacity var(--d2) var(--ease-out), transform var(--d3) var(--ease-out); }
+.df__b:hover .df__tip, .df__b:focus-visible .df__tip { opacity: 1; transform: translate(0, -50%); }
+
+/* ---- vista */
+.df__vista { min-width: 0; padding: 6px 6px 6px 0; }
+.df-sec { display: grid; gap: 14px; align-content: start; }
+
+/* ---------------------------------------------------------------- piezas comunes */
+.df-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.df-tiles--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.df-tile, .df-card { min-width: 0; background: var(--p-card); box-shadow: 0 0 0 1px var(--p-linea-2), 0 1px 2px rgba(18, 24, 26, .05);
+  border-radius: var(--p-r2); transition: transform var(--d3) var(--ease-out), box-shadow var(--d3) var(--ease-out); }
+.df-tile { display: grid; gap: 10px; align-content: space-between; padding: 16px; min-height: 104px; }
+.df-card { display: grid; gap: 12px; padding: 18px; align-content: start; }
+@media (hover: hover) { .df-tile:hover, .df-card:hover { transform: translateY(-2px); box-shadow: var(--p-sh-1); } }
+.df-card__h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.df .kick { font-size: 10.5px; color: var(--dm-tinta-suave); }
+.df-cifra { margin: 0; font: 500 clamp(26px, 2.6vw, 36px)/1 var(--dm-fuente-sans); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.df-dato { font-size: 12px; color: var(--dm-tinta-suave); }
+.df-nota { margin: 0; font-size: 13px; color: var(--dm-tinta-suave); }
+.df-txt { margin: 0; line-height: 1.5; max-width: 60ch; }
+
+/* tonos */
+.df-tono--alerta .df-g__aviso, .df-tono--alerta .df-cifra { color: var(--dm-acento); }
+.df-tono--ok .df-cifra { color: var(--dm-ok-texto, var(--dm-ok)); }
+.df-tono--alerta.df-g { box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 38%, transparent), 0 1px 2px rgba(18, 24, 26, .05); }
+
+/* barras (cobertura y categorías) */
+.df-barra { height: 8px; border-radius: 4px; background: var(--dm-linea); overflow: hidden; margin-top: 6px; }
+.df-barra i { display: block; height: 100%; border-radius: 4px; background: var(--dm-tinta-suave); }
+.df-barra--ok i, .df-barra--ingreso i { background: var(--dm-ok); }
+.df-barra--gasto i { background: var(--dm-acento); }
+
+/* tablas */
+.df-tabla__caja { overflow: auto; }
+.df-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.df-tabla th { position: sticky; top: 0; background: var(--p-card); text-align: left; font: 500 10.5px var(--dm-fuente-mono); letter-spacing: .06em;
+  text-transform: uppercase; color: var(--dm-tinta-suave); padding: 8px 10px; border-bottom: 1px solid var(--dm-linea); }
+.df-tabla td { padding: 10px; border-bottom: 1px solid var(--p-linea-2); vertical-align: top; }
+.df-tabla tr:last-child td { border-bottom: 0; }
+.df-tabla .mono { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.df-razon { color: var(--dm-tinta-suave); min-width: 22ch; }
+
+/* ---------------------------------------------------------------- sensores */
+.df-cob { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; }
+.df-cob__fila { display: flex; justify-content: space-between; font-size: 14px; margin-top: 8px; }
+.df-graficas { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.df-g { gap: 10px; padding: 16px; }
+.df-g__h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.df-g__h b { display: block; font-size: 15px; }
+.df-g__h small { color: var(--dm-tinta-suave); font-size: 12px; }
+.df-g__tend { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.df-g__svg { width: 100%; height: 96px; display: block; overflow: visible; }
+.df-g__banda { fill: color-mix(in srgb, var(--dm-tinta) 12%, transparent); stroke: none; }
+.df-g__linea { fill: none; stroke: var(--dm-tinta); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.df-g__umbral { stroke: var(--dm-acento); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.df-g__cruce { fill: var(--dm-acento); stroke: var(--dm-papel-2); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.df-g__eje { display: flex; justify-content: space-between; font-size: 12px; color: var(--dm-tinta-suave); }
+.df-g__aviso { margin: 0; font-size: 14px; }
+
+/* ---------------------------------------------------------------- economía */
+.df-barra-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.df-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 99px; background: var(--p-card); box-shadow: 0 0 0 1px var(--p-linea-2); }
+.df-seg__b { height: 30px; padding: 0 12px; border-radius: 99px; border: 0; background: transparent; color: inherit; font: 13px var(--dm-fuente-sans); cursor: pointer;
+  transition: background-color var(--d2) var(--ease-out), color var(--d2) var(--ease-out); }
+.df-seg__b:hover { background: var(--p-hover); }
+.df-seg__b[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.df-eco { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; align-items: start; }
+.df-cats { list-style: none; margin: 0; gap: 12px; }
+.df-cat { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; font-size: 14px; }
+.df-cat .df-barra { grid-column: 1 / -1; }
+.df-movs { padding: 6px 8px; }
+.df-movs .df-tabla__caja { max-height: 300px; }            /* la lista no estira el bloque: se desplaza dentro */
+.df-imp { text-align: right; }
+.df-imp--ingreso { color: var(--dm-ok-texto, var(--dm-ok)); }
+.df-form { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); align-items: end; }
+.df-campo { display: grid; gap: 4px; font-size: 13px; color: var(--dm-tinta-suave); }
+.df-campo input, .df-campo select { height: 38px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--dm-linea); background: var(--dm-papel-2);
+  color: var(--dm-tinta); font: 15px var(--dm-fuente-sans); min-width: 0; }
+.df-form__botones { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- movimiento
+   rx.match monta nodos nuevos al cambiar de sección, así que todo esto se repite solo en cada cambio. */
+.df-sec > * { --ent-y: 14px; animation: cm-entra 520ms var(--ease-out) calc(var(--k, 0) * 90ms) backwards; }
+.df-tiles > *, .df-graficas > * { --ent-y: 12px; animation: cm-entra 480ms var(--ease-out) calc(60ms + var(--k, 0) * 60ms) backwards; }
+:is(.df-sec, .df-tiles, .df-graficas) > :nth-child(2) { --k: 1; }
+:is(.df-sec, .df-tiles, .df-graficas) > :nth-child(3) { --k: 2; }
+:is(.df-sec, .df-tiles, .df-graficas) > :nth-child(4) { --k: 3; }
+:is(.df-sec, .df-tiles, .df-graficas) > :nth-child(5) { --k: 4; }
+:is(.df-sec, .df-tiles, .df-graficas) > :nth-child(n+6) { --k: 5; }
+.df-g__svg, .df-barra i { animation: cm-traza 900ms var(--ease-out) 260ms backwards; }
+
+/* ---------------------------------------------------------------- oscuro: el riel se invierte */
+html.dark .df__riel { background: #eef1f0; box-shadow: 0 12px 28px -14px rgba(0, 0, 0, .7); }
+html.dark .df__marca { background: #12181a; }
+html.dark .df__b { color: rgba(18, 24, 26, .6); }
+html.dark .df__b:hover { color: #12181a; background: rgba(18, 24, 26, .07); }
+html.dark .df__b[aria-selected="true"] { color: #eef1f0; }
+html.dark .df-seg__b[aria-pressed="true"] { background: #eef1f0; color: #12181a; }
+
+/* ---------------------------------------------------------------- móvil: el riel pasa arriba, con etiquetas */
+@media (max-width: 760px) {
+  .df__caja.glass { grid-template-columns: 1fr; gap: 16px; padding: 10px; }
+  .df__riel { grid-template-columns: repeat(3, 1fr); gap: 0; width: 100%; }
+  .df__marca { width: calc((100% - 12px) / 3); height: 44px; border-radius: 99px; transform: translateX(calc(var(--i, 0) * 100%)); }
+  .df__b { width: auto; border-radius: 99px; grid-auto-flow: column; gap: 6px; }
+  .df__tip { position: static; opacity: 1; transform: none; background: none; color: inherit; padding: 0; font-size: 10.5px; }
+  .df__vista { padding: 0; }
+  .df-tiles, .df-tiles--3 { grid-template-columns: 1fr 1fr; }
+  .df-cob, .df-eco { grid-template-columns: 1fr; }
+}
+
+/* ---------------------------------------------------------------- movimiento reducido: solo un fundido corto */
+@media (prefers-reduced-motion: reduce) {
+  .df-sec > *, .df-tiles > *, .df-graficas > * { animation: cm-fundido 160ms linear 0ms backwards; }
+  .df-g__svg, .df-barra i { animation: none; }
+  .df__marca, .df__b, .df__tip, .df-tile, .df-card { transition: none; }
+}
