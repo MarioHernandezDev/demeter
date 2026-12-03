@@ -85,6 +85,20 @@ html.dark body.app.has-tabs .bar__nav a:hover { background: rgba(255,255,255,.14
 html.dark body.app.has-tabs .bar__nav a[aria-current="page"] { background: var(--ink); color: #12181a; border-color: var(--ink); }
 html.dark body.app.has-tabs .bar__cta--ghost { background: transparent; }
 
+/* lo mismo colgado de la propia barra (`bar--app`, que va en el HTML desde el primer pintado): las clases del <body>
+   las pone un script al montarse la página, y hasta entonces (o si el servidor no responde) el menú salía en blanco
+   sobre gris claro. */
+.bar.bar--app { color: var(--ink); }
+.bar.bar--app .bar__nav a { color: var(--ink); border-color: rgba(18,24,26,.35); background: rgba(255,255,255,.25); }
+.bar.bar--app .bar__nav a:hover { background: rgba(255,255,255,.55); }
+.bar.bar--app .bar__nav a[aria-current="page"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.bar.bar--app .bar__cta--ghost { background: transparent; color: var(--ink); border-color: rgba(18,24,26,.35); }
+.bar.bar--app .bar__tema { border-color: rgba(18,24,26,.35); background: rgba(255,255,255,.25); }
+html.dark .bar.bar--app .bar__nav a, html.dark .bar.bar--app .bar__tema, html.dark .bar.bar--app .bar__cta--ghost { border-color: rgba(230,235,233,.3); background: rgba(255,255,255,.06); }
+html.dark .bar.bar--app .bar__nav a:hover { background: rgba(255,255,255,.14); }
+html.dark .bar.bar--app .bar__nav a[aria-current="page"] { background: var(--ink); color: #12181a; border-color: var(--ink); }
+html.dark .bar.bar--app .bar__cta--ghost { background: transparent; }
+
 /* portada: la foto pasa a ser de noche (el nombre sigue blanco) */
 html.dark :is(.scene__bg, .scene__fg) { filter: brightness(.52) saturate(.7) contrast(1.08); }
 

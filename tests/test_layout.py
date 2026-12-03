@@ -237,3 +237,21 @@ def test_las_secciones_cambian_con_view_transition_y_la_pastilla_se_desliza():
     css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "carga.css").read_text(encoding="utf-8")
     assert "view-transition-name: dm-activa" in css and "html.dm-vt::view-transition-new(root)" in css
     assert "prefers-reduced-motion" in css
+
+
+def test_la_barra_de_la_app_lleva_su_estilo_en_el_html_y_se_lee_antes_de_que_arranque_el_script():
+    """Las clases del <body> (`app has-tabs`) las pone un script al montarse la página. Hasta entonces, o si el script
+    tarda o el servidor no responde, el menú salía en blanco sobre gris claro. La barra lleva ahora `bar--app` en el
+    propio HTML y su tinta no depende del <body>."""
+    from pathlib import Path
+
+    app = str(layout(barra="app"))
+    assert "bar bar--app" in app
+    assert "bar--app" not in str(layout(barra="portada")) and "bar--app" not in str(layout(barra="acceso"))
+
+    css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "tema.css").read_text(encoding="utf-8")
+    assert ".bar.bar--app { color: var(--ink); }" in css
+    assert ".bar.bar--app .bar__nav a { color: var(--ink);" in css
+    assert ".bar.bar--app .bar__cta--ghost { background: transparent; color: var(--ink);" in css  # «Salir»
+    # y en oscuro, el enlace de la página actual lleva texto oscuro sobre su fondo claro
+    assert 'html.dark .bar.bar--app .bar__nav a[aria-current="page"] { background: var(--ink); color: #12181a;' in css
