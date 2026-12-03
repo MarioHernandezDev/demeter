@@ -650,6 +650,7 @@ input:disabled + .parc-cb { opacity: .55; }
 }
 
 .parc-guia { position: relative; align-self: flex-end; width: min(440px, 100%); margin-top: 92px; border-radius: var(--p-r3); outline: none; }
+@media (min-width: 761px) { .parc[data-bienvenida]:not([data-bienvenida=""]) .parc-guia { align-self: flex-start; } } /* la bienvenida a la izquierda: lejos del panel de capas */
 .parc-guia:focus-visible { box-shadow: var(--p-sh-2), 0 0 0 3px color-mix(in srgb, var(--p-tinta) 30%, transparent); }
 .parc-guia__bocadillo { position: relative; z-index: 1; display: grid; gap: 10px; padding: 14px 14px 12px 18px; border-radius: inherit; background: var(--p-panel-s); }
 /* pico del bocadillo hacia Demetreo, que está encima, a la derecha */
