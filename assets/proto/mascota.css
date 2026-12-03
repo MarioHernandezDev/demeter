@@ -55,11 +55,12 @@
 .mf__status a { color: var(--warn, #b33a12); font-weight: 600; }
 .mf__demo { position: absolute; right: 0; top: 0; height: 32px; padding: 0 14px; border-radius: 99px; border: 1px dashed rgba(18,24,26,.35); background: transparent;
   font: 13px "Mona Sans", sans-serif; color: var(--ink); cursor: pointer; transition: background-color .15s ease, transform .16s var(--ease); }
-.mf__demo:hover { background: rgba(255,255,255,.5); } .mf__demo:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .mf__demo:hover { background: rgba(255,255,255,.5); } }
+.mf__demo:active { transform: scale(.97); }
 /* el foso: el aguacate entero está dentro, pero solo se ve la mitad de arriba */
 .mf__pit { width: min(340px, 72vw); aspect-ratio: 340 / 268; overflow: hidden; }
 .ag--foot { width: 100%; transform: translateY(4%); transition: transform .5s var(--ease); }
-.mf:hover .ag--foot { transform: translateY(0); }
+@media (hover: hover) and (pointer: fine) { .mf:hover .ag--foot { transform: translateY(0); } }
 .mf__legal { margin: 0 -32px; padding: 14px 32px; background: #2c4317; color: #dfe6cf; text-align: center; font-size: 12px; }
 
 /* ---------------------------------------------------------------- aviso de alerta nueva */
@@ -68,7 +69,9 @@
 .mpeek__pit { width: 300px; height: 222px; overflow: hidden; pointer-events: auto; }
 .ag--peek { width: 100%; transform: translateY(105%); }
 .mpeek.is-in .ag--peek { animation: ag-rise .7s cubic-bezier(.34, 1.56, .64, 1) forwards, ag-wobble 1.2s ease-in-out .7s 2; }
-.ag--peek.is-jolt { animation: ag-jolt .35s ease-out !important; transform: translateY(6%); }
+/* el jolt va el último de la lista: rise y wobble no se reinician al quitar la clase */
+.ag--peek.is-jolt { transform: translateY(6%); }
+.mpeek.is-in .ag--peek.is-jolt { animation: ag-rise .7s cubic-bezier(.34, 1.56, .64, 1) forwards, ag-wobble 1.2s ease-in-out .7s 2, ag-jolt .35s ease-out; }
 @keyframes ag-rise { from { transform: translateY(105%); } to { transform: translateY(6%); } }
 @keyframes ag-wobble { 0%, 100% { transform: translateY(6%) rotate(0); } 25% { transform: translateY(6%) rotate(-5deg); } 75% { transform: translateY(6%) rotate(5deg); } }
 @keyframes ag-jolt { 40% { transform: translateY(0) rotate(-4deg); } 100% { transform: translateY(6%); } }
@@ -124,5 +127,12 @@
 @media (prefers-reduced-motion: reduce) {
   .ag *, .ag { animation: none !important; transition: none !important; }
   .mpeek.is-in .ag--peek { transform: translateY(6%); }
+  .mpeek.is-in .ag--peek.is-jolt { animation: none; }
   .mpeek__bubble { transition: none; }
+}
+
+/* táctil: enlaces del pie con 44 px de alto pulsable, sin cambiar la letra */
+@media (pointer: coarse) {
+  .mf__col { gap: 0; }
+  .mf__col a { display: inline-flex; align-items: center; min-height: 44px; }
 }

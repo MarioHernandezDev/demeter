@@ -266,11 +266,14 @@ peek.innerHTML = `
   <div class="mpeek__pit">${aguacate("alerta", "ag--peek", "senal")}</div>`;
 document.body.appendChild(peek);
 const peekAg = $(".ag", peek); track(peekAg);
+// el sobresalto acaba solo: se quita la clase para no pisar la entrada del siguiente aviso
+peekAg.addEventListener("animationend", (e) => { if (e.animationName === "ag-jolt") peekAg.classList.remove("is-jolt"); });
 let shown = 0, timer = 0, i = 0;
 
 function hide() {
   clearTimeout(timer);
   peek.classList.remove("is-in");
+  peekAg.classList.remove("is-jolt");            // que el siguiente aviso entre limpio
   setTimeout(() => { if (!peek.classList.contains("is-in")) peek.hidden = true; }, reduced ? 0 : 420);
 }
 function arm() { clearTimeout(timer); timer = setTimeout(hide, SHOW); }

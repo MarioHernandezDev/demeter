@@ -58,6 +58,9 @@ if (root && card) {
   }
 
   // ---- las tres franjas copian cada una su tercio del canvas de WebGL
+  // En móvil (≤760px) la tarjeta se parte en FILAS: cada franja copia un tercio horizontal.
+  const mq = matchMedia('(max-width: 760px)');
+  let rows = mq.matches;
   const ctxs = slices.map((c) => c.getContext('2d'));
   // Resolución real de pantalla (×DPR, tope 2): el canvas ocupa toda la ventana y se ve nítido.
   const resize = () => {
@@ -68,7 +71,8 @@ if (root && card) {
     cam.aspect = W / H;
     cam.fov = cam.aspect < 0.9 ? 52 : 32;
     cam.updateProjectionMatrix();
-    slices.forEach((c) => { c.width = Math.round(W / 3); c.height = H; });
+    rows = mq.matches;
+    slices.forEach((c) => { c.width = rows ? W : Math.round(W / 3); c.height = rows ? Math.round(H / 3) : H; });
     ctxs.forEach((x) => { x.imageSmoothingEnabled = false; });
   };
   resize();
@@ -105,14 +109,17 @@ if (root && card) {
     cam.lookAt(0, 0.5, -0.9);
     blips.forEach((b, i) => b.scale.setScalar(1 + 0.35 * Math.sin(t * 0.004 + i * 1.7)));
     renderer.render(scene, cam);
-    const sw = Math.round(W / 3);
-    ctxs.forEach((x, i) => x.drawImage(renderer.domElement, i * sw, 0, sw, H, 0, 0, sw, H));
+    const sw = Math.round(W / 3), sh = Math.round(H / 3);
+    ctxs.forEach((x, i) => (rows
+      ? x.drawImage(renderer.domElement, 0, i * sh, W, sh, 0, 0, W, sh)
+      : x.drawImage(renderer.domElement, i * sw, 0, sw, H, 0, 0, sw, H)));
     apply();
   };
 
   addEventListener('scroll', measure, { passive: true });
   addEventListener('resize', measure);
   addEventListener('resize', resize);
+  mq.addEventListener('change', resize);
   measure();
   const despertar = () => { if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame); };
   const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; despertar(); });
@@ -167,6 +174,7 @@ if (root && card) {
     removeEventListener('scroll', measure);
     removeEventListener('resize', measure);
     removeEventListener('resize', resize);
+    mq.removeEventListener('change', resize);
     renderer.dispose();
   };
 }
