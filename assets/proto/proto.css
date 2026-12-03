@@ -38,6 +38,12 @@ a { color: inherit; text-decoration: none; }
   text-shadow: 0 0 .6cqw rgba(255, 220, 180, .15); }
 .scene { filter: saturate(calc(1 - var(--p) * 1.1)) blur(calc(var(--p) * 6px)); }
 
+/* crestas de la sierra en líneas: solo se ven mientras sierra.js las dibuja (primera visita) */
+.sierra { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; overflow: visible;
+  fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.sierra__trazos { stroke: rgba(255, 255, 255, .82); stroke-width: 1.1; stroke-dasharray: 1; }
+.sierra__puntas { stroke: #fff4e2; stroke-width: 2.6; stroke-dasharray: .012 2; filter: drop-shadow(0 0 3px rgba(255, 214, 170, .9)); }
+
 /* niebla que se come la foto en el acto 2 */
 .fog { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 45%, #c3c8c9 0%, var(--fog) 60%, #9ea5a8 100%);
   opacity: clamp(0, calc((var(--p) - .18) * 2.6), 1); pointer-events: none; }
