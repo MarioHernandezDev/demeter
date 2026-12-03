@@ -50,6 +50,7 @@
 /* …y se oculta con la guía o la vista desde el sensor */
 @media (min-width: 761px) { :root:has(.parc) :is(.dm-chatfab, .dm-chatpanel) { --dm-chat-r: 16px; } } /* alineado con las capas */
 body:has(.parc[data-guia="1"]) :is(.dm-chatfab, .dm-chatpanel),
+body:has(.parc:is([data-bienvenida="buscador"], [data-bienvenida="capas"], [data-bienvenida="franja"], [data-bienvenida="hoy"])) .dm-chatfab,
 body:has(.pm--sensor) :is(.dm-chatfab, .dm-chatpanel) { display: none; }
 
 /* el aviso de alertas de Demetreo (.mpeek) no puede tapar el botón: en escritorio se corre a su izquierda */

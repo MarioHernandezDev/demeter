@@ -1006,7 +1006,8 @@ def fincas_guia(fincas: list[dict]) -> list[int]:
 
 PASOS_BIENVENIDA = [
     {"zona": "buscador", "titulo": "Busca tu finca",
-     "texto": "Escribe el nombre de una finca o de un cultivo y te llevo a ella. Pulsa / para ir directo al buscador."},
+     "texto": "Escribe el nombre de una finca o de un cultivo y te llevo a ella.",
+     "extra": "Pulsa / para ir directo al buscador."},  # solo con teclado: en táctil se oculta por CSS
     {"zona": "capas", "titulo": "Cambia lo que ves en el mapa",
      "texto": "Con las capas el mapa pinta la humedad, los depósitos, el riego… Elige la que te interese."},
     {"zona": "franja", "titulo": "Cómo estuvo cada finca",
@@ -1021,7 +1022,7 @@ def paso_bienvenida(i: int) -> dict[str, Any] | None:
     total = len(PASOS_BIENVENIDA)
     if not 0 <= i < total:
         return None
-    return {**PASOS_BIENVENIDA[i], "etiqueta": f"Paso {i + 1} de {total}", "primero": i == 0, "ultimo": i == total - 1}
+    return {"extra": "", **PASOS_BIENVENIDA[i], "etiqueta": f"Paso {i + 1} de {total}", "primero": i == 0, "ultimo": i == total - 1}
 
 
 def entra_bienvenida(vista_previa: str, query: dict, guia_activa: bool) -> bool:

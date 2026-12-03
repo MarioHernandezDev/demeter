@@ -518,18 +518,27 @@ class ParcelasState(rx.State):
         if self.bienvenida_activa:
             if self.bienvenida["ultimo"]:
                 self.bienvenida_paso, self.bienvenida_vista = -1, "1"
+                self._hoja_para_paso()
             else:
                 self.bienvenida_paso += 1
+                self._hoja_para_paso()
 
     @rx.event
     def bienvenida_anterior(self):
         if self.bienvenida_paso > 0:
             self.bienvenida_paso -= 1
+            self._hoja_para_paso()
+
+    def _hoja_para_paso(self):
+        """Franja y «Hoy toca» viven en la hoja de fincas: se abre entera para que se vea lo que explica el paso (la tarjeta
+        va encima, arriba). En los demás pasos y al cerrar vuelve a asomada para dejar el mapa a la vista."""
+        self.hoja = "completa" if self.bienvenida_zona in ("franja", "hoy") else "asomada"
 
     @rx.event
     def cerrar_bienvenida(self):
         self.bienvenida_paso = -1
         self.bienvenida_vista = "1"
+        self._hoja_para_paso()
 
     @rx.event
     def terminar_guia(self):

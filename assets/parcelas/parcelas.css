@@ -593,9 +593,11 @@ input:disabled + .parc-cb { opacity: .55; }
   .parc-side--asomada { translate: 0 calc(100% - var(--parc-tabs) - var(--parc-asoma)); }
   .parc-side--media { translate: 0 calc(100% - var(--parc-tabs) - 46svh); }
   .parc-side--completa { translate: 0 0; }
-  .parc-asa { display: flex; flex-direction: column; align-items: center; width: calc(100% + var(--p-s4)); margin: 0 calc(-1 * var(--p-s2)); padding: var(--p-s2) 0 0; touch-action: none; }
+  /* asomada: lo que queda bajo la cabecera y el resumen se oculta para que no asome tras las pestañas */
+  .parc-side--asomada > :not(.parc-asa, .parc-side__cab, .parc-side__resumen) { visibility: hidden; }
+  .parc-asa { position: relative; display: flex; flex-direction: column; align-items: center; width: calc(100% + var(--p-s4)); margin: 0 calc(-1 * var(--p-s2)); padding: var(--p-s2) 0 0; touch-action: none; }
   .parc-asa::before { content: ""; width: 40px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--p-tinta) 28%, transparent); }
-  .parc-asa::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 40px; }
+  .parc-asa::after { content: ""; position: absolute; left: 0; right: 0; top: -24px; height: 44px; } /* zona táctil de 44 px que no pisa la cabecera */
   .parc-side__cab { padding: var(--p-s3) var(--p-s4) 2px; }
   .parc-side__resumen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--p-s3); padding: 2px var(--p-s3) 10px; font-size: 12px; color: var(--p-suave); }
   .parc-side__resumen .parc-resumen { display: flex; flex-wrap: wrap; font-size: 12px; row-gap: 2px; }
@@ -707,7 +709,12 @@ html.sin-voz .parc-guia__voz { display: none; }
 /* la ficha del mapa se esconde durante la guía en todos los tamaños: el bocadillo ya lo cuenta (y más) */
 .parc[data-guia="1"] { --parc-ficha: oculta; }
 .parc[data-guia="1"] .pm-ficha { display: none; }
-@media (max-width: 1180px) and (min-width: 761px) { .parc[data-guia="1"] { --parc-abajo: 480px; --parc-der: 16px; } .parc-guia { width: min(400px, 100%); } }
+@media (max-width: 760px) { .parc:not([data-bienvenida=""]) .pm-ficha { display: none; } } /* en el móvil no caben la ficha y la bienvenida a la vez */
+@media (max-width: 1180px) and (min-width: 761px) { .parc[data-guia="1"] { --parc-abajo: 480px; --parc-der: 16px; } .parc-guia { width: min(400px, 100%); }
+  /* tarjeta acotada como en el móvil, y sin la franja mientras dure la guía para que el mapa se vea */
+  .parc-guia__bocadillo { max-height: 36svh; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .parc-guia__cuerpo { overflow-y: auto; min-height: 0; }
+  .parc[data-guia="1"] .parc-pie > .parc-tira-panel { display: none; } }
 
 @media (max-width: 760px) {
   .parc[data-guia="1"] { --parc-abajo: 460px; }
@@ -715,14 +722,21 @@ html.sin-voz .parc-guia__voz { display: none; }
   .parc-demetreo { flex-wrap: wrap; }
   .parc-demetreo p { flex-basis: calc(100% - 46px); }
   .parc-demetreo__ir { margin-left: 46px; }
-  .parc-guia { width: 100%; margin-top: 64px; }
-  .parc-guia__demetreo { width: 112px; bottom: calc(100% - 20px); }
+  .parc-guia { width: 100%; margin-top: 0; }
+  .parc-guia__demetreo { display: none; } /* en el móvil tapa el mapa */
+  /* tarjeta acotada: el cuerpo se desplaza y el pie con los botones queda siempre a la vista */
+  .parc-guia__bocadillo { max-height: 30svh; grid-template-rows: auto minmax(0, 1fr) auto; padding: 10px 12px 10px 14px; gap: 6px; }
+  .parc-guia__cuerpo { overflow-y: auto; }
+  .parc-guia__bocadillo::before { display: none; } /* sin Demetreo no hay a quién apuntar */
+  /* franja y «Hoy toca» están en la hoja (abajo): la tarjeta pasa arriba para no taparla */
+  .parc:is([data-bienvenida="franja"], [data-bienvenida="hoy"]) .parc-pie { top: var(--parc-arr); bottom: auto; z-index: 16; }
+  .parc:is([data-bienvenida="franja"], [data-bienvenida="hoy"]) .parc-side__agenda { order: -1; } /* la agenda va al final de la lista: sube para que se vea */
   .parc-guia__cab { padding-right: 76px; }
-  .parc-guia__bocadillo::before { right: 44px; }
   .parc-guia__nombre { font-size: 19px; }
   .parc-guia__cuerpo { min-height: 0; }
   .parc-guia__panel { display: none; } /* en el móvil el panel se abre desde la ficha; aquí no cabe */
   .parc-guia__porque { display: none; } /* en el móvil, directo a qué hacer */
+  .parc[data-guia="1"] .parc-guia__ademas { display: none; } /* la bienvenida no lo usa, pero así queda claro que es solo de avisos */
   .parc-guia__pasos li { font-size: 12.5px; }
 }
 /* bienvenida de Demetreo: un aro de acento sobre la zona que explica (data-bienvenida en <main>), por encima del mapa */
@@ -733,6 +747,9 @@ html.sin-voz .parc-guia__voz { display: none; }
   z-index: 12; box-shadow: 0 0 0 3px var(--p-acento), 0 0 0 9px color-mix(in srgb, var(--p-acento) 22%, transparent);
 }
 .parc[data-bienvenida="franja"] .parc-pie > .parc-tira-panel, .parc[data-bienvenida] .parc-tira-panel--hoja { position: relative; }
+/* «Pulsa /» solo tiene sentido con teclado */
+.parc-guia__tecla { margin-inline-start: .3em; }
+@media (pointer: coarse) { .parc-guia__tecla { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .parc[data-bienvenida="buscador"] :is(.parc-buscar, .parc-buscar-btn),
   .parc[data-bienvenida="capas"] :is(.parc-capas, .parc-capas-fab),

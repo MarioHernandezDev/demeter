@@ -36,6 +36,14 @@ html.dark .parc .maplibregl-ctrl-attrib-button { filter: invert(1); }
 .pm-tag--alerta .pm-tag__punto { background: var(--p-acento); }
 .pm-tag--sin_senal .pm-tag__punto { background: var(--p-sin); }
 .pm-tag--cerca .pm-tag__punto { background: var(--p-aviso); } /* solo en el viaje en el tiempo: la franja distingue «cerca del límite» */
+/* móvil: solo el punto (zona de 44 px); la abierta o resaltada muestra nombre y dato sin mover el punto, que queda fijo a 22 px del borde */
+@media (max-width: 760px) {
+  .pm-tag { width: 44px; align-items: flex-start; }
+  .pm-tag__pill { flex: none; margin-left: 6px; padding: 0 11.5px; }
+  .pm-tag__tallo { align-self: center; }
+  .pm-tag:not(.is-open, .is-hl) :is(.pm-tag__nombre, .pm-tag__dato) { display: none; }
+  .pm-tag.is-open .pm-tag__pill, .pm-tag.is-hl .pm-tag__pill { padding-right: 12px; }
+}
 /* capas con valor (humedad, depósitos, riego): el dato manda, se lee más fuerte */
 .pm-tag.is-valor .pm-tag__dato { color: var(--p-tinta); font-weight: 650; font-size: 12.5px; }
 .pm-tag__dato { padding-left: 8px; border-left: 1px solid var(--p-linea); font: 500 11.5px/1 var(--f-mono); color: var(--p-suave); }
@@ -107,7 +115,10 @@ html.dark .parc .maplibregl-ctrl-attrib-button { filter: invert(1); }
 @media (max-width: 760px) {
   .pm__mandos { right: var(--p-s2); top: calc(var(--p-s2) + 52px + var(--p-s2) + 52px); }
   .pm__zoom { display: none; } /* en el móvil se hace zoom con los dedos */
-  .pm-card { width: 240px; }
+  .pm-card { width: 240px; display: flex; flex-direction: column;
+    max-height: calc(100svh - var(--parc-ficha-arr) - var(--parc-tabs) - var(--parc-asoma) - 8px); } /* acaba 8 px por encima de la hoja asomada */
+  .pm-card__foto { flex: none; }
+  .pm-card__cuerpo { min-height: 0; overflow-y: auto; } /* la foto con nombre y cerrar queda fija; el resto se desplaza */
   .pm-card__foto { height: 64px; }
   .pm-card__meta { display: none; }
 }
