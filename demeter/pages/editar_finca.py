@@ -232,8 +232,9 @@ def _panel() -> rx.Component:
         ),
         rx.el.div(
             rx.el.h1("Editar ", rx.el.em("finca")),
-            rx.el.button("Guía", type="button", on_click=G.empezar, class_name="pn-btn pn-btn--linea pn-btn--mini ef-guia-btn",
-                         title="Demetreo explica esta pantalla"),
+            rx.el.button(_icono('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>'),
+                         type="button", on_click=G.empezar, class_name="pn-cerrar ef-guia-btn",
+                         aria_label="Ayuda: Demetreo explica esta pantalla", title="Ayuda"),
             rx.el.a(_icono('<path d="M6 6l12 12M18 6 6 18"/>'), href="/parcelas", class_name="pn-cerrar",
                     aria_label="Volver a parcelas", title="Volver a parcelas"),
             class_name="pn-panel__cab",

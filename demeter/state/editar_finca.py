@@ -874,12 +874,12 @@ GUIA_FINCA: list[dict[str, str]] = [
               "su código y verás cómo conectarlos; después muestran su valor encima."},
     {"titulo": "Guardar", "animo": "alerta",
      "texto": "Nada se guarda hasta pulsar «Guardar». «Cambiar el borde» mueve la linde de la finca y «Ajustar en 2D» "
-              "afina en el mapa. Esta guía sale otra vez con el botón «Guía»."},
+              "afina en el mapa. Esta guía sale otra vez con el botón «?» de arriba."},
 ]
 
 
 class GuiaFincaState(rx.State):
-    """La guía de «Editar finca»: sale sola la primera vez (se recuerda en el navegador) y se repite con «Guía»."""
+    """La guía de «Editar finca»: sale sola la primera vez (se recuerda en el navegador) y se repite con el botón «?»."""
 
     paso: int = -1  # −1: cerrada
     vista: str = rx.LocalStorage("", name="demeter_guia_finca")
