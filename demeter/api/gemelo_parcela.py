@@ -198,7 +198,7 @@ def ortofoto_escena(parcel_id: int, ancho: int = Query(2048, ge=64, le=servicio.
 # Como el gemelo, guardar sustituye de una vez (``repo.replace_elements``): o queda la capa nueva entera o la
 # anterior. Muros y bancales no van por aquí (``PUT /terreno`` los calcula).
 
-EDITABLES = {"tree": "Point", "greenhouse": "Polygon", "pipe": "LineString"}  # tipo → geometría
+EDITABLES = {"tree": "Point", "greenhouse": "Polygon", "pipe": "LineString", "path": "LineString"}  # tipo → geometría
 MARGEN_GRADOS = 0.0002  # ~20 m: un árbol justo en la linde también vale
 
 
@@ -293,7 +293,7 @@ def guardar_zonas(parcel_id: int, body: ZonasGuardar, user: schemas.User = EDITO
 
 @router.get("/{parcel_id}/elementos", response_model=list[schemas.TerrainElement])
 def elementos(parcel_id: int, tipos: str = Query(",".join(EDITABLES)), user: schemas.User = ANY):
-    """Los árboles, invernaderos o tuberías de la parcela (``tipos`` separados por comas)."""
+    """Los árboles, invernaderos, tuberías o caminos de la parcela (``tipos`` separados por comas)."""
     from demeter.api.routes import _visible_parcel
 
     _visible_parcel(parcel_id, user)
@@ -305,7 +305,7 @@ def guardar_elementos(parcel_id: int, body: ElementosGuardar, tipos: str = Query
     """Sustituye todos los elementos de ``tipos`` por los del cuerpo (lista vacía = quitarlos todos).
 
     Cada uno debe ser de uno de esos tipos, con su geometría (árbol: Point; invernadero: Polygon;
-    tubería: LineString) y dentro de la parcela. 409 si está de baja."""
+    tubería y camino: LineString) y dentro de la parcela. 409 si está de baja."""
     from demeter.api.routes import _editable_parcel
 
     parcel = _editable_parcel(parcel_id, user)

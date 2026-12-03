@@ -53,3 +53,9 @@ body.p-finca footer.mf { display: none; } /* pantalla fija: sin pie (mascota.js 
   .ef-guia { left: 12px; right: 12px; bottom: 12px; width: auto; } /* encima del cajón (z 6) y del 3D (z 5) */
 }
 @media (prefers-reduced-motion: reduce) { .ef.pn--gemelo .ef-panel { transition: none; } }
+/* Construcciones (fase 3b): medidas del invernadero y avisos de lo que pisa */
+.ef-medidas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ef-medidas .pn-medida { grid-template-columns: 1fr 56px 12px; gap: 4px; min-width: 0; }
+.ef-medidas .pn-medida input { padding: 8px 6px; min-width: 0; }
+.ef-select { height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--p-linea); background: var(--p-sup); color: inherit; font: inherit; }
+.ef-aviso { margin: 0; padding: 8px 10px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, #e0a73a 16%, transparent); }

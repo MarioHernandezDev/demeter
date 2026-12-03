@@ -35,6 +35,5 @@ def test_los_tipos_de_api_existen():
 
 
 def test_solo_se_activa_lo_que_ya_sabe_colocar_editar_finca():
-    activos = {e["clave"] for e in cf.ELEMENTOS if e["activo"]}
-    assert activos == ({f"tree:{c}" for c in CULTIVOS_ZONA["arboles"]} | {f"zone:{t}" for t in TIPOS_ZONA}
-                       | {"pipe:principal", "pipe:lateral", "tank"} | {f"sensor:{t}" for t in sensores_catalogo.CATALOGO})
+    assert all(e["activo"] for e in cf.ELEMENTOS)  # desde la fase 3b se coloca todo el catálogo
+    assert {f"sensor:{t}" for t in sensores_catalogo.CATALOGO} | {f"greenhouse:{t}" for t in cf.INVERNADEROS} <= set(cf.POR_CLAVE)

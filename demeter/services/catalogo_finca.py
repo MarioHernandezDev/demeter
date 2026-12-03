@@ -1,8 +1,8 @@
 """Catálogo de lo que se puede añadir a una finca (editor de fincas, fase 4, #142).
 
 Un solo sitio con cada elemento: categoría, nombre, descripción, dibujito (SVG) y el tipo y subtipo con
-que se guarda en la API. ``activo`` dice si «Editar finca» ya sabe colocarlo; los demás se ven con la fase
-que los trae (construcciones: fase 3b, #147). Los colores salen de
+que se guarda en la API. ``activo`` dice si «Editar finca» ya sabe colocarlo (desde la fase 3b, #147, todos); uno
+que no lo esté se ve con la fase que lo trae. Los colores salen de
 ``PALETA`` en ``assets/gemelo/modelos3d.js``, para que el dibujito y el 3D se parezcan.
 """
 
@@ -90,9 +90,9 @@ ELEMENTOS: list[dict] = [
     *[_el(f"sensor:{t}", "Sensores", d["nombre"], d["para"], icono_sensor(d["color"]), "sensor", t, True)
       for t, d in sensores_catalogo.CATALOGO.items()],
     *[_el(f"greenhouse:{t}", "Construcciones", f"Invernadero {n.lower()}", "Estructura con su tipo y altura",
-          icono_invernadero(t), "greenhouse", t, False, "Fase 3b") for t, n in INVERNADEROS.items()],
-    _el("wall", "Construcciones", "Muro", "Muro de bancal o de linde", icono_muro(), "wall", "", False, "Fase 3b"),
-    _el("path", "Construcciones", "Camino", "Paso de tierra o de hormigón", icono_camino(), "path", "", False, "Fase 3b"),
+          icono_invernadero(t), "greenhouse", t, True) for t, n in INVERNADEROS.items()],
+    _el("wall", "Construcciones", "Muro", "Muro de bancal o de linde", icono_muro(), "wall", "", True),
+    _el("path", "Construcciones", "Camino", "Paso de tierra o de hormigón", icono_camino(), "path", "", True),
 ]
 
 POR_CLAVE: dict[str, dict] = {e["clave"]: e for e in ELEMENTOS}

@@ -102,7 +102,7 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | GET `/api/parcels/{id}/gemelo` | lector | El gemelo guardado: `muros`, `bancales` y `desnivel_m` (listas vacías si aún no tiene) |
 | GET `/api/parcels/{id}/gemelo/escena` | lector | Para el visor 3D: rejilla UTM (`x0`, `y1`, `res`, `nx`, `ny`) con la superficie escalonada `z` (float32), el bancal de cada nodo `etiquetas` (int16, −1 = muro o fuera) y `dentro` (uint8), todo en base64, más los `bancales` con su cota. Sin gemelo guardado, la finca entera es un bancal |
 | GET `/api/parcels/{id}/gemelo/ortofoto?ancho` | lector | JPEG de la ortofoto de exactamente la caja de la escena (textura del 3D) |
-| GET `/api/parcels/{id}/elementos?tipos=tree,greenhouse,pipe` | lector | Elementos de la finca de esos tipos (por defecto, los tres): árboles (Point, cultivo en `subtype`), invernaderos (Polygon, tipo en `subtype`, altura en `height_m`) y tuberías (LineString, `principal` o `lateral`) |
+| GET `/api/parcels/{id}/elementos?tipos=tree,greenhouse,pipe,path` | lector | Elementos de la finca de esos tipos (por defecto, los cuatro): árboles (Point, cultivo en `subtype`), invernaderos (Polygon, tipo en `subtype`, altura en `height_m`), tuberías (LineString, `principal` o `lateral`) y caminos (LineString) |
 | PUT `/api/parcels/{id}/elementos?tipos=…` | tecnico | `{"elementos": [ElementCreate]}` → **sustituye todos** los elementos de esos tipos (lista vacía = quitarlos). Cada uno de un tipo pedido, con su geometría y dentro de la parcela (422 si no). Muros y bancales no van por aquí (`PUT /terreno`). 409 parcela de baja |
 | POST `/api/parcels/{id}/zones` · `/elements` · DELETE `/api/elements/{id}` | tecnico | Editar terreno. La zona calcula sus m². En una parcela de baja, 409. Borrar un elemento es definitivo (lo único que se borra de verdad) |
 | GET · PUT `/api/parcels/{id}/zonas` | lector · tecnico | Zonas de cultivo del editor con su tipo (`kind`: `cultivo`, `arboles`, `invernadero`; vacío en las antiguas, se deduce del cultivo). PUT `{"zonas": [{"id"?, "name", "kind", "crop"?, "boundary"}]}` deja la lista tal cual: con `id` se cambia, sin él se crea, las que faltan se quitan; m² calculados. 409 si se quita una zona con riegos apuntados (y no se cambia nada); 422 si una zona se sale de la parcela; 404 `id` de otra parcela. Las zonas de no cultivo no se tocan |
@@ -120,7 +120,9 @@ La pantalla `/parcelas/finca?id=ID` (editor de fincas, #139–#145) no tiene end
 «Guardar» usa los de arriba, en este orden, y se para en el primero que falla (dice cuál y qué quedó
 guardado; reintentar no duplica nada):
 
-1. `PUT /api/parcels/{id}/elementos?tipos=tree,greenhouse,pipe`: árboles y tuberías.
+0. Solo si se han puesto, movido o quitado muros: `PUT /api/parcels/{id}/terreno` con todos los muros y las
+   cotas puestas a mano (rehace los bancales con el relieve; tarda unos segundos).
+1. `PUT /api/parcels/{id}/elementos?tipos=tree,greenhouse,pipe,path`: árboles, invernaderos, tuberías y caminos.
 2. `PUT /api/parcels/{id}/zonas`: zonas (vuelven con su `id`).
 3. Sensores: `POST /api/parcels/{id}/sensors` los nuevos (el servidor les da el código, p. ej. `h004`),
    `PATCH /api/sensors/{codigo}` los movidos y `{"is_active": false}` los quitados (conservan sus lecturas).
