@@ -410,6 +410,9 @@ body.app .page { padding-top: 132px; background: linear-gradient(180deg, #a8afb1
 .t-dot span { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: grid; gap: 2px; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: #fff; font: 500 13px "Mona Sans"; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s ease; }
 .t-dot span small { font: 11px "Geist Mono", monospace; color: #b8c4c9; }
 .t-dot:hover span, .t-dot:focus-visible span { opacity: 1; }
+/* los bocadillos de los extremos se anclan al borde para no salirse de la línea (puntos ordenados de más reciente, a la derecha, a más antiguo) */
+.t-dot:nth-of-type(-n+2) span { left: auto; right: 0; transform: none; }
+.t-dot:last-of-type span { left: 0; transform: none; }
 .alist2 { list-style: none; margin: 0; padding: 0; display: grid; }
 .ar { display: grid; grid-template-columns: 48px minmax(0, 1fr) 120px auto; gap: 20px; align-items: center; padding: 20px 4px; border-bottom: 1px solid var(--hair); transition: opacity .26s ease, transform .26s var(--ease); }
 .ar__k { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font: 600 20px "Mona Sans"; background: var(--warn); color: #fff; }
