@@ -15,8 +15,13 @@ from datetime import datetime, timedelta, timezone
 
 from demeter.db.seed import SENSORS
 from simulator.cliente import Respuesta, enviar
-from simulator.escenarios import DURACION_MINIMA, ESCENARIOS, Escenario, crear_escenario
+from simulator.escenarios import DURACION_MINIMA, ESCENARIOS, Escenario, crear_escenario, resolver_finca
 from simulator.modelos import Modelo, crear_modelo
+
+# Variable de entorno con los sensores a excluir (misma sintaxis que --excluir). Existe para Docker:
+# el comando del simulador está fijo en docker-compose.yml, pero las variables se pueden poner en el
+# .env sin tocar ese fichero.
+VARIABLE_EXCLUIR = "DEMETER_SIMULADOR_EXCLUIR"
 
 # ---------------------------------------------------------------------------------------
 # Qué sensores se simulan
@@ -27,9 +32,15 @@ from simulator.modelos import Modelo, crear_modelo
 # ---------------------------------------------------------------------------------------
 
 
-def crear_modelos(codigos: list[str] | None = None, semilla: int | None = None) -> list[Modelo]:
+def crear_modelos(codigos: list[str] | None = None, semilla: int | None = None,
+                  excluir: list[str] | None = None) -> list[Modelo]:
     """Un modelo por sensor del seed. Con ``codigos``, solo esos (``ValueError`` si alguno no es
-    del seed, para que una errata no se pase por alto)."""
+    del seed, para que una errata no se pase por alto). Con ``excluir``, todos menos esos.
+
+    Si se dan las dos cosas, primero se elige y luego se quita: un sensor que esté en ambas listas
+    se excluye. Si no queda ninguno, ``ValueError``: un simulador sin sensores arrancaría y no haría
+    nada, y quien presenta se quedaría esperando.
+    """
     del_seed = {codigo: tipo for codigo, _finca, tipo, _desc in SENSORS}
     if codigos:
         desconocidos = sorted(set(codigos) - set(del_seed))
@@ -38,7 +49,49 @@ def crear_modelos(codigos: list[str] | None = None, semilla: int | None = None) 
         elegidos = [c for c in del_seed if c in codigos]  # en el orden del seed
     else:
         elegidos = list(del_seed)
+    if excluir:
+        # ``excluir`` ya viene resuelto a códigos del seed (``resolver_exclusiones``).
+        elegidos = [c for c in elegidos if c not in set(excluir)]
+        if not elegidos:
+            raise ValueError("Con esas exclusiones no queda ningún sensor que simular")
     return [crear_modelo(codigo, del_seed[codigo], semilla) for codigo in elegidos]
+
+
+def resolver_exclusiones(texto: str | None) -> list[str]:
+    """Convierte ``--excluir`` en códigos de sensor del seed, en el orden del seed.
+
+    Cada elemento (separados por comas) puede ser un CÓDIGO de sensor (``t001``) o una FINCA
+    (``costa``, con las mismas reglas que ``--finca``: nombre o trozo, sin tildes ni mayúsculas), que
+    excluye todos sus sensores. El móvil trabaja por fincas, así que lo normal es excluir una entera.
+
+    ``ValueError`` si algo no es ni lo uno ni lo otro, o si un trozo encaja con varias fincas: una
+    errata no puede dejar al simulador pisando los sensores que lleva el móvil sin que nadie se entere.
+    """
+    if not texto:
+        return []
+    elementos = [e.strip() for e in texto.split(",") if e.strip()]
+    codigos = {codigo for codigo, _finca, _tipo, _desc in SENSORS}
+    quitar: set[str] = set()
+    desconocidos: list[str] = []
+    for elemento in elementos:
+        if elemento in codigos:
+            quitar.add(elemento)
+            continue
+        try:
+            finca = resolver_finca(elemento)
+        except ValueError as error:
+            if "varias" in str(error):  # ambiguo: el mensaje ya dice cuáles encajan
+                raise
+            desconocidos.append(elemento)
+            continue
+        quitar.update(c for c, de_finca, _t, _d in SENSORS if de_finca == finca)
+    if desconocidos:
+        fincas = ", ".join(sorted({finca for _c, finca, _t, _d in SENSORS}))
+        raise ValueError(
+            f"No es un sensor del seed ni una finca: {', '.join(desconocidos)}. "
+            f"Usa códigos (t001) o el nombre de una finca. Fincas: {fincas}"
+        )
+    return [c for c, *_resto in SENSORS if c in quitar]
 
 
 # ---------------------------------------------------------------------------------------
@@ -178,6 +231,10 @@ def _opciones(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--rapido", action="store_true",
                    help="atajo para la demo: --intervalo 2 --velocidad 60 (un día en 24 min)")
     p.add_argument("--sensores", help="solo estos sensores, separados por comas (p. ej. t001,h001)")
+    p.add_argument("--excluir", default=os.environ.get(VARIABLE_EXCLUIR) or None,
+                   help="todos MENOS estos, para repartir sensores con otra fuente (la app del móvil): "
+                        "códigos y/o fincas separados por comas (p. ej. costa o t001,h001). Con "
+                        f"--sensores, primero se elige y luego se quita. También: {VARIABLE_EXCLUIR}")
     p.add_argument("--rondas", type=int, default=0, help="cuántas rondas; 0 = sin fin (Ctrl+C)")
     p.add_argument("--semilla", type=int, help="para que la simulación salga igual cada vez")
     # Escenarios de crisis (#16). Los minutos son REALES, los de reloj: con --rapido pasa un día
@@ -221,7 +278,8 @@ def main(argv: list[str] | None = None) -> int:
     opciones = _opciones(argv)
     codigos = [c.strip() for c in opciones.sensores.split(",")] if opciones.sensores else None
     try:
-        modelos = crear_modelos(codigos, opciones.semilla)
+        excluidos = resolver_exclusiones(opciones.excluir)
+        modelos = crear_modelos(codigos, opciones.semilla, excluidos)
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
@@ -241,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
         tocados = [c for c in escenario.afectados if c in simulados]
         if not tocados:
             print(f"El escenario «{escenario.nombre}» no afectaría a ningún sensor simulado de "
-                  f"{escenario.finca}. Revisa --sensores y --finca.", file=sys.stderr)
+                  f"{escenario.finca}. Revisa --sensores, --excluir y --finca.", file=sys.stderr)
             return 2
 
     def mandar(codigo: str, instante: datetime, valor: float) -> Respuesta:
@@ -251,6 +309,9 @@ def main(argv: list[str] | None = None) -> int:
         f"Simulando {len(modelos)} sensores contra {opciones.api_url}, una ronda cada "
         f"{opciones.intervalo:g} s (velocidad x{opciones.velocidad:g}). Ctrl+C para parar."
     )
+    if excluidos:
+        # Se dice en voz alta: si el móvil NO lleva alguno de estos, se quedará sin señal a los 10 min.
+        print(f"Excluidos {len(excluidos)} sensores (los lleva otra fuente): {', '.join(excluidos)}.")
     if escenario is not None:
         print(f"Escenario «{escenario.nombre}» en {escenario.finca}: empieza dentro de "
               f"{opciones.en:g} min y dura {opciones.dura:g} (minutos reales). "
