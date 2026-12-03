@@ -99,12 +99,23 @@ def _contorno() -> rx.Component:
         rx.cond(
             S.manual & (S.contorno_de == 0),
             _medidas(),
-            rx.fragment(
-                rx.el.h2("Dibuja el borde"),
-                rx.el.p(
-                    "Toca el mapa en cada esquina de la parcela, siguiendo la linde. "
-                    "Cierra tocando el primer punto. Después puedes arrastrar los puntos para afinar.",
-                    class_name="pn-texto",
+            rx.cond(
+                S.cambiando_borde,
+                rx.fragment(
+                    rx.el.h2("Cambia el borde de ", S.contorno_de_nombre),
+                    rx.el.p(
+                        "Arrastra los puntos hasta la linde nueva; el punto del medio de cada lado crea uno nuevo y Supr lo quita. "
+                        "Al guardar se revisan los bancales con el borde nuevo; árboles, zonas y sensores no se tocan.",
+                        class_name="pn-texto",
+                    ),
+                ),
+                rx.fragment(
+                    rx.el.h2("Dibuja el borde"),
+                    rx.el.p(
+                        "Toca el mapa en cada esquina de la parcela, siguiendo la linde. "
+                        "Cierra tocando el primer punto. Después puedes arrastrar los puntos para afinar.",
+                        class_name="pn-texto",
+                    ),
                 ),
             ),
         ),
@@ -131,7 +142,9 @@ def _contorno() -> rx.Component:
         rx.cond(S.error_nombre != "", rx.el.p(S.error_nombre, class_name="pn-error", role="alert")),
         rx.cond(S.error != "", rx.el.p(S.error, class_name="pn-error", role="alert")),
         _acciones(
-            rx.cond(S.contorno_de > 0, rx.fragment(), _atras("como")),
+            rx.cond(S.contorno_de > 0, rx.cond(S.cambiando_borde, rx.el.a(
+                "Cancelar", href="/parcelas/finca?id=" + S.contorno_de.to_string(), class_name="pn-btn pn-btn--linea",
+            )), _atras("como")),
             rx.cond(S.error_nombre != "", rx.el.button(
                 "Cambiar el nombre", type="button", on_click=S.ir("datos"), class_name="pn-btn pn-btn--linea",
             )),

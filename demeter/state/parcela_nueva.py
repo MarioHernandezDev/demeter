@@ -512,6 +512,8 @@ class ParcelaNuevaState(rx.State):
     # el paso «contorno», se guarda en ella (PUT …/boundary) y se sigue a «bancales».
     contorno_de: int = 0
     contorno_de_nombre: str = ""
+    # ?contorno=ID («Cambiar el borde», fase 7): el mismo paso con el contorno que ya tiene, para moverlo
+    cambiando_borde: bool = False
 
     # Modo manual (editor de fincas, fase 2): el contorno sale de unas medidas, no de dibujarlo
     manual: bool = False
@@ -748,6 +750,10 @@ class ParcelaNuevaState(rx.State):
         auth = await self.get_state(AuthState)
         if auth.is_authenticated and auth.role not in ROLES_EDITORES:
             return rx.redirect("/parcelas")
+        borde = str(self.router.url.query_parameters.get("contorno", "")).strip()
+        if borde.isdigit() and int(borde) > 0:
+            self.reset()
+            return ParcelaNuevaState.cargar_borde(int(borde))
         editar = str(self.router.url.query_parameters.get("editar", "")).strip()
         if editar.isdigit() and int(editar) > 0:
             # «Editar gemelo» desde el panel: si ya se está editando esa parcela, se sigue donde iba
@@ -760,6 +766,26 @@ class ParcelaNuevaState(rx.State):
         self.error = ""
         if self.creada_id and not (self.boundary.get("coordinates") if self.boundary else None):
             return ParcelaNuevaState.recuperar_contorno
+        return None
+
+    @rx.event
+    async def cargar_borde(self, parcela_id: int):
+        """«Cambiar el borde» de una parcela ya creada: el paso «contorno» con su contorno puesto en el mapa
+        para arrastrar los puntos; «Guardar contorno» lo cambia (``PUT …/boundary``) y sigue a los bancales."""
+        token = (await self.get_state(AuthState)).token
+        try:
+            p = await api.get(f"/api/parcels/{int(parcela_id)}", token)
+        except api.ApiError as exc:
+            return AuthState.sesion_caducada if exc.caducada else rx.redirect("/parcelas")
+        self.contorno_de = int(p["id"])
+        self.contorno_de_nombre = str(p.get("name") or "")
+        self.lugar = str(p.get("location") or "")
+        self.paso, self.error = "contorno", ""
+        anillo = ((p.get("boundary") or {}).get("coordinates") or [[]])[0]
+        if len(anillo) >= 4:
+            self.cambiando_borde = True
+            self.forma_mapa = [list(x[:2]) for x in anillo[:-1]]
+            self.version_forma += 1
         return None
 
     @rx.event
@@ -1004,7 +1030,7 @@ class ParcelaNuevaState(rx.State):
             return
         self.enviando = False
         yield rx.toast.success(f"Contorno de «{self.contorno_de_nombre}» guardado")
-        self.contorno_de = 0
+        self.contorno_de, self.cambiando_borde = 0, False
         yield ParcelaNuevaState.cargar_para_editar(pid)
 
     # ---------------------------------------------------------------- bancales

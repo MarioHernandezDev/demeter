@@ -1,14 +1,15 @@
-"""Estado de «Editar finca» (``/parcelas/finca?id=ID``): editor de fincas, fases 3 a 5 (#141, #142, #143).
+"""Estado de «Editar finca» (``/parcelas/finca?id=ID``): editor de fincas, fases 3 a 6 (#141 a #144).
 
 El 3D de la finca a la izquierda y el catálogo a la derecha. Se elige una tarjeta y se toca el terreno:
 un árbol, una zona de cultivo o un depósito se ponen ahí; una tubería o manguera se traza punto a punto
 («Terminar línea» la cierra) y, si empieza cerca de un depósito, se engancha a él. Tocar algo ya puesto
 lo elige para moverlo o borrarlo; «Deshacer» vuelve atrás cada cambio. Un solo «Guardar» llama, en orden,
-a ``PUT …/elementos``, ``PUT …/zonas`` y a los depósitos (``POST``/``PATCH``/``DELETE``): si uno falla se
-dice cuál y qué quedó guardado, y se puede reintentar sin duplicar nada.
+a ``PUT …/elementos``, ``PUT …/zonas``, a los sensores y a los depósitos: si uno falla se dice cuál y qué
+quedó guardado, y se puede reintentar sin duplicar nada. Los sensores se crean al guardar, no al ponerlos
+(#144): hasta entonces no tienen código.
 
 Reutiliza las funciones puras de :mod:`demeter.state.parcela_nueva` en vez de engordar ese archivo.
-Invernaderos, muros y caminos se dibujan con #147; los sensores, con la fase 6.
+Invernaderos, muros y caminos se dibujan con #147.
 """
 
 from __future__ import annotations
@@ -23,8 +24,11 @@ from demeter.state import api
 from demeter.state.auth import AuthState
 from demeter.state.parcela_nueva import (
     ROLES_EDITORES, TIMEOUT_DETECCION_S, TIPOS_ELEMENTOS, TIPOS_ZONA, anadir_arboles, con_cultivo,
-    cuerpo_elementos, cuerpo_zonas, cultivo_por_defecto, zonas_como_elementos,
+    cuerpo_elementos, cuerpo_recomendar, cuerpo_zonas, cultivo_por_defecto, plan_sensores,
+    sensores_como_elementos, sensores_recomendados, zonas_como_elementos,
 )
+from demeter.state.parcela_vista import nombre_tipo, num, tarjeta
+from demeter.state.types import DashboardSummary
 
 # Lo que ya se puede colocar aquí (services/catalogo_finca.py): clave → (nombre, texto)
 CATALOGO = {e["clave"]: (e["nombre"], e["descripcion"]) for e in ELEMENTOS if e["activo"]}
@@ -76,6 +80,14 @@ def posicion(e: dict) -> list[float]:
     return [sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)] if pts else []
 
 
+def fuera_del_borde(elementos: list[dict], boundary: dict) -> int:
+    """Cuántos elementos tienen algún punto fuera del contorno (tras cambiar el borde): la API no los guarda (422)."""
+    anillo = [p[:2] for p in ((boundary or {}).get("coordinates") or [[]])[0][:-1]]
+    if len(anillo) < 3:
+        return 0
+    return sum(1 for e in elementos if any(not _dentro(p, anillo) for p in _puntos(e)))
+
+
 def largo_m(e: dict) -> float:
     pts = _puntos(e)
     return sum(_metros(a, b) for a, b in zip(pts, pts[1:]))
@@ -92,7 +104,7 @@ def elemento_en(elementos: list[dict], lon: float, lat: float) -> int:
     mejor, dist = -1, RADIO_ELEGIR_M
     for i, e in enumerate(elementos):
         pts = _puntos(e)
-        if e.get("type") == "tree" and pts:
+        if e.get("type") in ("tree", "sensor") and pts:
             d = _metros(pts[0], p)
         elif e.get("type") in ("pipe", "path") and len(pts) >= 2:
             d = min(_a_tramo(p, a, b) for a, b in zip(pts, pts[1:]))
@@ -152,6 +164,8 @@ def nuevo(clave: str, lon: float, lat: float, cultivo_finca: str, elementos: lis
     punto = {"type": "Point", "coordinates": [lon, lat]}
     if tipo == "tree":
         return {"type": "tree", "subtype": sub, "height_m": None, "geometry": punto}
+    if tipo == "sensor":
+        return {"type": "sensor", "subtype": sub, "id": None, "height_m": None, "geometry": punto}  # sin código hasta Guardar
     if tipo == "tank":
         n = sum(1 for e in elementos if e.get("type") == "tank") + 1
         return {"type": "tank", "id": None, "name": f"Depósito {n}", "capacity_l": LITROS_DEPOSITO, "geometry": punto}
@@ -198,11 +212,56 @@ def texto_fallo(paso: str, detalle: str, hechos: list[str]) -> str:
 
 
 def _foto(t: dict) -> dict:
-    return {k: t.get(k) for k in ("name", "capacity_l", "latitude", "longitude")}
+    return {k: t.get(k) for k in ("name", "capacity_l", "latitude", "longitude", "level_sensor_id")}
+
+
+def sensores_vivos(dash: dict) -> dict[str, dict]:
+    """Código → lo que dice el panel de cada sensor (``GET /api/dashboard``): valor, estado y umbrales."""
+    try:
+        d = DashboardSummary.from_api(dash)
+    except (KeyError, TypeError, ValueError):
+        return {}
+    out = {}
+    for snap in d.sensors:
+        t, sen = tarjeta(snap), snap.sensor
+        out[sen.id] = {"nombre": t.nombre, "valor": t.valor if t.valor == "—" else f"{t.valor} {t.unidad}".strip(),
+                       "clase": t.clase, "etiqueta": t.etiqueta,
+                       "bajo": "" if sen.threshold_low is None else num(sen.threshold_low, 1),
+                       "alto": "" if sen.threshold_high is None else num(sen.threshold_high, 1)}
+    return out
+
+
+def etiquetas(elementos: list[dict], vivos: dict[str, dict]) -> list[dict]:
+    """Las etiquetas que flotan en el 3D sobre cada sensor (como las del panel); uno sin guardar lo dice."""
+    out = []
+    for i, e in enumerate(elementos):
+        if e.get("type") != "sensor":
+            continue
+        lon, lat = e["geometry"]["coordinates"][:2]
+        v = vivos.get(e.get("id") or "")
+        if v:
+            out.append({"id": e["id"], "nombre": v["nombre"], "valor": v["valor"], "clase": v["clase"], "lon": lon, "lat": lat})
+        else:
+            out.append({"id": e.get("id") or f"nuevo-{i}", "nombre": nombre_tipo(e.get("subtype") or ""),
+                        "valor": "Sin guardar" if not e.get("id") else "—", "clase": "wait", "lon": lon, "lat": lat})
+    return out
+
+
+def ejemplo_ingesta(api_url: str, codigo: str) -> str:
+    """Cómo manda un dato la placa del sensor. La clave de ingesta no se enseña: la da quien lleva el servidor."""
+    return (f"curl -X POST {api_url.rstrip('/')}/api/sensors/{codigo}/data \\\n"
+            '  -H "X-API-Key: TU_CLAVE_DE_INGESTA" -H "Content-Type: application/json" \\\n'
+            """  -d '{"value": 21.5}'""")
+
+
+def umbral(texto: str) -> float | None:
+    """``"18,5"`` → 18.5; vacío → ``None`` (sin umbral). ``ValueError`` si no es un número."""
+    t = str(texto or "").strip().replace(",", ".")
+    return float(t) if t else None
 
 
 class EditarFincaState(rx.State):
-    """«Editar finca»: colocar, mover y borrar árboles, zonas, tuberías y depósitos sobre el 3D."""
+    """«Editar finca»: colocar, mover y borrar árboles, zonas, tuberías, depósitos y sensores sobre el 3D."""
 
     pid: int = 0
     nombre: str = ""
@@ -210,6 +269,12 @@ class EditarFincaState(rx.State):
     elementos: list[dict] = []
     zonas_guardadas: dict[str, dict] = {}
     depositos_guardados: dict[str, dict] = {}  # id → lo que hay en la API (name, capacity_l, latitude, longitude)
+    sensores_guardados: dict[str, list[float]] = {}  # código → [lon, lat] de los que ya están en la API
+    vivos: dict[str, dict] = {}  # código → valor, estado y umbrales del panel (sensores_vivos)
+    recien: list[str] = []  # códigos creados en el último Guardar: la tarjeta de cómo conectarlos
+    boundary: dict = {}
+    recomendando: bool = False
+    cajon: bool = False  # móvil: el catálogo abierto (cajón inferior alto)
     tarjeta: str = ""  # la del catálogo elegida: tocar el terreno pone una
     elegido: int = -1  # el elemento elegido en el 3D
     moviendo: bool = False  # el siguiente toque lleva el elegido allí
@@ -261,6 +326,10 @@ class EditarFincaState(rx.State):
             que = "Tubería principal" if e.get("subtype") == "principal" else "Manguera lateral"
             con = conexion(e, self.elementos)
             return f"{que} · {round(largo_m(e))} m · " + (f"conectada a {con}" if con else "sin conectar a un depósito")
+        if tipo == "sensor":
+            v = self.vivos.get(e.get("id") or "")
+            estado = f" · {v['etiqueta']} ({v['valor']})" if v else ""
+            return f"Sensor · {nombre_tipo(e.get('subtype') or '')} · {e.get('id') or 'sin guardar'}{estado}"
         if tipo == "tank":
             return f"{e.get('name') or 'Depósito'} · {int(e.get('capacity_l') or 0):,} L".replace(",", ".")
         if tipo:
@@ -278,6 +347,47 @@ class EditarFincaState(rx.State):
         if e.get("type") != "zone" or e.get("id") is None:
             return ""
         return f"/dashboard?parcela={self.pid}&zona={e['id']}"
+
+    @rx.var
+    def pines(self) -> list[dict]:
+        return etiquetas(self.elementos, self.vivos)
+
+    @rx.var
+    def elegido_codigo(self) -> str:
+        """El código del sensor elegido, si ya está guardado ("" si no es un sensor o aún no tiene)."""
+        e = self._el()
+        return str(e.get("id") or "") if e.get("type") == "sensor" else ""
+
+    @rx.var
+    def umbral_bajo(self) -> str:
+        return (self.vivos.get(self.elegido_codigo) or {}).get("bajo", "")
+
+    @rx.var
+    def umbral_alto(self) -> str:
+        return (self.vivos.get(self.elegido_codigo) or {}).get("alto", "")
+
+    @rx.var
+    def ejemplo(self) -> str:
+        """Cómo conectar el sensor elegido o, tras guardar, el primero de los nuevos."""
+        codigo = self.elegido_codigo or (self.recien[0] if self.recien else "")
+        return ejemplo_ingesta(api.base_url(), codigo) if codigo else ""
+
+    @rx.var
+    def recien_txt(self) -> str:
+        return ", ".join(self.recien)
+
+    @rx.var
+    def panel_href(self) -> str:
+        """«Ver en el panel»: el panel de la finca con el sensor elegido, si hay uno guardado."""
+        return f"/dashboard?parcela={self.pid}" + (f"&sensor={self.elegido_codigo}" if self.elegido_codigo else "")
+
+    @rx.var
+    def fuera(self) -> int:
+        return fuera_del_borde(self.elementos, self.boundary)
+
+    @rx.var
+    def n_sensores(self) -> int:
+        return sum(1 for e in self.elementos if e.get("type") == "sensor")
 
     @rx.var
     def n_arboles(self) -> int:
@@ -317,9 +427,10 @@ class EditarFincaState(rx.State):
             return rx.redirect("/parcelas")
         self.reset()
         self.pid = int(pid)
-        p, elems, zon, agua = await api.get_many(
+        p, elems, zon, agua, sens, dash = await api.get_many(
             auth.token, (f"/api/parcels/{self.pid}", None), (f"/api/parcels/{self.pid}/elementos", None),
             (f"/api/parcels/{self.pid}/zonas", None), (f"/api/parcels/{self.pid}/water", None),
+            (f"/api/parcels/{self.pid}/sensors", None), ("/api/dashboard", {"parcel_id": self.pid}),
         )
         if isinstance(p, api.ApiError):
             return AuthState.sesion_caducada if p.caducada else rx.redirect("/parcelas")
@@ -327,12 +438,16 @@ class EditarFincaState(rx.State):
             return rx.redirect(f"/parcelas/nueva?editar={self.pid}")  # sin contorno no hay 3D: primero el borde
         self.nombre = str(p.get("name") or "")
         self.cultivo = str(p.get("crop") or "")
+        self.boundary = p["boundary"]
+        sensores = sensores_como_elementos(sens if isinstance(sens, list) else [])
+        self.sensores_guardados = {e["id"]: list(e["geometry"]["coordinates"][:2]) for e in sensores}
+        self.vivos = sensores_vivos(dash) if isinstance(dash, dict) else {}
         zonas = zon if isinstance(zon, list) else []
         self.zonas_guardadas = {str(z["id"]): {"name": z["name"], "crop": z.get("crop")} for z in zonas}
         tanques = [t for t in (agua.get("tanks") or [] if isinstance(agua, dict) else []) if deposito_como_elemento(t)]
         self.depositos_guardados = {str(t["id"]): _foto(t) for t in tanques}
         self.elementos = (zonas_como_elementos(zonas) + (elems if isinstance(elems, list) else [])
-                          + [deposito_como_elemento(t) for t in tanques])
+                          + [deposito_como_elemento(t) for t in tanques] + sensores)
         return None
 
     # ---------------------------------------------------------------- cambios (con «Deshacer»)
@@ -357,8 +472,13 @@ class EditarFincaState(rx.State):
     @rx.event
     def elegir_tarjeta(self, clave: str):
         self.tarjeta = "" if clave == self.tarjeta or clave not in CATALOGO else clave
+        self.cajon = False  # en el móvil el cajón baja para dejar tocar el 3D
         self.elegido, self.moviendo = -1, False
         self._terminar_linea()
+
+    @rx.event
+    def alternar_cajon(self):
+        self.cajon = not self.cajon
 
     @rx.event
     def terminar_linea(self):
@@ -434,6 +554,71 @@ class EditarFincaState(rx.State):
             self.elegido, self.moviendo = -1, False
 
     @rx.event
+    def elegir_sensor(self, codigo: str):
+        """Tocar la etiqueta de un sensor en el 3D lo elige (``nuevo-N``: el elemento N, aún sin código)."""
+        ids = [e.get("id") if e.get("type") == "sensor" else None for e in self.elementos]
+        if codigo.startswith("nuevo-") and codigo[6:].isdigit():
+            i = int(codigo[6:])
+        else:
+            i = ids.index(codigo) if codigo in ids else -1
+        if 0 <= i < len(self.elementos) and self.elementos[i].get("type") == "sensor":
+            self.elegido, self.moviendo, self.tarjeta = i, False, ""
+            self._terminar_linea()
+
+    @rx.event
+    async def guardar_umbrales(self, form: dict):
+        """Umbrales del sensor elegido (ya guardado) con el ``PATCH`` de siempre; vacío quita el umbral."""
+        codigo = self.elegido_codigo
+        if not codigo:
+            return
+        try:
+            bajo, alto = umbral(form.get("bajo")), umbral(form.get("alto"))
+        except ValueError:
+            yield rx.toast.error("Escribe los umbrales como números, por ejemplo 18,5")
+            return
+        if bajo is not None and alto is not None and bajo >= alto:
+            yield rx.toast.error("El umbral bajo tiene que ser menor que el alto")
+            return
+        token = (await self.get_state(AuthState)).token
+        try:
+            await api.send("PATCH", f"/api/sensors/{codigo}", token, {"threshold_low": bajo, "threshold_high": alto})
+        except api.ApiError as exc:
+            yield AuthState.sesion_caducada if exc.caducada else rx.toast.error(f"No se han guardado los umbrales: {exc}")
+            return
+        await self._refrescar_vivos(token)
+        yield rx.toast.success(f"Umbrales de {codigo} guardados")
+
+    @rx.event
+    async def recomendar(self):
+        """«Recomendar dónde ponerlos»: el algoritmo del gemelo propone sitios; los que faltan se ponen en el
+        3D sin guardar (se revisan, se mueven o se quitan, y luego Guardar)."""
+        if self.recomendando or not self.boundary:
+            return
+        self.recomendando = True
+        yield
+        token = (await self.get_state(AuthState)).token
+        body = cuerpo_recomendar(self.boundary, self.cultivo, self.elementos, self.zonas_guardadas,
+                                 self.depositos_guardados)
+        try:
+            r = await api.send("POST", "/api/gemelo/sensores-recomendados", token, body, timeout=TIMEOUT_DETECCION_S)
+        except api.ApiError as exc:
+            self.recomendando = False
+            yield AuthState.sesion_caducada if exc.caducada else rx.toast.error(f"No se pudo calcular: {exc}")
+            return
+        self.recomendando = False
+        nuevos = sensores_recomendados(list(r.get("recomendaciones") or []), self.elementos)
+        avisos = " ".join(r.get("avisos") or [])
+        if not nuevos:
+            yield rx.toast.info(("Ya tienes los sensores que hacen falta. " + avisos).strip())
+            return
+        self._cambiar([*self.elementos, *nuevos])
+        yield rx.toast.success(f"{len(nuevos)} sensores propuestos en el 3D: revísalos y pulsa Guardar. {avisos}".strip())
+
+    @rx.event
+    def cerrar_recien(self):
+        self.recien = []
+
+    @rx.event
     def soltar(self):
         self.elegido, self.moviendo, self.tarjeta = -1, False, ""
         self._terminar_linea()
@@ -441,7 +626,7 @@ class EditarFincaState(rx.State):
     # ---------------------------------------------------------------- guardar
     @rx.event
     async def guardar(self):
-        """Elementos, zonas y depósitos, en ese orden. Se para en el primer fallo y dice qué quedó guardado."""
+        """Elementos, zonas, sensores y depósitos, en ese orden. Se para en el primer fallo y dice qué quedó guardado."""
         if self.guardando:
             return
         self.guardando, self.fallo = True, ""
@@ -449,7 +634,7 @@ class EditarFincaState(rx.State):
         yield
         token = (await self.get_state(AuthState)).token
         hechos: list[str] = []
-        pasos = ("los árboles y las tuberías", "las zonas", "los depósitos")
+        pasos = ("los árboles y las tuberías", "las zonas", "los sensores", "los depósitos")
         try:
             await api.send("PUT", f"/api/parcels/{self.pid}/elementos?tipos={','.join(TIPOS_ELEMENTOS)}", token,
                            cuerpo_elementos(self.elementos), timeout=TIMEOUT_DETECCION_S)
@@ -461,6 +646,8 @@ class EditarFincaState(rx.State):
             # las zonas vuelven con su id: se cambian las del editor por las guardadas
             self.elementos = zonas_como_elementos(zonas) + [e for e in self.elementos if e.get("type") != "zone"]
             hechos.append(pasos[1])
+            await self._guardar_sensores(token)
+            hechos.append(pasos[2])
             await self._guardar_depositos(token)
         except api.ApiError as exc:
             self.guardando = False
@@ -473,6 +660,7 @@ class EditarFincaState(rx.State):
         self.elegido, self.moviendo, self.historial = -1, False, []
         self.guardando, self.cambios = False, False
         self.version3d += 1
+        await self._refrescar_vivos(token)
         yield rx.toast.success(f"«{self.nombre}» guardada")
 
     async def _guardar_depositos(self, token: str):
@@ -489,3 +677,89 @@ class EditarFincaState(rx.State):
         for tid in plan["quitados"]:
             await api.send("DELETE", f"/api/tanks/{tid}", token)
             self.depositos_guardados = {k: v for k, v in self.depositos_guardados.items() if k != str(tid)}
+
+    async def _guardar_sensores(self, token: str):
+        """Altas, movimientos y bajas de los sensores (``plan_sensores``). Cada uno queda apuntado en cuanto
+        se guarda; los creados van a ``recien`` para la tarjeta con su código y cómo conectarlos."""
+        plan = plan_sensores(self.elementos, self.sensores_guardados)
+        for i in plan["nuevos"]:
+            e = self.elementos[i]
+            lon, lat = e["geometry"]["coordinates"][:2]
+            s = await api.send("POST", f"/api/parcels/{self.pid}/sensors", token,
+                               {"type": e.get("subtype") or "humedad_suelo", "latitude": lat, "longitude": lon})
+            self.elementos = [{**x, "id": s["id"]} if j == i else x for j, x in enumerate(self.elementos)]
+            self.sensores_guardados = {**self.sensores_guardados, s["id"]: [lon, lat]}
+            self.recien = [*self.recien, s["id"]]
+        for codigo, lon, lat in plan["movidos"]:
+            await api.send("PATCH", f"/api/sensors/{codigo}", token, {"latitude": lat, "longitude": lon})
+            self.sensores_guardados = {**self.sensores_guardados, codigo: [lon, lat]}
+        for codigo in plan["quitados"]:  # baja: conserva sus lecturas
+            await api.send("PATCH", f"/api/sensors/{codigo}", token, {"is_active": False})
+            self.sensores_guardados = {k: v for k, v in self.sensores_guardados.items() if k != codigo}
+
+    async def _refrescar_vivos(self, token: str):
+        try:
+            self.vivos = sensores_vivos(await api.get("/api/dashboard", token, {"parcel_id": self.pid}))
+        except api.ApiError:
+            pass  # sin el panel solo faltan los valores de las etiquetas
+
+
+# ---------------------------------------------------------------- guía (fase 7, #145)
+# La guía de Demetreo de /parcelas (mismo bocadillo y misma mascota) explicando esta pantalla.
+GUIA_FINCA: list[dict[str, str]] = [
+    {"titulo": "Hola, soy Demetreo", "animo": "ok",
+     "texto": "Esta es tu finca en 3D, con su relieve. Arrástrala para girarla y usa la rueda (o pellizca) para acercarte."},
+    {"titulo": "Poner cosas", "animo": "ok",
+     "texto": "Elige una tarjeta del catálogo (un árbol, una zona, un depósito, un sensor…) y toca el terreno donde va."},
+    {"titulo": "Mover y borrar", "animo": "ok",
+     "texto": "Toca algo que ya está puesto para elegirlo: luego «Mover», «Borrar» o «Soltar». «Deshacer» vuelve atrás."},
+    {"titulo": "El riego", "animo": "ok",
+     "texto": "Las tuberías y mangueras se trazan tocando punto a punto y se cierran con «Terminar línea». "
+              "Si empiezan cerca de un depósito, se enganchan a él."},
+    {"titulo": "Los sensores", "animo": "ok",
+     "texto": "Pon los sensores donde estarán en el campo, o pulsa «Recomendar dónde ponerlos». Al guardar reciben "
+              "su código y verás cómo conectarlos; después muestran su valor encima."},
+    {"titulo": "Guardar", "animo": "alerta",
+     "texto": "Nada se guarda hasta pulsar «Guardar». «Cambiar el borde» mueve la linde de la finca y «Ajustar en 2D» "
+              "afina en el mapa. Esta guía sale otra vez con el botón «Guía»."},
+]
+
+
+class GuiaFincaState(rx.State):
+    """La guía de «Editar finca»: sale sola la primera vez (se recuerda en el navegador) y se repite con «Guía»."""
+
+    paso: int = -1  # −1: cerrada
+    vista: str = rx.LocalStorage("", name="demeter_guia_finca")
+
+    @rx.var
+    def actual(self) -> dict[str, str]:
+        n = len(GUIA_FINCA)
+        g = GUIA_FINCA[self.paso] if 0 <= self.paso < n else {"titulo": "", "texto": "", "animo": "ok"}
+        return {**g, "etiqueta": f"Guía · {self.paso + 1} de {n}", "ultimo": "si" if self.paso == n - 1 else ""}
+
+    @rx.var
+    def puntos(self) -> list[str]:
+        return ["is-activo" if i == self.paso else "" for i in range(len(GUIA_FINCA))]
+
+    @rx.event
+    def al_entrar(self):
+        self.paso = 0 if not self.vista else -1
+
+    @rx.event
+    def empezar(self):
+        self.paso = 0
+
+    @rx.event
+    def siguiente(self):
+        if self.paso >= len(GUIA_FINCA) - 1:
+            self.terminar()
+        else:
+            self.paso += 1
+
+    @rx.event
+    def anterior(self):
+        self.paso = max(0, self.paso - 1)
+
+    @rx.event
+    def terminar(self):
+        self.paso, self.vista = -1, "1"

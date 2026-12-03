@@ -19,7 +19,7 @@
 //    También zonas de cultivo (`zone`), caminos (`path`) y depósitos (`tank`, Point con capacity_l).
 //  · Con onSuelo («Editar finca», fase 3 del editor de fincas): tocar el terreno avisa con onSuelo({lon, lat})
 //    en vez de elegir un bancal. `colocar` pone el cursor de colocar y `marca` [lon, lat] señala el elegido.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import * as modelos from "./modelos3d.js";
@@ -146,7 +146,7 @@ export function Gemelo3D({
     const bucle = () => {
       if (!vivo) return;
       controls.update(); renderer.render(scene, camera);
-      if (panel) colocar();
+      colocar(); // etiquetas de los sensores (panel y «Editar finca»)
       requestAnimationFrame(bucle);
     };
     bucle();
@@ -327,19 +327,24 @@ export function Gemelo3D({
   }, [objetos, api, token, parcela, version, estado]);
 
   const lista = objetos || guardados;
-  const claveObjetos = JSON.stringify(lista) + claveSensores;
-  useEffect(() => {
+  // con miles de árboles, serializar en cada repintado de React cuesta: solo cuando cambia la lista
+  const claveObjetos = useMemo(() => JSON.stringify(lista), [lista]) + claveSensores;
+  // [lon, lat] → [x, y, z] de la escena (y = suelo en el nodo más cercano, con la exageración)
+  const escena = () => {
     const t = t3.current, d = datos.current;
-    if (!t || !d || estado !== "listo") return undefined;
     const ancho = (d.nx - 1) * d.res, alto = (d.ny - 1) * d.res;
     const ex = t.exag || 1;
-    // [lon, lat] → [x, y, z] de la escena (y = suelo en el nodo más cercano, con la exageración)
-    const aEscena = (lon, lat) => {
+    return (lon, lat) => {
       const [e, n] = aUtm(Number(lon), Number(lat), d.epsg);
       const cf = (e - d.x0) / d.res, ff = (d.y1 - n) / d.res;
       const c = Math.min(d.nx - 1, Math.max(0, Math.round(cf))), f = Math.min(d.ny - 1, Math.max(0, Math.round(ff)));
       return [cf * d.res - ancho / 2, d.z[f * d.nx + c] * ex, ff * d.res - alto / 2];
     };
+  };
+  useEffect(() => {
+    const t = t3.current, d = datos.current;
+    if (!t || !d || estado !== "listo") return undefined;
+    const aEscena = escena();
     const grupo = new THREE.Group();
     grupo.name = "objetos";
     const listaArboles = [];
@@ -382,20 +387,25 @@ export function Gemelo3D({
       p.position.set(...aEscena(s.lon, s.lat));
       grupo.add(p);
     }
-    if (marca && marca.length === 2) {
-      const anillo = new THREE.Mesh(
-        new THREE.RingGeometry(1.6, 2.2, 40),
-        new THREE.MeshBasicMaterial({ color: 0xffd84a, side: THREE.DoubleSide, depthTest: false, transparent: true }),
-      );
-      anillo.rotation.x = -Math.PI / 2;
-      anillo.renderOrder = 10;
-      const [x, y, z] = aEscena(marca[0], marca[1]);
-      anillo.position.set(x, y + 0.15, z);
-      grupo.add(anillo);
-    }
     t.scene.add(grupo);
     return () => { t.scene.remove(grupo); modelos.liberar(grupo); };
-  }, [claveObjetos, estado, exag, JSON.stringify(marca)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [claveObjetos, estado, exag]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- marca del elegido (anillo amarillo): aparte, así elegir algo no rehace todos los objetos
+  useEffect(() => {
+    const t = t3.current, d = datos.current;
+    if (!t || !d || estado !== "listo" || !marca || marca.length !== 2) return undefined;
+    const anillo = new THREE.Mesh(
+      new THREE.RingGeometry(1.6, 2.2, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffd84a, side: THREE.DoubleSide, depthTest: false, transparent: true }),
+    );
+    anillo.rotation.x = -Math.PI / 2;
+    anillo.renderOrder = 10;
+    const [x, y, z] = escena()(marca[0], marca[1]);
+    anillo.position.set(x, y + 0.15, z);
+    t.scene.add(anillo);
+    return () => { t.scene.remove(anillo); modelos.liberar(anillo); };
+  }, [JSON.stringify(marca), estado, exag]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- capa del panel: color real (ortofoto) o blanco y negro
   useEffect(() => {
@@ -496,25 +506,30 @@ export function Gemelo3D({
     ? { cota: d.cotas[sel], area: d.area[sel], manual: d.manual[sel], auto: d.autoConocida[sel] ? d.auto[sel] : null }
     : null;
 
+  // etiquetas de los sensores con su valor y su estado (las coloca `colocar` en cada fotograma)
+  const etiquetas = (
+    <div className="tw__labels">
+      {estado === "listo" ? (sensores || []).map((s) => (
+        <button
+          key={s.id}
+          type="button"
+          ref={(n) => { pines.current[s.id] = n; }}
+          className={`tw__pin${s.clase ? ` is-${s.clase}` : ""}${s.id === sensorSel ? " is-sel" : ""}`}
+          style={{ visibility: "hidden" }}
+          onClick={() => cb.current.onSensor?.(s.id)}
+          title={`${s.nombre} · ${s.id}`}
+        >
+          <b>{s.valor}</b><span>{s.nombre}</span><i />
+        </button>
+      )) : null}
+    </div>
+  );
+
   if (panel) {
     return (
       <div className="g3 g3--panel">
         <div ref={caja} className="g3__lienzo" role="img" aria-label="Gemelo digital de la parcela en 3D: arrastra para girarlo" />
-        <div className="tw__labels">
-          {estado === "listo" ? (sensores || []).map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              ref={(n) => { pines.current[s.id] = n; }}
-              className={`tw__pin${s.clase === "warn" ? " is-warn" : ""}${s.clase === "off" ? " is-off" : ""}${s.id === sensorSel ? " is-sel" : ""}`}
-              style={{ visibility: "hidden" }}
-              onClick={() => cb.current.onSensor?.(s.id)}
-              title={`${s.nombre} · ${s.id}`}
-            >
-              <b>{s.valor}</b><span>{s.nombre}</span><i />
-            </button>
-          )) : null}
-        </div>
+        {etiquetas}
         {estado === "cargando" ? (
           <div className="g3__aviso" role="status"><b>Levantando el gemelo…</b><small>Relieve e imagen del IGN</small></div>
         ) : null}
@@ -533,6 +548,7 @@ export function Gemelo3D({
   return (
     <div className={colocar ? "g3 g3--colocar" : "g3"}>
       <div ref={caja} className="g3__lienzo" role="img" aria-label="Gemelo digital de la parcela en 3D" />
+      {etiquetas}
       {estado === "cargando" ? (
         <div className="g3__aviso" role="status"><span className="em-girando" aria-hidden="true" /><b>Levantando el gemelo…</b><small>Relieve e imagen del IGN</small></div>
       ) : null}

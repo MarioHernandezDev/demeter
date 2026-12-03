@@ -20,4 +20,36 @@
 .ef-fallo { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 /* Hueco del chatbot de Demetreo (abajo a la derecha): Guardar no queda debajo */
 .ef-pie { padding-right: 88px; flex-wrap: wrap; }
-.ef-panel .pn-datos { grid-template-columns: repeat(3, 1fr); }
+.ef-panel .pn-datos { grid-template-columns: repeat(4, 1fr); }
+/* Sensores (fase 6): umbrales, cómo conectarlo y etiquetas sobre el 3D como las del panel */
+.ef-grupo > .pn-btn--mini { margin-bottom: 8px; }
+.ef-umbrales { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ef-umbrales .pn-medida input { width: 70px; }
+.ef-conectar summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.ef-codigo { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: var(--p-sup); border: 1px solid var(--p-linea);
+  font: 11.5px/1.5 "Geist Mono", ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; user-select: all; }
+/* la etiqueta es la del panel (proto/app.css y tema.css, también en oscuro), algo más pequeña */
+.g3 .tw__labels { z-index: 1; overflow: hidden; }
+.g3:not(.g3--panel) .tw__pin { padding: 5px 10px 6px; }
+.g3:not(.g3--panel) .tw__pin b { font-size: 15px; }
+.g3:not(.g3--panel) .tw__pin:not(.is-warn):not(.is-sel) b { color: var(--ink); }
+.tw__pin.is-wait i { background: var(--hair); }
+/* Guía de Demetreo (fase 7): el bocadillo de /parcelas, abajo a la izquierda sobre el 3D */
+.ef-guia { position: fixed; z-index: 20; left: 24px; bottom: 24px; width: min(440px, calc(100% - 48px));
+  pointer-events: none; font-family: var(--f-ui); color: var(--p-tinta); }
+.ef-guia > .parc-guia { pointer-events: auto; margin-top: 0; box-shadow: var(--p-sh-2); }
+.pn-panel__cab .ef-guia-btn { margin-left: auto; }
+.ef-borde { align-self: flex-start; }
+body.p-finca footer.mf { display: none; } /* pantalla fija: sin pie (mascota.js lo pone) */
+/* Móvil: el 3D arriba y el catálogo como cajón inferior que se sube y se baja */
+.ef-cajon { display: none; }
+@media (max-width: 900px) {
+  .ef.pn--gemelo .ef-panel { position: relative; z-index: 6; max-height: 46svh; transition: max-height .32s cubic-bezier(.32, .72, 0, 1); }
+  .ef.pn--gemelo .ef-panel.is-abierto { max-height: 84svh; }
+  .ef-cajon { display: grid; justify-items: center; gap: 4px; width: 100%; padding: 8px 0 0; border: 0; background: none;
+    color: var(--p-suave); font-size: 12px; font-weight: 500; cursor: pointer; }
+  .ef-cajon__asa { width: 40px; height: 4px; border-radius: 2px; background: var(--p-linea); }
+  .ef-panel .pn-panel__cab { padding-top: 6px; }
+  .ef-guia { left: 12px; right: 12px; bottom: 12px; width: auto; } /* encima del cajón (z 6) y del 3D (z 5) */
+}
+@media (prefers-reduced-motion: reduce) { .ef.pn--gemelo .ef-panel { transition: none; } }

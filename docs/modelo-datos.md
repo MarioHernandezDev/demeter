@@ -379,9 +379,14 @@ de la tabla `sensors`.
 | `id` | entero | Sí | Identificador único (clave primaria) |
 | `parcel_id` | entero | Sí | `id` de la parcela (clave foránea a `parcels`) |
 | `type` | texto | Sí | `tree` (árbol), `terrace` (bancal), `path` (camino), `wall` (muro de bancal), `greenhouse` (invernadero) o `pipe` (tubería de riego) |
-| `subtype` | texto | No | Detalle: aguacate, mango, chirimoya… |
+| `subtype` | texto | No | Detalle: el cultivo de un árbol (aguacate, mango, chirimoya…), el tipo de invernadero (`multitunel`, `raspa`, `plano`) o de tubería (`principal`, `lateral`) |
 | `geometry` | texto | Sí | Forma en GeoJSON: punto, línea o polígono |
 | `height_m` | decimal | No | Altura en metros, para el 3D |
+
+En «Editar finca» (`/parcelas/finca`) se ponen juntos árboles, tuberías, zonas, depósitos y sensores, pero se
+guardan cada uno en su tabla: árboles y tuberías aquí, las zonas en `zones`, los depósitos en `tanks` y los
+sensores en `sensors` (que se crean al pulsar Guardar, no al ponerlos). Cambiar el borde de la parcela no
+mueve nada: lo que queda fuera se avisa en el editor y no se puede guardar hasta moverlo dentro o quitarlo.
 
 ### 4.3 `tanks`
 

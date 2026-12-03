@@ -556,11 +556,18 @@ export function EditorContorno({
       map.fitBounds([[w, s], [e, n]], { padding: 40, maxZoom: 17 });
     } else map.flyTo({ center: [x.lon, x.lat], zoom: 16 });
   };
+  // la forma se pone en cuanto llega; se encuadra cuando el mapa está listo (al cambiar el borde llega antes)
+  const porEncuadrar = useRef(false);
   useEffect(() => {
     if (!versionForma || forma.length < 3) return;
     fijar(forma, true);
-    setTimeout(() => encuadrar(true), 50); // tras pintar: encuadrar lee las esquinas nuevas
+    porEncuadrar.current = true;
   }, [versionForma]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!listo || !porEncuadrar.current || pts.length < 3) return;
+    porEncuadrar.current = false;
+    setTimeout(() => encuadrar(true), 50); // tras pintar: encuadrar lee las esquinas nuevas
+  }, [listo, pts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lugarBuscado = useRef("");
   useEffect(() => {

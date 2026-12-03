@@ -2,7 +2,7 @@
 
 Un solo sitio con cada elemento: categoría, nombre, descripción, dibujito (SVG) y el tipo y subtipo con
 que se guarda en la API. ``activo`` dice si «Editar finca» ya sabe colocarlo; los demás se ven con la fase
-que los trae (sensores: fase 6; construcciones: fase 3b, #147). Los colores salen de
+que los trae (construcciones: fase 3b, #147). Los colores salen de
 ``PALETA`` en ``assets/gemelo/modelos3d.js``, para que el dibujito y el 3D se parezcan.
 """
 
@@ -87,7 +87,7 @@ ELEMENTOS: list[dict] = [
     _el("pipe:lateral", "Riego", "Manguera lateral", "Goteo a lo largo de una fila", icono_tuberia(TUBERIA["lateral"], 2.5),
         "pipe", "lateral", True),
     _el("tank", "Agua", "Depósito o balsa", "Agua guardada para regar", icono_deposito(), "tank", "", True),
-    *[_el(f"sensor:{t}", "Sensores", d["nombre"], d["para"], icono_sensor(d["color"]), "sensor", t, False, "Fase 6")
+    *[_el(f"sensor:{t}", "Sensores", d["nombre"], d["para"], icono_sensor(d["color"]), "sensor", t, True)
       for t, d in sensores_catalogo.CATALOGO.items()],
     *[_el(f"greenhouse:{t}", "Construcciones", f"Invernadero {n.lower()}", "Estructura con su tipo y altura",
           icono_invernadero(t), "greenhouse", t, False, "Fase 3b") for t, n in INVERNADEROS.items()],

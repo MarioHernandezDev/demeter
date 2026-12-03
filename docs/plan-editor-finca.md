@@ -3,6 +3,11 @@
 > Rama `feature/gemelo-digital`, al día con `main` (incluye el PR del gemelo y el centro de mando 3D).
 > Sigue a `docs/plan-gemelo-digital.md` (fases 0–4 hechas). Numeración de fases a continuación: 5–12.
 
+> **Estado (diciembre de 2026).** Este plan se repartió en la hoja de ruta «Editor de fincas» (#139–#147):
+> fases 1–7 hechas (asistente por datos, modo manual, pantalla «Editar finca» con catálogo, riego y depósitos,
+> sensores conectados, tutorial y pulido) y «Cambiar el borde» de una parcela ya creada. Queda la fase 3b
+> (#147: invernaderos, muros y caminos en «Editar finca») y, de la fase 11 de abajo, eliminar parcelas.
+
 **Lista pedida**
 
 1. Advertencia en la detección de bancales y recomendación de hacerlos a mano.
@@ -266,7 +271,7 @@ Commits:
 3. `feat(gemelo): capa Zonas y «Recomendar dónde ponerlos» en el editor`
 4. `test: zonas y recomendación de sensores`
 
-### Fase 10 · Riego
+### Fase 10 · Riego ✅ (#143)
 - **Sectores**: dibujar zonas de cultivo (`zones`) con su cultivo; el consejo de riego ya las usa.
 - **Tuberías** (principal y laterales) y **depósitos** (`tanks`: capacidad y sensor de nivel).
 - Desde un sector: «Programar riego» (lleva al flujo que ya existe en el panel, con el sector elegido).
@@ -278,10 +283,11 @@ Commits:
 3. `feat(panel): programar un riego desde un sector del gemelo`
 4. `test(gemelo): sectores dentro de la parcela, depósitos y consejo por sector`
 
-### Fase 11 · Editar el perímetro y eliminar parcelas
-- **Editar perímetro**: el editor de contorno de la fase 1 sobre una parcela existente («Editar finca» →
-  Contorno). Al guardar (`PUT /boundary`) se recalculan los bancales y se avisa de lo que queda fuera
-  (sensores, árboles, invernaderos) para moverlo o quitarlo.
+### Fase 11 · Editar el perímetro ✅ (#145) y eliminar parcelas
+- **Editar perímetro** ✅: «Cambiar el borde» (en «Editar finca» y en las capas del panel) abre el paso
+  «Contorno» del asistente (`/parcelas/nueva?contorno=ID`) con el borde que ya tiene, para arrastrar sus
+  puntos. Al guardar (`PUT /boundary`) sigue a los bancales para rehacerlos con el borde nuevo, y «Editar
+  finca» avisa de lo que queda fuera (árboles, tuberías, zonas, sensores) para moverlo o quitarlo.
 - **Eliminar parcela** desde el panel, con confirmación escribiendo su nombre:
   - técnico o admin → **dar de baja** (se puede deshacer; conserva el histórico, según la decisión 24);
   - admin → además **eliminar para siempre** (borra elementos, zonas y sensores con sus lecturas), solo
@@ -293,7 +299,11 @@ Commits:
 3. `feat(panel): dar de baja o eliminar una parcela con confirmación`
 4. `test(api): perímetro nuevo, elementos fuera y borrado en cascada`
 
-### Fase 12 · Tutorial con Demetreo
+### Fase 12 · Tutorial con Demetreo ✅ (#145, en «Editar finca»)
+- Hecho reutilizando la guía de Demetreo de `/parcelas`: el mismo bocadillo (`parc-guia`, de
+  `parcelas.css`), la misma mascota (`window.demeterMascota`) y las mismas teclas (← → Esc). Seis pasos;
+  sale sola la primera vez en ese navegador (`rx.LocalStorage`) y se repite con «Guía». Sin voz ni foco
+  atenuado (la voz vive dentro de `parcelas.js`). Lo de abajo era la idea inicial.
 - Componente de **visita guiada**: el aguacate de `mascota.js` aparece en una esquina con un bocadillo y
   señala (foco con el resto atenuado) el elemento de cada paso: buscador, dibujar contorno, detectar o dibujar
   muros, capas, 3D y guardar.
@@ -308,7 +318,11 @@ Commits:
 2. `feat(parcelas): tutorial del asistente y del editor de la finca contado por Demetreo`
 3. `test(ui): el tutorial se muestra una vez, se puede repetir y se salta`
 
-### Fase 13 · Pulido
+### Fase 13 · Pulido ✅ (#145)
+- Hecho: en el móvil, el 3D arriba y el catálogo como cajón inferior (se sube con su asa y baja solo al
+  elegir una tarjeta); botones del 3D con texto en el móvil; etiquetas y guía con los colores del tema
+  oscuro; elegir algo ya no rehace todos los objetos del 3D (el anillo va aparte) y la lista solo se
+  serializa cuando cambia. Los árboles ya iban con `InstancedMesh`.
 - Móvil (dock y capas), modo oscuro, rendimiento del 3D con muchos objetos, textos y documentación
   (`api-contrato.md`, `modelo-datos.md`, este plan).
 
