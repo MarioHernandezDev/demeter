@@ -134,6 +134,8 @@ html.dark .avs {
   .avs-a { grid-template-columns: 1fr; padding: 16px; }
   .avs-a__ic { width: 36px; height: 36px; }
   .avs-todas { margin-left: 0; width: 100%; }
+  .avs-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; border-radius: var(--a-r2); }
+  .avs-seg__b { border-radius: 12px; }
   .avs-campo, .avs-campo select { width: 100%; min-width: 0; }
   .avs-filtros__fila > * { flex: 1 1 100%; }
 }
