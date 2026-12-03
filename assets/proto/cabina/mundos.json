@@ -8,6 +8,7 @@
     "cta": "Ver el panel",
     "href": "/dashboard",
     "img": "/proto/img/mundos/medir.webp",
+    "velo": 0.4,
     "alt": "Invernaderos de Carchuna junto al mar al amanecer",
     "lectura": "Invernadero 2 · Carchuna · aire 27,4 ºC",
     "colores": {
@@ -25,6 +26,7 @@
     "cta": "Ver las alertas",
     "href": "/alertas",
     "img": "/proto/img/mundos/avisar.webp",
+    "velo": 0.5,
     "alt": "Aguacates en bancales bajo un cielo azul",
     "lectura": "Bancal 3 · Almuñécar · suelo 19 % · LOW",
     "colores": {
@@ -64,6 +66,7 @@
     "cta": "Ver las parcelas",
     "href": "/parcelas",
     "img": "/proto/img/mundos/regar.webp",
+    "velo": 0.8,
     "alt": "Sierra Nevada nevada al amanecer",
     "lectura": "Propuesta · 25 min antes de las 11:00",
     "colores": {

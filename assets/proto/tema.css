@@ -66,7 +66,10 @@ html.dark :is(.lede, .acct p, .enter__txt, .act2__text, .e404__t p) { color: #c2
 html.dark .wl.is-alert b { color: var(--warn); }
 
 /* barra */
-html.dark.is-fog .bar__nav a, html.dark.is-fog .bar__tema, html.dark body.app .bar__tema { border-color: rgba(230,235,233,.3); background: rgba(255,255,255,.06); }
+html.dark body.app .bar__tema { border-color: rgba(230,235,233,.3); background: rgba(255,255,255,.06); }
+/* portada en oscuro: las pastillas pasan por secciones claras (gemelo #bfd2c3), así que llevan fondo oscuro propio */
+html.dark.is-fog .bar__nav a, html.dark.is-fog .bar__tema, html.dark.is-fog .bar__menu-btn { border-color: rgba(230,235,233,.3); background: rgba(14,20,22,.6); }
+html.dark.is-fog .bar__logo { background: rgba(14,20,22,.6); border-radius: 99px; padding: 6px 14px 6px 10px; margin-left: -10px; }
 html.dark .bar__menu-lista { background: #1a2326; color: #e6ebe9; }
 html.dark .bar__menu-lista a:hover { background: rgba(255,255,255,.1); }
 html.dark .bar__menu-lista a:focus-visible { outline-color: #e6ebe9; }

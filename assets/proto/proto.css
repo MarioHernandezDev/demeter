@@ -17,6 +17,15 @@ a { color: inherit; text-decoration: none; }
 .bar__logo { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 500; letter-spacing: -.02em; margin-right: auto; }
 .ring { width: 18px; height: 18px; border-radius: 50%; border: 5px solid currentColor; }
 .bar__nav { display: flex; gap: 6px; }
+/* velo oscuro tras la barra de la portada mientras sigue sobre el cielo claro (blanco sobre costa.webp ~2,2:1 → ~5,5:1) */
+.bar:not(.bar--app)::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 110px; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(8,20,26,.55), rgba(8,20,26,.5) 50%, rgba(8,20,26,0)); transition: opacity .3s ease; }
+html:is(.is-fog, .in-cockpit, .in-cab3) .bar:not(.bar--app)::before { opacity: 0; }
+/* foco visible de la barra: el color del texto (blanco o tinta según el fondo); el CTA lleva fondo propio */
+.bar__logo:focus-visible, .bar__nav a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 99px; }
+.bar__cta:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+html.is-fog .bar__cta:focus-visible { outline-color: var(--ink); }
+html.in-cockpit .bar__cta:focus-visible { outline-color: #0e2231; }
 .bar__nav a, .bar__cta { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 99px; font-size: 14px; font-weight: 500;
   border: 1px solid rgba(255,255,255,.55); background: rgba(255,255,255,.08); backdrop-filter: blur(10px);
   transition: background-color .2s ease, color .2s ease, transform .16s var(--ease); }
@@ -66,9 +75,9 @@ a { color: inherit; text-decoration: none; }
   opacity: clamp(0, calc((var(--p) - .18) * 2.6), 1); pointer-events: none; }
 
 /* ---------------------------------------------------------------- acto 1: casi sin texto */
-.act1 { position: absolute; inset: auto 0 0 0; padding: 0 32px 28px; display: grid; gap: 28px; opacity: calc(1 - var(--p) * 4); }
+.act1 { position: absolute; inset: auto 0 0 0; padding: 48px 32px 28px; background: linear-gradient(0deg, rgba(8,20,26,.4), rgba(8,20,26,.3) 65%, rgba(8,20,26,0)); display: grid; gap: 28px; opacity: calc(1 - var(--p) * 4); }
 .act1__lead { margin: 0; max-width: 18ch; font-family: "Mona Sans"; font-weight: 500; font-size: clamp(22px, 2vw, 30px); line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
-.act1__foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; color: rgba(255,255,255,.88); }
+.act1__foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; color: #fff; }
 .act1__foot > :last-child { justify-self: end; }
 .scroll-hint { justify-self: center; animation: bob 2.4s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(4px); } }
@@ -94,6 +103,8 @@ a { color: inherit; text-decoration: none; }
 .act2__cta { justify-self: start; display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 99px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 500;
   transition: transform .16s var(--ease), background-color .15s ease; }
 .act2__cta:active { transform: scale(.97); }
+/* sobre la niebla (clara u oscura según el tema): el color de la tinta */
+.act2__cta:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) { .act2__cta:hover { background: #26323a; } }
 
 /* la barra cambia a tinta sobre la niebla */
@@ -224,8 +235,9 @@ html.in-cockpit .bar__cta { background: #0e2231; color: #fff; border-color: #0e2
 .ss__sticky { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; padding: calc(var(--split, 0) * 22px); }
 .ss__card { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--split, 0) * 18px); perspective: 1600px; }
 .ss__head { position: absolute; z-index: 2; left: clamp(20px, 4vw, 56px); bottom: clamp(24px, 6vh, 64px); max-width: 14ch; pointer-events: none;
-  opacity: calc(1 - var(--split, 0) * 3); text-shadow: 0 2px 24px rgba(0,0,0,.35); }
-.ss__kicker { margin: 0 0 10px; opacity: .8; }
+  opacity: calc(1 - var(--split, 0) * 3); text-shadow: 0 1px 18px rgba(255,255,255,.3);
+  color: #12181a; /* tinta fija (no var(--ink), que en oscuro es clara) sobre el #bfd2c3 del gemelo: 11,3:1 */ }
+.ss__kicker { margin: 0 0 10px; }
 .ss__title { margin: 0; font-size: clamp(34px, 6vw, 88px); font-weight: 500; letter-spacing: -.035em; line-height: .98; }
 .ss__panel { position: relative; transform: translateY(calc(var(--lift, 0) * var(--dir, 0) * -26px)); }
 .ss__panel:nth-child(2) { --dir: 1; }
