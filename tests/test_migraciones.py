@@ -178,8 +178,8 @@ def test_los_datos_iniciales_llenan_el_catalogo(alembic_cfg):
 
 def test_las_plantaciones_salen_de_lo_que_ya_hay(alembic_cfg):
     """Cada finca y cada zona de cultivo con texto de cultivo recibe su plantación, con la fecha de alta de la
-    finca. Un cultivo fuera de la lista se da de alta sin rangos; un texto vacío y una zona de no cultivo
-    no plantan nada."""
+    finca. Un cultivo que no casa con el catálogo se deja como estaba (ni cultivo ni plantación nuevos);
+    un texto vacío y una zona de no cultivo tampoco plantan nada."""
     command.upgrade(alembic_cfg, CATALOGO)
     with _engine(alembic_cfg).begin() as con:
         _usuario_y_finca(con)  # finca 1: «Tomate», alta 2026-01-01
@@ -203,12 +203,11 @@ def test_las_plantaciones_salen_de_lo_que_ya_hay(alembic_cfg):
         (1, 3, 'tomate', '2026-01-01', None),
         (2, None, 'aguacate', '2026-03-05', None),
         (2, 1, 'mango', '2026-03-05', None),
-        (3, None, 'fruta del dragon', '2026-04-01', None),
     ]
-    # El cultivo desconocido está en el catálogo, con su nombre bien puesto (con tilde: la clave es la que no
-    # la lleva) y sin rangos.
-    assert _filas(alembic_cfg, "SELECT c.name, (SELECT count(*) FROM crop_ranges r WHERE r.crop_id = c.id) "
-                               "FROM crops c WHERE c.key = 'fruta del dragon'") == [('Fruta del dragón', 0)]
+    from demeter.db.cultivos_datos import CULTIVOS
+    # El cultivo desconocido NO se da de alta (issue #173: «se deja como estaba») y su texto sigue en la finca.
+    assert _filas(alembic_cfg, "SELECT count(*) FROM crops") == [(len(CULTIVOS),)]
+    assert _filas(alembic_cfg, "SELECT crop FROM parcels WHERE id = 3") == [('Fruta del dragón',)]
 
 
 def test_los_datos_no_pisan_lo_que_ya_habia(alembic_cfg):

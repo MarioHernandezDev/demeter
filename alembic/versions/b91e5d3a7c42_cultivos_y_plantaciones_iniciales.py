@@ -11,8 +11,9 @@ Issue #173, parte (b): la migración de DATOS. La anterior (f3b8c1d27a64) creó 
    exista solo se le añaden los rangos que falten, sin pisar los corregidos a mano.
 2. Crea las plantaciones de lo que ya hay: una por finca (con el texto de ``parcels.crop``, en toda la
    finca) y otra por cada zona de cultivo (con ``zones.crop``). La fecha de plantación es la de alta de
-   la finca, porque es lo único que se sabe. Un cultivo que no esté en la lista se da de alta en el
-   catálogo SIN rangos, para no perderlo: su sensor seguirá con el umbral de siempre.
+   la finca, porque es lo único que se sabe. Si el texto no casa con ningún cultivo del catálogo (ni por
+   mayúsculas, tildes o espacios), se deja como estaba: no se crea ningún cultivo ni plantación y el
+   texto sigue en ``parcels.crop`` / ``zones.crop`` (así lo pide la issue #173).
 
 Una base de datos NUEVA (``reset_demo``) migra vacía, así que aquí solo entran los cultivos; sus
 plantaciones las crea ``cultivos_datos.seed_cultivos`` justo después del seed.
@@ -68,12 +69,6 @@ def _fecha(valor) -> date:
         return _FECHA_POR_DEFECTO
 
 
-def _nombre_de(texto: str) -> str:
-    """Cómo se da de alta un cultivo desconocido: el texto limpio, con la primera en mayúscula, máx. 100."""
-    limpio = " ".join(texto.split())
-    return (limpio[:1].upper() + limpio[1:])[:100]
-
-
 def upgrade() -> None:
     """Rellena el catálogo y crea las plantaciones de lo que ya existe."""
     con = op.get_bind()
@@ -102,13 +97,11 @@ def upgrade() -> None:
         .where(_plantings.c.ended_at.is_(None)))}
 
     for parcela, zona, texto, alta in sitios:
-        nombre = _nombre_de(texto or "")
-        clave = crop_key(nombre)
-        if not clave:  # texto vacío: no hay cultivo que apuntar
+        clave = crop_key(texto or "")
+        # Texto vacío o que no casa con ningún cultivo del catálogo: se deja como estaba. No se inventa un
+        # cultivo sin rangos, porque el catálogo es curado y una plantación sin cultivo conocido no sirve.
+        if clave not in id_por_clave:
             continue
-        if clave not in id_por_clave:  # un cultivo que no está en la lista: se da de alta, sin rangos
-            res = con.execute(_crops.insert().values(name=nombre, key=clave))
-            id_por_clave[clave] = res.inserted_primary_key[0]
         if (id_por_clave[clave], parcela, zona) in plantado:
             continue
         con.execute(_plantings.insert().values(

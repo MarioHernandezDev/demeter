@@ -36,7 +36,7 @@ del depósito no dependen del cultivo: esos sensores siguen con su propio umbral
 | Situación | Qué pasa |
 |---|---|
 | Base de datos nueva (`reset_demo`) | La migración `b91e5d3a7c42` mete los cultivos; después `cultivos_datos.seed_cultivos` planta las 3 fincas del seed. |
-| Base de datos que ya tenía fincas | La misma migración crea una plantación por finca y por zona de cultivo a partir de su texto, con la fecha de alta de la finca. Un cultivo que no esté en la lista se da de alta **sin rangos** (su sensor sigue con su umbral). |
+| Base de datos que ya tenía fincas | La misma migración crea una plantación por finca y por zona de cultivo a partir de su texto, con la fecha de alta de la finca. Si el texto no casa con ningún cultivo de la lista, se **deja como estaba**: no se crea cultivo ni plantación y el texto sigue en la finca o la zona (su sensor sigue con su umbral). |
 | Fincas creadas después (por ejemplo, Los Cerros con `finca_demo`) | Su cultivo sigue funcionando por el texto, pero **no tienen plantación**. |
 
 La migración es idempotente: no duplica un cultivo que ya exista ni pisa un rango corregido a mano. Su bajada
