@@ -80,6 +80,14 @@ def posicion(e: dict) -> list[float]:
     return [sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)] if pts else []
 
 
+def fuera_del_borde(elementos: list[dict], boundary: dict) -> int:
+    """Cuántos elementos tienen algún punto fuera del contorno (tras cambiar el borde): la API no los guarda (422)."""
+    anillo = [p[:2] for p in ((boundary or {}).get("coordinates") or [[]])[0][:-1]]
+    if len(anillo) < 3:
+        return 0
+    return sum(1 for e in elementos if any(not _dentro(p, anillo) for p in _puntos(e)))
+
+
 def largo_m(e: dict) -> float:
     pts = _puntos(e)
     return sum(_metros(a, b) for a, b in zip(pts, pts[1:]))
@@ -266,6 +274,7 @@ class EditarFincaState(rx.State):
     recien: list[str] = []  # códigos creados en el último Guardar: la tarjeta de cómo conectarlos
     boundary: dict = {}
     recomendando: bool = False
+    cajon: bool = False  # móvil: el catálogo abierto (cajón inferior alto)
     tarjeta: str = ""  # la del catálogo elegida: tocar el terreno pone una
     elegido: int = -1  # el elemento elegido en el 3D
     moviendo: bool = False  # el siguiente toque lleva el elegido allí
@@ -373,6 +382,10 @@ class EditarFincaState(rx.State):
         return f"/dashboard?parcela={self.pid}" + (f"&sensor={self.elegido_codigo}" if self.elegido_codigo else "")
 
     @rx.var
+    def fuera(self) -> int:
+        return fuera_del_borde(self.elementos, self.boundary)
+
+    @rx.var
     def n_sensores(self) -> int:
         return sum(1 for e in self.elementos if e.get("type") == "sensor")
 
@@ -459,8 +472,13 @@ class EditarFincaState(rx.State):
     @rx.event
     def elegir_tarjeta(self, clave: str):
         self.tarjeta = "" if clave == self.tarjeta or clave not in CATALOGO else clave
+        self.cajon = False  # en el móvil el cajón baja para dejar tocar el 3D
         self.elegido, self.moviendo = -1, False
         self._terminar_linea()
+
+    @rx.event
+    def alternar_cajon(self):
+        self.cajon = not self.cajon
 
     @rx.event
     def terminar_linea(self):
@@ -684,3 +702,64 @@ class EditarFincaState(rx.State):
             self.vivos = sensores_vivos(await api.get("/api/dashboard", token, {"parcel_id": self.pid}))
         except api.ApiError:
             pass  # sin el panel solo faltan los valores de las etiquetas
+
+
+# ---------------------------------------------------------------- guía (fase 7, #145)
+# La guía de Demetreo de /parcelas (mismo bocadillo y misma mascota) explicando esta pantalla.
+GUIA_FINCA: list[dict[str, str]] = [
+    {"titulo": "Hola, soy Demetreo", "animo": "ok",
+     "texto": "Esta es tu finca en 3D, con su relieve. Arrástrala para girarla y usa la rueda (o pellizca) para acercarte."},
+    {"titulo": "Poner cosas", "animo": "ok",
+     "texto": "Elige una tarjeta del catálogo (un árbol, una zona, un depósito, un sensor…) y toca el terreno donde va."},
+    {"titulo": "Mover y borrar", "animo": "ok",
+     "texto": "Toca algo que ya está puesto para elegirlo: luego «Mover», «Borrar» o «Soltar». «Deshacer» vuelve atrás."},
+    {"titulo": "El riego", "animo": "ok",
+     "texto": "Las tuberías y mangueras se trazan tocando punto a punto y se cierran con «Terminar línea». "
+              "Si empiezan cerca de un depósito, se enganchan a él."},
+    {"titulo": "Los sensores", "animo": "ok",
+     "texto": "Pon los sensores donde estarán en el campo, o pulsa «Recomendar dónde ponerlos». Al guardar reciben "
+              "su código y verás cómo conectarlos; después muestran su valor encima."},
+    {"titulo": "Guardar", "animo": "alerta",
+     "texto": "Nada se guarda hasta pulsar «Guardar». «Cambiar el borde» mueve la linde de la finca y «Ajustar en 2D» "
+              "afina en el mapa. Esta guía sale otra vez con el botón «Guía»."},
+]
+
+
+class GuiaFincaState(rx.State):
+    """La guía de «Editar finca»: sale sola la primera vez (se recuerda en el navegador) y se repite con «Guía»."""
+
+    paso: int = -1  # −1: cerrada
+    vista: str = rx.LocalStorage("", name="demeter_guia_finca")
+
+    @rx.var
+    def actual(self) -> dict[str, str]:
+        n = len(GUIA_FINCA)
+        g = GUIA_FINCA[self.paso] if 0 <= self.paso < n else {"titulo": "", "texto": "", "animo": "ok"}
+        return {**g, "etiqueta": f"Guía · {self.paso + 1} de {n}", "ultimo": "si" if self.paso == n - 1 else ""}
+
+    @rx.var
+    def puntos(self) -> list[str]:
+        return ["is-activo" if i == self.paso else "" for i in range(len(GUIA_FINCA))]
+
+    @rx.event
+    def al_entrar(self):
+        self.paso = 0 if not self.vista else -1
+
+    @rx.event
+    def empezar(self):
+        self.paso = 0
+
+    @rx.event
+    def siguiente(self):
+        if self.paso >= len(GUIA_FINCA) - 1:
+            self.terminar()
+        else:
+            self.paso += 1
+
+    @rx.event
+    def anterior(self):
+        self.paso = max(0, self.paso - 1)
+
+    @rx.event
+    def terminar(self):
+        self.paso, self.vista = -1, "1"

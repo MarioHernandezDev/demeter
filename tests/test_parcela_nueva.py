@@ -472,3 +472,29 @@ def test_manual_con_medidas_malas_avisa_y_no_toca_la_forma(asistente):
         assert asistente.error_forma and asistente.version_forma == antes
         E.poner_medida.fn(asistente, campo, "100")
     assert asistente.error_forma == ""
+
+
+# ---------------------------------------------------------------- «Cambiar el borde» (fase 7)
+import asyncio  # noqa: E402
+
+from demeter.state import api  # noqa: E402
+def test_cambiar_el_borde_pone_el_contorno_guardado_para_moverlo(asistente, monkeypatch):
+    anillo = [[-3.5, 36.7], [-3.4, 36.7], [-3.4, 36.8], [-3.5, 36.7]]
+
+    async def get(path, token, params=None):
+        return {"id": 9, "name": "Finca", "location": "Motril", "boundary": {"type": "Polygon", "coordinates": [anillo]}}
+
+    class Auth:
+        token = "t"
+
+    async def get_state(self, cls):
+        return Auth()
+
+    monkeypatch.setattr(api, "get", get)
+    monkeypatch.setattr(ParcelaNuevaState, "get_state", get_state)
+    antes = asistente.version_forma
+    asyncio.run(ParcelaNuevaState.cargar_borde.fn(asistente, 9))
+    assert asistente.contorno_de == 9 and asistente.cambiando_borde and asistente.paso == "contorno"
+    assert asistente.forma_mapa == anillo[:-1] and asistente.version_forma == antes + 1
+    ParcelaNuevaState.ir.fn(asistente, "datos")  # solo se cambia el borde
+    assert asistente.paso == "contorno"

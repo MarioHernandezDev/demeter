@@ -17,7 +17,7 @@
 /* ==========================================================================
    1. Tokens
    ========================================================================== */
-.parc {
+.parc, .ef-guia { /* .ef-guia: la misma guía de Demetreo en «Editar finca» */
   /* colores de la app */
   --p-tinta: var(--dm-tinta); --p-suave: var(--dm-tinta-suave);
   --p-papel: var(--dm-papel); --p-papel-2: var(--dm-papel-2);
@@ -58,7 +58,7 @@
   --parc-arr: 96px;    /* …arriba la barra de mando… */
   --parc-abajo: 232px; /* …y abajo la franja de 24 h */
 }
-html.dark .parc {
+html.dark .parc, html.dark .ef-guia {
   --p-linea-2: rgba(230, 235, 233, .06);
   --p-ok: #3fae82; --p-aviso: #e0a73a; --p-on-acento: #1a0c05;
   --p-seco: #e0904a; --p-humedo: #4a9bc9; --p-agua: #4a8fb0; --p-vacio: #55606a;
@@ -87,12 +87,12 @@ body.p-parcelas { background: var(--dm-papel); overflow: hidden; }
 /* mascota.js cuelga su pie de la página; aquí no cabe (solo se usa su aviso emergente, .mpeek) */
 body.p-parcelas footer.mf { display: none; }
 .parc *, .parc *::before, .parc *::after { box-sizing: border-box; }
-.parc :where(h1, h2, h3, p, ul, ol) { margin: 0; padding: 0; }
-.parc :where(ul, ol) { list-style: none; }
+:is(.parc, .ef-guia) :where(h1, h2, h3, p, ul, ol) { margin: 0; padding: 0; }
+:is(.parc, .ef-guia) :where(ul, ol) { list-style: none; }
 .parc :where(h1, h2, h3) { font-weight: 600; letter-spacing: -.012em; text-wrap: balance; }
 .parc p { text-wrap: pretty; }
-.parc button, .parc input, .parc select { font: inherit; color: inherit; }
-:where(.parc) button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+:is(.parc, .ef-guia) :is(button, input, select) { font: inherit; color: inherit; }
+:where(.parc, .ef-guia) button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 .parc :focus-visible { outline: 2px solid var(--p-acento); outline-offset: 2px; border-radius: var(--p-r1); }
 .parc em { font-family: var(--f-serif); font-style: italic; font-weight: 400; font-size: 1.2em; letter-spacing: -.005em; line-height: 1; }
 .parc kbd { font: 500 11px/1 var(--f-mono); padding: 4px 6px; border-radius: 6px; background: var(--p-papel-2); box-shadow: 0 0 0 1px var(--p-linea); color: var(--p-suave); }

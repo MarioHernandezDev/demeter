@@ -114,6 +114,23 @@ usuario que solo entra con Google no tiene contraseña: con contraseña siempre 
 | GET `/api/parcels/{id}/irrigations?status&limit&offset` | lector | Los riegos por hora de inicio (el más próximo primero), con `X-Total-Count`. `status`: `programado`, `hecho` o `cancelado`. `is_due: true` = programado y ya es la hora: toca regar y confirmar |
 | PATCH `/api/irrigations/{id}` | tecnico | Cierra un riego `programado`: `{"status": "hecho"}` («ya he regado») o `{"status": "cancelado"}`. Uno ya cerrado no se reabre (409). `hecho` exige que haya llegado la hora (409 si no; se puede cancelar siempre). Guarda `closed_at` y `closed_by` |
 
+## «Editar finca»: qué llama al guardar
+
+La pantalla `/parcelas/finca?id=ID` (editor de fincas, #139–#145) no tiene endpoints propios: un solo
+«Guardar» usa los de arriba, en este orden, y se para en el primero que falla (dice cuál y qué quedó
+guardado; reintentar no duplica nada):
+
+1. `PUT /api/parcels/{id}/elementos?tipos=tree,greenhouse,pipe`: árboles y tuberías.
+2. `PUT /api/parcels/{id}/zonas`: zonas (vuelven con su `id`).
+3. Sensores: `POST /api/parcels/{id}/sensors` los nuevos (el servidor les da el código, p. ej. `h004`),
+   `PATCH /api/sensors/{codigo}` los movidos y `{"is_active": false}` los quitados (conservan sus lecturas).
+4. Depósitos: `POST /api/parcels/{id}/tanks`, `PATCH /api/tanks/{id}` y `DELETE /api/tanks/{id}`.
+
+Además: los umbrales de un sensor con `PATCH /api/sensors/{codigo}`, «Recomendar dónde ponerlos» con
+`POST /api/gemelo/sensores-recomendados`, el valor y el estado de cada sensor con `GET /api/dashboard`, y
+«Cambiar el borde» (`/parcelas/nueva?contorno=ID`) con `PUT /api/parcels/{id}/boundary`. La tarjeta de
+«Cómo conectarlo» enseña la petición de ingesta (`POST /api/sensors/{codigo}/data`) **sin** la clave.
+
 ## Qué es nuevo respecto a `demeter/state/types.py`
 
 Todo lo existente mantiene nombre y forma. Añadidos (la interfaz actual los ignora sin romperse):

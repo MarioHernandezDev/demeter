@@ -564,6 +564,11 @@ def _capas() -> rx.Component:
                     title="Poner, mover y borrar árboles y zonas sobre el 3D"),
         ),
         rx.cond(
+            S.puede_marcar & (S.pid > 0) & (S.gemelo_modo != "nada"),
+            rx.el.a("Cambiar borde", href="/parcelas/nueva?contorno=" + S.pid.to_string(), class_name="cm-editar",
+                    title="Mover la linde de la parcela en el mapa"),
+        ),
+        rx.cond(
             S.hay_sensores,
             rx.el.div(
                 rx.foreach(

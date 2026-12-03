@@ -203,6 +203,7 @@ html.dark .pn-hecho { color: #121f06; }
   .ec__herramientas { top: 12px; right: 12px; }
   .ec__herramientas .ec__icono { width: 48px; height: 44px; }
   .ec__icono span { display: none; }
+  .g3__herramientas .ec__icono span { display: inline; font-size: 11px; } /* el 3D no tiene iconos: sin texto quedan vacíos */
   .ec__abajo { bottom: 34px; }
   .ec__cifras span { padding: 4px 10px; }
   .ec__cifras b { font-size: 15px; }
