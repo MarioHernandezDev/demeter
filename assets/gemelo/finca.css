@@ -38,7 +38,7 @@
 .ef-guia { position: fixed; z-index: 20; left: 24px; bottom: 24px; width: min(440px, calc(100% - 48px));
   pointer-events: none; font-family: var(--f-ui); color: var(--p-tinta); }
 .ef-guia > .parc-guia { pointer-events: auto; margin-top: 0; box-shadow: var(--p-sh-2); }
-.pn-panel__cab .ef-guia-btn { margin-left: auto; }
+.pn-panel__cab .ef-guia-btn { margin-left: auto; border: 0; background: none; cursor: pointer; } /* «?»: la guía cuantas veces quieras */
 .ef-borde { align-self: flex-start; }
 body.p-finca footer.mf { display: none; } /* pantalla fija: sin pie (mascota.js lo pone) */
 /* Móvil: el 3D arriba y el catálogo como cajón inferior que se sube y se baja */
