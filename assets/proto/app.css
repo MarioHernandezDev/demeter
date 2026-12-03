@@ -234,9 +234,9 @@ body.app .page { padding-top: 132px; background: linear-gradient(180deg, #a8afb1
 /* Tableta (761–1000 px): la barra con sesión no cabe con el nombre de usuario y con un admin (sale «Usuarios»).
    Se aprieta el espaciado y del usuario queda solo el círculo con su inicial (el enlace sigue diciendo «Mi cuenta»). */
 @media (min-width: 761px) and (max-width: 1000px) {
-  body.app .bar { padding: 0 18px; gap: 10px; }
-  body.app .bar__nav { gap: 4px; }
-  body.app .bar__nav a { padding: 0 11px; }
+  body.app .bar { padding: 0 16px; gap: 8px; }
+  body.app .bar__nav { gap: 3px; }
+  body.app .bar__nav a { padding: 0 8px; }
   body.app .bar__nav b { margin-left: 5px; }
   body.app .bar__cta { padding: 0 12px; }
   body.app .bar__user { font-size: 0; gap: 0; }
