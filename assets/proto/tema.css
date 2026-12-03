@@ -110,8 +110,9 @@ html.dark :is(.scene__bg, .scene__fg) { filter: brightness(.52) saturate(.7) con
 
 /* fondos grandes: la niebla se vuelve noche */
 html.dark .fog { background: radial-gradient(120% 90% at 50% 45%, #232b2e 0%, var(--fog) 60%, #0f1416 100%); }
-html.dark .fin { background: #141a1c; color: var(--ink); }
-html.dark .fin--faq { background: #10161a; }
+html.dark .fin { background: linear-gradient(180deg, #16231d 0, #121b17 240px) #121b17; color: var(--ink); }
+html.dark .fin--faq { background: linear-gradient(180deg, #121b17 0, #0f1713 240px) #0f1713; }
+html.dark .fin::before { filter: invert(1); opacity: .05; }
 html.dark .fin :is(.fin__kicker, .fin__text, details p) { color: var(--muted); }
 html.dark .api__cards li { background: rgba(255,255,255,.04); border-color: var(--hair); }
 html.dark .fin--faq summary::before { color: var(--muted); }

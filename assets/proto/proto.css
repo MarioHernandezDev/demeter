@@ -112,8 +112,18 @@ html.is-fog .bar { color: var(--ink); }
 html.is-fog .bar__nav a { border-color: rgba(18,24,26,.35); background: rgba(255,255,255,.25); }
 html.is-fog .bar__cta { background: var(--ink); color: #fff; border-color: var(--ink); }
 
-.fin { background: #f4f1ea; color: var(--ink); padding: clamp(56px, 10vh, 120px) clamp(20px, 4vw, 56px); }
-.fin--faq { background: #ebe7dd; }
+/* cada sección arranca con el color de la anterior y se funde en sus primeros 240 px; el grano va debajo del contenido */
+.fin { position: relative; isolation: isolate; background: linear-gradient(180deg, #bfd2c3 0, #f4f1ea 240px) #f4f1ea; color: var(--ink); padding: clamp(56px, 10vh, 120px) clamp(20px, 4vw, 56px); }
+.fin--faq { background: linear-gradient(180deg, #f4f1ea 0, #ebe7dd 240px) #ebe7dd; }
+.fin::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .07;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+@keyframes fin-entra { from { opacity: 0; transform: translateY(16px); } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* backwards: al acabar no retiene el transform y el hover de las tarjetas sigue funcionando */
+    .fin__in > * { animation: fin-entra linear backwards; animation-timeline: view(); animation-range: entry 0% cover 25%; }
+  }
+}
 .fin__in { max-width: 760px; margin: 0 auto; display: grid; gap: 18px; }
 .fin__kicker { margin: 0; color: #3a4448; }
 .fin__title { margin: 0; font-family: "Mona Sans"; font-weight: 500; font-size: clamp(32px, 4.4vw, 64px); line-height: 1; letter-spacing: -.035em; }
