@@ -25,9 +25,19 @@ if (svg && !matchMedia("(prefers-reduced-motion: reduce)").matches && primeraVez
     anima(punta, [{ strokeDashoffset: .012, opacity: 1 }, { opacity: 1, offset: .75 }, { strokeDashoffset: -.988, opacity: 0 }],
       { ...t, fill: "both" });
   });
-  svg.parentNode.querySelectorAll(":scope > :not(.sierra)").forEach((n) =>
-    anima(n, [{ opacity: 0 }, { opacity: 1 }], { delay: 1300, duration: 900 }));
-  anima(svg, [{ opacity: 1 }, { opacity: 0 }], { delay: 1600, duration: 700 });
+  // la foto entra enfocándose (las dos capas igual, para que la montaña recortada siga encajando)
+  svg.parentNode.querySelectorAll(":scope > img").forEach((n) =>
+    anima(n, [{ opacity: 0, transform: "scale(1.04)", filter: "blur(6px)" }, { opacity: 1, transform: "none", filter: "none" }],
+      { delay: 1200, duration: 1100 }));
+  // el nombre sube desde detrás de la sierra: la capa recortada de delante lo tapa mientras sube;
+  // la copia que va delante de la montaña solo aparece al llegar
+  // 120 % de su propia altura: lo justo para quedar bajo la cresta, en escritorio y en móvil
+  const sube = [{ transform: "translateY(120%)" }, { transform: "none" }], t = { delay: 1650, duration: 1000 };
+  // (oculto hasta que empieza a subir: antes la foto aún es transparente y se le vería debajo)
+  anima(svg.parentNode.querySelector(".scene__word:not(.scene__word--over)"), [{ ...sube[0], opacity: 0 }, { opacity: 1, offset: .12 }, sube[1]], t);
+  anima(svg.parentNode.querySelector(".scene__word--over"), [{ ...sube[0], opacity: 0 }, { opacity: 0, offset: .6 }, { ...sube[1], opacity: 1 }], t);
+  // las líneas se quedan un momento tenues sobre la foto, como un plano encima, y se van
+  anima(svg, [{ opacity: 1 }, { opacity: .2, offset: .35 }, { opacity: .2, offset: .7 }, { opacity: 0 }], { delay: 1300, duration: 1300 });
 
   // Empieza cuando se quita la pantalla del aguacate (carga.js pone dm-listo); si no llega, a los 8 s.
   anims.forEach((a) => a.pause());
