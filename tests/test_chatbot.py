@@ -116,7 +116,7 @@ def test_burbujas_y_opciones_para_la_interfaz():
     assert opciones(ARBOL[INICIO])[0] == {"texto": "¿Riego hoy?", "destino": "riego"}
 
 
-# ---------------------------------------------------------------- finca del chat (propia, sin InsightsState)
+# ---------------------------------------------------------------- finca del chat (propia, sin depender del panel)
 
 FINCAS = [{"id": 4, "name": "La Costa"}, {"id": 7, "name": "El Llano"}]
 
@@ -133,13 +133,14 @@ def test_finca_por_parametro_seleccionada_o_primera():
     assert elegir_pid([], ruta="/parcelas") == 0
 
 
-def test_los_enlaces_a_insights_van_al_panel_de_la_finca():
+def test_los_enlaces_al_panel_van_a_la_finca_del_chat():
     from demeter.state.chatbot_state import burbuja_demetreo, ruta_enlace
 
-    assert ruta_enlace("/insights", 7) == "/dashboard?parcela=7"
-    assert ruta_enlace("/insights", 0) == "/dashboard"
+    assert ruta_enlace("/dashboard#datos", 7) == "/dashboard?parcela=7#datos"
+    assert ruta_enlace("/dashboard", 7) == "/dashboard?parcela=7"
+    assert ruta_enlace("/dashboard#datos", 0) == "/dashboard#datos"
     assert ruta_enlace("/alertas", 7) == "/alertas"
-    assert burbuja_demetreo(ARBOL["ayuda_gasto"], pid=7)["enlace_ruta"] == "/dashboard?parcela=7"
+    assert burbuja_demetreo(ARBOL["ayuda_gasto"], pid=7)["enlace_ruta"] == "/dashboard?parcela=7#datos"
     for nodo in ARBOL.values():
         assert "/insights" not in burbuja_demetreo(nodo, pid=3)["enlace_ruta"]
 
