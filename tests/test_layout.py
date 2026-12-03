@@ -205,7 +205,7 @@ def test_en_tableta_la_barra_con_sesion_cabe_aunque_salga_usuarios():
     css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "app.css").read_text(encoding="utf-8")
     bloque = css.split("@media (min-width: 761px) and (max-width: 1000px)", 1)[1].split("\n}\n", 1)[0]
     assert "body.app .bar__user { font-size: 0" in bloque
-    assert "body.app .bar__nav a { padding: 0 11px" in bloque
+    assert "body.app .bar__nav a { padding: 0 8px" in bloque
 
 
 def test_al_cambiar_de_pestana_las_hojas_ya_estan_y_no_sale_la_pantalla_de_carga():
