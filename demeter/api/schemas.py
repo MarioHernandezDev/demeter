@@ -695,6 +695,7 @@ class Planting(BaseModel):
     crop_name: str
     parcel_id: int
     zone_id: Optional[int] = None
+    zone_name: Optional[str] = None  # el nombre de la zona; vacío si es la finca entera
     planted_at: date
     ended_at: Optional[date] = None
 

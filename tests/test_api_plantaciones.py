@@ -78,6 +78,8 @@ def test_plantar_en_una_zona_y_en_la_finca_a_la_vez():
     assert plantar(c.id).status_code == 201  # finca entera: es otro sitio
     lista = client.get("/api/parcels/1/plantings", headers=auth()).json()
     assert [x["zone_id"] for x in lista] == [None, z]  # primero la finca entera
+    assert [x["zone_name"] for x in lista] == [None, "Bancal"]
+    assert all(x["crop_name"] == "Tomate" for x in lista)
 
 
 def test_el_lector_no_puede_plantar():

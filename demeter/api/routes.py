@@ -24,6 +24,8 @@ from fastapi import (
     WebSocketDisconnect, WebSocketException,
 )
 
+from sqlmodel import select
+
 from demeter.api import schemas as s
 from demeter.api.auth import (
     ADMIN, ANY, EDITOR, DbUserStore, UserStore, authenticate, get_user_store, session_for, user_from_token,
@@ -44,7 +46,7 @@ from demeter.services.forecast import predict_sensor
 from demeter.services import riego_simulacion, riegos
 from demeter.services import sensor_placement
 from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, point_in_polygon, recommend
-from demeter.models import Planting
+from demeter.models import Planting, Zone
 from demeter.services import umbrales
 from demeter.services.alerts import evaluar_lectura, umbrales_de_la_finca
 
@@ -1627,9 +1629,18 @@ def delete_element(element_id: int, _: s.User = EDITOR):
 # ---------------------------------------------------------------- cultivos y plantaciones (#175)
 
 
-def _plantacion(p: cultivos.Plantacion) -> s.Planting:
+def _plantacion(p: cultivos.Plantacion, nombres_zonas: Optional[dict[int, str]] = None) -> s.Planting:
+    if nombres_zonas is None:
+        nombres_zonas = _nombres_de_zonas(p.parcel_id)
     return s.Planting(id=p.id, crop_id=p.crop_id, crop_name=p.crop_name, parcel_id=p.parcel_id,
-                      zone_id=p.zone_id, planted_at=p.planted_at, ended_at=p.ended_at)
+                      zone_id=p.zone_id, zone_name=nombres_zonas.get(p.zone_id), planted_at=p.planted_at,
+                      ended_at=p.ended_at)
+
+
+def _nombres_de_zonas(parcel_id: int) -> dict[int, str]:
+    """``{id: nombre}`` de las zonas de la finca, para ponerles nombre a las plantaciones sin una consulta por cada una."""
+    with conexion.open_session() as session:
+        return {i: n for i, n in session.exec(select(Zone.id, Zone.name).where(Zone.parcel_id == parcel_id)).all()}
 
 
 @router.get("/crops", response_model=list[s.CropSummary], tags=["cultivos"])
@@ -1654,7 +1665,8 @@ def get_crop(crop_id: int, _: s.User = ANY):
 def list_plantings(parcel_id: int, user: s.User = ANY):
     """Lo que hay plantado ahora en la finca: primero la finca entera y luego por zona."""
     _visible_parcel(parcel_id, user)
-    return [_plantacion(p) for p in cultivos.active_plantings(parcel_id)]
+    nombres = _nombres_de_zonas(parcel_id)
+    return [_plantacion(p, nombres) for p in cultivos.active_plantings(parcel_id)]
 
 
 @router.post("/parcels/{parcel_id}/plantings", response_model=s.Planting, status_code=201, tags=["cultivos"])
