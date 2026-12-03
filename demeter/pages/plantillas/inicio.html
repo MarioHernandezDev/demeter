@@ -59,15 +59,40 @@
     </div>
   </section>
 
-  <section class="fin" id="api" aria-labelledby="api-t">
+  <section class="fin fin--api" id="api" aria-labelledby="api-t">
     <div class="fin__in">
-      <p class="mono fin__kicker">Para otras apps</p>
-      <h2 id="api-t" class="fin__title">API y código abierto</h2>
-      <p class="fin__text">Demeter tiene una API REST documentada con OpenAPI: otras aplicaciones pueden leer los sensores, el histórico y las alertas. Y todo el código es libre, bajo licencia GPL v3.</p>
-      <p class="fin__links">
-        <a class="act2__cta" href="@API_DOCS@" target="_blank" rel="noopener">Documentación de la API</a>
-        <a class="act2__cta" href="https://github.com/MarioHernandezDev/demeter" target="_blank" rel="noopener">Código en GitHub</a>
-      </p>
+      <div class="api__txt">
+        <p class="mono fin__kicker">Para otras apps</p>
+        <h2 id="api-t" class="fin__title">API y código abierto</h2>
+        <p class="fin__text">Demeter tiene una API REST documentada con OpenAPI: otras aplicaciones pueden leer los sensores, el histórico y las alertas. Y todo el código es libre, bajo licencia GPL v3.</p>
+        <p class="fin__links">
+          <a class="act2__cta" href="@API_DOCS@" target="_blank" rel="noopener">Documentación de la API</a>
+          <a class="act2__cta" href="https://github.com/MarioHernandezDev/demeter" target="_blank" rel="noopener">Código en GitHub</a>
+        </p>
+      </div>
+      <div class="term" data-term>
+        <div class="term__bar">
+          <span class="term__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <div class="term__tabs mono" role="tablist" aria-label="Lenguaje del ejemplo">
+            <button type="button" role="tab" id="tab-curl" aria-selected="true" aria-controls="cod-curl">curl</button>
+            <button type="button" role="tab" id="tab-py" aria-selected="false" aria-controls="cod-py" tabindex="-1">Python</button>
+            <button type="button" role="tab" id="tab-js" aria-selected="false" aria-controls="cod-js" tabindex="-1">JavaScript</button>
+          </div>
+          <button type="button" class="term__copy mono" data-term-copy aria-live="polite">Copiar</button>
+        </div>
+        <pre class="term__code mono" role="tabpanel" id="cod-curl" aria-labelledby="tab-curl" tabindex="0"><code>curl @API@/api/health</code></pre>
+        <pre class="term__code mono" role="tabpanel" id="cod-py" aria-labelledby="tab-py" tabindex="0" hidden><code>import requests
+
+requests.get("@API@/api/health").json()</code></pre>
+        <pre class="term__code mono" role="tabpanel" id="cod-js" aria-labelledby="tab-js" tabindex="0" hidden><code>await fetch("@API@/api/health").then(r =&gt; r.json())</code></pre>
+        <p class="term__label mono">Respuesta</p>
+        <pre class="term__out mono" data-term-out>{"status": "ok", "version": "0.1.0-contrato"}</pre>
+      </div>
+      <ul class="api__cards">
+        <li><strong>Documentada con OpenAPI</strong><span>Pruébala en /docs</span></li>
+        <li><strong>Libre, GPL v3</strong><span>Úsala y adáptala</span></li>
+        <li><strong>Python · Reflex · FastAPI</strong><span>El stack</span></li>
+      </ul>
     </div>
   </section>
 

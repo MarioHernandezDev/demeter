@@ -141,3 +141,15 @@ def test_el_usuario_de_prueba_solo_viene_escrito_en_modo_demo(monkeypatch):
     assert 'defaultValue:"tecnico"' not in str(pagina.login())
     monkeypatch.setenv("DEMETER_DEMO", "1")
     assert 'defaultValue:"tecnico"' in str(pagina.login())
+
+
+def test_la_seccion_api_de_la_portada_tiene_pestanas_y_sustituye_la_base():
+    from demeter.components import prototipo
+
+    portada = prototipo.plantilla("inicio")
+    assert portada.count('role="tab"') == 3 and 'role="tabpanel"' in portada
+    html = str(prototipo.contenido_con_centro("inicio", "<!-- @mundos: aquí va el componente Cabina3D (demeter/components/cabina3d.py) -->", pagina.rx.fragment(), ""))
+    assert "@API@" not in html and "/api/health" in html
+    assert (ASSETS / "proto" / "fin.js").is_file()
+    inicio = (pagina.SVG_DEMETREO.parent.parent / "pages" / "inicio.py").read_text(encoding="utf-8")
+    assert '"fin.js"' in inicio

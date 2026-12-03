@@ -113,6 +113,8 @@ html.dark .fog { background: radial-gradient(120% 90% at 50% 45%, #232b2e 0%, va
 html.dark .fin { background: #141a1c; color: var(--ink); }
 html.dark .fin--faq { background: #10161a; }
 html.dark .fin :is(.fin__kicker, .fin__text, details p) { color: var(--muted); }
+html.dark .api__cards li { background: rgba(255,255,255,.04); border-color: var(--hair); }
+html.dark .api__cards span { color: var(--muted); }
 html.dark .fin details, html.dark .fin details:last-child { border-color: var(--hair); }
 html.dark :is(.page, body.app .page) { background: linear-gradient(180deg, #1c2326 0, #151b1e 40vh, #11171a 90vh, var(--paper) 150vh); }
 html.dark .page--below { background: linear-gradient(180deg, #161c1f 0, #11171a 50vh, var(--paper) 100vh) !important; }

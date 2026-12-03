@@ -32,7 +32,7 @@ def inicio() -> rx.Component:
             cabina3d(mundos=mundos()),
             "",
             niebla=False,
-            scripts=("intro.js", "scroll-split.js", "mascota.js"),
+            scripts=("intro.js", "scroll-split.js", "mascota.js", "fin.js"),
             app=False,
         ),
         barra="portada",

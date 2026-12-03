@@ -21,7 +21,7 @@ from pathlib import Path
 import reflex as rx
 
 from demeter import theme
-from demeter.components.tema import url_docs
+from demeter.components.tema import url_api, url_docs
 
 PLANTILLAS = Path(__file__).resolve().parent.parent / "pages" / "plantillas"
 
@@ -100,8 +100,8 @@ def contenido_con_centro(
     La plantilla empieza por ``<main id="top">`` y acaba en ``</main>``: el ``<main>`` lo pone
     Reflex y dentro van el HTML de antes del marcador, el componente y el HTML de después.
     """
-    # @API_DOCS@: la URL de la documentación de la API, que no se conoce hasta ejecutar.
-    html = plantilla(nombre).strip().replace("@API_DOCS@", url_docs())
+    # @API_DOCS@ y @API@: la documentación y la base de la API, que no se conocen hasta ejecutar.
+    html = plantilla(nombre).strip().replace("@API_DOCS@", url_docs()).replace("@API@", url_api())
     apertura, cierre = '<main id="top">', "</main>"
     if not (html.startswith(apertura) and html.endswith(cierre)):
         msg = f"La plantilla {nombre!r} debe ir envuelta en {apertura}…{cierre}"

@@ -48,9 +48,14 @@ def _hoja_global(href: str) -> rx.Component:
     return rx.el.link(rel="stylesheet", href=href)
 
 
+def url_api() -> str:
+    """Dirección base de la API; en Docker va en el mismo puerto."""
+    return rx.config.get_config().api_url.rstrip("/")
+
+
 def url_docs() -> str:
-    """Documentación de la API (OpenAPI); en Docker la API va en el mismo puerto."""
-    return f"{rx.config.get_config().api_url.rstrip('/')}/docs"
+    """Documentación de la API (OpenAPI)."""
+    return f"{url_api()}/docs"
 
 
 def cabeza() -> list[rx.Component]:
