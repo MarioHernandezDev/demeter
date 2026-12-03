@@ -39,10 +39,11 @@ GUIA_FOCO = """(() => {
   if (!caja || caja.__foco) return; caja.__foco = true;
   const luz = document.createElement('div');
   luz.className = 'guia-foco'; luz.hidden = true; luz.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(luz);
+  caja.before(luz); // en el mismo contexto de apilado que el bocadillo (main.pn es fixed): queda debajo de él
   let vivo = false, ultimo = null;
   const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4; };
-  const soltar = () => { luz.hidden = true; caja.style.left = caja.style.top = ''; caja.classList.remove('is-movil'); vivo = false; ultimo = null; };
+  const raiz = document.documentElement.classList; // la barra de arriba va fuera de <main>: se oscurece aparte
+  const soltar = () => { luz.hidden = true; raiz.remove('guia-con-foco'); caja.style.left = caja.style.top = ''; caja.classList.remove('is-movil'); vivo = false; ultimo = null; };
   const colocar = () => {
     if (!caja.querySelector('.parc-guia')) { soltar(); return; }
     requestAnimationFrame(colocar);
@@ -56,14 +57,14 @@ GUIA_FOCO = """(() => {
     if (el) {
       const r = el.getBoundingClientRect(), m = 6;
       abajoFoco = r.top + r.height / 2 > H / 2;
-      luz.hidden = false;
+      luz.hidden = false; raiz.add('guia-con-foco');
       Object.assign(luz.style, { left: `${r.left - m}px`, top: `${r.top - m}px`, width: `${r.width + 2 * m}px`, height: `${r.height + 2 * m}px` });
       const izq = r.left - m - 20 - b.width, der = r.right + m + 20;
       if (W >= 720 && (izq >= hueco || der + b.width <= W - hueco)) {
         x = izq >= hueco ? izq : der;
         y = Math.min(H - b.height - hueco, Math.max(arriba, r.top + r.height / 2 - b.height / 2));
       }
-    } else luz.hidden = true;
+    } else { luz.hidden = true; raiz.remove('guia-con-foco'); }
     if (W < 720) { // móvil: el bocadillo abajo, o arriba si lo que explica está abajo (el catálogo)
       caja.style.left = ''; caja.style.top = abajoFoco ? `${arriba}px` : ''; return;
     }

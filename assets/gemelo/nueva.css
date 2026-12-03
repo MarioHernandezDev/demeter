@@ -554,9 +554,13 @@ html.dark .pn-btn--verde { color: #1a0c05; }
   transition: left .5s cubic-bezier(.2,.8,.2,1), top .5s cubic-bezier(.2,.8,.2,1); }
 .ef-guia[style*="top"] { bottom: auto; }
 .ef-guia > .parc-guia { pointer-events: auto; margin-top: 0; box-shadow: var(--p-sh-2); }
+/* opaco: el oscurecido del foco no se ve a través (en /parcelas es cristal translúcido) */
+.ef-guia > .parc-guia, .ef-guia .parc-guia__bocadillo { background: var(--p-papel); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .guia-foco { position: fixed; z-index: 19; pointer-events: none; border-radius: 14px;
   box-shadow: 0 0 0 3px #e8743b, 0 0 0 200vmax rgba(8, 12, 8, .55);
   transition: left .45s cubic-bezier(.2,.8,.2,1), top .45s cubic-bezier(.2,.8,.2,1), width .45s, height .45s; }
+header.bar { transition: filter .35s; }
+html.guia-con-foco header.bar { filter: brightness(.45); }
 .ef-guia__omitir { margin-left: auto; border: 0; background: none; padding: 6px 8px; cursor: pointer;
   font: inherit; font-size: 13px; color: var(--p-suave); text-decoration: underline; text-underline-offset: 3px; }
 .ef-guia__omitir:hover { color: var(--p-tinta); }
