@@ -74,7 +74,7 @@ def all_routes():
 def concrete(path):
     """Rellena los parámetros de la ruta con valores que existen en el seed."""
     for name, value in {"parcel_id": "1", "sensor_id": "t001", "user_id": "1", "alert_id": "1",
-                        "element_id": "1", "zone_id": "1", "irrigation_id": "1", "planting_id": "1"}.items():
+                        "element_id": "1", "zone_id": "1", "irrigation_id": "1", "planting_id": "1", "crop_id": "1"}.items():
         path = path.replace("{" + name + "}", value)
     if path.endswith("/alerts/ack-all"):
         path += "?parcel_id=1"

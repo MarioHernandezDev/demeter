@@ -44,6 +44,22 @@ def test_catalogo_ordenado_y_visible_para_todos():
     assert client.get("/api/crops").status_code == 401
 
 
+def test_ficha_de_un_cultivo_con_sus_rangos():
+    c = cultivos.create_crop("Aguacate", scientific_name="Persea americana", kc=0.75)
+    cultivos.set_crop_range(c.id, "temperatura", 5, 35)
+    cultivos.set_crop_range(c.id, "humedad_suelo", 28, None)
+    r = client.get(f"/api/crops/{c.id}", headers=auth("lector"))
+    assert r.status_code == 200
+    f = r.json()
+    assert (f["name"], f["kc"], f["scientific_name"]) == ("Aguacate", 0.75, "Persea americana")
+    assert f["ranges"] == [
+        {"sensor_type": "humedad_suelo", "min_value": 28, "max_value": None},
+        {"sensor_type": "temperatura", "min_value": 5, "max_value": 35},
+    ]
+    assert client.get("/api/crops/999", headers=auth()).status_code == 404
+    assert client.get(f"/api/crops/{c.id}").status_code == 401
+
+
 def test_plantar_en_la_finca_entera_y_listarlo():
     c = cultivos.create_crop("Aguacate")
     r = plantar(c.id)

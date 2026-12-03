@@ -1638,6 +1638,18 @@ def list_crops(_: s.User = ANY):
     return [s.CropSummary(id=c.id, name=c.name, scientific_name=c.scientific_name) for c in cultivos.list_crops()]
 
 
+@router.get("/crops/{crop_id}", response_model=s.CropDetail, tags=["cultivos"])
+def get_crop(crop_id: int, _: s.User = ANY):
+    """La ficha de un cultivo y sus rangos de aviso por tipo de sensor (orientativos, no el óptimo agronómico)."""
+    c = cultivos.get_crop(crop_id)
+    if c is None:
+        raise HTTPException(404, "Cultivo no encontrado")
+    rangos = [s.CropRangeOut(sensor_type=t, min_value=lo, max_value=hi)
+              for t, (lo, hi) in sorted(cultivos.crop_ranges(crop_id).items())]
+    return s.CropDetail(id=c.id, name=c.name, scientific_name=c.scientific_name, kc=c.kc,
+                        description=c.description, ranges=rangos)
+
+
 @router.get("/parcels/{parcel_id}/plantings", response_model=list[s.Planting], tags=["cultivos"])
 def list_plantings(parcel_id: int, user: s.User = ANY):
     """Lo que hay plantado ahora en la finca: primero la finca entera y luego por zona."""

@@ -667,6 +667,22 @@ class CropSummary(BaseModel):
     scientific_name: Optional[str] = None
 
 
+class CropRangeOut(BaseModel):
+    """Margen de aviso de un cultivo para un tipo de sensor. Un lado en ``null`` es un lado sin límite."""
+
+    sensor_type: SensorType
+    min_value: Optional[float] = None
+    max_value: Optional[float] = None
+
+
+class CropDetail(CropSummary):
+    """La ficha de un cultivo con sus rangos. ``GET /api/crops/{id}``. Los rangos son orientativos."""
+
+    kc: Optional[float] = None
+    description: Optional[str] = None
+    ranges: list[CropRangeOut] = Field(default_factory=list)
+
+
 class Planting(BaseModel):
     """Qué hay plantado: un cultivo en una finca entera (``zone_id`` vacío) o en una zona, desde una fecha.
 
