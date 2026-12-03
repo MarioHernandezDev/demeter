@@ -550,7 +550,7 @@ input:disabled + .parc-cb { opacity: .55; }
 @media (max-width: 1180px) and (min-width: 761px) {
   .parc { --parc-panel: 330px; --parc-capas: 188px; --parc-izq: 380px; --parc-der: 220px; --parc-abajo: 210px; }
   .parc-resumen { display: none; }
-  .parc-buscar { width: 240px; }
+  .parc-buscar { width: 180px; } /* a 768 px el botón «Añadir parcela» se salía de la barra */
   .parc-tira__fila { grid-template-columns: 124px minmax(0, 1fr); }
   .parc-tira__escala { margin-left: calc(124px + var(--p-s3)); }
   .parc-tira__leyenda { margin-left: 0; width: 100%; order: 3; }
