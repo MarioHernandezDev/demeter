@@ -1,0 +1,15 @@
+{
+  "name": "Demeter · Sensores",
+  "short_name": "Sensores",
+  "description": "Manda lecturas a Demeter como si fueran sensores de la finca",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f1ea",
+  "theme_color": "#12181a",
+  "lang": "es",
+  "icons": [
+    { "src": "icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

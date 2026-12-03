@@ -1,0 +1,112 @@
+// node movil/pruebas/test_logica.mjs
+import assert from "node:assert/strict";
+import {
+  SENSORES, ESPERA_MS, normalizarBase, urlIngesta, leerNumero, validarValor, estadoUmbral, peticion,
+  puedeEnviar, detalle, describirRespuesta, formatear,
+} from "../logica.js";
+
+const por = (codigo) => SENSORES.find((s) => s.codigo === codigo);
+let n = 0;
+const prueba = (nombre, f) => { f(); n += 1; };
+
+prueba("los cinco sensores de la Finca La Costa, con su rango y su valor normal dentro del rango", () => {
+  assert.deepEqual(SENSORES.map((s) => s.codigo), ["t001", "h001", "l001", "a001", "d001"]);
+  for (const s of SENSORES) {
+    assert.ok(s.min < s.max && s.desde >= s.min && s.hasta <= s.max, s.codigo);
+    assert.ok(validarValor(s, s.normal).ok, `${s.codigo} normal`);
+    assert.ok(validarValor(s, s.alerta).ok, `${s.codigo} alerta`);
+    assert.equal(estadoUmbral(s, s.normal), "normal", `${s.codigo}: el valor normal no abre alerta`);
+    assert.notEqual(estadoUmbral(s, s.alerta), "normal", `${s.codigo}: el valor de alerta sí la abre`);
+  }
+});
+
+prueba("la dirección del servidor se normaliza", () => {
+  assert.equal(normalizarBase("10.42.0.1:3000"), "http://10.42.0.1:3000");
+  assert.equal(normalizarBase("  http://10.42.0.1:3000/  "), "http://10.42.0.1:3000");
+  assert.equal(normalizarBase("https://demeter.example/api"), "https://demeter.example");
+  assert.equal(normalizarBase(""), "");
+  assert.equal(normalizarBase(null), "");
+  assert.equal(normalizarBase("http://"), "");
+});
+
+prueba("la dirección de ingesta", () => {
+  assert.equal(urlIngesta("http://10.42.0.1:3000", "h001"), "http://10.42.0.1:3000/api/sensors/h001/data");
+  assert.equal(urlIngesta("http://x", "a/b"), "http://x/api/sensors/a%2Fb/data"); // un código raro no rompe la ruta
+});
+
+prueba("se leen números con coma o punto y se rechaza lo demás", () => {
+  assert.equal(leerNumero("23,5"), 23.5);
+  assert.equal(leerNumero(" -4 "), -4);
+  assert.equal(leerNumero(".5"), 0.5);
+  for (const malo of ["", "  ", "abc", "1.2.3", "1e3", "--1", null, undefined]) assert.ok(Number.isNaN(leerNumero(malo)), String(malo));
+});
+
+prueba("el rango físico es el de la API", () => {
+  const t = por("t001");
+  assert.deepEqual(validarValor(t, "23,4"), { ok: true, valor: 23.4 });
+  assert.deepEqual(validarValor(t, -50), { ok: true, valor: -50 }); // los extremos valen
+  assert.deepEqual(validarValor(t, 100), { ok: true, valor: 100 });
+  assert.equal(validarValor(t, 100.1).ok, false);
+  assert.equal(validarValor(t, -50.1).ok, false);
+  assert.match(validarValor(t, 150).error, /Temperatura va de -50 a 100 ºC/);
+  assert.equal(validarValor(por("h001"), 101).ok, false);
+  assert.equal(validarValor(por("l001"), 200).ok, true);
+  assert.equal(validarValor(por("l001"), 201).ok, false);
+  assert.equal(validarValor(t, "hola").error, "Escribe un número");
+  assert.equal(validarValor(t, NaN).ok, false);
+});
+
+prueba("el umbral justo es normal; fuera es alerta, con uno o dos umbrales", () => {
+  const h = por("h001"); // 25 a 60
+  assert.equal(estadoUmbral(h, 25), "normal");
+  assert.equal(estadoUmbral(h, 60), "normal");
+  assert.equal(estadoUmbral(h, 24.9), "bajo");
+  assert.equal(estadoUmbral(h, 60.1), "alto");
+  assert.equal(estadoUmbral(por("l001"), 0), "normal"); // solo umbral alto
+  assert.equal(estadoUmbral(por("l001"), 101), "alto");
+  assert.equal(estadoUmbral(por("d001"), 200), "normal"); // solo umbral bajo
+  assert.equal(estadoUmbral(por("d001"), 19), "bajo");
+});
+
+prueba("la petición lleva la clave en la cabecera y el valor sin hora", () => {
+  const p = peticion("http://10.42.0.1:3000", "mi-clave", por("h001"), 31.5);
+  assert.equal(p.url, "http://10.42.0.1:3000/api/sensors/h001/data");
+  assert.equal(p.opciones.method, "POST");
+  assert.equal(p.opciones.headers["X-API-Key"], "mi-clave");
+  assert.equal(p.opciones.headers["Content-Type"], "application/json");
+  assert.deepEqual(JSON.parse(p.opciones.body), { value: 31.5 }); // sin `timestamp`
+});
+
+prueba("un sensor no se envía más de una vez por segundo", () => {
+  assert.equal(ESPERA_MS, 1000);
+  assert.equal(puedeEnviar(null, 5000), true);
+  assert.equal(puedeEnviar(5000, 5999), false);
+  assert.equal(puedeEnviar(5000, 6000), true);
+});
+
+prueba("los errores de la API se leen como texto", () => {
+  assert.equal(detalle({ detail: "Sensor no encontrado" }), "Sensor no encontrado");
+  assert.equal(detalle({ detail: [{ msg: "Input should be a valid number" }, { msg: "otra" }] }), "Input should be a valid number; otra");
+  assert.equal(detalle({}), "");
+  assert.equal(detalle(null), "");
+});
+
+prueba("lo que se enseña tras cada respuesta", () => {
+  assert.equal(describirRespuesta(200, { stored: true, duplicate: false }).tipo, "ok");
+  assert.equal(describirRespuesta(200, { stored: false, duplicate: true }).tipo, "repetida");
+  assert.match(describirRespuesta(401, {}).texto, /clave/);
+  assert.match(describirRespuesta(404, {}).texto, /no existe/);
+  assert.equal(describirRespuesta(422, { detail: "valor fuera de rango" }).texto, "valor fuera de rango");
+  assert.match(describirRespuesta(422, {}).texto, /rechaza/);
+  assert.match(describirRespuesta(0, null).texto, /conectar/);
+  assert.equal(describirRespuesta(500, {}).texto, "Error 500 del servidor");
+  for (const s of [401, 404, 422, 0, 500]) assert.equal(describirRespuesta(s, {}).tipo, "error");
+});
+
+prueba("los números se enseñan con coma y un decimal", () => {
+  assert.equal(formatear(23.45, "ºC"), "23,5 ºC");
+  assert.equal(formatear(40), "40");
+  assert.equal(formatear(-4.04, "ºC"), "-4 ºC");
+});
+
+console.log(`${n} pruebas de la app del móvil correctas`);
