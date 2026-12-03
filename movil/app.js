@@ -22,9 +22,27 @@ function guardarAjustes(a) {
   }
 }
 
-// Si la app se sirve desde el portátil, el servidor de Demeter suele estar en esa misma máquina, puerto 3000.
-const baseSugerida = location.hostname ? `${location.protocol}//${location.hostname}:3000` : "";
-const ajustes = { base: baseSugerida, clave: "", ...leerAjustes() };
+// Si la app se sirve desde el portátil, el servidor de Demeter suele estar en esa misma máquina: puerto 8000 con
+// `reflex run` y 3000 con Docker. Si no hay nada guardado, se prueba cuál responde (detectarBase, más abajo).
+const ajustes = { base: "", clave: "", ...leerAjustes() };
+
+async function detectarBase() {
+  if (ajustes.base || !location.hostname) return;
+  let elegida = `${location.protocol}//${location.hostname}:3000`; // por defecto, la de Docker
+  for (const puerto of [8000, 3000]) {
+    const candidata = `${location.protocol}//${location.hostname}:${puerto}`;
+    try {
+      const r = await fetch(`${candidata}/api/health`, { signal: AbortSignal.timeout(1500) });
+      if (r.ok) { elegida = candidata; break; }
+    } catch {
+      /* no responde (o el CORS no la deja): se prueba la siguiente */
+    }
+  }
+  if (!ajustes.base) { // por si la escribió el usuario mientras tanto
+    ajustes.base = elegida;
+    $("base").value = elegida;
+  }
+}
 
 function pintarAvisoInicial() {
   $("aviso-inicial").hidden = Boolean(ajustes.clave);
@@ -160,3 +178,4 @@ const lista = $("sensores");
 SENSORES.forEach((s) => lista.appendChild(crearTarjeta(s)));
 iniciarAjustes();
 pintarAvisoInicial();
+detectarBase();

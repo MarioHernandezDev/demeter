@@ -28,7 +28,7 @@ sin dependencias). Solo habla con la API de Demeter por HTTP (`docs/integracion-
    ```
 
 3. **En el móvil**, conectado a la wifi del portátil (`docs/demo/ensayo-red.md`), abrir `http://10.42.0.1:8080`.
-   Aparecen los ajustes: la dirección del servidor (por defecto, la misma máquina en el puerto 3000) y la **clave de
+   Aparecen los ajustes: la dirección del servidor (la primera vez, la app prueba en la misma máquina el puerto 8000 y luego el 3000, y pone el que responda) y la **clave de
    ingesta**, que se pide a quien lleve el servidor. «Probar conexión» comprueba que llega y que el CORS está bien.
    Se guardan en el propio móvil; la clave nunca va en el código.
 
@@ -40,7 +40,8 @@ sin dependencias). Solo habla con la API de Demeter por HTTP (`docs/integracion-
 Es un error de red del navegador, y casi siempre es una de estas tres:
 
 1. **Puerto equivocado.** Con `reflex run` la API está en el **8000** (`http://localhost:8000`); con Docker, todo va por
-   el **3000**. La dirección por defecto de la app es la de Docker.
+   el **3000**. La app lo detecta la primera vez; si guardaste otra dirección, escríbela a mano.
+   Si cambias un archivo de la app y el navegador sigue enseñando lo viejo, recarga sin caché (Ctrl+Mayús+R).
 2. **El servidor no deja entrar a esta página (CORS).** La dirección desde la que abres la app tiene que estar en
    `DEMETER_CORS_ORIGINS` del servidor, **exacta** (con el puerto: `http://localhost:8080` no es lo mismo que
    `http://127.0.0.1:8080`). Hay que reiniciar Demeter después de cambiarlo. Para pruebas en local vale `*`.
