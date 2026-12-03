@@ -29,6 +29,8 @@ reflex run                         # interfaz en http://localhost:3000, API en h
 
   `reset_demo` **borra la base de datos** que apunte `DEMETER_DATABASE_URL` (por defecto `data/demeter.db`). Cierra
   `reflex run` antes.
+- **Una finca de demostración completa** (aguacate en Salobreña, con 3D, árboles, riego, sensores y 30 días de lecturas), para
+  usarla con la app del móvil: `python -m demeter.db.finca_demo` con Demeter en marcha. Ver [demo/finca-los-cerros.md](demo/finca-los-cerros.md).
 - Con Docker, todo en uno: `docker compose up --build` (web, API y simulador en <http://localhost:3000>).
 
 ## 2. Después de bajar cambios de `main`
