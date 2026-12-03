@@ -256,6 +256,7 @@ export function Gemelo3D({
         setSel(-1);
         setEstado("listo");
         cb.current.onResumen?.({ bancales: e.bancales.length, desnivel_m: e.desnivel_m });
+        if (!panel) avisar(); // las cotas a mano ya guardadas: «Editar finca» las reenvía si rehace los bancales
       } catch (err) {
         if (ctl.signal.aborted) return;
         setEstado("error"); setError(String(err.message || err));
@@ -348,6 +349,13 @@ export function Gemelo3D({
     const grupo = new THREE.Group();
     grupo.name = "objetos";
     const listaArboles = [];
+    // caminos y muros a ras del relieve: un punto cada nodo de la rejilla, no una losa recta que se hunde en el monte
+    const aRas = (coords) => coords.flatMap(([lon, lat], i) => {
+      if (!i) return [aEscena(lon, lat)];
+      const [lo0, la0] = coords[i - 1], a = aEscena(lo0, la0), b = aEscena(lon, lat);
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / d.res));
+      return Array.from({ length: n }, (_, k) => (k + 1 === n ? b : aEscena(lo0 + ((lon - lo0) * (k + 1)) / n, la0 + ((lat - la0) * (k + 1)) / n)));
+    });
     for (const el of lista || []) {
       const g = el.geometry || {};
       try {
@@ -369,8 +377,11 @@ export function Gemelo3D({
           const pts = g.coordinates[0].slice(0, -1).map(([lon, lat]) => aEscena(lon, lat));
           grupo.add(modelos.zona(pts.map((p) => [p[0], p[2]]), Math.max(...pts.map((p) => p[1])) + 0.4, el.subtype));
         } else if (el.type === "path" && g.type === "LineString") {
-          const pts = g.coordinates.map(([lon, lat]) => aEscena(lon, lat));
+          const pts = aRas(g.coordinates);
           if (pts.length >= 2) grupo.add(modelos.camino(pts));
+        } else if (el.type === "wall" && g.type === "LineString") {
+          const pts = aRas(g.coordinates);
+          if (pts.length >= 2) grupo.add(modelos.muro(pts));
         } else if (el.type === "tank" && g.type === "Point") {
           // radio a escala de los litros (2,5 m de alto), entre 1,5 y 12 m
           const r = Math.min(12, Math.max(1.5, Math.sqrt((Number(el.capacity_l) || 20000) / 1000 / (Math.PI * 2.5))));

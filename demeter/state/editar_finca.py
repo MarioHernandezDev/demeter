@@ -18,13 +18,14 @@ import math
 
 import reflex as rx
 
-from demeter.api.geo import forma_medidas
+from demeter.api.gemelo_parcela import MARGEN_GRADOS
+from demeter.api.geo import EARTH_RADIUS_M, forma_medidas
 from demeter.services.catalogo_finca import ELEMENTOS
 from demeter.state import api
 from demeter.state.auth import AuthState
 from demeter.state.parcela_nueva import (
     ROLES_EDITORES, TIMEOUT_DETECCION_S, TIPOS_ELEMENTOS, TIPOS_ZONA, anadir_arboles, con_cultivo,
-    cuerpo_elementos, cuerpo_recomendar, cuerpo_zonas, cultivo_por_defecto, plan_sensores,
+    cuerpo_elementos, cuerpo_recomendar, cuerpo_terreno, cuerpo_zonas, cultivo_por_defecto, plan_sensores,
     sensores_como_elementos, sensores_recomendados, zonas_como_elementos,
 )
 from demeter.state.parcela_vista import nombre_tipo, num, tarjeta
@@ -39,19 +40,24 @@ ENGANCHE_M = 8.0  # una tubería que empieza (o acaba) a menos de esto de un dep
 CONECTADA_M = 3.0  # extremo a menos de esto de un depósito: conectada
 LITROS_DEPOSITO = 20_000.0  # tamaño de un depósito nuevo; se cambia al elegirlo
 MAX_HISTORIAL = 30
+TIPOS_FINCA = (*TIPOS_ELEMENTOS, "path")  # lo que guarda PUT …/elementos desde aquí (los muros van por /terreno)
+LINEAS = {"pipe", "path", "wall"}  # se trazan punto a punto
+INVERNADERO = {"ancho": 30.0, "largo": 20.0, "giro": 0.0, "altura": 4.0}  # uno nuevo; se cambia al elegirlo
+LIMITES_INVERNADERO = {"ancho": (2.0, 500.0), "largo": (2.0, 500.0), "giro": (-360.0, 360.0), "altura": (1.5, 15.0)}
+NOMBRE_INVERNADERO = {"multitunel": "multitúnel", "raspa": "raspa y amagado", "plano": "plano"}
 
-_M_LAT = 110_574.0  # metros por grado de latitud
+_M_GRADO = math.radians(1) * EARTH_RADIUS_M  # metros por grado (la esfera de geo.offset: medir y dibujar cuadran)
 
 
 def _metros(a: list[float], b: list[float]) -> float:
     k = math.cos(math.radians(a[1]))
-    return math.hypot((a[0] - b[0]) * 111_320 * k, (a[1] - b[1]) * _M_LAT)
+    return math.hypot((a[0] - b[0]) * _M_GRADO * k, (a[1] - b[1]) * _M_GRADO)
 
 
 def _a_tramo(p: list[float], a: list[float], b: list[float]) -> float:
     """Metros del punto ``p`` al tramo ``a``–``b`` (plano local alrededor de ``p``)."""
     k = math.cos(math.radians(p[1]))
-    xy = lambda q: ((q[0] - p[0]) * 111_320 * k, (q[1] - p[1]) * _M_LAT)  # noqa: E731
+    xy = lambda q: ((q[0] - p[0]) * _M_GRADO * k, (q[1] - p[1]) * _M_GRADO)  # noqa: E731
     (ax, ay), (bx, by) = xy(a), xy(b)
     dx, dy = bx - ax, by - ay
     t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy)))
@@ -81,11 +87,16 @@ def posicion(e: dict) -> list[float]:
 
 
 def fuera_del_borde(elementos: list[dict], boundary: dict) -> int:
-    """Cuántos elementos tienen algún punto fuera del contorno (tras cambiar el borde): la API no los guarda (422)."""
+    """Cuántos elementos (tras cambiar el borde) la API no guardaría (422): con la misma regla que ella, algún
+    punto fuera de la caja de la parcela con su margen (MARGEN_GRADOS). Los muros van por /terreno y no cuentan."""
     anillo = [p[:2] for p in ((boundary or {}).get("coordinates") or [[]])[0][:-1]]
     if len(anillo) < 3:
         return 0
-    return sum(1 for e in elementos if any(not _dentro(p, anillo) for p in _puntos(e)))
+    m = MARGEN_GRADOS
+    x0, x1 = min(p[0] for p in anillo) - m, max(p[0] for p in anillo) + m
+    y0, y1 = min(p[1] for p in anillo) - m, max(p[1] for p in anillo) + m
+    fuera = lambda p: not (x0 <= p[0] <= x1 and y0 <= p[1] <= y1)  # noqa: E731
+    return sum(1 for e in elementos if e.get("type") != "wall" and any(fuera(p) for p in _puntos(e)))
 
 
 def largo_m(e: dict) -> float:
@@ -106,7 +117,7 @@ def elemento_en(elementos: list[dict], lon: float, lat: float) -> int:
         pts = _puntos(e)
         if e.get("type") in ("tree", "sensor") and pts:
             d = _metros(pts[0], p)
-        elif e.get("type") in ("pipe", "path") and len(pts) >= 2:
+        elif e.get("type") in LINEAS and len(pts) >= 2:
             d = min(_a_tramo(p, a, b) for a, b in zip(pts, pts[1:]))
         else:
             continue
@@ -114,10 +125,11 @@ def elemento_en(elementos: list[dict], lon: float, lat: float) -> int:
             mejor, dist = i, d
     if mejor >= 0:
         return mejor
-    for i, e in enumerate(elementos):
-        g = e.get("geometry") or {}
-        if e.get("type") == "zone" and g.get("type") == "Polygon" and _dentro(p, g["coordinates"][0][:-1]):
-            return i
+    for tipo in ("greenhouse", "zone"):  # un invernadero suele ir dentro de una zona: primero él
+        for i, e in enumerate(elementos):
+            g = e.get("geometry") or {}
+            if e.get("type") == tipo and g.get("type") == "Polygon" and _dentro(p, g["coordinates"][0][:-1]):
+                return i
     return -1
 
 
@@ -155,6 +167,76 @@ def conexion(e: dict, elementos: list[dict]) -> str:
     return ""
 
 
+def medidas_de(e: dict) -> dict[str, float]:
+    """Ancho, largo y giro (grados, horario) de un invernadero rectangular de ``forma_medidas`` y su altura.
+    De uno con otra forma (o sin forma) salen las medidas por defecto."""
+    pts = _puntos(e)
+    altura = float(e.get("height_m") or INVERNADERO["altura"])
+    if len(pts) != 4:
+        return {**INVERNADERO, "altura": altura}
+    k = math.cos(math.radians(pts[0][1]))
+    este, norte = (pts[1][0] - pts[0][0]) * _M_GRADO * k, (pts[1][1] - pts[0][1]) * _M_GRADO
+    giro = round(math.degrees(math.atan2(-norte, este)), 1) + 0.0  # + 0.0: sin «-0»
+    return {"ancho": round(_metros(pts[0], pts[1]), 1), "largo": round(_metros(pts[1], pts[2]), 1), "giro": giro,
+            "altura": altura}
+
+
+def invernadero_con(e: dict, campo: str, valor: float) -> dict:
+    """El invernadero con una medida cambiada: rehace el rectángulo en el mismo centro (o cambia su altura)."""
+    m = {**medidas_de(e), campo: valor}
+    lon, lat = posicion(e)
+    poligono = forma_medidas(lat, lon, m["ancho"], m["largo"], m["giro"]).model_dump()
+    return {**e, "geometry": poligono, "height_m": m["altura"]}
+
+
+def muros_clave(elementos: list[dict]) -> str:
+    """Los muros tal cual (sitio y origen): si cambia, al guardar se rehacen los bancales (``PUT …/terreno``)."""
+    return repr([(e.get("subtype"), e["geometry"]["coordinates"]) for e in elementos if e.get("type") == "wall"])
+
+
+def _cruzan(a, b, c, d) -> bool:
+    """¿Se cortan los tramos a–b y c–d? (en grados: de sobra para saber si se cortan)."""
+    o = lambda p, q, r: (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])  # noqa: E731
+    return o(a, b, c) * o(a, b, d) < 0 and o(c, d, a) * o(c, d, b) < 0
+
+
+def pisa(e: dict, elementos: list[dict]) -> dict[str, int]:
+    """Árboles que pisa una construcción (dentro del invernadero o a menos de 1,5 m del camino o el muro) y
+    muros de bancal que cruza (un invernadero o un camino encima de un escalón)."""
+    pts = _puntos(e)
+    if e.get("type") == "greenhouse":
+        anillo = pts
+        lados = list(zip(pts, pts[1:] + pts[:1]))
+        bajo = lambda q: _dentro(q, anillo)  # noqa: E731
+    else:
+        lados = list(zip(pts, pts[1:]))
+        bajo = lambda q: any(_a_tramo(q, a, b) <= 1.5 for a, b in lados)  # noqa: E731
+    arboles = sum(1 for t in elementos if t.get("type") == "tree" and _puntos(t) and bajo(_puntos(t)[0]))
+    muros = 0
+    if e.get("type") != "wall":
+        for m in elementos:
+            if m.get("type") == "wall" and m is not e:
+                mp = _puntos(m)
+                if any(_cruzan(a, b, c, d) for a, b in lados for c, d in zip(mp, mp[1:])):
+                    muros += 1
+    return {"arboles": arboles, "muros": muros}
+
+
+def avisos_pisa(elementos: list[dict]) -> list[str]:
+    """Una frase por construcción que pisa árboles o cruza muros de bancal."""
+    nombres = {"greenhouse": "Un invernadero", "path": "Un camino", "wall": "Un muro"}
+    out = []
+    for e in elementos:
+        if e.get("type") not in nombres:
+            continue
+        p = pisa(e, elementos)
+        partes = ([f"pisa {p['arboles']} árbol" + ("es" if p["arboles"] != 1 else "")] if p["arboles"] else []) + (
+            [f"cruza {p['muros']} muro" + ("s" if p["muros"] != 1 else "") + " de bancal"] if p["muros"] else [])
+        if partes:
+            out.append(f"{nombres[e['type']]} {' y '.join(partes)}")
+    return out
+
+
 def nuevo(clave: str, lon: float, lat: float, cultivo_finca: str, elementos: list[dict] = ()) -> dict | None:
     """El elemento de una tarjeta del catálogo puesto en ``[lon, lat]`` (``None`` si la clave no existe o es
     una línea, que se traza con :meth:`EditarFincaState.suelo`)."""
@@ -164,6 +246,10 @@ def nuevo(clave: str, lon: float, lat: float, cultivo_finca: str, elementos: lis
     punto = {"type": "Point", "coordinates": [lon, lat]}
     if tipo == "tree":
         return {"type": "tree", "subtype": sub, "height_m": None, "geometry": punto}
+    if tipo == "greenhouse":
+        m = INVERNADERO
+        poligono = forma_medidas(lat, lon, m["ancho"], m["largo"], m["giro"]).model_dump()
+        return {"type": "greenhouse", "subtype": sub, "height_m": m["altura"], "geometry": poligono}
     if tipo == "sensor":
         return {"type": "sensor", "subtype": sub, "id": None, "height_m": None, "geometry": punto}  # sin código hasta Guardar
     if tipo == "tank":
@@ -182,6 +268,13 @@ def deposito_como_elemento(t: dict) -> dict | None:
         return None
     return {"type": "tank", "id": t["id"], "name": t.get("name") or "Depósito", "capacity_l": float(t["capacity_l"]),
             "geometry": {"type": "Point", "coordinates": [t["longitude"], t["latitude"]]}}
+
+
+def muros_como_elementos(gemelo: dict) -> list[dict]:
+    """Los muros del gemelo guardado (``GET …/gemelo``) como elementos del editor (``subtype`` = su origen)."""
+    return [{"type": "wall", "subtype": m.get("origen") or "manual", "height_m": m.get("altura_m"),
+             "geometry": {"type": "LineString", "coordinates": m["coordinates"]}}
+            for m in gemelo.get("muros") or [] if len(m.get("coordinates") or []) >= 2]
 
 
 def plan_depositos(elementos: list[dict], guardados: dict[str, dict]) -> dict:
@@ -274,6 +367,8 @@ class EditarFincaState(rx.State):
     recien: list[str] = []  # códigos creados en el último Guardar: la tarjeta de cómo conectarlos
     boundary: dict = {}
     recomendando: bool = False
+    muros_antes: str = ""  # muros_clave de lo cargado: si cambia, Guardar rehace los bancales
+    alturas: list[dict] = []  # cotas de bancal puestas a mano (las cuenta el 3D): no se pierden al rehacerlos
     cajon: bool = False  # móvil: el catálogo abierto (cajón inferior alto)
     tarjeta: str = ""  # la del catálogo elegida: tocar el terreno pone una
     elegido: int = -1  # el elemento elegido en el 3D
@@ -299,7 +394,7 @@ class EditarFincaState(rx.State):
 
     @rx.var
     def es_linea(self) -> bool:
-        return self.tarjeta.startswith("pipe:")
+        return self.tarjeta.partition(":")[0] in LINEAS
 
     @rx.var
     def marca(self) -> list[float]:
@@ -326,6 +421,12 @@ class EditarFincaState(rx.State):
             que = "Tubería principal" if e.get("subtype") == "principal" else "Manguera lateral"
             con = conexion(e, self.elementos)
             return f"{que} · {round(largo_m(e))} m · " + (f"conectada a {con}" if con else "sin conectar a un depósito")
+        if tipo == "greenhouse":
+            m = medidas_de(e)
+            nombre = NOMBRE_INVERNADERO.get(e.get("subtype") or "", e.get("subtype") or "")
+            return f"Invernadero {nombre} · {round(m['ancho'] * m['largo']):,} m² · {m['altura']:g} m de alto".replace(",", ".")
+        if tipo in ("path", "wall"):
+            return f"{'Camino' if tipo == 'path' else 'Muro'} · {round(largo_m(e))} m"
         if tipo == "sensor":
             v = self.vivos.get(e.get("id") or "")
             estado = f" · {v['etiqueta']} ({v['valor']})" if v else ""
@@ -382,6 +483,18 @@ class EditarFincaState(rx.State):
         return f"/dashboard?parcela={self.pid}" + (f"&sensor={self.elegido_codigo}" if self.elegido_codigo else "")
 
     @rx.var
+    def medidas(self) -> dict[str, str]:
+        """Medidas del invernadero elegido, para sus casillas."""
+        e = self._el()
+        if e.get("type") != "greenhouse":
+            return {}
+        return {k: f"{v:g}" for k, v in medidas_de(e).items()} | {"tipo": str(e.get("subtype") or "multitunel")}
+
+    @rx.var
+    def avisos(self) -> list[str]:
+        return avisos_pisa(self.elementos)
+
+    @rx.var
     def fuera(self) -> int:
         return fuera_del_borde(self.elementos, self.boundary)
 
@@ -410,8 +523,10 @@ class EditarFincaState(rx.State):
         if self.moviendo:
             return "Toca en el 3D dónde quieres llevarlo"
         if self.es_linea:
-            return ("Toca donde sigue la línea; «Terminar línea» la cierra" if self.trazando >= 0 or self.primer_punto
-                    else "Toca donde empieza (cerca de un depósito se engancha a él)")
+            if self.trazando >= 0 or self.primer_punto:
+                return "Toca donde sigue la línea; «Terminar línea» la cierra"
+            return ("Toca donde empieza (cerca de un depósito se engancha a él)" if self.tarjeta.startswith("pipe:")
+                    else "Toca donde empieza y sigue tocando cada quiebro")
         if self.tarjeta:
             return f"Toca el terreno para poner: {CATALOGO[self.tarjeta][0]}"
         return "Elige algo del catálogo o toca lo que ya hay para moverlo o borrarlo"
@@ -427,10 +542,12 @@ class EditarFincaState(rx.State):
             return rx.redirect("/parcelas")
         self.reset()
         self.pid = int(pid)
-        p, elems, zon, agua, sens, dash = await api.get_many(
-            auth.token, (f"/api/parcels/{self.pid}", None), (f"/api/parcels/{self.pid}/elementos", None),
+        p, elems, zon, agua, sens, dash, gem = await api.get_many(
+            auth.token, (f"/api/parcels/{self.pid}", None),
+            (f"/api/parcels/{self.pid}/elementos", {"tipos": ",".join(TIPOS_FINCA)}),
             (f"/api/parcels/{self.pid}/zonas", None), (f"/api/parcels/{self.pid}/water", None),
             (f"/api/parcels/{self.pid}/sensors", None), ("/api/dashboard", {"parcel_id": self.pid}),
+            (f"/api/parcels/{self.pid}/gemelo", None),
         )
         if isinstance(p, api.ApiError):
             return AuthState.sesion_caducada if p.caducada else rx.redirect("/parcelas")
@@ -447,7 +564,9 @@ class EditarFincaState(rx.State):
         tanques = [t for t in (agua.get("tanks") or [] if isinstance(agua, dict) else []) if deposito_como_elemento(t)]
         self.depositos_guardados = {str(t["id"]): _foto(t) for t in tanques}
         self.elementos = (zonas_como_elementos(zonas) + (elems if isinstance(elems, list) else [])
-                          + [deposito_como_elemento(t) for t in tanques] + sensores)
+                          + [deposito_como_elemento(t) for t in tanques] + sensores
+                          + muros_como_elementos(gem if isinstance(gem, dict) else {}))
+        self.muros_antes = muros_clave(self.elementos)
         return None
 
     # ---------------------------------------------------------------- cambios (con «Deshacer»)
@@ -496,7 +615,8 @@ class EditarFincaState(rx.State):
             self.moviendo = False
             return None
         if self.es_linea:
-            p = enganchar([lon, lat], self.elementos)
+            tipo, _, sub = self.tarjeta.partition(":")
+            p = enganchar([lon, lat], self.elementos) if tipo == "pipe" else [lon, lat]
             if 0 <= self.trazando < len(self.elementos):
                 e = self.elementos[self.trazando]
                 linea = {**e, "geometry": {"type": "LineString", "coordinates": [*e["geometry"]["coordinates"], p]}}
@@ -504,8 +624,7 @@ class EditarFincaState(rx.State):
             elif not self.primer_punto:
                 self.primer_punto = p
             elif _metros(self.primer_punto, p) >= 0.5:
-                sub = self.tarjeta.split(":", 1)[1]
-                linea = {"type": "pipe", "subtype": sub, "height_m": None,
+                linea = {"type": tipo, "subtype": sub or ("manual" if tipo == "wall" else None), "height_m": None,
                          "geometry": {"type": "LineString", "coordinates": [self.primer_punto, p]}}
                 self._cambiar([*self.elementos, linea])
                 self.trazando, self.primer_punto = len(self.elementos) - 1, []
@@ -541,6 +660,30 @@ class EditarFincaState(rx.State):
             return
         if self.elegido_tipo == "tank" and 0 < litros <= 100_000_000:
             self._cambiar([{**e, "capacity_l": litros} if i == self.elegido else e for i, e in enumerate(self.elementos)])
+
+    @rx.event
+    def poner_invernadero(self, campo: str, valor: str):
+        """Ancho, largo, giro o altura del invernadero elegido (casillas, al salir de ellas)."""
+        if self.elegido_tipo != "greenhouse" or campo not in LIMITES_INVERNADERO:
+            return
+        try:
+            v = float(str(valor).replace(",", ".").strip())
+        except ValueError:
+            return
+        lo, hi = LIMITES_INVERNADERO[campo]
+        if not lo <= v <= hi or abs(v - medidas_de(self._el())[campo]) < 1e-6:
+            return
+        self._cambiar([invernadero_con(e, campo, v) if i == self.elegido else e for i, e in enumerate(self.elementos)])
+
+    @rx.event
+    def tipo_invernadero(self, tipo: str):
+        if self.elegido_tipo == "greenhouse" and tipo in NOMBRE_INVERNADERO and tipo != self._el().get("subtype"):
+            self._cambiar([{**e, "subtype": tipo} if i == self.elegido else e for i, e in enumerate(self.elementos)])
+
+    @rx.event
+    def poner_alturas(self, datos: dict):
+        """El 3D cuenta las cotas de bancal puestas a mano: se mandan otra vez si hay que rehacer los bancales."""
+        self.alturas = list((datos or {}).get("alturas") or [])
 
     @rx.event
     def mover(self):
@@ -626,7 +769,8 @@ class EditarFincaState(rx.State):
     # ---------------------------------------------------------------- guardar
     @rx.event
     async def guardar(self):
-        """Elementos, zonas, sensores y depósitos, en ese orden. Se para en el primer fallo y dice qué quedó guardado."""
+        """Muros (si cambiaron), elementos, zonas, sensores y depósitos, en ese orden. Se para en el primer fallo y
+        dice qué quedó guardado."""
         if self.guardando:
             return
         self.guardando, self.fallo = True, ""
@@ -634,20 +778,29 @@ class EditarFincaState(rx.State):
         yield
         token = (await self.get_state(AuthState)).token
         hechos: list[str] = []
-        pasos = ("los árboles y las tuberías", "las zonas", "los sensores", "los depósitos")
+        muros = muros_clave(self.elementos) != self.muros_antes
+        pasos = (("los muros y los bancales",) if muros else ()) + (
+            "los árboles, las tuberías y las construcciones", "las zonas", "los sensores", "los depósitos")
         try:
-            await api.send("PUT", f"/api/parcels/{self.pid}/elementos?tipos={','.join(TIPOS_ELEMENTOS)}", token,
-                           cuerpo_elementos(self.elementos), timeout=TIMEOUT_DETECCION_S)
-            hechos.append(pasos[0])
+            if muros:  # los bancales salen de los muros: se rehacen con el relieve (tarda la primera vez)
+                lista = [{"coordinates": e["geometry"]["coordinates"], "origen": e.get("subtype")}
+                         for e in self.elementos if e.get("type") == "wall"]
+                await api.send("PUT", f"/api/parcels/{self.pid}/terreno", token, cuerpo_terreno(lista, self.alturas),
+                               timeout=TIMEOUT_DETECCION_S)
+                self.muros_antes = muros_clave(self.elementos)
+                hechos.append(pasos[0])
+            await api.send("PUT", f"/api/parcels/{self.pid}/elementos?tipos={','.join(TIPOS_FINCA)}", token,
+                           cuerpo_elementos(self.elementos, TIPOS_FINCA), timeout=TIMEOUT_DETECCION_S)
+            hechos.append(pasos[len(hechos)])
             r = await api.send("PUT", f"/api/parcels/{self.pid}/zonas", token,
                                cuerpo_zonas(self.elementos, self.zonas_guardadas, self.cultivo))
             zonas = r or []
             self.zonas_guardadas = {str(z["id"]): {"name": z["name"], "crop": z.get("crop")} for z in zonas}
             # las zonas vuelven con su id: se cambian las del editor por las guardadas
             self.elementos = zonas_como_elementos(zonas) + [e for e in self.elementos if e.get("type") != "zone"]
-            hechos.append(pasos[1])
+            hechos.append(pasos[len(hechos)])
             await self._guardar_sensores(token)
-            hechos.append(pasos[2])
+            hechos.append(pasos[len(hechos)])
             await self._guardar_depositos(token)
         except api.ApiError as exc:
             self.guardando = False

@@ -26,6 +26,7 @@ export const PALETA = {
   sensor: { humedad_suelo: 0x3d86a8, temperatura: 0xd2a033, humedad_ambiente: 0x7fb6c9, luminosidad: 0xf2b134, nivel_deposito: 0x2f6f91, defecto: 0x8a9499 },
   poste: 0x56626a,
   camino: 0xc9b48e,
+  muro: 0xdbd1bd, // como el dibujito del catálogo
   zona: { arboles: 0x6fcf5a, cultivo: 0xe0b84a, invernadero: 0xbcd7e6, defecto: 0xe0b84a }, // como TIPOS_ZONA
 };
 
@@ -152,6 +153,23 @@ export function camino(puntos, ancho = 2.5) {
     losa.position.set((x1 + x2) / 2, (y1 + y2) / 2 + 0.04, (z1 + z2) / 2);
     losa.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
     grupo.add(losa);
+  }
+  return grupo;
+}
+
+/** Muro: tapia baja de piedra a lo largo de los puntos [[x, y, z], ...] (en el editor marca dónde va el escalón). */
+export function muro(puntos, alto = 0.6, grueso = 0.35) {
+  const grupo = new THREE.Group();
+  grupo.name = "muro";
+  const m = mat(PALETA.muro);
+  for (let i = 1; i < puntos.length; i++) {
+    const [x1, y1, z1] = puntos[i - 1], [x2, y2, z2] = puntos[i];
+    const largo = Math.hypot(x2 - x1, z2 - z1);
+    if (largo < 0.01) continue;
+    const tramo = new THREE.Mesh(new THREE.BoxGeometry(largo + grueso, alto, grueso), m);
+    tramo.position.set((x1 + x2) / 2, Math.max(y1, y2) + alto / 2, (z1 + z2) / 2);
+    tramo.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    grupo.add(tramo);
   }
   return grupo;
 }

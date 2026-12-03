@@ -90,3 +90,10 @@ def test_permisos(parcela):
     assert client.get("/api/parcels/9999/elementos", headers=auth()).status_code == 404
     assert client.patch(f"/api/parcels/{parcela}", json={"is_active": False}, headers=auth("admin")).status_code == 200
     assert poner(parcela, [arbol()], "tree", role="admin").status_code == 409
+
+
+def test_los_caminos_se_guardan_como_linea(parcela):
+    camino = {"type": "path", "geometry": {"type": "LineString", "coordinates": [offset(LAT, LON, -30, 5), offset(LAT, LON, 30, 5)]}}
+    assert poner(parcela, [camino], "path").status_code == 200
+    assert [e["type"] for e in client.get(f"/api/parcels/{parcela}/elementos", headers=auth()).json()] == ["path"]
+    assert poner(parcela, [{**camino, "geometry": {"type": "Point", "coordinates": [LON, LAT]}}], "path").status_code == 422

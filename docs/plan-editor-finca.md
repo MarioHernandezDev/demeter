@@ -5,8 +5,8 @@
 
 > **Estado (diciembre de 2026).** Este plan se repartió en la hoja de ruta «Editor de fincas» (#139–#147):
 > fases 1–7 hechas (asistente por datos, modo manual, pantalla «Editar finca» con catálogo, riego y depósitos,
-> sensores conectados, tutorial y pulido) y «Cambiar el borde» de una parcela ya creada. Queda la fase 3b
-> (#147: invernaderos, muros y caminos en «Editar finca») y, de la fase 11 de abajo, eliminar parcelas.
+> sensores conectados, tutorial y pulido), la 3b (#147: invernaderos, muros y caminos en «Editar finca»)
+> y «Cambiar el borde» de una parcela ya creada. Queda, de la fase 11 de abajo, eliminar parcelas.
 
 **Lista pedida**
 
@@ -169,7 +169,11 @@ Commits:
 2. `feat(gemelo): detectar árboles en la ortofoto (copas) y API /api/gemelo/arboles`
 3. `test(gemelo): detección de copas con ortofoto sintética y relleno de todos los bancales`
 
-### Fase 8 · Invernaderos
+### Fase 8 · Invernaderos ✅ (#147, con muros y caminos)
+- Hecho en «Editar finca»: el invernadero se pone tocando (rectángulo de 30 × 20 m) y, elegido, se cambian
+  su tipo, ancho, largo, giro y altura. Caminos y muros se trazan punto a punto como las tuberías; los
+  caminos van con `PUT …/elementos` (tipo `path`) y los muros con `PUT …/terreno` (solo si cambiaron:
+  rehacen los bancales). Se avisa si una construcción pisa árboles o cruza un muro de bancal.
 - Dibujar el polígono (como el contorno) o un **rectángulo con giro** (lo más habitual), tipo y altura.
 - No pueden salirse de la parcela; aviso si pisan un bancal o árboles.
 - 3D: extrusión translúcida con cubierta según el tipo.

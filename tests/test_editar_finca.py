@@ -229,7 +229,69 @@ def test_avisa_de_lo_que_queda_fuera_del_borde():
     from demeter.state.editar_finca import fuera_del_borde
 
     borde = forma_medidas(LAT, LON, 40, 40).model_dump()
-    dentro, fuera = _arbol(0, 0), _arbol(30, 0)
-    tubo = {"type": "pipe", "geometry": {"type": "LineString", "coordinates": [offset(LAT, LON, 0, 0), offset(LAT, LON, 25, 0)]}}
-    assert fuera_del_borde([dentro, fuera, tubo], borde) == 2  # el árbol y la tubería que sale
+    dentro, en_linde, fuera = _arbol(0, 0), _arbol(30, 0), _arbol(60, 0)  # la API deja ~20 m de margen
+    tubo = {"type": "pipe", "geometry": {"type": "LineString", "coordinates": [offset(LAT, LON, 0, 0), offset(LAT, LON, 70, 0)]}}
+    muro = {"type": "wall", "geometry": {"type": "LineString", "coordinates": [offset(LAT, LON, 0, 0), offset(LAT, LON, 90, 0)]}}
+    assert fuera_del_borde([dentro, en_linde, fuera, tubo, muro], borde) == 2  # el árbol y la tubería; el muro no cuenta
     assert fuera_del_borde([fuera], {}) == 0  # sin borde no se avisa
+
+
+# ---------------------------------------------------------------- construcciones (fase 3b)
+from demeter.state.editar_finca import (  # noqa: E402
+    avisos_pisa, invernadero_con, medidas_de, muros_clave, muros_como_elementos, pisa,
+)
+from demeter.state.parcela_nueva import cuerpo_elementos  # noqa: E402
+
+
+def test_un_invernadero_se_pone_se_elige_y_cambia_de_medidas(ed):
+    E = EditarFincaState
+    E.elegir_tarjeta.fn(ed, "greenhouse:raspa")
+    _tocar(ed, 0, 0)
+    inv = ed.elementos[0]
+    assert inv["type"] == "greenhouse" and inv["subtype"] == "raspa" and inv["height_m"] == 4
+    assert medidas_de(inv) == pytest.approx({"ancho": 30, "largo": 20, "giro": 0, "altura": 4}, abs=0.2)
+    E.soltar.fn(ed)
+    _tocar(ed, 5, 5)  # dentro del invernadero: lo elige
+    assert ed.elegido_tipo == "greenhouse" and ed.medidas["tipo"] == "raspa" and "600 m²" in ed.elegido_txt
+    E.poner_invernadero.fn(ed, "giro", "30")
+    E.poner_invernadero.fn(ed, "altura", "5,5")
+    E.poner_invernadero.fn(ed, "ancho", "9000")  # fuera de límites: no se toca
+    m = medidas_de(ed.elementos[0])
+    assert m["giro"] == pytest.approx(30, abs=0.2) and m["ancho"] == pytest.approx(30, abs=0.2) and m["altura"] == 5.5
+    assert polygon_area_m2(s.Polygon(**ed.elementos[0]["geometry"])) == pytest.approx(600, rel=1e-2)
+    E.tipo_invernadero.fn(ed, "plano")
+    assert ed.elementos[0]["subtype"] == "plano"
+    E.deshacer.fn(ed)
+    assert ed.elementos[0]["subtype"] == "raspa"
+    s.ElementCreate(**cuerpo_elementos(ed.elementos, ("greenhouse",))["elementos"][0])  # vale para la API
+
+
+def test_camino_y_muro_se_trazan_y_el_muro_cambia_los_bancales(ed):
+    E = EditarFincaState
+    ed.elementos = muros_como_elementos({"muros": [{"coordinates": [offset(LAT, LON, -20, 10), offset(LAT, LON, 20, 10)],
+                                                     "origen": "auto", "altura_m": 1.2}]})
+    ed.muros_antes = muros_clave(ed.elementos)
+    E.elegir_tarjeta.fn(ed, "path")
+    _tocar(ed, 0, 0)
+    _tocar(ed, 0, 30)  # cruza el muro
+    E.terminar_linea.fn(ed)
+    camino = ed.elementos[1]
+    assert camino["type"] == "path" and camino["subtype"] is None and len(camino["geometry"]["coordinates"]) == 2
+    assert muros_clave(ed.elementos) == ed.muros_antes  # un camino no rehace los bancales
+    assert ed.avisos == ["Un camino cruza 1 muro de bancal"]
+    E.elegir_tarjeta.fn(ed, "wall")
+    _tocar(ed, -20, -10)
+    _tocar(ed, 20, -10)
+    assert ed.elementos[2]["type"] == "wall" and ed.elementos[2]["subtype"] == "manual"
+    assert muros_clave(ed.elementos) != ed.muros_antes  # Guardar llamará a PUT /terreno
+    assert "path" in cuerpo_elementos(ed.elementos, ("tree", "greenhouse", "pipe", "path"))["elementos"][0]["type"]
+    assert all(e["type"] != "wall" for e in cuerpo_elementos(ed.elementos, ("tree", "greenhouse", "pipe", "path"))["elementos"])
+
+
+def test_aviso_si_una_construccion_pisa_arboles():
+    inv = nuevo("greenhouse:multitunel", LON, LAT, "")
+    arboles = [_arbol(0, 0), _arbol(5, 5), _arbol(40, 0)]
+    assert pisa(inv, [inv, *arboles]) == {"arboles": 2, "muros": 0}
+    assert avisos_pisa([inv, *arboles]) == ["Un invernadero pisa 2 árboles"]
+    assert avisos_pisa(arboles) == []
+    assert invernadero_con(inv, "altura", 6)["height_m"] == 6

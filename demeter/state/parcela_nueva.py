@@ -113,13 +113,13 @@ def cuerpo_terreno(muros: list[dict], alturas: list[dict]) -> dict:
     }
 
 
-def cuerpo_elementos(elementos: list[dict]) -> dict:
+def cuerpo_elementos(elementos: list[dict], tipos: tuple[str, ...] = TIPOS_ELEMENTOS) -> dict:
     """Cuerpo de ``PUT /api/parcels/{id}/elementos``: solo los tipos editables y sus campos."""
     return {
         "elementos": [
             {"type": e["type"], "subtype": e.get("subtype"), "height_m": e.get("height_m"), "geometry": e["geometry"]}
             for e in elementos
-            if e.get("type") in TIPOS_ELEMENTOS and isinstance(e.get("geometry"), dict)
+            if e.get("type") in tipos and isinstance(e.get("geometry"), dict)
         ]
     }
 

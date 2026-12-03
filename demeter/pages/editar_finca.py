@@ -53,6 +53,33 @@ def _grupo(nombre: str) -> rx.Component:
     )
 
 
+def _medida_inv(campo: str, rotulo: str, unidad: str) -> rx.Component:
+    return rx.el.label(
+        rx.el.span(rotulo),
+        rx.el.input(default_value=S.medidas[campo], key=S.elegido.to_string() + campo + S.medidas[campo],
+                    on_blur=lambda v: S.poner_invernadero(campo, v), input_mode="decimal",
+                    aria_label=f"{rotulo} del invernadero"),
+        rx.el.small(unidad),
+        class_name="pn-medida",
+    )
+
+
+def _invernadero() -> rx.Component:
+    """Tipo y medidas del invernadero elegido: el rectángulo se rehace en el mismo sitio."""
+    return rx.fragment(
+        rx.el.select(
+            rx.el.option("Multitúnel", value="multitunel"), rx.el.option("Raspa y amagado", value="raspa"),
+            rx.el.option("Plano (parral)", value="plano"),
+            value=S.medidas["tipo"], on_change=S.tipo_invernadero, aria_label="Tipo de invernadero", class_name="ef-select",
+        ),
+        rx.el.div(
+            _medida_inv("ancho", "Ancho", "m"), _medida_inv("largo", "Largo", "m"),
+            _medida_inv("giro", "Giro", "°"), _medida_inv("altura", "Alto", "m"),
+            class_name="ef-medidas",
+        ),
+    )
+
+
 def _elegido() -> rx.Component:
     return rx.cond(
         S.elegido_txt != "",
@@ -66,6 +93,10 @@ def _elegido() -> rx.Component:
                 class_name="pn-medida",
             )),
             rx.cond(S.elegido_tipo == "sensor", _sensor()),
+            rx.cond(S.elegido_tipo == "greenhouse", _invernadero()),
+            rx.cond(S.elegido_tipo == "wall",
+                    rx.el.small("Al guardar se rehacen los bancales con los muros nuevos (tarda unos segundos).",
+                                class_name="pn-campo__ayuda")),
             rx.cond(S.riego_href != "", rx.el.a(
                 "Programar riego en esta zona", href=S.riego_href, class_name="pn-btn pn-btn--verde pn-btn--mini",
                 title="Abre el riego del panel con esta zona elegida",
@@ -226,6 +257,8 @@ def _panel() -> rx.Component:
                 S.fuera, " cosas quedan fuera del borde de la finca: muévelas dentro o bórralas antes de guardar.",
                 class_name="pn-error", role="alert",
             )),
+            rx.foreach(S.avisos, lambda t: rx.el.p(t, ": revisa si es lo que quieres.", class_name="pn-aviso ef-aviso",
+                                                   role="status")),
             _recien(),
             _elegido(),
             *[_grupo(c) for c in CATEGORIAS[:3]],
@@ -280,7 +313,7 @@ def editar_finca() -> rx.Component:
                     gemelo3d(
                         objetos=S.elementos, api=S.api_url, token=AuthState.token, parcela=S.pid, version=S.version3d,
                         on_suelo=S.suelo, colocar=(S.tarjeta != "") | S.moviendo, marca=S.marca,
-                        sensores=S.pines, sel=S.elegido_codigo, on_sensor=S.elegir_sensor,
+                        sensores=S.pines, sel=S.elegido_codigo, on_sensor=S.elegir_sensor, on_alturas=S.poner_alturas,
                         on_caducada=AuthState.sesion_caducada,
                     ),
                 ),
