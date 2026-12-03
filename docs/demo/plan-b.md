@@ -31,7 +31,7 @@ Si fallan los dos portátiles, se pone el vídeo y se narra encima con el mismo 
 1. Pantalla a 1920×1080, modo claro, barra del navegador oculta (pantalla completa).
 2. Grabar con OBS (o la grabación de pantalla del sistema) a 30 fps, **sin audio** (se narra en directo).
 3. Seguir el guion de [guion.md](guion.md) en versión corta: portada (20 s) → Parcelas y guía de
-   Demetreo (40 s) → panel y gemelo 3D (40 s) → riego programado (20 s) → Insights y chatbot (40 s)
+   Demetreo (40 s) → panel y gemelo 3D (40 s) → riego programado (20 s) → «Datos de la finca» y chatbot (40 s)
    → alerta en vivo (20 s).
 4. Guardarlo en el portátil **y** en un USB como `demeter-demo.mp4`, y probar que se abre sin internet.
 

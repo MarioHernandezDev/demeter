@@ -5,7 +5,7 @@ Hay dos maneras de sacar los datos de los sensores a una hoja de cálculo:
 | Desde | Qué baja | Para qué |
 |---|---|---|
 | **La web**: panel de la parcela → gráfica → «Exportar CSV ↓» | Las **medias por tramo** del rango que se ve (24 h, 7 d o 30 d) | Un resumen rápido de lo que enseña la gráfica |
-| **La web**: Insights → «Descargar lecturas» | **Todas las lecturas** de la parcela, una fila por lectura | Analizar los datos en Excel |
+| **La web**: panel de la parcela → «Datos de la finca» → «Descargar lecturas» (o «Para Excel») | **Todas las lecturas** de la parcela, una fila por lectura | Analizar los datos en Excel |
 | **La API**: `GET /api/sensors/{id}/export.csv` | **Todas las lecturas** de un sensor | Programas, scripts, análisis |
 | **La API**: `GET /api/parcels/{id}/export.csv` | Lo mismo, de **todos los sensores** de la parcela | Igual, de una vez |
 

@@ -10,7 +10,7 @@ modo claro (se ve mejor en proyector), sesión ya iniciada como `admin`.
 ## Antes de empezar (T−15 min)
 
 - [ ] `docker compose up` o `reflex run` arrancado **y el simulador en marcha** (`python -m simulator --rapido`).
-- [ ] Abiertas, en este orden, las pestañas: portada `/`, `/parcelas`, `/dashboard?parcela=1`, `/insights?parcela=1`, `/alertas`.
+- [ ] Abiertas, en este orden, las pestañas: portada `/`, `/parcelas`, `/dashboard?parcela=1`, `/alertas`.
 - [ ] Sesión iniciada como `admin` (contraseña de la demo) y comprobado que «En vivo» parpadea en Parcelas.
 - [ ] Volumen del portátil activado (Demetreo habla) y notificaciones del sistema desactivadas.
 - [ ] El vídeo de respaldo abierto en otra ventana (ver [plan-b.md](plan-b.md)).
@@ -24,8 +24,8 @@ modo claro (se ve mejor en proyector), sesión ya iniciada como `admin`.
 | 2:00 | `/parcelas` | «Demetreo, enséñame los avisos»: dejar que lea un paso en voz alta y pulsar «Hecho, siguiente» | «Demetreo recorre las fincas por urgencia y explica qué hacer, paso a paso.» |
 | 3:00 | Panel `/dashboard?parcela=1` | Gemelo 3D con los sensores flotando; elegir el de humedad del suelo; gráfica 24 h con la predicción | «Aquí está la finca en 3D. La línea discontinua es lo que creemos que va a pasar en las próximas 24 horas.» |
 | 4:00 | Panel, tarjeta de riego | Mover los minutos, ver litros y humedad estimada; «Programar riego» | «El consejo no es "riega": son litros, zonas y la hora más fresca, sin gastar más agua de la que hay.» |
-| 5:00 | `/insights?parcela=1` | Riego de hoy con su porqué; gráficas de 24 h; cobertura de sensores; Economía con el agua aparte | «Todo lo que Demeter calcula, en una pantalla: riego, predicción, dónde poner sensores y cuánto cuesta el agua.» |
-| 6:00 | Insights, abajo | «Pregúntale a Demetreo» → «¿Riego hoy?» → «¿Por qué?» → «Me ha saltado un aviso» → «La tierra está seca» | «Un asistente sin IA: un árbol de decisiones con los datos reales. Siempre responde algo útil y nunca se inventa nada.» |
+| 5:00 | Panel, «Datos de la finca» (bajo el gemelo) | Riel lateral: Riego (el porqué y las zonas) → Sensores (cobertura y 24 h) → Economía con el agua aparte | «Todo lo que Demeter calcula, en una pantalla: riego, predicción, dónde poner sensores y cuánto cuesta el agua.» |
+| 6:00 | Panel, botón de Demetreo (abajo a la derecha) | «Pregúntale a Demetreo» → «¿Riego hoy?» → «¿Por qué?» → «Me ha saltado un aviso» → «La tierra está seca» | «Un asistente sin IA: un árbol de decisiones con los datos reales. Siempre responde algo útil y nunca se inventa nada.» |
 | 7:00 | Simulador / alerta | Si el simulador ha provocado una alerta, Demetreo se asoma abajo con «¿Qué hago?»; si no, enseñar `/alertas` | «Cuando algo se sale de margen, lo sabes al momento, estés en la pantalla que estés.» |
 | 7:30 | `/docs` y GitHub | Enseñar la API documentada y la pestaña Actions en verde | «Todo es API abierta, probada con más de 1.700 tests en Linux y Windows en cada cambio.» |
 | 8:00 | — | Cierre | «Demeter: menos agua, menos sustos, decisiones con datos. Gracias.» |

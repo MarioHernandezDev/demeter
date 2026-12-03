@@ -404,8 +404,8 @@ def _cifra(f) -> rx.Component:
 def _riego(f) -> rx.Component:
     """Bloque destacado del riego: «Hoy: riega 1.200 L · bancal 3 · 10:35» o «No riegues: lluvia el jueves».
 
-    Solo sale con un consejo real de la API (regar o no regar); es una estimación, y lo dice. No hay enlace
-    «Ver riego →» porque la página de insights todavía no tiene ruta.
+    Solo sale con un consejo real de la API (regar o no regar); es una estimación, y lo dice. El detalle (factores
+    y horario por zonas) está en el panel, en «Datos de la finca».
     """
     return rx.cond(
         f["riego_tipo"].to(str) != "",

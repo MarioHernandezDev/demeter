@@ -67,9 +67,12 @@ La solución, sacada del vídeo de referencia (panel de cristal con riel lateral
 - Línea base de tests: 1902 pasan; `test_riego_programado.py::test_programar_y_cerrar_avisan_a_quien_escucha_la_parcela[bd]`
   ya fallaba en `main` antes de empezar (no lo toca este trabajo).
 
-## Fase 1 · Estado y textos fuera de «insights»
+## Fase 1 · Estado y textos fuera de «insights» (y la página fuera)
 
-Se renombra sin cambiar la lógica (los tests de textos siguen igual):
+Se renombra sin cambiar la lógica (los tests de textos siguen igual). En el mismo commit se borra
+`demeter/pages/insights.py`, su import en `pages/__init__.py`, el enlace «Insights» de la barra y su
+entrada en `PESTANA_DE` (`components/layout.py`): la página usaba campos que el estado ya no tiene y
+así ningún commit de la rama deja la app sin compilar.
 
 | Antes | Ahora |
 |---|---|
@@ -146,12 +149,11 @@ variables `--p-*` y su `@keyframes cm-entra`):
   el anterior).
 - Con `prefers-reduced-motion` no hace nada.
 
-## Fase 4 · Adiós a `/insights`
+## Fase 4 · Adiós a lo que quedaba de Insights
 
-- Fuera `demeter/pages/insights.py`, su import en `pages/__init__.py`, el enlace «Insights» de la
-  barra y su entrada en `PESTANA_DE` (`components/layout.py`).
-- `assets/app/insights.css`: las reglas del chat (`.dm-chat…`) pasan a `assets/app/chatbot.css`;
-  el resto se reescribe en `datos.css`. `components/tema.py` precarga `datos.css`.
+- (La página y su enlace ya salieron en la fase 1.)
+- `assets/app/insights.css` (hecho en la fase 2, con el bloque): las reglas del chat (`.dm-chat…`) pasan a `assets/app/chatbot.css`;
+  van **al principio** para que los ajustes del panel flotante las sigan pisando como antes; el resto se reescribe en `datos.css`. `components/tema.py` precarga `datos.css`.
 - Chatbot: los nodos con enlace a `/insights` apuntan a `/dashboard#datos` y sus textos dicen
   «en el panel, en Datos de la finca». `ruta_enlace` lleva cualquier `/dashboard…` a la finca del chat.
 - Docs que nombraban Insights: `chatbot.md`, `exportacion.md`, `diseno.md`, `demo/guion.md`,
