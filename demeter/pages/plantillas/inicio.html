@@ -98,11 +98,19 @@ requests.get("@API@/api/health").json()</code></pre>
 
   <section class="fin fin--faq" id="preguntas" aria-labelledby="faq-t">
     <div class="fin__in">
+      <div class="faq__list">
       <h2 id="faq-t" class="fin__title">Preguntas</h2>
-      <details><summary>¿Qué mide Demeter?</summary><p>Lo que miden los sensores de tu parcela, como la humedad del suelo y la temperatura. Guarda cada lectura y la muestra en el panel, con su histórico.</p></details>
-      <details><summary>¿Cómo me avisa?</summary><p>Cuando una lectura sale de su margen, genera una alerta que ves en la app y que también te llega por email.</p></details>
-      <details><summary>¿Y si un sensor deja de enviar datos?</summary><p>Demeter lo detecta y marca ese sensor como «sin señal», en lugar de enseñarte un valor viejo como si fuera de ahora.</p></details>
-      <details><summary>¿Es libre y gratuito?</summary><p>Es software libre bajo licencia GPL v3: puedes ver el código en GitHub, usarlo y adaptarlo.</p></details>
+      <details name="faq"><summary><span>¿Qué mide Demeter?</span></summary><p>Lo que miden los sensores de tu parcela, como la humedad del suelo y la temperatura. Guarda cada lectura y la muestra en el panel, con su histórico.</p></details>
+      <details name="faq"><summary><span>¿Cómo me avisa?</span></summary><p>Cuando una lectura sale de su margen, genera una alerta que ves en la app y que también te llega por email.</p></details>
+      <details name="faq"><summary><span>¿Y si un sensor deja de enviar datos?</span></summary><p>Demeter lo detecta y marca ese sensor como «sin señal», en lugar de enseñarte un valor viejo como si fuera de ahora.</p></details>
+      <details name="faq"><summary><span>¿Es libre y gratuito?</span></summary><p>Es software libre bajo licencia GPL v3: puedes ver el código en GitHub, usarlo y adaptarlo.</p></details>
+      <details name="faq"><summary><span>¿Puedo conectar mis propios sensores?</span></summary><p>Sí: cualquier placa o programa puede enviar lecturas a la API con una petición HTTP y una clave de ingesta. La guía está en el <a href="https://github.com/MarioHernandezDev/demeter/blob/main/docs/integracion-datos-externos.md" target="_blank" rel="noopener">repositorio</a>.</p></details>
+      <details name="faq"><summary><span>¿Necesito instalar algo?</span></summary><p>No: es una web y se abre en el navegador del móvil o del ordenador. Si quieres tenerla en tu propio servidor, se levanta con Docker.</p></details>
+      </div>
+      <a class="faq__demetreo" href="https://github.com/MarioHernandezDev/demeter" target="_blank" rel="noopener">
+        <span class="faq__globo">¿Más dudas? Pregúntanos en GitHub</span>
+        <img src="/login/img/demetreo-1.webp" alt="" width="280" height="330" loading="lazy">
+      </a>
     </div>
   </section>
 </main>

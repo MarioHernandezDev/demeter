@@ -144,6 +144,35 @@ html.is-fog .bar__cta { background: var(--ink); color: #fff; border-color: var(-
 .fin details:last-child { border-bottom: 1px solid rgba(18,24,26,.18); }
 .fin summary { cursor: pointer; padding: 14px 0; font-size: 18px; font-weight: 500; }
 .fin details p { margin: 0 0 14px; line-height: 1.55; color: #2b3438; max-width: 60ch; }
+/* Preguntas: lista numerada que se abre de una en una, con Demetreo a un lado */
+.fin--faq { interpolate-size: allow-keywords; }
+.fin--faq .fin__in { max-width: 1100px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px 56px; align-items: end; }
+.faq__list { display: grid; gap: 0; counter-reset: faq; }
+.faq__list .fin__title { margin-bottom: 18px; }
+.fin--faq summary { display: flex; align-items: center; gap: 16px; list-style: none; counter-increment: faq; }
+.fin--faq summary::-webkit-details-marker { display: none; }
+.fin--faq summary::before { content: counter(faq, decimal-leading-zero); font-family: "Geist Mono", ui-monospace, monospace; font-size: 13px; color: #4a5559; }
+.fin--faq summary span { flex: 1; transition: transform .2s var(--ease); }
+/* «+» de dos líneas: al abrir gira y la vertical se encoge hasta dejar «−» */
+.fin--faq summary::after { content: ""; flex: none; width: 14px; height: 14px; transition: transform .3s var(--ease), background-size .3s var(--ease);
+  background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat, linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat; }
+.fin--faq details[open] summary::after { transform: rotate(180deg); background-size: 100% 2px, 2px 0; }
+.fin--faq details::details-content { block-size: 0; overflow: hidden; transition: block-size .35s var(--ease), content-visibility .35s allow-discrete; }
+.fin--faq details[open]::details-content { block-size: auto; }
+.fin--faq details p a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .fin--faq summary:hover span { transform: translateX(4px); } }
+.faq__demetreo { display: grid; justify-items: center; gap: 10px; transition: transform .3s var(--ease); }
+.faq__demetreo img { width: min(100%, 240px); height: auto; }
+.faq__globo { padding: 10px 14px; border-radius: 14px; background: #fff; border: 1px solid rgba(18,24,26,.18); font-size: 15px; font-weight: 500; text-align: center; }
+@media (hover: hover) and (pointer: fine) { .faq__demetreo:hover { transform: translateY(-8px); } }
+@media (max-width: 760px) {
+  .fin--faq .fin__in { grid-template-columns: minmax(0, 1fr); }
+  .faq__demetreo { justify-self: center; } .faq__demetreo img { width: 130px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fin--faq summary span, .fin--faq summary::after, .fin--faq details::details-content, .faq__demetreo { transition: none; }
+  .fin--faq summary:hover span, .faq__demetreo:hover { transform: none; }
+}
 .fin a:focus-visible, .fin summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 6px; }
 
 /* ---------------------------------------------------------------- teléfono */

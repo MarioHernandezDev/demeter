@@ -114,6 +114,8 @@ html.dark .fin { background: #141a1c; color: var(--ink); }
 html.dark .fin--faq { background: #10161a; }
 html.dark .fin :is(.fin__kicker, .fin__text, details p) { color: var(--muted); }
 html.dark .api__cards li { background: rgba(255,255,255,.04); border-color: var(--hair); }
+html.dark .fin--faq summary::before { color: var(--muted); }
+html.dark .faq__globo { background: #1c2326; border-color: var(--hair); color: var(--ink); }
 html.dark .api__cards span { color: var(--muted); }
 html.dark .fin details, html.dark .fin details:last-child { border-color: var(--hair); }
 html.dark :is(.page, body.app .page) { background: linear-gradient(180deg, #1c2326 0, #151b1e 40vh, #11171a 90vh, var(--paper) 150vh); }

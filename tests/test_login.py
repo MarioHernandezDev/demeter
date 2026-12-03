@@ -153,3 +153,10 @@ def test_la_seccion_api_de_la_portada_tiene_pestanas_y_sustituye_la_base():
     assert (ASSETS / "proto" / "fin.js").is_file()
     inicio = (pagina.SVG_DEMETREO.parent.parent / "pages" / "inicio.py").read_text(encoding="utf-8")
     assert '"fin.js"' in inicio
+
+
+def test_las_preguntas_de_la_portada_se_abren_de_una_en_una():
+    from demeter.components import prototipo
+
+    portada = prototipo.plantilla("inicio")
+    assert portada.count('<details name="faq">') == 6 and "<details>" not in portada
