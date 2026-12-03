@@ -102,12 +102,13 @@ if (root && card) {
   let visible = false;
   const frame = (t) => {
     if (!visible || document.hidden) { raf = 0; return; }
-    raf = requestAnimationFrame(frame);
-    p += (target - p) * 0.2;
+    // Con reduce: sin lerp (salta al estado final) y un solo pintado; scroll/resize lo despiertan.
+    raf = reduced ? 0 : requestAnimationFrame(frame);
+    p = reduced ? target : p + (target - p) * 0.2;
     const ang = 0.55 + p * 1.9 + (reduced ? 0 : t * 0.00008);
     cam.position.set(Math.sin(ang) * 11, 5.2 - p * 1.4, Math.cos(ang) * 11);
     cam.lookAt(0, 0.5, -0.9);
-    blips.forEach((b, i) => b.scale.setScalar(1 + 0.35 * Math.sin(t * 0.004 + i * 1.7)));
+    blips.forEach((b, i) => b.scale.setScalar(reduced ? 1 : 1 + 0.35 * Math.sin(t * 0.004 + i * 1.7)));
     renderer.render(scene, cam);
     const sw = Math.round(W / 3), sh = Math.round(H / 3);
     ctxs.forEach((x, i) => (rows
@@ -122,6 +123,7 @@ if (root && card) {
   mq.addEventListener('change', resize);
   measure();
   const despertar = () => { if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame); };
+  if (reduced) { addEventListener('scroll', despertar, { passive: true }); addEventListener('resize', despertar); }
   const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; despertar(); });
   io.observe(root);
   document.addEventListener('visibilitychange', despertar);
@@ -171,6 +173,8 @@ if (root && card) {
     cancelAnimationFrame(raf);
     io.disconnect();
     document.removeEventListener('visibilitychange', despertar);
+    removeEventListener('scroll', despertar);
+    removeEventListener('resize', despertar);
     removeEventListener('scroll', measure);
     removeEventListener('resize', measure);
     removeEventListener('resize', resize);

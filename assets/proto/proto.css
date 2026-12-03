@@ -141,6 +141,10 @@ html.is-fog .bar__cta { background: var(--ink); color: #fff; border-color: var(-
 @media (prefers-reduced-motion: reduce) {
   .scroll-hint, .live i { animation: none; }
   .act2__cta:active { transform: none; }
+  /* el intro no hace zoom ni desenfoque ni desplazamiento ligados al scroll: solo fundidos de opacidad (foto → niebla → bancal) */
+  .scene { transform: translate(-50%, -50%); filter: none; }
+  .scene__word { transform: none; }
+  .act2 { transform: none; }
 }
 
 
@@ -262,4 +266,4 @@ html.in-cockpit .bar__cta { background: #0e2231; color: #fff; border-color: #0e2
   .ss__back p { max-width: none; }
   .ss__back h3 { font-size: clamp(22px, 6vw, 30px); }
 }
-@media (prefers-reduced-motion: reduce) { .ss { height: auto; } .ss__sticky { position: static; height: 100vh; } .ss__hint { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ss { height: auto; } .ss__panel { transform: none; } .ss__sticky { position: static; height: 100vh; } .ss__hint { display: none; } }
