@@ -187,7 +187,7 @@ html.dark .aj {
 .aj-err:empty { display: none; }
 
 .aj-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.aj-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 18px; border: 0; border-radius: var(--a-r2); font: 560 13.5px var(--f-ui); cursor: pointer; white-space: nowrap;
+.aj-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: var(--a-r2); font: 560 13.5px var(--f-ui); cursor: pointer; white-space: nowrap;
   transition: transform var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out), opacity var(--d2) var(--ease-out), box-shadow var(--d2) var(--ease-out); }
 .aj-btn::after { content: ""; position: absolute; inset: -2px 0; }
 .aj-btn:active { transform: scale(.96); }
@@ -257,4 +257,60 @@ html.dark .aj {
   .aj *, .aj *::before, .aj *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
   .aj-sk { animation: none; }
   .aj-ic__trazo { stroke-dashoffset: 0; }
+}
+
+
+/* ==========================================================================
+   9. Ayudas para que la pantalla se entienda a la primera (#172)
+   Secciones de Ajustes, «¿Cómo funciona?», filtro y búsqueda, recomendado, pista y barra de cambios pendientes.
+   ========================================================================== */
+.aj-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Secciones de Ajustes: pestañas, la actual marcada (aria-current) */
+.aj-secciones { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; width: fit-content; max-width: 100%; border-radius: 999px; background: var(--a-hundido); box-shadow: 0 0 0 1px var(--a-anillo); }
+.aj-sec { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 999px; color: var(--a-suave); font: 560 14px var(--f-ui); text-decoration: none;
+  transition: background-color var(--d2) var(--ease-out), color var(--d2) var(--ease-out); }
+.aj-sec[aria-current="page"] { background: var(--a-card); color: var(--a-tinta); box-shadow: var(--a-sh-1); }
+.aj-sec .aj-ic { width: 14px; height: 14px; opacity: .65; }
+
+/* «¿Cómo funciona?» */
+.aj-como { border-radius: var(--a-r2); background: var(--a-hundido); box-shadow: 0 0 0 1px var(--a-linea); max-width: 860px; }
+.aj-como summary { min-height: 44px; display: flex; align-items: center; padding: 0 18px; cursor: pointer; font-weight: 600; list-style: none; }
+.aj-como summary::-webkit-details-marker { display: none; }
+.aj-como summary::before { content: "+"; width: 20px; font-family: var(--f-mono); color: var(--a-suave); }
+.aj-como[open] summary::before { content: "−"; }
+.aj-pasos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 4px 18px 18px 38px; counter-reset: paso; list-style: none; }
+.aj-pasos li { display: grid; gap: 4px; font-size: 14px; line-height: 1.45; color: var(--a-suave); counter-increment: paso; }
+.aj-pasos li b { color: var(--a-tinta); font-size: 15px; }
+.aj-pasos li b::before { content: counter(paso) ". "; color: var(--a-acento); }
+
+/* Filtro y búsqueda */
+.aj-herr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.aj-filtros { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px; background: var(--a-hundido); box-shadow: 0 0 0 1px var(--a-anillo); }
+.aj-filtro { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--a-suave); font: 560 14px var(--f-ui); cursor: pointer; }
+.aj-filtro[aria-pressed="true"] { background: var(--a-card); color: var(--a-tinta); box-shadow: var(--a-sh-1); }
+.aj-filtro__n { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--a-hundido); display: inline-grid; place-items: center; font-size: 12px; }
+.aj-buscar { position: relative; display: flex; align-items: center; flex: 0 1 320px; min-width: 220px; }
+.aj-buscar .aj-ic { position: absolute; left: 14px; width: 16px; height: 16px; color: var(--a-suave); pointer-events: none; }
+.aj-buscar input { width: 100%; min-height: 44px; padding: 0 14px 0 40px; border-radius: 999px; border: 1px solid var(--a-linea); background: var(--a-card); color: var(--a-tinta); font: 15px var(--f-ui); }
+
+/* Recomendado y pista */
+.aj-btn--suave { background: var(--a-hundido); color: var(--a-tinta); }
+.aj-btn--suave:hover { background: var(--a-hover); }
+.aj-pista { flex-basis: 100%; font-size: 13px; color: var(--a-suave); }
+
+/* Barra de cambios sin guardar (fija abajo; en el móvil, por encima de las pestañas) */
+.aj-pend { position: sticky; bottom: 16px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px;
+  padding: 12px 12px 12px 20px; border-radius: var(--a-r3); background: var(--a-card); box-shadow: var(--a-sh-2); border: 1.5px solid var(--a-acento); }
+.aj-pend p { font-weight: 600; }
+.aj-pend__acc { display: flex; gap: 8px; }
+
+@media (max-width: 760px) {
+  .aj-secciones, .aj-filtros { width: 100%; border-radius: var(--a-r2); }
+  .aj-sec, .aj-filtro { flex: 1 1 auto; justify-content: center; border-radius: 12px; }
+  .aj-pasos { grid-template-columns: 1fr; padding-left: 18px; }
+  .aj-buscar { flex: 1 1 100%; min-width: 0; }
+  .aj-pend { bottom: 92px; }
+  .aj-pend__acc { width: 100%; }
+  .aj-pend__acc .aj-btn { flex: 1 1 0; }
 }

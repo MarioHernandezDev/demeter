@@ -125,3 +125,13 @@ if (!window.__ajMargenes) {
     poner(campoLado, texto(limitar(c, v), c.paso));
   });
 }
+
+// Aviso al salir con cambios sin guardar (#172): la barra de abajo lleva data-aj-pendientes mientras los hay.
+if (!window.__ajAvisoSalida) {
+  window.__ajAvisoSalida = true;
+  window.addEventListener('beforeunload', (e) => {
+    if (!document.querySelector('[data-aj-pendientes]')) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+}
