@@ -302,7 +302,7 @@ Commits:
 ### Fase 12 · Tutorial con Demetreo ✅ (#145, en «Editar finca»)
 - Hecho reutilizando la guía de Demetreo de `/parcelas`: el mismo bocadillo (`parc-guia`, de
   `parcelas.css`), la misma mascota (`window.demeterMascota`) y las mismas teclas (← → Esc). Seis pasos;
-  sale sola la primera vez en ese navegador (`rx.LocalStorage`) y se repite con «Guía». Sin voz ni foco
+  sale sola la primera vez en ese navegador (`rx.LocalStorage`) y se repite con el botón «?» (ayuda). Sin voz ni foco
   atenuado (la voz vive dentro de `parcelas.js`). Lo de abajo era la idea inicial.
 - Componente de **visita guiada**: el aguacate de `mascota.js` aparece en una esquina con un bocadillo y
   señala (foco con el resto atenuado) el elemento de cada paso: buscador, dibujar contorno, detectar o dibujar
