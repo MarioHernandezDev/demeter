@@ -424,6 +424,33 @@ class BatchResult(BaseModel):
     duplicates: int
 
 
+class IngestSensor(BaseModel):
+    """Un sensor al que se puede mandar lecturas. Solo lo que necesita quien emite."""
+
+    id: str  # el código al que se manda: «h004»
+    type: SensorType
+    unit: str
+    description: str = ""
+    threshold_low: Optional[float] = None
+    threshold_high: Optional[float] = None
+
+
+class IngestParcel(BaseModel):
+    """Una finca activa con sus sensores activos."""
+
+    id: int
+    name: str
+    location: str = ""
+    crop: Optional[str] = None
+    sensors: list[IngestSensor] = Field(default_factory=list)
+
+
+class IngestCatalog(BaseModel):
+    """Respuesta de ``GET /api/ingest/sensors``: a qué se puede mandar lecturas."""
+
+    parcels: list[IngestParcel] = Field(default_factory=list)
+
+
 class IngestResult(BaseModel):
     """Respuesta de la ingesta. ``duplicate`` es verdadero si esa lectura ya existía (se ignora)."""
 
