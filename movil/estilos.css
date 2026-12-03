@@ -67,5 +67,16 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--acento); ou
 .resultado[data-tipo="ok"] { color: var(--ok); }
 .resultado[data-tipo="repetida"] { color: var(--tenue); }
 .resultado[data-tipo="error"] { color: var(--alerta); }
+.auto { display: flex; align-items: center; gap: 12px; background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 16px; padding: 14px 16px; margin-bottom: 14px; }
+.auto-texto { flex: 1; min-width: 0; }
+.auto h2 { margin: 0; font-size: 1rem; }
+.auto .msg { margin: 4px 0 0; color: var(--tenue); font-size: .85rem; min-height: 0; }
+.auto .msg.ok { color: var(--ok); }
+.auto .msg.error { color: var(--alerta); }
+.interruptor { min-width: 104px; }
+.interruptor[aria-checked="true"] { background: var(--ok); color: #fff; }
+.enviar[hidden], .pausa[hidden] { display: none; }
+.pausa { width: 100%; background: var(--gris-fondo); color: var(--tinta); }
+.pausa[aria-pressed="true"] { background: var(--alerta-fondo); color: var(--alerta); }
 .pie { color: var(--tenue); font-size: .85rem; margin-top: 18px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

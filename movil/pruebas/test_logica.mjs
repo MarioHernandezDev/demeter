@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   SENSORES, ESPERA_MS, normalizarBase, urlIngesta, leerNumero, validarValor, estadoUmbral, peticion,
   puedeEnviar, detalle, describirRespuesta, formatear,
+  PASO_MAX, ONDA, RUIDO, limitar, acercar, fase, valorAutomatico,
 } from "../logica.js";
 
 const por = (codigo) => SENSORES.find((s) => s.codigo === codigo);
@@ -107,6 +108,60 @@ prueba("los números se enseñan con coma y un decimal", () => {
   assert.equal(formatear(23.45, "ºC"), "23,5 ºC");
   assert.equal(formatear(40), "40");
   assert.equal(formatear(-4.04, "ºC"), "-4 ºC");
+});
+
+prueba("modo automático: el valor se acerca al objetivo poco a poco y sin pasarse", () => {
+  assert.equal(acercar(22, 40, 4.8), 26.8);
+  assert.equal(acercar(38, 40, 4.8), 40); // si ya está cerca, llega
+  assert.equal(acercar(40, 22, 4.8), 35.2);
+  assert.equal(acercar(30, 30, 4.8), 30);
+  const t = por("t001"); // recorrido de -10 a 50: 60 · 0,08 = 4,8 por segundo
+  let v = 22;
+  let segundos = 0;
+  while (v !== 40) { v = valorAutomatico(t, v, 40, segundos, 0).suavizado; segundos += 1; assert.ok(segundos < 20); }
+  assert.equal(segundos, 4); // de 22 a 40 en 4 pasos de 4,8
+});
+
+prueba("modo automático: la onda y el ruido son pequeños y el valor nunca sale del rango físico", () => {
+  for (const s of SENSORES) {
+    const altura = (s.hasta - s.desde) * ONDA;
+    for (const segundos of [0, 7, 30, 61, 89]) {
+      for (const ruido of [-1, 0, 1]) {
+        const { suavizado, emitido } = valorAutomatico(s, s.normal, s.normal, segundos, ruido);
+        assert.equal(suavizado, s.normal);
+        assert.ok(Math.abs(emitido - s.normal) <= altura * (1 + RUIDO) + 0.05, `${s.codigo} ${segundos} ${ruido}`);
+        assert.ok(validarValor(s, emitido).ok, `${s.codigo} rango`);
+      }
+    }
+  }
+  const t = por("t001"); // en el extremo del rango se recorta
+  assert.ok(valorAutomatico(t, 100, 100, 10, 1).emitido <= 100);
+  assert.ok(valorAutomatico(t, -50, -50, 10, -1).emitido >= -50);
+  assert.equal(limitar(t, 130), 100);
+  assert.equal(limitar(t, -80), -50);
+});
+
+prueba("modo automático: un valor normal sigue siendo normal y uno de alerta sigue siendo alerta", () => {
+  for (const s of SENSORES) {
+    for (const segundos of [0, 20, 45, 70]) {
+      for (const ruido of [-1, 1]) {
+        assert.equal(estadoUmbral(s, valorAutomatico(s, s.normal, s.normal, segundos, ruido).emitido), "normal", `${s.codigo} normal`);
+        const e = estadoUmbral(s, valorAutomatico(s, s.alerta, s.alerta, segundos, ruido).emitido);
+        assert.equal(e, estadoUmbral(s, s.alerta), `${s.codigo} alerta`);
+      }
+    }
+  }
+});
+
+prueba("modo automático: el valor lleva un decimal, es determinista y cada sensor tiene su fase", () => {
+  const h = por("h001");
+  const a = valorAutomatico(h, 40, 40, 12, 0.3);
+  assert.deepEqual(a, valorAutomatico(h, 40, 40, 12, 0.3));
+  assert.equal(a.emitido, Math.round(a.emitido * 10) / 10);
+  assert.ok(PASO_MAX > 0 && PASO_MAX < 0.2);
+  const fases = new Set(SENSORES.map((s) => fase(s.codigo)));
+  assert.equal(fases.size, SENSORES.length);
+  for (const f of fases) assert.ok(f >= 0 && f < 6.29);
 });
 
 console.log(`${n} pruebas de la app del móvil correctas`);

@@ -109,3 +109,51 @@ export function formatear(valor, unidad = "") {
   const t = String(Math.round(valor * 10) / 10).replace(".", ",");
   return unidad ? `${t} ${unidad}` : t;
 }
+
+// ---------------------------------------------------------------- modo automático
+// El valor que se manda cada segundo sigue al del deslizador (el «objetivo») poco a poco, con una onda lenta y algo de
+// ruido encima: una curva creíble en las gráficas, y no saltos de 5 a 95. Todo es puro: el azar entra como parámetro.
+
+/** Lo que el valor puede acercarse al objetivo en un segundo, como fracción del recorrido del deslizador. */
+export const PASO_MAX = 0.08;
+/** Altura de la onda lenta, como fracción del recorrido. */
+export const ONDA = 0.015;
+/** Lo que dura una vuelta de la onda, en segundos. */
+export const PERIODO_S = 90;
+/** El ruido, como fracción de la altura de la onda. */
+export const RUIDO = 0.35;
+
+/** Un valor dentro del rango físico del sensor. */
+export function limitar(sensor, valor) {
+  return Math.min(sensor.max, Math.max(sensor.min, valor));
+}
+
+/** Da un paso desde `actual` hacia `objetivo` sin pasarse (como mucho `maxPaso`). */
+export function acercar(actual, objetivo, maxPaso) {
+  const d = objetivo - actual;
+  return Math.abs(d) <= maxPaso ? objetivo : actual + Math.sign(d) * maxPaso;
+}
+
+/** Un número distinto por sensor (entre 0 y 2π) para que las ondas de los sensores no vayan a la vez. */
+export function fase(codigo) {
+  let h = 0;
+  for (const c of String(codigo)) h = (h * 31 + c.charCodeAt(0)) % 628;
+  return h / 100;
+}
+
+/**
+ * El siguiente valor automático de un sensor.
+ * @param actual    el valor suavizado del segundo anterior (sin onda ni ruido)
+ * @param objetivo  el del deslizador
+ * @param segundos  lo que lleva activado el modo automático
+ * @param ruido     un número entre -1 y 1 (en la app, aleatorio)
+ * @returns `{suavizado, emitido}`: `suavizado` se guarda para el siguiente paso; `emitido` es lo que se manda.
+ */
+export function valorAutomatico(sensor, actual, objetivo, segundos, ruido) {
+  const recorrido = sensor.hasta - sensor.desde;
+  const suavizado = acercar(actual, objetivo, recorrido * PASO_MAX);
+  const altura = recorrido * ONDA;
+  const onda = altura * Math.sin((2 * Math.PI * segundos) / PERIODO_S + fase(sensor.codigo));
+  const bruto = suavizado + onda + ruido * altura * RUIDO;
+  return { suavizado, emitido: Math.round(limitar(sensor, bruto) * 10) / 10 };
+}

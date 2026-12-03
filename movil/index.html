@@ -38,6 +38,14 @@
 
     <p id="aviso-inicial" class="aviso" hidden>Falta la clave de ingesta. Abre los ajustes (⚙) y escríbela.</p>
 
+    <section class="auto" aria-labelledby="auto-titulo">
+      <div class="auto-texto">
+        <h2 id="auto-titulo">Modo automático</h2>
+        <p id="auto-estado" class="msg" role="status" aria-live="polite">Apagado. Manda una lectura por segundo a cada sensor, siguiendo el deslizador.</p>
+      </div>
+      <button type="button" id="auto" class="interruptor" role="switch" aria-checked="false">Activar</button>
+    </section>
+
     <ul id="sensores" class="sensores"></ul>
 
     <p class="pie">Una lectura por segundo como máximo en cada sensor. Si uno pasa 10 minutos sin enviar, el servidor
