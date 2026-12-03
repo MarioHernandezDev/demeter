@@ -1,14 +1,15 @@
-"""Estado de la página de Insights (``/insights?parcela=ID``, E7 issue #6 e idea #58).
+"""Estado de «Datos de la finca», el bloque del panel bajo el gemelo (``/dashboard?parcela=ID``, #122).
 
-Al abrirse pide a la API, a la vez, todo lo «inteligente» de una parcela:
+Antes era la página ``/insights`` (E7, issue #6 e idea #58). Al abrir el panel pide a la API, a la
+vez, todo lo «inteligente» de la parcela:
 
 - ``GET /api/parcels/{id}/irrigation``: el consejo de riego (E5).
 - ``GET /api/sensors/{id}/prediction`` de cada sensor activo: la gráfica de 24 h (E4).
 - ``GET /api/parcels/{id}/sensor-placement``: cuánto vigilan los sensores de suelo (idea #57).
 - ``GET /api/parcels/{id}/transactions``: ingresos y gastos (idea #58).
 
-Cada petición puede fallar por su lado (un sensor sin datos da 404): la página pinta lo que haya.
-Los textos los prepara ``insights_vista.py``. Además deja descargar todas las lecturas de la
+Cada petición puede fallar por su lado (un sensor sin datos da 404): el bloque pinta lo que haya.
+Los textos los prepara ``datos_finca_vista.py``. ``seccion`` es la que enseña el riel lateral. Además deja descargar todas las lecturas de la
 parcela (``GET /api/parcels/{id}/export.csv``, E6 issue #8) y apuntar ingresos y gastos (solo
 admin y técnico, igual que exige la API).
 """
@@ -21,23 +22,22 @@ from typing import Any
 import reflex as rx
 
 from demeter.state import api
-from demeter.state import insights_vista as vista
+from demeter.state import datos_finca_vista as vista
 from demeter.state.auth import AuthState
 from demeter.state.clima_panel import elegir_finca
 
 EDITORES = ("admin", "tecnico")
+SECCIONES = ("riego", "sensores", "economia")  # las del riel, en su orden
 
 
-class InsightsState(rx.State):
-    """Estado de ``/insights``."""
+class DatosFincaState(rx.State):
+    """Estado del bloque «Datos de la finca» del panel."""
 
     cargando: bool = True
     error: str = ""
     aviso: str = ""
     pid: int = 0
-    finca: str = ""
-    lugar: str = ""
-    parcelas: list[dict[str, str]] = []  # para el selector: {"id", "nombre"}
+    seccion: str = "riego"
 
     riego: dict[str, Any] = {}
     graficas: list[dict[str, Any]] = []
@@ -55,7 +55,7 @@ class InsightsState(rx.State):
 
     @rx.event
     async def cargar(self):
-        """``on_load``: la parcela de ``?parcela=`` (o la de siempre) y todo lo suyo."""
+        """``on_load`` de ``/dashboard``: la misma parcela que ``ParcelaState`` y todo lo suyo."""
         auth = await self.get_state(AuthState)
         if not auth.token:
             return  # require_login ya manda al login
@@ -71,9 +71,7 @@ class InsightsState(rx.State):
             self.cargando = False
             self.error = "Todavía no tienes ninguna parcela."
             return
-        self.parcelas = [{"id": str(p["id"]), "nombre": p.get("name", "")} for p in parcelas]
         self.pid = int(finca["id"])
-        self.finca, self.lugar = finca.get("name", ""), finca.get("location", "")
         self.puede_apuntar = auth.role in EDITORES
         sesion = await self._pedir_todo(auth.token)
         self.cargando = False
@@ -117,8 +115,9 @@ class InsightsState(rx.State):
     # ------------------------------------------------------------------ interacción
 
     @rx.event
-    def cambiar_parcela(self, pid: str):
-        return rx.redirect(f"/insights?parcela={pid}")
+    def elegir_seccion(self, seccion: str):
+        if seccion in SECCIONES:
+            self.seccion = seccion
 
     @rx.event
     def set_periodo(self, periodo: str):
