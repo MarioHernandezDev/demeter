@@ -1,11 +1,11 @@
 # Modelo de datos — Demeter
 
-> **Versión:** 1.3
-> **Estado:** definitivo. Diseño cerrado con Alex (API), Nieto (interfaz), Mario L. (alertas) y Mario H. (datos). Cualquier cambio posterior se hace con una versión nueva y aviso al equipo. La 1.1 cambia solo `users` (acceso con Google y registro con verificación de correo, acordado con Alex). La 1.2 añade solo la tabla `irrigations` (riego programado, acordada con Alex). La 1.3 añade solo la columna `users.requested_role` (solicitud de rol al registrarse, acordada con Alex el 01/12/2026)
+> **Versión:** 1.4
+> **Estado:** definitivo. Diseño cerrado con Alex (API), Nieto (interfaz), Mario L. (alertas) y Mario H. (datos). Cualquier cambio posterior se hace con una versión nueva y aviso al equipo. La 1.1 cambia solo `users` (acceso con Google y registro con verificación de correo, acordado con Alex). La 1.2 añade solo la tabla `irrigations` (riego programado, acordada con Alex). La 1.3 añade solo la columna `users.requested_role` (solicitud de rol al registrarse, acordada con Alex el 01/12/2026). La 1.4 añade el catálogo de cultivos (`crops`, `crop_ranges`, `plantings`) y la columna `sensors.custom_thresholds` (umbrales por cultivo, acordado con Alex el 03/12/2026)
 > **Tarjetas:** #11 [B1] y la idea "Modelo de datos del terreno 3D"
 > **Rama:** `feature/db-users-v1-1` · **Autor:** David · **Fecha:** 23/11/2026
 
-Este documento describe las diez tablas de la aplicación, cómo se relacionan y
+Este documento describe las trece tablas de la aplicación, cómo se relacionan y
 por qué se han diseñado así. Las tablas son el contrato que comparte todo el
 equipo: cualquier cambio de nombre o de columna debe avisarse antes de hacerse.
 
@@ -13,6 +13,15 @@ Está alineado con el contrato de la API (`docs/api-contrato.md` y
 `demeter/api/schemas.py`) y con el contrato de alertas
 (`docs/alertas-contrato.md`). Donde la base de datos y la API usan nombres
 distintos, se indica en la sección 6.
+
+**Cambios respecto a la versión 1.3**
+
+- Tres tablas nuevas para el catálogo de cultivos (sección 4.6): `crops` (el catálogo),
+  `crop_ranges` (rango óptimo por cultivo y tipo de sensor) y `plantings` (qué hay
+  plantado, dónde y desde cuándo). Se crean vacías; los datos llegan después.
+- `sensors.custom_thresholds`: si alguien puso a mano los umbrales del sensor. Si no,
+  manda el rango del cultivo plantado (decisión 34).
+- Decisiones 33 a 36.
 
 **Cambios respecto a la versión 1.1**
 
@@ -91,6 +100,9 @@ distintos, se indica en la sección 6.
 | `tanks` | Depósitos de agua | Terreno 3D | Media (extra) |
 | `transactions` | Costes e ingresos | Terreno 3D | Baja (extra) |
 | `irrigations` | Riegos programados | Terreno 3D | Baja (extra) |
+| `crops` | Catálogo de cultivos | Cultivos | Alta (umbrales por cultivo) |
+| `crop_ranges` | Rango óptimo de cada cultivo por tipo de sensor | Cultivos | Alta (umbrales por cultivo) |
+| `plantings` | Qué hay plantado, dónde y desde cuándo | Cultivos | Media |
 
 ## 2. Diagrama entidad-relación
 
@@ -108,6 +120,10 @@ erDiagram
     zones |o--o{ irrigations : "se riega en"
     users ||--o{ irrigations : "programa y cierra"
     sensors |o--o| tanks : "mide el nivel de"
+    crops ||--o{ crop_ranges : "tiene rango óptimo"
+    crops ||--o{ plantings : "se planta en"
+    parcels ||--o{ plantings : "tiene plantado"
+    zones |o--o{ plantings : "tiene plantado"
 
     users {
         int id PK
@@ -144,6 +160,7 @@ erDiagram
         string description
         float threshold_low "opcional"
         float threshold_high "opcional"
+        boolean custom_thresholds
         float latitude "opcional"
         float longitude "opcional"
         boolean is_active
@@ -219,6 +236,32 @@ erDiagram
         datetime created_at
         datetime closed_at "opcional"
         int closed_by FK "opcional"
+    }
+
+    crops {
+        int id PK
+        string name
+        string key UK
+        string scientific_name "opcional"
+        float kc "opcional"
+        string description "opcional"
+    }
+
+    crop_ranges {
+        int id PK
+        int crop_id FK
+        string sensor_type
+        float min_value "opcional"
+        float max_value "opcional"
+    }
+
+    plantings {
+        int id PK
+        int crop_id FK
+        int parcel_id FK
+        int zone_id FK "opcional"
+        date planted_at
+        date ended_at "opcional"
     }
 ```
 
@@ -302,6 +345,7 @@ Aparatos instalados en una parcela. Cada sensor mide una sola magnitud.
 | `description` | texto | Sí | Texto corto para mostrar ("Estación norte"). Puede ir vacío |
 | `threshold_low` | decimal | No | Por debajo de este valor se abre una alerta `LOW` |
 | `threshold_high` | decimal | No | Por encima de este valor se abre una alerta `HIGH` |
+| `custom_thresholds` | booleano | Sí | Si alguien puso a mano los umbrales. `False` por defecto: entonces, si hay cultivo plantado con rango para su tipo, manda el rango del cultivo (sección 4.6) |
 | `latitude` | decimal | No | Dónde está instalado. Se introduce a mano |
 | `longitude` | decimal | No | Ídem |
 | `is_active` | booleano | Sí | Si está en servicio |
@@ -453,6 +497,57 @@ no haya pasado y que un riego cerrado no se reabra son reglas de la API. `is_due
 la hora») no se guarda: depende de la hora actual y lo calcula la API. Hay un índice
 sobre (`parcel_id`, `start_at`) para listar los riegos de una parcela por hora.
 
+### 4.6 Catálogo de cultivos: `crops`, `crop_ranges` y `plantings`
+
+Issue #173. Sirven para que las alertas se ajusten a lo que hay plantado: un sensor de
+humedad en tomates no debería avisar en el mismo punto que uno en aguacates.
+
+**`crops`**: el catálogo.
+
+| Columna | Tipo | Oblig. | Qué guarda |
+|---|---|---|---|
+| `id` | entero | Sí | Identificador único (clave primaria) |
+| `name` | texto | Sí | Nombre tal como se muestra («Aguacate») |
+| `key` | texto | Sí | Nombre normalizado («aguacate»): sin mayúsculas, tildes ni espacios de más, con la «ñ». **Único**. Lo calcula el repositorio |
+| `scientific_name` | texto | No | Para la ficha del cultivo |
+| `kc` | decimal | No | Coeficiente de cultivo medio, entre 0 y 2 (lo comprueba el repositorio) |
+| `description` | texto | No | Para la ficha del cultivo |
+
+**`crop_ranges`**: rango óptimo de un cultivo para un tipo de sensor. Una fila por
+cultivo y tipo.
+
+| Columna | Tipo | Oblig. | Qué guarda |
+|---|---|---|---|
+| `id` | entero | Sí | Identificador único (clave primaria) |
+| `crop_id` | entero | Sí | Clave foránea a `crops` |
+| `sensor_type` | texto | Sí | Mismos valores que `sensors.type`. No es lista cerrada en la base de datos |
+| `min_value` | decimal | No | Por debajo, fuera del óptimo. Vacío: sin mínimo |
+| `max_value` | decimal | No | Por encima, fuera del óptimo. Vacío: sin máximo |
+
+**`plantings`**: qué cultivo hay en una finca, o en una zona suya, y desde cuándo.
+
+| Columna | Tipo | Oblig. | Qué guarda |
+|---|---|---|---|
+| `id` | entero | Sí | Identificador único (clave primaria) |
+| `crop_id` | entero | Sí | Clave foránea a `crops` |
+| `parcel_id` | entero | Sí | La finca (clave foránea a `parcels`) |
+| `zone_id` | entero | No | La zona (clave foránea a `zones`). Vacío: toda la finca |
+| `planted_at` | fecha | Sí | Fecha de plantación, sin hora |
+| `ended_at` | fecha | No | Cuándo se arrancó o cosechó. Vacío: sigue plantado |
+
+La base de datos vigila estas reglas, por si el código fallara:
+
+- Un solo rango por cultivo y tipo (`uq_crop_ranges_crop_tipo`) y una sola `key` por cultivo.
+- Un rango tiene al menos un lado (`ck_crop_ranges_algun_lado`) y, si tiene los dos,
+  `min_value <= max_value` (`ck_crop_ranges_orden`).
+- `ended_at >= planted_at` (`ck_plantings_fechas`).
+
+Que la zona sea **de la misma finca** y que no se repita el mismo cultivo activo en el
+mismo sitio lo comprueba el repositorio (`demeter/db/cultivos.py`). Hay índices sobre
+`plantings.parcel_id` y `plantings.zone_id`. Al quitar una zona en el editor se borran
+sus plantaciones. Los cultivos y las plantaciones iniciales llegan con una migración de
+datos aparte.
+
 ## 5. Valores de las listas cerradas
 
 | Campo | Valores |
@@ -594,3 +689,22 @@ y en la API.
     no la cierra. No se añade ningún usuario con solicitud al seed (alteraría los
     recuentos de las pruebas): para la demostración, mejor registrarse en directo.
     Acordado con Alex, que hace el registro, la API y la pantalla de Usuarios.
+
+**Catálogo de cultivos**
+
+33. **El rango va en filas, no en columnas.** `crop_ranges` tiene una fila por cultivo y
+    tipo de sensor, en vez de columnas `temp_min`, `temp_max`… en `crops`. Así un tipo
+    nuevo (el pH) son filas nuevas, sin migración.
+34. **`custom_thresholds` en `sensors`.** Al dar de alta un sensor se le rellenan los
+    umbrales de partida de su tipo, así que mirar si tiene umbrales no dice si alguien los
+    puso a mano. La marca sí. Con `True` manda el umbral del sensor; con `False`, el del
+    cultivo si lo hay. Al migrar, todos los sensores quedaron a `False`: nadie había
+    editado umbrales todavía, y los del seed no coinciden con los de partida de
+    `sensores_catalogo`, así que compararlos habría marcado como propios a los sensores
+    de la demo. Acordado con Alex (#176), que la marca al guardar.
+35. **Nombres de cultivo normalizados (`crops.key`).** El cultivo de fincas y zonas es texto
+    libre («Maíz», «maiz»…). El catálogo guarda el nombre normalizado, único, y se busca
+    por él. Se conserva la «ñ» (piña ≠ pina).
+36. **`plantings.ended_at` en vez de un «activo».** Una fecha de fin dice si sigue plantado
+    y además cuándo dejó de estarlo. Sin ella, al replantar una zona no habría forma
+    segura de saber cuál es la plantación de ahora.

@@ -6,6 +6,7 @@ de las migraciones sin avisar.
 """
 
 from .alertas import Alert  # noqa: F401
+from .cultivos import Crop, CropRange, Planting  # noqa: F401
 from .lecturas import SensorData  # noqa: F401
 from .movimientos import Transaction  # noqa: F401
 from .parcelas import Parcel  # noqa: F401

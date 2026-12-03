@@ -16,7 +16,7 @@ import math
 from collections.abc import Iterable
 from datetime import datetime, timezone
 
-from sqlalchemy import and_, func, or_, update
+from sqlalchemy import and_, delete, func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, select
@@ -24,7 +24,7 @@ from sqlmodel import Session, select
 from demeter.api import schemas as s
 from demeter.db import conexion
 from demeter.models import (
-    Alert, Irrigation, Parcel, Sensor, SensorData, Tank, TerrainElement, Transaction, User, Zone,
+    Alert, Irrigation, Parcel, Planting, Sensor, SensorData, Tank, TerrainElement, Transaction, User, Zone,
 )
 
 # ---------------------------------------------------------------------------------------
@@ -1167,6 +1167,13 @@ def replace_crop_zones(parcel_id: int, zonas: list[tuple[s.ZonaEditor, float]]) 
                 nombres = ", ".join(sorted(r.name for r in quitar if r.id in usadas))
                 session.rollback()
                 raise ZoneInUseError(f"No se puede quitar {nombres}: tiene riegos apuntados")
+            # Las plantaciones de una zona que desaparece desaparecen con ella (catálogo de cultivos,
+            # #173): sin la zona no dicen nada útil y, como las claves foráneas están activadas, borrar
+            # la zona antes daría un error de la base de datos y el editor no podría guardar. Al contrario
+            # que los riegos, no se protegen: son lo que hay plantado en el dibujo, y el dibujo manda.
+            # Va ANTES de ``session.delete``: esta orden vacía primero lo pendiente en la base de datos
+            # (autoflush), y si el borrado de las zonas ya estuviera pendiente fallaría por lo mismo.
+            session.execute(delete(Planting).where(Planting.zone_id.in_([r.id for r in quitar])))
             for r in quitar:
                 session.delete(r)
         session.commit()

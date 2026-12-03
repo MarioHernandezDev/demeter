@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+import sqlalchemy as sa
 from sqlmodel import Field, SQLModel
 
 # Tipo de sensor -> unidad de medida (sección 5 del documento).
@@ -44,6 +45,15 @@ class Sensor(SQLModel, table=True):
     # alertas LOW/HIGH (solo OFFLINE, si deja de enviar datos).
     threshold_low: float | None = Field(default=None)
     threshold_high: float | None = Field(default=None)
+
+    # ¿Alguien ha puesto a mano los umbrales de este sensor? (issue #176). Hace falta porque al dar de
+    # alta un sensor ya se le rellenan los umbrales de partida de su tipo: sin esta marca, todos
+    # parecerían puestos a mano y nunca se aplicaría el rango del cultivo plantado. Con ``True`` manda
+    # el umbral del sensor; con ``False``, el del cultivo si lo hay (``demeter/services/umbrales.py``).
+    # La pone a ``True`` quien guarda un umbral distinto del de partida (Ajustes, la API).
+    # ``server_default``: la columna es obligatoria y la base de datos tiene que saber qué poner en las
+    # filas que ya existían al migrar, y en las que inserte alguien sin pasar por SQLModel.
+    custom_thresholds: bool = Field(default=False, sa_column_kwargs={"server_default": sa.false()})
 
     # Posición de instalación, introducida a mano. Opcional.
     latitude: float | None = Field(default=None)
