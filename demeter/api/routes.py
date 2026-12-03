@@ -913,6 +913,26 @@ def _known_sensor(sensor_id: str) -> s.Sensor:
     return sensor
 
 
+@router.get("/ingest/sensors", response_model=s.IngestCatalog, tags=["ingesta"])
+def ingest_catalog(x_api_key: Optional[str] = Header(default=None)):
+    """A qué se puede mandar lecturas: las fincas activas y los sensores activos de cada una (cabecera ``X-API-Key``).
+
+    Es para una app que emite lecturas (la del móvil): en vez de llevar escritos los códigos, pregunta qué fincas
+    hay y manda solo a los sensores que tiene cada una. Con la misma clave que la ingesta, **no** con un token de
+    usuario. Solo devuelve lo que hace falta para emitir (código, tipo, unidad, umbrales); no hay coordenadas,
+    superficies ni contornos. Las fincas y los sensores dados de baja no salen."""
+    _check_ingest_key(x_api_key)
+    fincas = []
+    for p in repo.list_parcels():  # solo las activas
+        sensores = [
+            s.IngestSensor(id=x.id, type=x.type, unit=x.unit, description=x.description,
+                           threshold_low=x.threshold_low, threshold_high=x.threshold_high)
+            for x in repo.parcel_sensors(p.id) if x.is_active
+        ]
+        fincas.append(s.IngestParcel(id=p.id, name=p.name, location=p.location, crop=p.crop, sensors=sensores))
+    return s.IngestCatalog(parcels=fincas)
+
+
 @router.post("/sensors/{sensor_id}/data", response_model=s.IngestResult, tags=["ingesta"])
 def ingest(sensor_id: str, body: s.ReadingIn, background: BackgroundTasks,
            x_api_key: Optional[str] = Header(default=None)):

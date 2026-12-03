@@ -67,6 +67,17 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--acento); ou
 .resultado[data-tipo="ok"] { color: var(--ok); }
 .resultado[data-tipo="repetida"] { color: var(--tenue); }
 .resultado[data-tipo="error"] { color: var(--alerta); }
+.fincas { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 16px; padding: 14px 16px; margin-bottom: 14px; }
+.fincas-fila { display: flex; align-items: center; gap: 10px; }
+.fincas label { font-weight: 600; }
+.fincas select { flex: 1; min-width: 0; min-height: 48px; padding: 0 10px; border: 1px solid var(--linea); border-radius: 12px; background: var(--papel); color: var(--tinta); font: inherit; }
+.fincas .msg { margin: 8px 0 0; font-size: .85rem; color: var(--tenue); min-height: 0; }
+.fincas .msg.ok { color: var(--ok); }
+.fincas .msg.error { color: var(--alerta); }
+.sensores > li.grupo { background: none; border: 0; padding: 6px 4px 0; margin-bottom: 6px; font-weight: 700; font-size: 1.05rem; }
+.sensores > li.vacio { color: var(--tenue); text-align: center; }
+.donde { margin: 2px 0 0; font-size: .85rem; color: var(--tenue); }
+.donde[hidden] { display: none; }
 .auto { display: flex; align-items: center; gap: 12px; background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 16px; padding: 14px 16px; margin-bottom: 14px; }
 .auto-texto { flex: 1; min-width: 0; }
 .auto h2 { margin: 0; font-size: 1rem; }

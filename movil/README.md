@@ -1,7 +1,7 @@
 # Demeter · app del móvil de sensores
 
 Una página web aparte que se abre en el móvil y **manda lecturas a Demeter como si fuera un sensor**: un control por
-sensor de la Finca La Costa (`t001`, `h001`, `l001`, `a001`, `d001`). Sirve para la demo en directo: se mueve un
+sensor de la finca que elijas. Sirve para la demo en directo: se mueve un
 deslizador, se pulsa «Enviar lectura» y el panel del portátil se actualiza al momento. Con «Provocar alerta» se
 empuja el valor fuera de umbral y se ve cómo salta la alerta.
 
@@ -18,8 +18,9 @@ sin dependencias). Solo habla con la API de Demeter por HTTP (`docs/integracion-
    DEMETER_CORS_ORIGINS=http://10.42.0.1:8080
    ```
 
-   Si el simulador de Docker está en marcha, los sensores del móvil hay que excluirlos de él para que no se pisen
-   (`python -m simulator --excluir t001,h001,l001,a001,d001`, issue #148).
+   Si el simulador de Docker está en marcha y la app manda a las mismas fincas, sus lecturas se mezclan con las del
+   móvil: hay que excluir de él los sensores que lleve el móvil (`python -m simulator --excluir …`, issue #148). El
+   simulador solo emite los sensores del seed, así que **no pisa los de una finca creada desde el editor**.
 
 2. **Servir la página** desde el portátil (en otra terminal, desde la raíz del repositorio):
 
@@ -49,6 +50,24 @@ Es un error de red del navegador, y casi siempre es una de estas tres:
 
 «Probar conexión» en los ajustes distingue si llega o no. Una clave mal puesta no da este error: da «La clave de
 ingesta no es correcta».
+
+## Fincas y sensores: los descubre la app
+
+La app **no lleva los sensores escritos**. Al abrirla (y con el botón ⟳) le pregunta al servidor qué fincas hay y qué
+sensores tiene cada una (`GET /api/ingest/sensors`, con la clave de ingesta). Así:
+
+- **Elige la finca** en el selector y solo ves y mandas a **los sensores que esa finca tiene**: una finca sin luminosidad
+  no tiene tarjeta de luminosidad, y una con dos sensores de suelo tiene dos.
+- **«Todas las fincas»** manda a todos los sensores de todas las fincas a la vez, cada finca con su título.
+- Un sensor **dado de alta desde el editor de fincas** (`h004`, `t005`…) aparece solo; no hay que tocar la app. Una finca o
+  un sensor dado de baja, desaparece. Pulsa ⟳ para refrescar la lista si acabas de crear algo.
+- **Los umbrales** de cada tarjeta (lo de «Por debajo del umbral») son los del sensor en el servidor. Los botones «Valor
+  normal» y «Provocar alerta» salen de ellos: el normal es el punto medio y el de alerta se pasa de un umbral (en la
+  temperatura, una helada).
+- El deslizador arranca en ese valor normal; **la app no conoce el último valor real del sensor** (la clave de ingesta
+  no da para leerlo), así que si el sensor venía de otro valor, el primero que mande puede ser un salto. Ponlo donde
+  quieras antes de activar el modo automático.
+- Si el servidor no tiene ese endpoint (una versión vieja de Demeter), la app lo dice y no manda nada.
 
 ## Modo automático
 
@@ -81,10 +100,10 @@ Reglas que respeta, por la API:
   segundo se descarta). El botón espera un segundo.
 - El valor debe estar en el **rango físico** del sensor; si no, la API responde 422 y la app lo dice.
 - Si un sensor pasa **10 min sin enviar**, el servidor abre una alerta `OFFLINE` (y manda correo si hay SMTP).
-  Los cinco sensores de la finca tienen que seguir recibiendo lecturas durante toda la demo.
+  Todos los sensores de la selección tienen que seguir recibiendo lecturas durante toda la demo.
 
-Los umbrales y rangos están en `logica.js` (`SENSORES`), copiados de `docs/integracion-datos-externos.md`. Si
-cambian en el servidor, hay que cambiarlos también ahí.
+Los **umbrales** vienen del servidor (de cada sensor). Lo único escrito en la app es, **por tipo de sensor**, el rango
+físico que acepta la API y el recorrido del deslizador (`TIPOS` en `logica.js`, de `docs/integracion-datos-externos.md`).
 
 ## Pruebas
 
@@ -96,6 +115,5 @@ node movil/pruebas/test_logica.mjs
 
 ## Pendiente
 
-- Elegir a qué finca se manda (hoy son siempre los cinco sensores de la Finca La Costa) o mandar a todas a la vez.
 - Envío de histórico.
 - Icono PNG (hoy es SVG; vale para «Añadir a pantalla de inicio»).

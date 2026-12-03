@@ -50,7 +50,7 @@ Debe salir `{"status":"ok", ...}`. Si no sale: otra red, cortafuegos o IP distin
 ## 4. La app del móvil
 
 La app está en [`movil/`](../../movil/README.md): una página web aparte, sin instalar nada, con un control por sensor
-de la Finca La Costa. Se sirve con `python -m http.server 8080 --directory movil` y su dirección (por ejemplo
+de la finca que se elija (o de todas), que la app descubre sola. Se sirve con `python -m http.server 8080 --directory movil` y su dirección (por ejemplo
 `http://10.42.0.1:8080`) va en `DEMETER_CORS_ORIGINS`.
 
 Lo que hay que darle, y nada más:

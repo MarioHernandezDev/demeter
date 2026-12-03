@@ -1,31 +1,33 @@
 // App del móvil de Demeter: manda lecturas a la API como si fueran sensores. Toda la lógica está en logica.js.
+// No lleva los sensores escritos: pregunta al servidor qué fincas hay y manda solo a los sensores que tiene cada una.
 import {
-  SENSORES, normalizarBase, validarValor, estadoUmbral, peticion, puedeEnviar, describirRespuesta, formatear,
-  valorAutomatico,
+  fincasDesdeApi, sensoresDe, etiquetaFinca, seleccionValida, normalizarBase, validarValor, estadoUmbral, peticion,
+  puedeEnviar, describirRespuesta, formatear, valorAutomatico,
 } from "./logica.js";
 
 const CLAVE_ALMACEN = "demeter-movil";
+const CLAVE_FINCA = "demeter-movil-finca";
 const $ = (id) => document.getElementById(id);
 
 // ---------------------------------------------------------------- ajustes (se guardan en el móvil)
-function leerAjustes() {
+function leer(clave) {
   try {
-    return JSON.parse(localStorage.getItem(CLAVE_ALMACEN)) || {};
+    return JSON.parse(localStorage.getItem(clave));
   } catch {
-    return {};
+    return null;
   }
 }
-function guardarAjustes(a) {
+function guardar(clave, valor) {
   try {
-    localStorage.setItem(CLAVE_ALMACEN, JSON.stringify(a));
+    localStorage.setItem(clave, JSON.stringify(valor));
   } catch {
-    /* sin almacenamiento (modo privado): la app sigue, pero hay que escribirlo cada vez */
+    /* sin almacenamiento (modo privado): la app sigue, pero hay que elegirlo cada vez */
   }
 }
 
 // Si la app se sirve desde el portátil, el servidor de Demeter suele estar en esa misma máquina: puerto 8000 con
 // `reflex run` y 3000 con Docker. Si no hay nada guardado, se prueba cuál responde (detectarBase, más abajo).
-const ajustes = { base: "", clave: "", ...leerAjustes() };
+const ajustes = { base: "", clave: "", ...(leer(CLAVE_ALMACEN) || {}) };
 
 async function detectarBase() {
   if (ajustes.base || !location.hostname) return;
@@ -47,6 +49,95 @@ async function detectarBase() {
 
 function pintarAvisoInicial() {
   $("aviso-inicial").hidden = Boolean(ajustes.clave);
+}
+
+// ---------------------------------------------------------------- fincas y sensores (los dice el servidor)
+const estado = { fincas: [], seleccion: "todas", sensores: [] };
+
+function tarjeta(codigo) {
+  return document.querySelector(`#sensores li[data-codigo="${CSS.escape(codigo)}"]`);
+}
+
+function pintarSelector() {
+  const sel = $("finca");
+  sel.replaceChildren();
+  for (const f of estado.fincas) {
+    const o = document.createElement("option");
+    o.value = String(f.id);
+    o.textContent = etiquetaFinca(f);
+    sel.appendChild(o);
+  }
+  if (estado.fincas.length > 1) {
+    const o = document.createElement("option");
+    o.value = "todas";
+    o.textContent = `Todas las fincas · ${estado.fincas.reduce((n, f) => n + f.sensores.length, 0)} sensores`;
+    sel.appendChild(o);
+  }
+  sel.disabled = estado.fincas.length === 0;
+  sel.value = estado.seleccion;
+}
+
+function pintarSensores() {
+  estado.sensores = sensoresDe(estado.fincas, estado.seleccion);
+  const lista = $("sensores");
+  lista.replaceChildren();
+  if (!estado.sensores.length) {
+    const li = document.createElement("li");
+    li.className = "vacio";
+    li.textContent = estado.fincas.length ? "Esta finca todavía no tiene sensores dados de alta." : "No hay fincas que mostrar.";
+    lista.appendChild(li);
+  }
+  let ultima = null;
+  for (const s of estado.sensores) {
+    if (estado.seleccion === "todas" && s.fincaId !== ultima) { // en «todas», un título por finca
+      ultima = s.fincaId;
+      const cab = document.createElement("li");
+      cab.className = "grupo";
+      cab.textContent = s.finca;
+      lista.appendChild(cab);
+    }
+    lista.appendChild(crearTarjeta(s));
+  }
+  pintarTarjetasAuto();
+  if (auto.activo) estadoAuto("ok", textoAuto());
+}
+
+async function cargarFincas() {
+  const msg = $("fincas-estado");
+  const poner = (tipo, texto) => { msg.className = tipo ? `msg ${tipo}` : "msg"; msg.textContent = texto; };
+  const base = normalizarBase(ajustes.base);
+  if (!base || !ajustes.clave) {
+    estado.fincas = [];
+    poner("", "Escribe la dirección y la clave en los ajustes (⚙) para ver las fincas.");
+  } else {
+    poner("", "Buscando fincas…");
+    try {
+      const r = await fetch(`${base}/api/ingest/sensors`, { headers: { "X-API-Key": ajustes.clave } });
+      if (r.status === 401) throw new Error("La clave de ingesta no es correcta");
+      if (r.status === 404) throw new Error("Este servidor no tiene /api/ingest/sensors: hay que actualizar Demeter");
+      if (!r.ok) throw new Error(`El servidor responde ${r.status}`);
+      estado.fincas = fincasDesdeApi(await r.json());
+      const n = estado.fincas.reduce((total, f) => total + f.sensores.length, 0);
+      poner("ok", `${estado.fincas.length} ${estado.fincas.length === 1 ? "finca" : "fincas"} · ${n} sensores`);
+    } catch (e) {
+      estado.fincas = [];
+      poner("error", e instanceof TypeError
+        ? "No se puede conectar con el servidor: revisa la dirección y el puerto (con reflex run, el 8000; con Docker, el 3000), la wifi y DEMETER_CORS_ORIGINS"
+        : e.message);
+    }
+  }
+  estado.seleccion = seleccionValida(estado.fincas, leer(CLAVE_FINCA));
+  pintarSelector();
+  pintarSensores();
+}
+
+function iniciarFincas() {
+  $("finca").addEventListener("change", (e) => {
+    estado.seleccion = e.target.value;
+    guardar(CLAVE_FINCA, estado.seleccion);
+    pintarSensores();
+  });
+  $("recargar").addEventListener("click", cargarFincas);
 }
 
 // ---------------------------------------------------------------- envío
@@ -71,15 +162,15 @@ async function mandar(sensor, valor) {
   return { ...describirRespuesta(status, cuerpo), status };
 }
 
-async function enviar(sensor, tarjeta) {
-  const salida = tarjeta.querySelector(".resultado");
-  const boton = tarjeta.querySelector(".enviar");
+async function enviar(sensor, li) {
+  const salida = li.querySelector(".resultado");
+  const boton = li.querySelector(".enviar");
   const resultado = (tipo, texto) => {
     salida.dataset.tipo = tipo;
     salida.textContent = texto;
   };
 
-  const v = validarValor(sensor, tarjeta.querySelector("input[type=range]").value);
+  const v = validarValor(sensor, li.querySelector("input[type=range]").value);
   if (!v.ok) return resultado("error", v.error);
   if (!puedeEnviar(ultimoEnvio.get(sensor.codigo), Date.now())) return resultado("repetida", "Espera un segundo entre lecturas");
 
@@ -92,8 +183,8 @@ async function enviar(sensor, tarjeta) {
 }
 
 // ---------------------------------------------------------------- modo automático
-// Cada segundo manda una lectura a cada sensor que no esté en pausa. El valor sigue poco a poco al del deslizador, con
-// una onda lenta y algo de ruido (logica.js). Así ningún sensor se queda sin datos y salta «sin señal» a los 10 min.
+// Cada segundo manda una lectura a cada sensor de la selección que no esté en pausa. El valor sigue poco a poco al del
+// deslizador, con una onda lenta y algo de ruido (logica.js). Así ningún sensor se queda sin datos y salta «sin señal».
 const auto = { activo: false, timer: null, inicio: 0, enviadas: 0, errores: 0, suavizado: new Map(), enVuelo: new Set(), pausados: new Set(), wake: null };
 
 function estadoAuto(tipo, texto) {
@@ -102,8 +193,14 @@ function estadoAuto(tipo, texto) {
   p.textContent = texto;
 }
 
+function textoAuto() {
+  const activos = estado.sensores.filter((s) => !auto.pausados.has(s.codigo)).length;
+  const donde = estado.seleccion === "todas" ? "todas las fincas" : estado.sensores[0]?.finca ?? "";
+  return `Enviando ${activos} de ${estado.sensores.length} sensores (${donde}), una lectura por segundo · ${auto.enviadas} enviadas`;
+}
+
 function pintarTarjetasAuto() {
-  document.querySelectorAll("#sensores li").forEach((li) => {
+  document.querySelectorAll("#sensores li[data-codigo]").forEach((li) => {
     const cod = li.dataset.codigo;
     li.querySelector(".enviar").hidden = auto.activo;
     const pausa = li.querySelector(".pausa");
@@ -115,8 +212,9 @@ function pintarTarjetasAuto() {
 
 async function tick() {
   const segundos = (Date.now() - auto.inicio) / 1000;
-  const trabajos = SENSORES.filter((s) => !auto.pausados.has(s.codigo) && !auto.enVuelo.has(s.codigo)).map(async (sensor) => {
-    const li = document.querySelector(`[data-codigo=${sensor.codigo}]`);
+  const trabajos = estado.sensores.filter((s) => !auto.pausados.has(s.codigo) && !auto.enVuelo.has(s.codigo)).map(async (sensor) => {
+    const li = tarjeta(sensor.codigo);
+    if (!li) return null;
     const objetivo = validarValor(sensor, li.querySelector("input[type=range]").value);
     if (!objetivo.ok) return null;
     const actual = auto.suavizado.get(sensor.codigo) ?? objetivo.valor;
@@ -125,15 +223,13 @@ async function tick() {
     auto.enVuelo.add(sensor.codigo);
     const d = await mandar(sensor, emitido);
     auto.enVuelo.delete(sensor.codigo);
-    const salida = li.querySelector(".resultado");
+    const salida = tarjeta(sensor.codigo)?.querySelector(".resultado"); // la tarjeta puede haber cambiado de finca mientras tanto
     if (d.tipo === "error") {
       auto.errores += 1;
-      salida.dataset.tipo = "error";
-      salida.textContent = d.texto;
+      if (salida) { salida.dataset.tipo = "error"; salida.textContent = d.texto; }
     } else {
       auto.enviadas += d.tipo === "ok" ? 1 : 0;
-      salida.dataset.tipo = "ok";
-      salida.textContent = `Auto: ${formatear(emitido, sensor.unidad)} · ${hora()}`;
+      if (salida) { salida.dataset.tipo = "ok"; salida.textContent = `Auto: ${formatear(emitido, sensor.unidad)} · ${hora()}`; }
     }
     return d;
   });
@@ -146,10 +242,7 @@ async function tick() {
     return;
   }
   const sin = res.some((d) => d.status === 0);
-  const activos = SENSORES.length - auto.pausados.size;
-  estadoAuto(sin ? "error" : "ok", sin
-    ? "Sin conexión con el servidor: sigue intentándolo cada segundo"
-    : `Enviando ${activos} de ${SENSORES.length} sensores, una lectura por segundo · ${auto.enviadas} enviadas`);
+  estadoAuto(sin ? "error" : "ok", sin ? "Sin conexión con el servidor: sigue intentándolo cada segundo" : textoAuto());
 }
 
 async function pedirPantallaEncendida() {
@@ -163,6 +256,10 @@ async function pedirPantallaEncendida() {
 }
 
 async function encenderAuto() {
+  if (!estado.sensores.length) {
+    estadoAuto("error", "No hay sensores a los que mandar: elige una finca con sensores.");
+    return;
+  }
   auto.activo = true;
   auto.inicio = Date.now();
   auto.enviadas = 0;
@@ -202,11 +299,13 @@ function iniciarAuto() {
 function crearTarjeta(sensor) {
   const li = document.createElement("li");
   li.dataset.codigo = sensor.codigo;
+  // El esqueleto es fijo; lo que viene del servidor (código, unidad, descripción) se pone con textContent y atributos,
+  // nunca dentro de HTML: la descripción de un sensor la escribe quien lo da de alta.
   li.innerHTML = `
-    <div class="sensor-cab"><h3>${sensor.nombre}</h3><code>${sensor.codigo}</code></div>
+    <div class="sensor-cab"><h3></h3><code></code></div>
+    <p class="donde"></p>
     <div class="valor"><output aria-live="off"></output><span class="etiqueta"></span></div>
-    <input class="deslizador" type="range" min="${sensor.desde}" max="${sensor.hasta}" step="${sensor.paso}"
-           value="${sensor.normal}" aria-label="${sensor.nombre} en ${sensor.unidad}">
+    <input class="deslizador" type="range">
     <div class="rapidos">
       <button type="button" data-rapido="normal">Valor normal</button>
       <button type="button" data-rapido="alerta">Provocar alerta</button>
@@ -214,20 +313,27 @@ function crearTarjeta(sensor) {
     <button type="button" class="enviar">Enviar lectura</button>
     <button type="button" class="pausa" aria-pressed="false" hidden>Pausar este sensor</button>
     <p class="resultado" role="status" aria-live="polite"></p>`;
+  li.querySelector("h3").textContent = sensor.nombre;
+  li.querySelector("code").textContent = sensor.codigo;
+  const donde = li.querySelector(".donde");
+  donde.textContent = sensor.descripcion && sensor.descripcion !== sensor.nombre ? sensor.descripcion : "";
+  donde.hidden = !donde.textContent;
   const rango = li.querySelector("input");
+  Object.assign(rango, { min: sensor.desde, max: sensor.hasta, step: sensor.paso, value: sensor.normal });
+  rango.setAttribute("aria-label", `${sensor.nombre} ${sensor.codigo} en ${sensor.unidad}`);
   const salida = li.querySelector("output");
   const etiqueta = li.querySelector(".etiqueta");
   const pintar = () => {
     const valor = Number(rango.value);
-    const estado = estadoUmbral(sensor, valor);
+    const e = estadoUmbral(sensor, valor);
     salida.textContent = formatear(valor, sensor.unidad);
-    etiqueta.dataset.estado = estado;
-    etiqueta.textContent = { normal: "Normal", bajo: "Por debajo del umbral", alto: "Por encima del umbral" }[estado];
+    etiqueta.dataset.estado = e;
+    etiqueta.textContent = { normal: "Normal", bajo: "Por debajo del umbral", alto: "Por encima del umbral" }[e];
   };
   rango.addEventListener("input", pintar);
   li.querySelectorAll("[data-rapido]").forEach((b) =>
     b.addEventListener("click", () => {
-      // el valor de alerta puede caer fuera del recorrido del deslizador (p. ej. 120 klx): se amplía
+      // el valor de alerta puede caer fuera del recorrido del deslizador: se amplía
       const v = sensor[b.dataset.rapido];
       rango.min = Math.min(Number(rango.min), v);
       rango.max = Math.max(Number(rango.max), v);
@@ -241,6 +347,7 @@ function crearTarjeta(sensor) {
     li.querySelector(".resultado").textContent = auto.pausados.has(sensor.codigo)
       ? "En pausa: no envía (a los 10 min saltará «sin señal»)" : "";
     pintarTarjetasAuto();
+    if (auto.activo) estadoAuto("ok", textoAuto());
   });
   pintar();
   return li;
@@ -250,7 +357,7 @@ function crearTarjeta(sensor) {
 function iniciarAjustes() {
   const panel = $("ajustes");
   const abrir = $("abrir-ajustes");
-  const estado = $("estado-conexion");
+  const info = $("estado-conexion");
   $("base").value = ajustes.base;
   $("clave").value = ajustes.clave;
 
@@ -265,39 +372,39 @@ function iniciarAjustes() {
   $("guardar").addEventListener("click", () => {
     ajustes.base = $("base").value.trim();
     ajustes.clave = $("clave").value.trim();
-    guardarAjustes(ajustes);
+    guardar(CLAVE_ALMACEN, ajustes);
     pintarAvisoInicial();
-    estado.className = "msg ok";
-    estado.textContent = "Guardado en este móvil";
+    info.className = "msg ok";
+    info.textContent = "Guardado en este móvil";
     if (ajustes.clave) alternar(false);
+    cargarFincas(); // con otro servidor o otra clave puede haber otras fincas
   });
 
   $("probar").addEventListener("click", async () => {
     const base = normalizarBase($("base").value);
     if (!base) {
-      estado.className = "msg error";
-      estado.textContent = "Escribe la dirección del servidor";
+      info.className = "msg error";
+      info.textContent = "Escribe la dirección del servidor";
       return;
     }
-    estado.className = "msg";
-    estado.textContent = "Probando…";
+    info.className = "msg";
+    info.textContent = "Probando…";
     try {
       const r = await fetch(`${base}/api/health`);
       const d = await r.json().catch(() => ({}));
-      estado.className = r.ok ? "msg ok" : "msg error";
-      estado.textContent = r.ok ? `Conectado (Demeter ${d.version ?? ""})`.trim() : `El servidor responde ${r.status}`;
+      info.className = r.ok ? "msg ok" : "msg error";
+      info.textContent = r.ok ? `Conectado (Demeter ${d.version ?? ""})`.trim() : `El servidor responde ${r.status}`;
     } catch {
-      estado.className = "msg error";
-      estado.textContent = "No se puede conectar: revisa la dirección y el puerto (con reflex run, el 8000; con Docker, el 3000), "
+      info.className = "msg error";
+      info.textContent = "No se puede conectar: revisa la dirección y el puerto (con reflex run, el 8000; con Docker, el 3000), "
         + "la wifi y DEMETER_CORS_ORIGINS en el servidor";
     }
   });
 }
 
 // ---------------------------------------------------------------- arranque
-const lista = $("sensores");
-SENSORES.forEach((s) => lista.appendChild(crearTarjeta(s)));
 iniciarAjustes();
 iniciarAuto();
+iniciarFincas();
 pintarAvisoInicial();
-detectarBase();
+detectarBase().then(cargarFincas);

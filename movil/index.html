@@ -17,7 +17,7 @@
     <img src="icono.svg" alt="" width="40" height="40">
     <div>
       <h1>Sensores de la finca</h1>
-      <p>Finca La Costa · lecturas en directo para la demo</p>
+      <p>Lecturas en directo para la demo</p>
     </div>
     <button type="button" id="abrir-ajustes" class="icono" aria-expanded="false" aria-controls="ajustes" aria-label="Ajustes de conexión">⚙</button>
   </header>
@@ -37,6 +37,15 @@
     </section>
 
     <p id="aviso-inicial" class="aviso" hidden>Falta la clave de ingesta. Abre los ajustes (⚙) y escríbela.</p>
+
+    <section class="fincas" aria-labelledby="fincas-titulo">
+      <div class="fincas-fila">
+        <label id="fincas-titulo" for="finca">Finca</label>
+        <select id="finca" disabled></select>
+        <button type="button" id="recargar" class="icono" aria-label="Actualizar la lista de fincas">⟳</button>
+      </div>
+      <p id="fincas-estado" class="msg" role="status" aria-live="polite"></p>
+    </section>
 
     <section class="auto" aria-labelledby="auto-titulo">
       <div class="auto-texto">
