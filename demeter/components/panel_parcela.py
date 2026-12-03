@@ -753,5 +753,5 @@ def panel() -> rx.Component:
         rx.el.link(rel="stylesheet", href="/app/parcela.css"),
         rx.el.link(rel="stylesheet", href="/app/datos.css"),
         rx.el.main(_contenido(), id="top"),
-        prototipo.preparar("app has-tabs p-panel datos-reales", scripts=("mascota.js",)),
+        prototipo.preparar("app has-tabs p-panel datos-reales", scripts=("mascota.js", "cuenta.js")),
     )
