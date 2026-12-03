@@ -48,6 +48,11 @@ def _hoja_global(href: str) -> rx.Component:
     return rx.el.link(rel="stylesheet", href=href)
 
 
+def url_docs() -> str:
+    """Documentación de la API (OpenAPI); en Docker la API va en el mismo puerto."""
+    return f"{rx.config.get_config().api_url.rstrip('/')}/docs"
+
+
 def cabeza() -> list[rx.Component]:
     """Para ``head_components`` de la app (en todas las páginas): tema y pantalla de carga.
 
@@ -55,6 +60,7 @@ def cabeza() -> list[rx.Component]:
     desde el primer pintado; ``carga.js`` la quita cuando la página está lista.
     """
     return [
+        rx.el.meta(name="demeter-api", content=url_docs()),  # lo lee el pie de mascota.js
         rx.el.link(rel="stylesheet", href=HOJA),
         rx.el.link(rel="stylesheet", href="/proto/carga.css"),
         *[_hoja_global(h) for h in HOJAS_PANTALLAS],

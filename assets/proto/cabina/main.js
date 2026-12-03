@@ -1,5 +1,5 @@
 // Fallback CSS de la sección «mundos» (sin WebGL o con «reducir movimiento»). La versión normal es la
-// escena three.js de demeter/components/cabina3d.jsx, que carga este archivo solo cuando hace falta.
+// escena three.js de assets/cabina3d/cabina3d.jsx, que carga este archivo solo cuando hace falta.
 // Las animaciones y el arrastre los da ./anim.js (módulo propio, sin dependencias externas). Los datos, de mundos.json.
 // Las dependencias se cargan con la misma query (?v=…) que este módulo, para no mezclar versiones en caché.
 const v = new URL(import.meta.url).search;

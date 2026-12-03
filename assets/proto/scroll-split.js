@@ -129,7 +129,7 @@ if (root && card) {
   // ---- «páginas»: entre la cabina, el gemelo y lo que sigue no se puede quedar a medias.
   // Si estás entre dos pantallas, al deslizar te lleva entera a la siguiente (o a la anterior).
   const cockpit = document.querySelector('[data-cab3]');
-  const next = document.querySelector('.next');
+  const next = document.querySelector('.fin');
   const pages = [cockpit, root, next].filter(Boolean);
   const topOf = (el) => el.getBoundingClientRect().top + scrollY;
   const maxY = () => document.documentElement.scrollHeight - innerHeight;

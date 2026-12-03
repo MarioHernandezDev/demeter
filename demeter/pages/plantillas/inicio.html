@@ -16,9 +16,9 @@
       <div class="act1">
         <h1 id="intro-h" class="act1__lead">Sensores de parcela en tiempo real para la Costa Tropical.</h1>
         <div class="act1__foot">
-          <span></span>
+          <span class="mono act1__geo">Carchuna, Motril · 36° 42′ N</span>
           <span class="scroll-hint mono">Desliza <span aria-hidden="true">↓</span></span>
-          <span></span>
+          <span class="mono">● <span class="act1__geo">Bancal 3 · </span>suelo 19 %</span>
         </div>
       </div>
 
@@ -33,7 +33,7 @@
 
   <!-- Cabina: pantalla completa con ventanas, una por cosa que hace Demeter. Es una escena WebGL
        (Cabina3D) que Reflex mete aquí con prototipo.contenido_con_centro(). -->
-  <!-- @mundos: aquí va el componente Cabina3D (demeter/components/cabina3d.jsx) -->
+  <!-- @mundos: aquí va el componente Cabina3D (demeter/components/cabina3d.py) -->
 
   <section class="ss" id="gemelo" aria-labelledby="ss-t">
     <div class="ss__sticky">
@@ -59,7 +59,25 @@
     </div>
   </section>
 
-  <section class="next" id="panel">
-    <p class="mono">Aquí sigue la landing (panel, API, código…)</p>
+  <section class="fin" id="api" aria-labelledby="api-t">
+    <div class="fin__in">
+      <p class="mono fin__kicker">Para otras apps</p>
+      <h2 id="api-t" class="fin__title">API y código abierto</h2>
+      <p class="fin__text">Demeter tiene una API REST documentada con OpenAPI: otras aplicaciones pueden leer los sensores, el histórico y las alertas. Y todo el código es libre, bajo licencia GPL v3.</p>
+      <p class="fin__links">
+        <a class="act2__cta" href="@API_DOCS@" target="_blank" rel="noopener">Documentación de la API</a>
+        <a class="act2__cta" href="https://github.com/MarioHernandezDev/demeter" target="_blank" rel="noopener">Código en GitHub</a>
+      </p>
+    </div>
+  </section>
+
+  <section class="fin fin--faq" id="preguntas" aria-labelledby="faq-t">
+    <div class="fin__in">
+      <h2 id="faq-t" class="fin__title">Preguntas</h2>
+      <details><summary>¿Qué mide Demeter?</summary><p>Lo que miden los sensores de tu parcela, como la humedad del suelo y la temperatura. Guarda cada lectura y la muestra en el panel, con su histórico.</p></details>
+      <details><summary>¿Cómo me avisa?</summary><p>Cuando una lectura sale de su margen, genera una alerta que ves en la app y que también te llega por email.</p></details>
+      <details><summary>¿Y si un sensor deja de enviar datos?</summary><p>Demeter lo detecta y marca ese sensor como «sin señal», en lugar de enseñarte un valor viejo como si fuera de ahora.</p></details>
+      <details><summary>¿Es libre y gratuito?</summary><p>Es software libre bajo licencia GPL v3: puedes ver el código en GitHub, usarlo y adaptarlo.</p></details>
+    </div>
   </section>
 </main>
