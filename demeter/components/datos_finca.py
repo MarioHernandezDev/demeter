@@ -281,10 +281,13 @@ def datos_finca() -> rx.Component:
     return rx.el.section(
         rx.el.div(
             rx.el.h3("Datos de la finca"),
-            rx.el.button("Descargar lecturas ↓", type="button", on_click=S.descargar("csv"), class_name="pill pill--s pill--ink",
-                         title="Todas las lecturas de la última semana, en CSV"),
-            rx.el.button("Para Excel", type="button", on_click=S.descargar("excel"), class_name="pill pill--s",
-                         title="El mismo CSV, con punto y coma y coma decimal"),
+            rx.el.div(
+                rx.el.button("Descargar lecturas ↓", type="button", on_click=S.descargar("csv"), class_name="pill pill--s pill--ink",
+                             title="Todas las lecturas de la última semana, en CSV"),
+                rx.el.button("Para Excel", type="button", on_click=S.descargar("excel"), class_name="pill pill--s",
+                             title="El mismo CSV, con punto y coma y coma decimal"),
+                class_name="df__acciones",
+            ),
             class_name="sec__h",
         ),
         rx.cond(S.error != "", rx.el.p(S.error, class_name="cu-err", role="alert")),
