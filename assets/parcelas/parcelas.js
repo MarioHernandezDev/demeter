@@ -794,7 +794,9 @@
       if (!movil() || !objetivo[paso]) return;
       await esperar(400); // la hoja se abre entera con el paso
       const el = vivo && main.dataset.bienvenida === paso && $(objetivo[paso]);
-      if (el) el.scrollIntoView({ block: "nearest", behavior: quieto() ? "auto" : "smooth" });
+      const lista = el && el.closest(".parc-side__lista");
+      // solo la lista: scrollIntoView también movería los contenedores de fuera y subiría toda la página
+      if (lista) lista.scrollTo({ top: lista.scrollTop + el.getBoundingClientRect().top - lista.getBoundingClientRect().top - 8, behavior: quieto() ? "auto" : "smooth" });
     });
   })();
 })();
