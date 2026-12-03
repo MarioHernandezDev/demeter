@@ -25,17 +25,19 @@ if (svg && !matchMedia("(prefers-reduced-motion: reduce)").matches && primeraVez
     anima(punta, [{ strokeDashoffset: .012, opacity: 1 }, { opacity: 1, offset: .75 }, { strokeDashoffset: -.988, opacity: 0 }],
       { ...t, fill: "both" });
   });
-  // la foto entra enfocándose (las dos capas igual, para que la montaña recortada siga encajando)
+  // la foto entra enfocándose (las dos capas igual, para que la montaña recortada siga encajando);
+  // es opaca a mitad de camino (1,7 s), antes de que empiece a subir el nombre
   svg.parentNode.querySelectorAll(":scope > img").forEach((n) =>
-    anima(n, [{ opacity: 0, transform: "scale(1.04)", filter: "blur(6px)" }, { opacity: 1, transform: "none", filter: "none" }],
-      { delay: 1200, duration: 1100 }));
-  // el nombre sube desde detrás de la sierra: la capa recortada de delante lo tapa mientras sube;
-  // la copia que va delante de la montaña solo aparece al llegar
-  // 120 % de su propia altura: lo justo para quedar bajo la cresta, en escritorio y en móvil
-  const sube = [{ transform: "translateY(120%)" }, { transform: "none" }], t = { delay: 1650, duration: 1000 };
-  // (oculto hasta que empieza a subir: antes la foto aún es transparente y se le vería debajo)
-  anima(svg.parentNode.querySelector(".scene__word:not(.scene__word--over)"), [{ ...sube[0], opacity: 0 }, { opacity: 1, offset: .12 }, sube[1]], t);
-  anima(svg.parentNode.querySelector(".scene__word--over"), [{ ...sube[0], opacity: 0 }, { opacity: 0, offset: .6 }, { ...sube[1], opacity: 1 }], t);
+    anima(n, [{ opacity: 0, transform: "scale(1.04)", filter: "blur(6px)" }, { opacity: 1, offset: .45 },
+      { opacity: 1, transform: "none", filter: "none" }], { delay: 1200, duration: 1100 }));
+  // El nombre sube desde detrás de la sierra: sale de debajo de la cresta y la montaña recortada lo
+  // tapa entero hasta que asoma. 135 % de su altura lo deja bajo la cresta en escritorio y en móvil.
+  // La copia que va por delante de la montaña solo aparece al final, ya en su sitio.
+  const abajo = "translateY(135%)", t = { delay: 1700, duration: 1400 };
+  anima(svg.parentNode.querySelector(".scene__word:not(.scene__word--over)"),
+    [{ transform: abajo, opacity: 0 }, { opacity: 1, offset: .01 }, { transform: "none", opacity: 1 }], t);
+  anima(svg.parentNode.querySelector(".scene__word--over"),
+    [{ transform: abajo, opacity: 0 }, { opacity: 0, offset: .96 }, { transform: "none", opacity: 1 }], t);
   // las líneas se quedan un momento tenues sobre la foto, como un plano encima, y se van
   anima(svg, [{ opacity: 1 }, { opacity: .2, offset: .35 }, { opacity: .2, offset: .7 }, { opacity: 0 }], { delay: 1300, duration: 1300 });
 
