@@ -1,8 +1,8 @@
-"""Textos y gráficas de la página de Insights (``demeter/state/insights_vista.py``, #6 e idea #58)."""
+"""Textos y gráficas de «Datos de la finca» del panel (``demeter/state/datos_finca_vista.py``, #122)."""
 
 from datetime import date, datetime, timedelta, timezone
 
-from demeter.state.insights_vista import (
+from demeter.state.datos_finca_vista import (
     ALTO, ANCHO, desde_periodo, euros, grafica_prediccion, vista_cobertura, vista_economia, vista_riego,
 )
 

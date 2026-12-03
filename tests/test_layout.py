@@ -48,7 +48,7 @@ def test_todas_las_paginas_usan_layout(paginas):
 def test_el_chat_de_demetreo_solo_se_monta_en_panel_parcelas_y_alertas():
     for ruta in ("/dashboard", "/parcelas", "/alertas"):
         assert "dm-chatfab" in str(layout(rx.el.p("x"), activa=ruta)), ruta
-    for ruta in ("/ajustes", "/insights", "/cuenta", "/usuarios"):
+    for ruta in ("/ajustes", "/cuenta", "/usuarios"):
         assert "dm-chatfab" not in str(layout(rx.el.p("x"), activa=ruta)), ruta
     for barra in ("portada", "acceso"):
         assert "dm-chatfab" not in str(layout(rx.el.p("x"), activa="/dashboard", barra=barra))

@@ -78,7 +78,7 @@ ARBOL: dict[str, Nodo] = {
         "Miro tres cosas: lo húmeda que está la tierra en cada zona, si va a llover en las próximas 24 h y el agua "
         "que queda en los depósitos. Si la tierra está bien, espero; si va a llover lo suficiente, no riego; y si "
         "riego, elijo la hora más fresca de la mañana para que se evapore menos.",
-        (("¿Cuánta agua me queda?", "agua"), VOLVER), enlace=("Ver todos los detalles", "/insights"),
+        (("¿Cuánta agua me queda?", "agua"), VOLVER), enlace=("Ver todos los detalles", "/dashboard#datos"),
     ),
     "agua": Nodo("En los depósitos tienes:", (("¿Riego hoy?", "riego"), VOLVER), dato="agua"),
     # ---- avisos
@@ -101,10 +101,10 @@ ARBOL: dict[str, Nodo] = {
     "aviso_sin_senal": _nodo_consejo("humedad_suelo", "offline", "Un sensor ha dejado de enviar datos"),
     # ---- mañana
     "manana": Nodo("Para las próximas 24 horas preveo:", (("¿Riego hoy?", "riego"), VOLVER), dato="prediccion",
-                   enlace=("Ver las gráficas", "/insights")),
+                   enlace=("Ver las gráficas", "/dashboard#datos")),
     # ---- dinero
     "economia": Nodo("Las cuentas de esta finca:", (("¿Cómo apunto un gasto?", "ayuda_gasto"), VOLVER),
-                     dato="economia", enlace=("Ver el detalle", "/insights")),
+                     dato="economia", enlace=("Ver el detalle", "/dashboard#datos")),
     # ---- ayuda con la app
     "ayuda": Nodo(
         "Claro. ¿Qué quieres hacer?",
@@ -122,13 +122,13 @@ ARBOL: dict[str, Nodo] = {
                             "riego». Cuando lo hayas hecho, márcalo como hecho. Lo pueden hacer técnicos y "
                             "administradores.", (("Otra duda con la app", "ayuda"), VOLVER),
                             enlace=("Ir al panel", "/dashboard")),
-    "ayuda_gasto": Nodo("En «Insights», abajo, en Economía, pulsa «+ Apuntar», elige si es gasto o ingreso, la "
+    "ayuda_gasto": Nodo("En el panel de la finca, en «Datos de la finca» → Economía, pulsa «+ Apuntar», elige si es gasto o ingreso, la "
                         "categoría y el importe. Lo pueden hacer técnicos y administradores.",
-                        (("Otra duda con la app", "ayuda"), VOLVER), enlace=("Ver en el panel", "/insights")),
-    "ayuda_descargar": Nodo("En «Insights», arriba, «Descargar lecturas» te da todas las lecturas de la semana. Elige "
+                        (("Otra duda con la app", "ayuda"), VOLVER), enlace=("Ver en el panel", "/dashboard#datos")),
+    "ayuda_descargar": Nodo("En el panel de la finca, en «Datos de la finca», «Descargar lecturas» te da todas las lecturas de la semana. Elige "
                             "«Para Excel» si lo vas a abrir con Excel. Desde la gráfica del panel puedes bajar también "
                             "el resumen que se ve.", (("Otra duda con la app", "ayuda"), VOLVER),
-                            enlace=("Ver en el panel", "/insights")),
+                            enlace=("Ver en el panel", "/dashboard#datos")),
     "persona": Nodo("Yo solo sé lo que me han enseñado. Para algo más, habla con el técnico de tu finca o con quien "
                     "te dio de alta en Demeter (lo ves en «Usuarios» si eres administrador).", (VOLVER,)),
 }

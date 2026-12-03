@@ -13,7 +13,11 @@ Arriba, a pantalla completa, el **centro de mando** (la estética de la maqueta 
 - Derecha (``.fc``): los 7 días y los depósitos.
 - Abajo (``.irr``): el riego que aconseja la API, minutos con simulación y «Programar riego».
 
-Debajo, el detalle de siempre:
+Debajo, el detalle:
+
+Todo va dentro de «Datos de la finca» (:func:`datos_finca`, #122): un riel lateral con una sección
+a la vista cada vez — Hoy (2), Sensores (3 y 4), Predicción, Riego y agua (6 y el riego de la antigua
+``/insights``) y Economía — y «Descargar lecturas». Ver ``docs/dashboard-datos.md``.
 
 2. Lo que pide atención: la frase de «Hoy toca» (``parcelas_vista.accion``), los riegos programados
    que tocan, las salidas de umbral previstas y la lluvia; y las tareas de hoy (una por alerta
@@ -33,6 +37,7 @@ import reflex as rx
 
 from demeter.components import prototipo
 from demeter.components.clima_panel import tarjeta_7_dias
+from demeter.components.datos_finca import datos_finca
 from demeter.components.gemelo3d import gemelo3d
 from demeter.state import panel_vista as cm
 from demeter.state.auth import AuthState
@@ -704,14 +709,7 @@ def _detalle() -> rx.Component:
     """Lo de debajo del centro de mando: todos los datos en detalle."""
     return rx.el.section(
         rx.el.div(
-            rx.el.nav(
-                rx.el.a("Parcelas", href="/parcelas"), " › ", S.nombre,
-                class_name="pd__migas", aria_label="Migas",
-            ),
-            _hoy(),
-            _tarjetas(),
-            _grafica(),
-            _agua(),
+            datos_finca(hoy=_hoy(), sensores=rx.fragment(_tarjetas(), _grafica()), agua=_agua()),
             class_name="page__in pd dt",
         ),
         class_name="page page--below",
@@ -745,6 +743,7 @@ def panel() -> rx.Component:
     return rx.fragment(
         *prototipo.hojas(),
         rx.el.link(rel="stylesheet", href="/app/parcela.css"),
+        rx.el.link(rel="stylesheet", href="/app/datos.css"),
         rx.el.main(_contenido(), id="top"),
-        prototipo.preparar("app has-tabs p-panel datos-reales", scripts=("mascota.js",)),
+        prototipo.preparar("app has-tabs p-panel datos-reales", scripts=("mascota.js", "cuenta.js")),
     )
