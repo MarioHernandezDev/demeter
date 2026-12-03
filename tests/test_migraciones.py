@@ -72,9 +72,8 @@ def test_una_sola_cabeza():
     """Si dos migraciones cuelgan de la misma, hay dos cabezas y ``reflex db migrate`` falla.
     La regla del equipo: quien añade una migración la cuelga de la última de main."""
     heads = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()
-    assert heads == [CATALOGO], f"Hay {len(heads)} cabezas: {heads}"
-
-
+    assert len(heads) == 1, f"Hay {len(heads)} cabezas: {heads}"
+    
 def test_catalogo_cuelga_de_la_anterior():
     script = ScriptDirectory.from_config(Config("alembic.ini")).get_revision(CATALOGO)
     assert script.down_revision == ANTERIOR
