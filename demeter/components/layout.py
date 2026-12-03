@@ -110,9 +110,21 @@ def _barra_app(activa: str) -> list[rx.Component]:
 def _barra_portada() -> list[rx.Component]:
     return [
         _marca("#top"),
-        rx.el.nav(*[_enlace_portada(h, t) for h, t in ANCLAS_PORTADA], class_name="bar__nav", aria_label="Principal"),
+        rx.el.nav(*[_enlace_portada(h, t) for h, t in ANCLAS_PORTADA], class_name="bar__nav bar__nav--portada", aria_label="Principal"),
+        # Menú para móvil y tableta estrecha (el CSS lo muestra solo por debajo de 900 px). Sin JS de estado:
+        # un <details>; el on_click (script de cliente, sin ir al servidor) lo cierra al pulsar un enlace (los anclas no recargan la página).
+        rx.el.details(
+            rx.el.summary(rx.el.span(class_name="bar__burger", aria_hidden="true"), aria_label="Menú", class_name="bar__menu-btn"),
+            rx.el.nav(*[_enlace_portada(h, t) for h, t in ANCLAS_PORTADA], class_name="bar__menu-lista", aria_label="Menú",
+                      on_click=rx.call_script("document.querySelector('.bar__menu')?.removeAttribute('open')")),
+            class_name="bar__menu",
+        ),
         boton_tema(),
-        rx.el.button("Ver el panel en vivo", type="button", on_click=AuthState.ir_al_panel, class_name="bar__cta"),
+        # Dos textos y el CSS enseña uno: «Ver el panel» en móvil, «Ver el panel en vivo» en el resto.
+        rx.el.button(
+            "Ver el panel", rx.el.span(" en vivo", class_name="bar__cta-extra"),  # espacio duro: el botón es flex y se come el normal
+            type="button", on_click=AuthState.ir_al_panel, class_name="bar__cta",
+        ),
     ]
 
 

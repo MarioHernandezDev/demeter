@@ -255,3 +255,14 @@ def test_la_barra_de_la_app_lleva_su_estilo_en_el_html_y_se_lee_antes_de_que_arr
     assert ".bar.bar--app .bar__cta--ghost { background: transparent; color: var(--ink);" in css  # «Salir»
     # y en oscuro, el enlace de la página actual lleva texto oscuro sobre su fondo claro
     assert 'html.dark .bar.bar--app .bar__nav a[aria-current="page"] { background: var(--ink); color: #12181a;' in css
+
+
+def test_la_barra_de_la_portada_tiene_menu_movil_con_los_mismos_enlaces():
+    """En móvil .bar__nav se oculta; el <details> .bar__menu repite los 5 enlaces y el botón dice «Ver el panel»."""
+    from demeter.components.layout import ANCLAS_PORTADA
+
+    html = str(layout(barra="portada"))
+    assert "bar__menu" in html and "removeAttribute('open')" in html
+    for href, _ in ANCLAS_PORTADA:
+        assert html.count(href) >= 2  # una en la barra y otra en el menú
+    assert "bar__cta-extra" in html

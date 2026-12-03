@@ -67,6 +67,9 @@ html.dark .wl.is-alert b { color: var(--warn); }
 
 /* barra */
 html.dark.is-fog .bar__nav a, html.dark.is-fog .bar__tema, html.dark body.app .bar__tema { border-color: rgba(230,235,233,.3); background: rgba(255,255,255,.06); }
+html.dark .bar__menu-lista { background: #1a2326; color: #e6ebe9; }
+html.dark .bar__menu-lista a:hover { background: rgba(255,255,255,.1); }
+html.dark .bar__menu-lista a:focus-visible { outline-color: #e6ebe9; }
 html.dark.is-fog .bar__cta--ghost { border-color: rgba(230,235,233,.3); }
 html.dark body.app.has-tabs .bar { background: rgba(14,19,21,.72); box-shadow: 0 1px 0 rgba(255,255,255,.06); }
 

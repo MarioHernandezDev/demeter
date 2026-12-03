@@ -23,6 +23,29 @@ a { color: inherit; text-decoration: none; }
 .bar__nav a:hover { background: rgba(255,255,255,.22); }
 .bar__cta { background: #fff; color: var(--ink); border-color: #fff; }
 .bar__nav a:active, .bar__cta:active { transform: scale(.97); }
+/* menú de la portada: <details> que solo se ve por debajo de 900 px (con 5 enlaces + tema + CTA no cabe en tableta estrecha) */
+.bar__menu { display: none; position: relative; }
+.bar__menu-btn { list-style: none; cursor: pointer; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 99px;
+  border: 1px solid rgba(255,255,255,.55); background: rgba(255,255,255,.08); backdrop-filter: blur(10px); }
+.bar__menu-btn::-webkit-details-marker { display: none; }
+.bar__menu-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.bar__burger, .bar__burger::before, .bar__burger::after { display: block; width: 16px; height: 2px; border-radius: 2px; background: currentColor; }
+.bar__burger { position: relative; }
+.bar__burger::before, .bar__burger::after { content: ""; position: absolute; left: 0; }
+.bar__burger::before { top: -5px; } .bar__burger::after { top: 5px; }
+.bar__menu-lista { position: absolute; right: 0; top: calc(100% + 10px); min-width: 190px; display: flex; flex-direction: column; padding: 8px;
+  border-radius: 18px; background: #fff; color: #12181a; box-shadow: 0 12px 32px rgba(0,0,0,.25); }
+.bar__menu-lista a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; font-size: 15px; font-weight: 500; }
+.bar__menu-lista a:hover { background: rgba(18,24,26,.08); }
+.bar__menu-lista a:focus-visible { outline: 2px solid #12181a; outline-offset: -2px; }
+.bar__menu[open] .bar__menu-lista { animation: bar-menu .18s ease-out; }
+@keyframes bar-menu { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .bar__menu[open] .bar__menu-lista { animation: none; } }
+@media (max-width: 900px) {
+  .bar__nav--portada { display: none; }
+  .bar__menu { display: block; }
+}
+@media (max-width: 760px) { .bar__cta-extra { display: none; } .bar__cta { white-space: nowrap; } }
 
 /* ---------------------------------------------------------------- intro: 300vh con el escenario fijo */
 .intro { position: relative; height: 320vh; }
@@ -93,7 +116,7 @@ html.is-fog .bar__cta { background: var(--ink); color: #fff; border-color: var(-
 
 /* ---------------------------------------------------------------- teléfono */
 @media (max-width: 760px) {
-  .bar { padding: 0 16px; height: 64px; }
+  .bar { padding: 0 16px; height: 64px; gap: 12px; }
   .bar__nav { display: none; }
   .bar__cta { height: 34px; padding: 0 14px; font-size: 13px; }
   .scene { left: 22%; }
