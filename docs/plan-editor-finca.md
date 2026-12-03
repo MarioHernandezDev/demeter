@@ -308,6 +308,9 @@ Commits:
   `parcelas.css`), la misma mascota (`window.demeterMascota`) y las mismas teclas (← → Esc). Seis pasos;
   sale sola la primera vez en ese navegador (`rx.LocalStorage`) y se repite con el botón «?» (ayuda). Sin voz ni foco
   atenuado (la voz vive dentro de `parcelas.js`). Lo de abajo era la idea inicial.
+- Después: guía con foco (`components/guia.py`, `state/guia.py`) en «Editar finca» y en cada paso del
+  asistente de parcela nueva. Cada paso ilumina lo que explica (`data-foco`), oscurece el resto y lleva el
+  bocadillo a su lado; sale sola la primera vez de cada pantalla, se repite con «?» y «Omitir» la apaga en todas.
 - Componente de **visita guiada**: el aguacate de `mascota.js` aparece en una esquina con un bocadillo y
   señala (foco con el resto atenuado) el elemento de cada paso: buscador, dibujar contorno, detectar o dibujar
   muros, capas, 3D y guardar.

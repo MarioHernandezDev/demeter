@@ -15,10 +15,13 @@ import reflex as rx
 from demeter.components import prototipo
 from demeter.components.editor_contorno import editor_contorno
 from demeter.components.gemelo3d import gemelo3d
+from demeter.components.guia import boton_ayuda, guia
 from demeter.components.layout import layout
 from demeter.pages.parcelas import FUENTES
+from demeter.pages.parcelas import HOJA as HOJA_PARCELAS
 from demeter.state.auth import AuthState
 from demeter.state.parcela_nueva import CULTIVOS, PASOS, TITULOS
+from demeter.state.guia import GuiaState as G
 from demeter.state.parcela_nueva import ParcelaNuevaState as S
 
 HOJA = "/gemelo/nueva.css"
@@ -54,11 +57,11 @@ def _pasos() -> rx.Component:
             aria_current=rx.cond(actual, "step", None),
         )
 
-    return rx.el.ol(*[paso(i, k) for i, k in enumerate(PASOS)], class_name="pn-pasos", aria_label="Pasos")
+    return rx.el.ol(*[paso(i, k) for i, k in enumerate(PASOS)], class_name="pn-pasos", aria_label="Pasos", data_foco="pasos")
 
 
 def _acciones(*botones: rx.Component) -> rx.Component:
-    return rx.el.div(*botones, class_name="pn-acciones")
+    return rx.el.div(*botones, class_name="pn-acciones", data_foco="acciones")
 
 
 def _atras(paso: str) -> rx.Component:
@@ -87,7 +90,7 @@ def _como() -> rx.Component:
                 rx.el.b("Manualmente"), rx.el.small("Escribe ancho, largo y giro; o una forma en L"),
                 type="button", on_click=S.elegir_modo(True), class_name="pn-agua__opcion",
             ),
-            class_name="pn-agua__opciones", role="group", aria_label="Cómo crear la finca",
+            class_name="pn-agua__opciones", role="group", aria_label="Cómo crear la finca", data_foco="como",
         ),
         _acciones(_atras("datos")),
     )
@@ -126,7 +129,7 @@ def _contorno() -> rx.Component:
                 rx.el.b(rx.cond(S.contorno_valido, "Listo", rx.cond(S.motivo != "", S.motivo, "Sin dibujar"))),
                 class_name=rx.cond(S.contorno_valido, "pn-dato is-ok", "pn-dato"),
             ),
-            class_name="pn-datos",
+            class_name="pn-datos", data_foco="datos",
         ),
         rx.el.details(
             rx.el.summary("Atajos de teclado"),
@@ -137,7 +140,7 @@ def _contorno() -> rx.Component:
                 _kbd("Esc", "soltar la selección"),
                 class_name="pn-atajos",
             ),
-            class_name="pn-plegable",
+            class_name="pn-plegable", data_foco="atajos",
         ),
         rx.cond(S.error_nombre != "", rx.el.p(S.error_nombre, class_name="pn-error", role="alert")),
         rx.cond(S.error != "", rx.el.p(S.error, class_name="pn-error", role="alert")),
@@ -233,7 +236,7 @@ def _datos() -> rx.Component:
                 aria_invalid=rx.cond(S.error_nombre != "", "true", "false"),
             ),
             rx.cond(S.error_nombre != "", rx.el.small(S.error_nombre, class_name="pn-campo__error", role="alert")),
-            class_name="pn-campo",
+            class_name="pn-campo", data_foco="nombre",
         ),
         rx.el.label(
             rx.el.span("Municipio o paraje"),
@@ -251,7 +254,7 @@ def _datos() -> rx.Component:
                     max_length=60, aria_label="Otro cultivo", auto_focus=True, class_name="pn-otro",
                 ),
             ),
-            class_name="pn-campo pn-campo--grupo",
+            class_name="pn-campo pn-campo--grupo", data_foco="cultivo",
         ),
         rx.el.fieldset(
             rx.el.legend("¿De dónde sale el agua? (opcional)"),
@@ -260,7 +263,7 @@ def _datos() -> rx.Component:
                 _opcion_agua("red", "Agua de red", "Pública o de regantes"),
                 class_name="pn-agua__opciones",
             ),
-            class_name="pn-campo pn-campo--grupo",
+            class_name="pn-campo pn-campo--grupo", data_foco="agua",
         ),
         _acciones(
             rx.el.button(
@@ -315,7 +318,7 @@ def _bancales() -> rx.Component:
         type="button",
         on_click=S.detectar,
         disabled=S.ocupado,
-        class_name=rx.cond(S.detectado, "pn-btn pn-btn--linea", "pn-btn pn-btn--verde"),
+        class_name=rx.cond(S.detectado, "pn-btn pn-btn--linea", "pn-btn pn-btn--verde"), data_foco="detectar",
     )
     a_mano = rx.el.button(
         _icono(LAPIZ), "Dibujar a mano",
@@ -358,17 +361,17 @@ def _barra_capas() -> rx.Component:
     def capa(clave: str, texto: str) -> rx.Component:
         return rx.el.button(
             texto, type="button", on_click=S.cambiar_capa(clave), disabled=S.ocupado,
-            aria_pressed=rx.cond(S.capa == clave, "true", "false"), class_name="pn-capa",
+            aria_pressed=rx.cond(S.capa == clave, "true", "false"), class_name="pn-capa", data_foco="capa-" + clave,
         )
 
     return rx.el.div(
         rx.el.div(
             capa("bancales", "Bancales"), capa("zonas", "Zonas"), capa("arboles", "Árboles"), capa("sensores", "Sensores"),
-            class_name="pn-capas", role="group", aria_label="Capas",
+            class_name="pn-capas", role="group", aria_label="Capas", data_foco="capas",
         ),
         rx.el.button(
             rx.cond(S.previa3d, "2D", "3D"), type="button", on_click=S.alternar_previa3d, disabled=S.ocupado,
-            aria_pressed=rx.cond(S.previa3d, "true", "false"), class_name="pn-capa pn-capa--3d",
+            aria_pressed=rx.cond(S.previa3d, "true", "false"), class_name="pn-capa pn-capa--3d", data_foco="capa-3d",
             title=rx.cond(S.previa3d, "Volver al mapa para editar", "Ver en 3D (el terreno guardado con lo que estás poniendo)"),
         ),
         class_name="pn-barra-capas",
@@ -713,7 +716,7 @@ def _cuerpo_bancales(detectar: rx.Component, a_mano: rx.Component) -> rx.Compone
                 class_name=rx.cond(S.n_dudosos > 0, "pn-dato is-duda", rx.cond(S.n_muros > 0, "pn-dato is-ok", "pn-dato")),
             ),
             rx.el.div(rx.el.small("Metros de muro"), rx.el.b(S.metros_muro), class_name="pn-dato"),
-            class_name="pn-datos pn-datos--3",
+            class_name="pn-datos pn-datos--3", data_foco="datos",
         ),
         rx.cond(
             S.hay_mdt02,
@@ -753,7 +756,7 @@ def _gemelo() -> rx.Component:
             rx.el.div(rx.el.small("Bancales"), rx.el.b(S.n_bancales), class_name="pn-dato"),
             rx.el.div(rx.el.small("Desnivel"), rx.el.b(S.desnivel_txt), class_name="pn-dato"),
             rx.el.div(rx.el.small("Muros"), rx.el.b(S.n_muros), class_name="pn-dato"),
-            class_name="pn-datos pn-datos--3",
+            class_name="pn-datos pn-datos--3", data_foco="datos",
         ),
         rx.cond(S.aviso != "", rx.el.p(S.aviso, class_name="pn-error", role="alert")),
         rx.cond(
@@ -859,6 +862,7 @@ def _panel() -> rx.Component:
                 rx.cond(S.contorno_de > 0, rx.fragment("Contorno de ", rx.el.em(S.contorno_de_nombre)),
                         rx.fragment("Nueva ", rx.el.em("parcela"))),
             )),
+            boton_ayuda(S.paso),
             rx.el.a(_icono(CERRAR), href="/parcelas", class_name="pn-cerrar", aria_label="Cancelar y volver a parcelas", title="Volver a parcelas"),
             class_name="pn-panel__cab",
         ),
@@ -870,6 +874,7 @@ def _panel() -> rx.Component:
                 ("listo", _listo()),
                 _datos(),
             ),
+            rx.el.div(hidden=True, on_mount=G.al_ver(S.paso)),  # el cuerpo se rehace en cada paso (key): su guía
             class_name="pn-panel__cuerpo",
             key=S.paso,
         ),
@@ -888,6 +893,7 @@ def parcela_nueva() -> rx.Component:
         *prototipo.hojas(),
         rx.el.link(rel="stylesheet", href=FUENTES),
         rx.el.link(rel="stylesheet", href=HOJA),
+        rx.el.link(rel="stylesheet", href=HOJA_PARCELAS),  # el bocadillo de la guía de Demetreo
         rx.el.main(
             rx.el.div(
                 editor_contorno(
@@ -931,11 +937,12 @@ def parcela_nueva() -> rx.Component:
                         on_caducada=AuthState.sesion_caducada,
                     ),
                 ),
-                class_name="pn-mapa",
+                class_name="pn-mapa", data_foco="mapa",
             ),
             _panel(),
+            guia(),
             class_name=f"pn pn--{S.paso}",
         ),
-        prototipo.preparar("app p-nueva", niebla=False, scripts=()),
+        prototipo.preparar("app p-nueva", niebla=False, scripts=("mascota.js",)),
         activa="/parcelas",
     )
