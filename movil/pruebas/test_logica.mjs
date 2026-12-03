@@ -1,17 +1,33 @@
 // node movil/pruebas/test_logica.mjs
 import assert from "node:assert/strict";
 import {
-  SENSORES, ESPERA_MS, normalizarBase, urlIngesta, leerNumero, validarValor, estadoUmbral, peticion,
+  sensorDesdeApi, fincasDesdeApi, sensoresDe, etiquetaFinca, seleccionValida, ESPERA_MS, normalizarBase, urlIngesta, leerNumero, validarValor, estadoUmbral, peticion,
   puedeEnviar, detalle, describirRespuesta, formatear,
   PASO_MAX, ONDA, RUIDO, limitar, acercar, fase, valorAutomatico,
 } from "../logica.js";
 
-const por = (codigo) => SENSORES.find((s) => s.codigo === codigo);
+// Lo que devuelve GET /api/ingest/sensors con el seed (La Costa y la Vega) y una finca creada desde el editor (Los Cerros).
+const s = (id, type, unit, threshold_low, threshold_high, description = "") => ({ id, type, unit, description, threshold_low, threshold_high });
+const CATALOGO = {
+  parcels: [
+    { id: 1, name: "Finca La Costa", location: "Carchuna, Motril", crop: "aguacate", sensors: [
+      s("d001", "nivel_deposito", "%", 20, null, "Balsa norte"), s("a001", "humedad_ambiente", "%", 30, 85),
+      s("t001", "temperatura", "ºC", 8, 35), s("l001", "luminosidad", "klx", null, 100), s("h001", "humedad_suelo", "%", 25, 60, "Bancal 3") ] },
+    { id: 3, name: "Vega de Motril", location: "Motril", crop: "tomate", sensors: [
+      s("t003", "temperatura", "ºC", 8, 35), s("h003", "humedad_suelo", "%", 25, 60), s("a003", "humedad_ambiente", "%", 30, 85), s("d003", "nivel_deposito", "%", 20, null) ] },
+    { id: 4, name: "Finca Los Cerros", location: "Salobreña", crop: "aguacate", sensors: [
+      s("h004", "humedad_suelo", "%", 25, 60), s("h005", "humedad_suelo", "%", 25, 60), s("t004", "temperatura", "ºC", 5, 38),
+      s("a004", "humedad_ambiente", "%", 30, 90), s("d004", "nivel_deposito", "%", 20, null) ] },
+  ],
+};
+const FINCAS = fincasDesdeApi(CATALOGO);
+const SENSORES = FINCAS.flatMap((f) => f.sensores);
+const por = (codigo) => SENSORES.find((x) => x.codigo === codigo);
 let n = 0;
 const prueba = (nombre, f) => { f(); n += 1; };
 
 prueba("los cinco sensores de la Finca La Costa, con su rango y su valor normal dentro del rango", () => {
-  assert.deepEqual(SENSORES.map((s) => s.codigo), ["t001", "h001", "l001", "a001", "d001"]);
+  assert.equal(SENSORES.length, 14);
   for (const s of SENSORES) {
     assert.ok(s.min < s.max && s.desde >= s.min && s.hasta <= s.max, s.codigo);
     assert.ok(validarValor(s, s.normal).ok, `${s.codigo} normal`);
@@ -162,6 +178,69 @@ prueba("modo automático: el valor lleva un decimal, es determinista y cada sens
   const fases = new Set(SENSORES.map((s) => fase(s.codigo)));
   assert.equal(fases.size, SENSORES.length);
   for (const f of fases) assert.ok(f >= 0 && f < 6.29);
+});
+
+prueba("descubrir fincas: cada finca trae solo sus sensores, en un orden estable (por tipo y código)", () => {
+  assert.deepEqual(FINCAS.map((f) => f.nombre), ["Finca La Costa", "Vega de Motril", "Finca Los Cerros"]);
+  assert.deepEqual(FINCAS[0].sensores.map((x) => x.codigo), ["t001", "h001", "a001", "l001", "d001"]);
+  assert.deepEqual(FINCAS[2].sensores.map((x) => x.codigo), ["t004", "h004", "h005", "a004", "d004"]);
+  assert.ok(!FINCAS[2].sensores.some((x) => x.tipo === "luminosidad")); // Los Cerros no tiene luminosidad: no se le manda
+  assert.ok(!FINCAS[1].sensores.some((x) => x.tipo === "luminosidad"));
+  assert.deepEqual(fincasDesdeApi({}), []);
+  assert.deepEqual(fincasDesdeApi(null), []);
+  assert.deepEqual(fincasDesdeApi({ parcels: [{ id: 9, name: "Sin sensores" }] })[0].sensores, []);
+});
+
+prueba("descubrir fincas: los umbrales de cada sensor son los que trae la API, no unos escritos en la app", () => {
+  assert.equal(por("t001").bajo, 8);
+  assert.equal(por("t004").bajo, 5); // el sensor de una finca del editor tiene los umbrales del catálogo, distintos del seed
+  assert.equal(por("t004").alto, 38);
+  assert.equal(por("a004").alto, 90);
+  assert.equal(por("l001").bajo, null);
+  assert.equal(por("d004").alto, null);
+  assert.equal(por("h001").descripcion, "Bancal 3");
+});
+
+prueba("el valor normal y el de alerta salen de los umbrales de cada sensor", () => {
+  assert.equal(por("h001").normal, 43); // el punto medio de 25 y 60 (42,5), redondeado al paso del deslizador
+  assert.ok(por("t004").normal > 5 && por("t004").normal < 38);
+  assert.ok(por("t004").alerta < 5 && por("t004").alerta >= -50); // una helada
+  assert.ok(por("h004").alerta < 25);
+  assert.ok(por("l001").alerta > 100 && por("l001").alerta <= 200); // solo umbral alto: se pasa de él
+  assert.ok(por("d004").alerta < 20 && por("d004").alerta >= 0); // solo umbral bajo: se queda por debajo
+  // un sensor sin ningún umbral no tiene forma de provocar una alerta: el botón no cambia nada
+  const libre = sensorDesdeApi({ id: "x1", type: "temperatura", unit: "ºC", threshold_low: null, threshold_high: null });
+  assert.equal(libre.alerta, libre.normal);
+  assert.equal(estadoUmbral(libre, libre.alerta), "normal");
+});
+
+prueba("un tipo que la app no conoce no la rompe", () => {
+  const raro = sensorDesdeApi({ id: "p001", type: "presion", unit: "hPa", threshold_low: null, threshold_high: null });
+  assert.equal(raro.codigo, "p001");
+  assert.ok(raro.min < raro.max && validarValor(raro, raro.normal).ok);
+});
+
+prueba("elegir finca o todas: los sensores de la selección llevan su finca", () => {
+  assert.deepEqual(sensoresDe(FINCAS, "4").map((x) => x.codigo), ["t004", "h004", "h005", "a004", "d004"]);
+  assert.ok(sensoresDe(FINCAS, "4").every((x) => x.finca === "Finca Los Cerros" && x.fincaId === 4));
+  assert.equal(sensoresDe(FINCAS, 1).length, 5); // vale el número y el texto
+  assert.equal(sensoresDe(FINCAS, "todas").length, 14);
+  assert.deepEqual(sensoresDe(FINCAS, "99"), []);
+  assert.deepEqual(sensoresDe([], "todas"), []);
+  // un código no se repite entre fincas, así que mandar a todas no manda dos veces al mismo sensor
+  const todos = sensoresDe(FINCAS, "todas").map((x) => x.codigo);
+  assert.equal(new Set(todos).size, todos.length);
+});
+
+prueba("el selector: etiquetas y la selección que vale", () => {
+  assert.equal(etiquetaFinca(FINCAS[0]), "Finca La Costa · 5 sensores");
+  assert.equal(etiquetaFinca({ nombre: "Una", sensores: [1] }), "Una · 1 sensor");
+  assert.equal(seleccionValida(FINCAS, "4"), "4");
+  assert.equal(seleccionValida(FINCAS, "todas"), "todas");
+  assert.equal(seleccionValida(FINCAS, "99"), "1"); // la finca guardada ya no existe: la primera
+  assert.equal(seleccionValida(FINCAS, null), "1");
+  assert.equal(seleccionValida([], "4"), "todas");
+  assert.equal(seleccionValida([FINCAS[0]], "todas"), "1"); // con una sola finca, «todas» no tiene sentido
 });
 
 console.log(`${n} pruebas de la app del móvil correctas`);

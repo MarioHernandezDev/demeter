@@ -1,16 +1,76 @@
 // Lógica pura de la app del móvil: sin DOM, para poder probarla con Node (pruebas/test_logica.mjs).
 // La app solo habla con la API de Demeter por HTTP: POST /api/sensors/{codigo}/data con la cabecera X-API-Key.
 
-// Sensores de la Finca La Costa. `min` y `max` son el rango físico que acepta la API (fuera de él, 422);
-// `bajo` y `alto` son los umbrales de alerta de la demo (docs/integracion-datos-externos.md): fuera de ellos
-// la API abre una alerta. `normal` y `alerta` son los valores de los botones rápidos.
-export const SENSORES = [
-  { codigo: "t001", nombre: "Temperatura", unidad: "ºC", min: -50, max: 100, desde: -10, hasta: 50, paso: 0.5, bajo: 8, alto: 35, normal: 22, alerta: 40 },
-  { codigo: "h001", nombre: "Humedad del suelo", unidad: "%", min: 0, max: 100, desde: 0, hasta: 100, paso: 1, bajo: 25, alto: 60, normal: 40, alerta: 15 },
-  { codigo: "l001", nombre: "Luminosidad", unidad: "klx", min: 0, max: 200, desde: 0, hasta: 150, paso: 1, bajo: null, alto: 100, normal: 60, alerta: 120 },
-  { codigo: "a001", nombre: "Humedad ambiente", unidad: "%", min: 0, max: 100, desde: 0, hasta: 100, paso: 1, bajo: 30, alto: 85, normal: 55, alerta: 20 },
-  { codigo: "d001", nombre: "Nivel del depósito", unidad: "%", min: 0, max: 100, desde: 0, hasta: 100, paso: 1, bajo: 20, alto: null, normal: 70, alerta: 10 },
-];
+// Qué fincas y sensores hay lo dice el servidor (GET /api/ingest/sensors): la app no lleva códigos escritos, así que
+// manda solo a los sensores que tiene cada finca, también a los que se den de alta desde el editor.
+//
+// De cada TIPO de sensor se sabe lo que no cambia: el rango físico que acepta la API (fuera de él, 422), el recorrido del
+// deslizador y un valor normal por defecto. Los umbrales de alerta, en cambio, son de cada sensor y los trae la API.
+const TIPOS = {
+  temperatura: { orden: 0, nombre: "Temperatura", min: -50, max: 100, desde: -10, hasta: 50, paso: 0.5, normal: 22 },
+  humedad_suelo: { orden: 1, nombre: "Humedad del suelo", min: 0, max: 100, desde: 0, hasta: 100, paso: 1, normal: 40 },
+  humedad_ambiente: { orden: 2, nombre: "Humedad ambiente", min: 0, max: 100, desde: 0, hasta: 100, paso: 1, normal: 55 },
+  luminosidad: { orden: 3, nombre: "Luminosidad", min: 0, max: 200, desde: 0, hasta: 150, paso: 1, normal: 60 },
+  nivel_deposito: { orden: 4, nombre: "Nivel del depósito", min: 0, max: 100, desde: 0, hasta: 100, paso: 1, normal: 70 },
+};
+// Un tipo que esta app no conoce (uno nuevo del servidor): un rango prudente en vez de romperse.
+const TIPO_DESCONOCIDO = { orden: 9, nombre: "Sensor", min: 0, max: 100, desde: 0, hasta: 100, paso: 1, normal: 50 };
+
+const redondear = (valor, paso) => Math.round(valor / paso) * paso;
+
+/** El sensor tal como lo usa la app, a partir de uno de la API (`{id, type, unit, description, threshold_low, threshold_high}`).
+ *  `normal` es un valor dentro de los umbrales y `alerta` uno que los rompe (lo que ponen los botones rápidos). */
+export function sensorDesdeApi(api) {
+  const tipo = TIPOS[api.type] ?? TIPO_DESCONOCIDO;
+  const bajo = api.threshold_low ?? null;
+  const alto = api.threshold_high ?? null;
+  const { min, max, paso } = tipo;
+  const limitar = (v) => Math.min(max, Math.max(min, redondear(v, paso)));
+
+  let normal = tipo.normal;
+  if (bajo !== null && alto !== null) normal = (bajo + alto) / 2;
+  else if (alto !== null) normal = Math.min(normal, alto * 0.8);
+  else if (bajo !== null) normal = Math.max(normal, bajo * 2);
+  normal = limitar(normal);
+
+  let alerta = normal; // sin umbrales no hay forma de provocar una alerta
+  if (bajo !== null) alerta = limitar(Math.min(bajo - paso, alto !== null ? bajo - 0.15 * (alto - bajo) : bajo * 0.5));
+  else if (alto !== null) alerta = limitar(Math.max(alto + paso, alto * 1.2));
+
+  return {
+    codigo: api.id, tipo: api.type, nombre: tipo.nombre, descripcion: api.description ?? "", unidad: api.unit,
+    min, max, paso, bajo, alto, normal, alerta,
+    desde: Math.min(tipo.desde, alerta, normal), hasta: Math.max(tipo.hasta, alerta, normal),
+  };
+}
+
+/** Lo que devuelve la API → una lista de fincas con sus sensores, en un orden estable (por tipo y por código). */
+export function fincasDesdeApi(catalogo) {
+  return (catalogo?.parcels ?? []).map((p) => ({
+    id: p.id, nombre: p.name, lugar: p.location ?? "", cultivo: p.crop ?? "",
+    sensores: (p.sensors ?? []).map(sensorDesdeApi)
+      .sort((a, b) => (TIPOS[a.tipo]?.orden ?? 9) - (TIPOS[b.tipo]?.orden ?? 9) || a.codigo.localeCompare(b.codigo)),
+  }));
+}
+
+/** Los sensores de la selección: una finca (su id) o `"todas"`. Cada uno lleva la finca a la que pertenece. */
+export function sensoresDe(fincas, seleccion) {
+  const elegidas = seleccion === "todas" ? fincas : fincas.filter((f) => String(f.id) === String(seleccion));
+  return elegidas.flatMap((f) => f.sensores.map((s) => ({ ...s, finca: f.nombre, fincaId: f.id })));
+}
+
+/** El texto de cada opción del selector: «Finca La Costa · 5 sensores». */
+export function etiquetaFinca(finca) {
+  const n = finca.sensores.length;
+  return `${finca.nombre} · ${n} ${n === 1 ? "sensor" : "sensores"}`;
+}
+
+/** La selección que vale: la guardada si sigue existiendo; si no, la primera finca (o «todas» si no hay ninguna). */
+export function seleccionValida(fincas, guardada) {
+  if (guardada === "todas" && fincas.length > 1) return "todas";
+  const existe = fincas.some((f) => String(f.id) === String(guardada));
+  return existe ? String(guardada) : fincas.length ? String(fincas[0].id) : "todas";
+}
 
 // Espera mínima entre dos envíos del mismo sensor: la API guarda la hora al segundo y una segunda lectura en el
 // mismo segundo se descarta como repetida.

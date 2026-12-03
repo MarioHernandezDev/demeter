@@ -48,6 +48,9 @@ Hay que mandar a un **código de sensor que exista** (si no, 404). Con el seed d
 | Huerta del Río (Almuñécar) | `t002`, `h002`, `l002`, `a002`, `d002` |
 | Vega de Motril | `t003`, `h003`, `a003`, `d003` (sin luminosidad) |
 
+Una app emisora no necesita llevar la lista escrita: `GET /api/ingest/sensors` (con la misma `X-API-Key`) devuelve las
+fincas activas y los sensores activos de cada una, incluidos los dados de alta desde el editor (ver `docs/api-contrato.md`).
+
 La lista completa y actual sale de `GET /api/parcels/{id}/sensors` (necesita sesión) o de `demeter/db/seed.py`. La letra del
 código indica el tipo: `t` temperatura, `h` humedad del suelo, `l` luminosidad, `a` humedad ambiente, `d` nivel
 de depósito.
