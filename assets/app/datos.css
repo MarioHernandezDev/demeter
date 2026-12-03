@@ -4,7 +4,9 @@
    Riel lateral oscuro con una pastilla clara que se desliza a la sección activa (--i, del estado) y
    etiqueta al lado al pasar el ratón o enfocar. Prefijo .df- para no tocar otras pantallas. */
 
-.df { --df-paso: 52px; }                                  /* alto de un botón del riel + su hueco */
+.df { --df-paso: 52px; }
+/* el bloque va pegado al centro de mando: sin el aire de 132 px que .page deja para la barra */
+#contenido.page--below { padding-top: 40px; min-height: 0; }                                  /* alto de un botón del riel + su hueco */
 .df .sec__h { flex-wrap: wrap; gap: 8px 10px; align-items: center; }
 .df__acciones { display: flex; gap: 8px; flex-wrap: wrap; }
 /* .sec__h button (app.css) deja los botones como texto: aquí son pastillas de verdad */

@@ -709,10 +709,6 @@ def _detalle() -> rx.Component:
     """Lo de debajo del centro de mando: todos los datos en detalle."""
     return rx.el.section(
         rx.el.div(
-            rx.el.nav(
-                rx.el.a("Parcelas", href="/parcelas"), " › ", S.nombre,
-                class_name="pd__migas", aria_label="Migas",
-            ),
             datos_finca(hoy=_hoy(), sensores=rx.fragment(_tarjetas(), _grafica()), agua=_agua()),
             class_name="page__in pd dt",
         ),
