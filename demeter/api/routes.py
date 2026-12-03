@@ -44,6 +44,7 @@ from demeter.services.forecast import predict_sensor
 from demeter.services import riego_simulacion, riegos
 from demeter.services import sensor_placement
 from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, point_in_polygon, recommend
+from demeter.services import umbrales
 from demeter.services.alerts import evaluar_lectura
 
 VERSION = "0.1.0-contrato"
@@ -720,7 +721,9 @@ def create_sensor(parcel_id: int, body: s.SensorCreate, user: s.User = EDITOR):
         raise HTTPException(422, "El umbral mínimo debe ser menor que el máximo")
     if not body.description.strip():
         body = body.model_copy(update={"description": datos["nombre"]})
-    return repo.create_sensor(parcel_id, body, datos["unidad"], lambda existentes: cat.siguiente_codigo(body.type, existentes))
+    propio = umbrales.es_umbral_propio(body.type, low, high)
+    return repo.create_sensor(parcel_id, body, datos["unidad"],
+                              lambda existentes: cat.siguiente_codigo(body.type, existentes), custom_thresholds=propio)
 
 
 @router.patch("/sensors/{sensor_id}", response_model=s.Sensor, tags=["sensores"])
@@ -750,6 +753,11 @@ def update_sensor(sensor_id: str, body: s.SensorUpdate, user: s.User = EDITOR):
     high = changes.get("threshold_high", sensor.threshold_high)
     if low is not None and high is not None and low >= high:
         raise HTTPException(422, "El umbral mínimo debe ser menor que el máximo")
+
+    # Si se tocan los umbrales, el servidor marca si son propios (distintos de los de partida de su tipo)
+    # o no: solo los propios mandan sobre el rango del cultivo plantado (#176).
+    if "threshold_low" in changes or "threshold_high" in changes:
+        changes["custom_thresholds"] = umbrales.es_umbral_propio(sensor.type, low, high)
 
     updated = repo.update_sensor(sensor_id, changes)
     if updated is None:
