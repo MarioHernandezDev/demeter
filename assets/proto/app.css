@@ -55,6 +55,7 @@ html.is-fog .bar__cta--ghost { background: transparent; color: var(--ink); borde
 .sec__h a, .sec__h button { white-space: nowrap; }
 @media (max-width: 480px) { .sec__h { flex-wrap: wrap; row-gap: 10px; } .sec__h [data-all-seen] { margin-left: auto; } }
 
+.sec__h > button { transition: transform .16s var(--ease); } .sec__h > button:active { transform: scale(.97); }
 .sec__h .pill--ink { background: var(--ink); color: #fff; }
 /* al pasar la intro, la barra lleva un velo de niebla para leerse sobre el contenido */
 body.app.has-tabs .bar { background: rgba(214,218,218,.72); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); box-shadow: 0 1px 0 rgba(18,24,26,.08); }
@@ -405,7 +406,7 @@ body.app .page { padding-top: 132px; background: linear-gradient(180deg, #a8afb1
 .t-dot--bajo { background: #fff; box-shadow: inset 0 0 0 5px var(--warn); }
 .t-dot:not(.is-seen) { animation: ping2 2s var(--ease) infinite; }
 .t-dot.is-seen { background: #9aa4a8; box-shadow: none; animation: none; }
-.t-dot:hover { transform: scale(1.2); }
+@media (hover: hover) and (pointer: fine) { .t-dot:hover { transform: scale(1.2); } }
 .t-dot span { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: grid; gap: 2px; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: #fff; font: 500 13px "Mona Sans"; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s ease; }
 .t-dot span small { font: 11px "Geist Mono", monospace; color: #b8c4c9; }
 .t-dot:hover span, .t-dot:focus-visible span { opacity: 1; }
@@ -460,4 +461,13 @@ body.app .page { padding-top: 132px; background: linear-gradient(180deg, #a8afb1
   .te__h { grid-template-columns: 1fr auto; } .te__n { grid-column: 1 / -1; justify-self: start; }
   .openal li { grid-template-columns: 76px 1fr auto; } .openal b { font-size: 36px; }
   .lede { margin-top: -24px; }
+}
+
+/* sin movimiento para quien lo tiene reducido: solo opacidad */
+@media (prefers-reduced-motion: reduce) {
+  .t-dot:not(.is-seen), .c-now, .tw__pin.is-warn i, .liveDot, .m-ping, .m-card { animation: none; }
+  .t-dot, .ro__band, .ro__dot { transition: none; }
+  .t-dot:hover, .tw__pin:active, .sec__h > button:active { transform: none; }
+  .ar { transition: opacity .26s ease; }
+  .ar.is-leaving { transform: none; }
 }

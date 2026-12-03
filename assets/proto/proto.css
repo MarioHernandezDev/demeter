@@ -68,7 +68,10 @@ a { color: inherit; text-decoration: none; }
 .act2__title { margin: 0; font-family: "Mona Sans"; font-weight: 500; font-size: clamp(44px, 5.2vw, 84px); line-height: .95; letter-spacing: -.045em; }
 .act2__title em { font-family: "Instrument Serif", serif; font-weight: 400; letter-spacing: -.02em; }
 .act2__text { margin: 0; font-size: 18px; line-height: 1.5; color: #2b3438; max-width: 36ch; }
-.act2__cta { justify-self: start; display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 99px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 500; }
+.act2__cta { justify-self: start; display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 99px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 500;
+  transition: transform .16s var(--ease), background-color .15s ease; }
+.act2__cta:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .act2__cta:hover { background: #26323a; } }
 
 /* la barra cambia a tinta sobre la niebla */
 html.is-fog .bar { color: var(--ink); }
@@ -92,6 +95,7 @@ html.is-fog .bar__cta { background: var(--ink); color: #fff; border-color: var(-
 }
 @media (prefers-reduced-motion: reduce) {
   .scroll-hint, .live i { animation: none; }
+  .act2__cta:active { transform: none; }
 }
 
 
@@ -133,7 +137,8 @@ html.is-fog .bar__cta { background: var(--ink); color: #fff; border-color: var(-
 .slot__cta { position: absolute; z-index: 1; left: 50%; bottom: 13%; transform: translateX(-50%); display: inline-flex; align-items: center; height: max(40px, 2.4cqw); padding: 0 max(18px, 1cqw);
   border-radius: max(10px, .6cqw); background: #0e2231; color: #fff; font-size: max(14px, .9cqw); font-weight: 600; box-shadow: 0 8px 30px -10px rgba(0,0,0,.5);
   transition: transform .16s cubic-bezier(.23,1,.32,1), background-color .2s ease; }
-.slot__cta:hover { background: #163246; } .slot__cta:active { transform: translateX(-50%) scale(.97); }
+@media (hover: hover) and (pointer: fine) { .slot__cta:hover { background: #163246; } }
+.slot__cta:active { transform: translateX(-50%) scale(.97); }
 .slot.is-out { opacity: 0; }
 
 /* controles sobre la pantalla central del salpicadero */
@@ -142,7 +147,8 @@ html.is-fog .bar__cta { background: var(--ink); color: #fff; border-color: var(-
 .cab__nav { display: flex; align-items: center; gap: 14px; }
 .cab__arrow { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(219,232,238,.25); background: transparent; color: #fff; cursor: pointer;
   transition: background-color .2s ease, transform .16s cubic-bezier(.23,1,.32,1); }
-.cab__arrow:hover { background: rgba(219,232,238,.12); } .cab__arrow:active { transform: scale(.95); }
+@media (hover: hover) and (pointer: fine) { .cab__arrow:hover { background: rgba(219,232,238,.12); } }
+.cab__arrow:active { transform: scale(.95); }
 .cab__arrow svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .cab__dots { display: flex; gap: 8px; }
 .cab__dots i { width: 7px; height: 7px; border-radius: 99px; background: rgba(219,232,238,.35); transition: background-color .3s ease, transform .3s ease; }
@@ -200,5 +206,14 @@ html.in-cockpit .bar__cta { background: #0e2231; color: #fff; border-color: #0e2
 .ss__back--b { background: #1f4d34; color: #fff; }
 .ss__back--c { background: #12181a; color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
 .ss__hint { position: absolute; z-index: 2; right: clamp(20px, 4vw, 56px); bottom: clamp(24px, 6vh, 64px); margin: 0; opacity: calc(1 - var(--ss) * 6); }
-@media (max-width: 760px) { .ss { height: 210vh; } .ss__head { max-width: none; } }
+@media (max-width: 760px) {
+  .ss { height: 210vh; } .ss__head { max-width: none; }
+  /* móvil: tres FILAS apiladas y cada panel gira sobre el eje horizontal */
+  .ss__card { grid-template-columns: 1fr; grid-template-rows: repeat(3, 1fr); gap: calc(var(--split, 0) * 12px); }
+  .ss__panel { min-height: 0; }
+  .ss__flip { transform: rotateX(calc(var(--flip, 0) * -180deg)); }
+  .ss__back { transform: rotateX(180deg); padding: 16px 20px; gap: 6px; }
+  .ss__back p { max-width: none; }
+  .ss__back h3 { font-size: clamp(22px, 6vw, 30px); }
+}
 @media (prefers-reduced-motion: reduce) { .ss { height: auto; } .ss__sticky { position: static; height: 100vh; } .ss__hint { display: none; } }

@@ -170,3 +170,9 @@ html.in-cab3 .bar__cta { background: #fff; color: #0b2a22; border-color: #fff; }
 .cab3--gl.is-detalle .cab3__detail p { transition-delay: 1.07s; }
 .cab3--gl.is-detalle .cab3__ver { transition-delay: 1.19s; }
 .cab3--gl.is-detalle .cab3__volver { transition-delay: 1.35s; }
+
+/* táctil: zona pulsable de 44x44 en los puntos de paginación (el punto visible no cambia) */
+@media (pointer: coarse) {
+  .hud__dot { width: 44px; height: 44px; }
+  .hud__dots { gap: 0; }
+}
