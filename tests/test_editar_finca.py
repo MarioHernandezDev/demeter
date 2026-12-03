@@ -202,28 +202,6 @@ def test_umbral_acepta_coma_y_vacio():
         umbral("alto")
 
 
-# ---------------------------------------------------------------- guía (fase 7)
-from demeter.state.editar_finca import GUIA_FINCA, GuiaFincaState  # noqa: E402
-
-
-def test_la_guia_sale_la_primera_vez_y_se_puede_repetir():
-    G = GuiaFincaState
-    g = G(_reflex_internal_init=True)
-    G.al_entrar.fn(g)
-    assert g.paso == 0 and g.actual["titulo"] == GUIA_FINCA[0]["titulo"] and g.puntos[0] == "is-activo"
-    G.anterior.fn(g)
-    assert g.paso == 0
-    for _ in GUIA_FINCA[1:]:
-        G.siguiente.fn(g)
-    assert g.actual["ultimo"] == "si"
-    G.siguiente.fn(g)  # en el último, «Siguiente» la cierra y queda recordada
-    assert g.paso == -1 and g.vista == "1"
-    G.al_entrar.fn(g)
-    assert g.paso == -1  # ya vista: no sale sola
-    G.empezar.fn(g)
-    assert g.paso == 0
-
-
 def test_avisa_de_lo_que_queda_fuera_del_borde():
     from demeter.api.geo import forma_medidas
     from demeter.state.editar_finca import fuera_del_borde

@@ -34,13 +34,7 @@
 .g3:not(.g3--panel) .tw__pin b { font-size: 15px; }
 .g3:not(.g3--panel) .tw__pin:not(.is-warn):not(.is-sel) b { color: var(--ink); }
 .tw__pin.is-wait i { background: var(--hair); }
-/* Guía de Demetreo (fase 7): el bocadillo de /parcelas, abajo a la izquierda sobre el 3D */
-.ef-guia { position: fixed; z-index: 20; left: 24px; bottom: 24px; width: min(440px, calc(100% - 48px));
-  pointer-events: none; font-family: var(--f-ui); color: var(--p-tinta); }
-.ef-guia > .parc-guia { pointer-events: auto; margin-top: 0; box-shadow: var(--p-sh-2); }
-.pn-panel__cab .ef-guia-btn { margin-left: auto; border: 0; background: none; cursor: pointer; } /* «?»: la guía cuantas veces quieras */
 .ef-borde { align-self: flex-start; }
-body.p-finca footer.mf { display: none; } /* pantalla fija: sin pie (mascota.js lo pone) */
 /* Móvil: el 3D arriba y el catálogo como cajón inferior que se sube y se baja */
 .ef-cajon { display: none; }
 @media (max-width: 900px) {
@@ -50,7 +44,6 @@ body.p-finca footer.mf { display: none; } /* pantalla fija: sin pie (mascota.js 
     color: var(--p-suave); font-size: 12px; font-weight: 500; cursor: pointer; }
   .ef-cajon__asa { width: 40px; height: 4px; border-radius: 2px; background: var(--p-linea); }
   .ef-panel .pn-panel__cab { padding-top: 6px; }
-  .ef-guia { left: 12px; right: 12px; bottom: 12px; width: auto; } /* encima del cajón (z 6) y del 3D (z 5) */
 }
 @media (prefers-reduced-motion: reduce) { .ef.pn--gemelo .ef-panel { transition: none; } }
 /* Construcciones (fase 3b): medidas del invernadero y avisos de lo que pisa */

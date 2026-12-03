@@ -550,3 +550,29 @@ html.dark .pn-btn--verde { color: #1a0c05; }
   border: 1px solid var(--p-linea); background: var(--p-sup); color: inherit; font-size: 14px; }
 .pn-medida input:focus { outline: none; border-color: var(--p-verde-2); box-shadow: 0 0 0 3px rgba(96,135,64,.2); }
 .pn-medida small { color: var(--p-suave); }
+
+/* Guía de Demetreo con foco («Editar finca» y cada paso del asistente; components/guia.py). El bocadillo es el
+   de /parcelas; guia.py lo lleva junto a lo que explica (left/top en línea) y .guia-foco ilumina eso. */
+.ef-guia { position: fixed; z-index: 20; left: 24px; bottom: 24px; width: min(420px, calc(100% - 48px));
+  pointer-events: none; font-family: var(--f-ui); color: var(--p-tinta);
+  transition: left .5s cubic-bezier(.2,.8,.2,1), top .5s cubic-bezier(.2,.8,.2,1); }
+.ef-guia[style*="top"] { bottom: auto; }
+.ef-guia > .parc-guia { pointer-events: auto; margin-top: 0; box-shadow: var(--p-sh-2); }
+/* opaco: el oscurecido del foco no se ve a través (en /parcelas es cristal translúcido) */
+.ef-guia > .parc-guia, .ef-guia .parc-guia__bocadillo { background: var(--p-papel); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.guia-foco { position: fixed; z-index: 19; pointer-events: none; border-radius: 14px;
+  box-shadow: 0 0 0 3px #e8743b, 0 0 0 200vmax rgba(8, 12, 8, .55);
+  transition: left .45s cubic-bezier(.2,.8,.2,1), top .45s cubic-bezier(.2,.8,.2,1), width .45s, height .45s; }
+header.bar { transition: filter .35s; }
+html.guia-con-foco header.bar { filter: brightness(.45); }
+.ef-guia__omitir { margin-left: auto; border: 0; background: none; padding: 6px 8px; cursor: pointer;
+  font: inherit; font-size: 13px; color: var(--p-suave); text-decoration: underline; text-underline-offset: 3px; }
+.ef-guia__omitir:hover { color: var(--p-tinta); }
+.ef-guia .parc-guia__ant { margin-left: 0; }
+.pn-panel__cab .ef-guia-btn { margin-left: auto; border: 0; background: none; cursor: pointer; } /* «?»: la guía cuantas veces quieras */
+.pn-panel__cab .ef-guia-btn + .pn-cerrar { margin-left: 0; }
+body.p-nueva footer.mf { display: none; } /* pantallas fijas: sin pie (mascota.js lo pone) */
+@media (max-width: 719px) {
+  .ef-guia { left: 12px; right: 12px; bottom: 12px; width: auto; } /* encima del cajón y del 3D */
+}
+@media (prefers-reduced-motion: reduce) { .ef-guia, .guia-foco { transition: none; } }

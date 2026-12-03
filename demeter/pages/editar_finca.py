@@ -15,12 +15,13 @@ from demeter.components import prototipo
 from demeter.components.gemelo3d import gemelo3d
 from demeter.components.layout import layout
 from demeter.pages.parcela_nueva import CHECK, HOJA, _icono
-from demeter.pages.parcelas import FUENTES, GUIA_TECLAS, _ic
+from demeter.components.guia import boton_ayuda, guia
+from demeter.pages.parcelas import FUENTES
 from demeter.pages.parcelas import HOJA as HOJA_PARCELAS
 from demeter.services.catalogo_finca import CATEGORIAS
 from demeter.state.auth import AuthState
 from demeter.state.editar_finca import EditarFincaState as S
-from demeter.state.editar_finca import GuiaFincaState as G
+from demeter.state.guia import GuiaState as G
 
 HOJA_FINCA = "/gemelo/finca.css"
 
@@ -49,7 +50,7 @@ def _grupo(nombre: str) -> rx.Component:
             rx.el.button("Pasar todos los árboles a ", S.cultivo_tarjeta, type="button", on_click=S.cultivo_a_todos,
                          class_name="pn-btn pn-btn--linea pn-btn--mini ef-todos"),
         ),
-        class_name="ef-grupo",
+        class_name="ef-grupo", data_foco=nombre,
     )
 
 
@@ -164,64 +165,6 @@ def _recien() -> rx.Component:
     ))
 
 
-# Demetreo en el hueco de la guía, como en /parcelas: lo dibuja mascota.js (window.demeterMascota) y cambia de
-# cara con data-animo. Se mira solo el contenedor de la guía, que está siempre montado.
-GUIA_MASCOTA = """(() => {
-  const caja = document.querySelector('.ef-guia');
-  if (!caja || caja.__mascota) return; caja.__mascota = true;
-  let svg = null;
-  const mirar = () => {
-    const M = window.demeterMascota, g = caja.querySelector('.parc-guia');
-    const host = g && g.querySelector('[data-mascot-guia]');
-    if (!M) return;
-    if (host && !host.firstChild) svg = M.dibujar(host, g.dataset.animo || 'ok', 'senal');
-    else if (svg && g) M.animo(svg, g.dataset.animo || 'ok');
-    else if (svg && !g) { M.soltar(svg); svg = null; }
-  };
-  new MutationObserver(mirar).observe(caja, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-animo'] });
-  setTimeout(mirar, 600); // mascota.js puede cargar después
-})();"""
-
-
-def _guia() -> rx.Component:
-    """La guía de Demetreo de /parcelas (mismo bocadillo, misma mascota y mismas teclas: ← → y Esc)."""
-    g = G.actual
-    return rx.el.div(
-        rx.cond(G.paso >= 0, rx.el.section(
-            rx.el.div(
-                rx.el.div(
-                    rx.el.span(g["etiqueta"], class_name="parc-guia__etq"),
-                    rx.el.button(_ic("x"), type="button", on_click=G.terminar, data_guia_boton="fin",
-                                 aria_label="Terminar la guía", class_name="parc-icono parc-guia__x"),
-                    class_name="parc-guia__cab",
-                ),
-                rx.el.div(
-                    rx.el.h2(g["titulo"], class_name="parc-guia__nombre"),
-                    rx.el.p(g["texto"], class_name="parc-guia__texto"),
-                    class_name="parc-guia__cuerpo", aria_live="polite",
-                ),
-                rx.el.div(
-                    rx.el.ol(rx.foreach(G.puntos, lambda c: rx.el.li(class_name=c)), class_name="parc-guia__puntos",
-                             aria_hidden="true"),
-                    rx.el.button(_ic("izq"), type="button", on_click=G.anterior, disabled=G.paso == 0,
-                                 data_guia_boton="ant", aria_label="Anterior", class_name="parc-icono parc-guia__ant"),
-                    rx.el.button(rx.el.span(rx.cond(g["ultimo"] != "", "Empezar", "Siguiente")), _ic("flecha"),
-                                 type="button", on_click=G.siguiente, data_guia_boton="sig",
-                                 class_name="parc-btn parc-btn--acento parc-btn--sm"),
-                    class_name="parc-guia__pie",
-                ),
-                class_name="parc-guia__bocadillo",
-            ),
-            rx.el.div(class_name="parc-guia__demetreo", data_mascot_guia="", aria_hidden="true"),
-            role="dialog", aria_label="Guía de Demetreo", tab_index=-1, data_animo=g["animo"],
-            class_name="parc-guia parc-surf",
-        )),
-        rx.el.div(hidden=True, on_mount=[rx.call_script(GUIA_TECLAS), rx.call_script(GUIA_MASCOTA)]),
-        data_guia=rx.cond(G.paso >= 0, "1", ""),  # mascota.js no saca otro Demetreo con avisos mientras tanto
-        class_name="ef-guia",
-    )
-
-
 def _panel() -> rx.Component:
     return rx.el.aside(
         rx.el.button(
@@ -232,9 +175,7 @@ def _panel() -> rx.Component:
         ),
         rx.el.div(
             rx.el.h1("Editar ", rx.el.em("finca")),
-            rx.el.button(_icono('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>'),
-                         type="button", on_click=G.empezar, class_name="pn-cerrar ef-guia-btn",
-                         aria_label="Ayuda: Demetreo explica esta pantalla", title="Ayuda"),
+            boton_ayuda("finca"),
             rx.el.a(_icono('<path d="M6 6l12 12M18 6 6 18"/>'), href="/parcelas", class_name="pn-cerrar",
                     aria_label="Volver a parcelas", title="Volver a parcelas"),
             class_name="pn-panel__cab",
@@ -272,7 +213,7 @@ def _panel() -> rx.Component:
                 ),
                 rx.el.div(rx.foreach(S.catalogo, lambda t: rx.cond(t["grupo"] == "Sensores", _tarjeta(t))),
                           class_name="ef-tarjetas"),
-                class_name="ef-grupo",
+                class_name="ef-grupo", data_foco="Sensores",
             ),
             *[_grupo(c) for c in CATEGORIAS[4:]],
             rx.cond(S.fallo != "", rx.el.div(
@@ -292,14 +233,14 @@ def _panel() -> rx.Component:
                 rx.cond(S.guardando, "Guardando…", rx.cond(S.cambios, "Guardar", "Guardado")),
                 type="button", on_click=S.guardar, disabled=S.guardando | ~S.cambios, class_name="pn-btn pn-btn--verde",
             ),
-            class_name="pn-acciones ef-pie",
+            class_name="pn-acciones ef-pie", data_foco="pie",
         ),
         class_name=rx.cond(S.cajon, "pn-panel ef-panel is-abierto", "pn-panel ef-panel"),
         aria_label="Catálogo de la finca",
     )
 
 
-@rx.page(route="/parcelas/finca", title="Editar finca · Demeter", on_load=[AuthState.require_login, S.al_entrar, G.al_entrar])
+@rx.page(route="/parcelas/finca", title="Editar finca · Demeter", on_load=[AuthState.require_login, S.al_entrar, G.al_ver("finca")])
 def editar_finca() -> rx.Component:
     return layout(
         *prototipo.hojas(),
@@ -318,10 +259,10 @@ def editar_finca() -> rx.Component:
                         on_caducada=AuthState.sesion_caducada,
                     ),
                 ),
-                class_name="pn-mapa",
+                class_name="pn-mapa", data_foco="mapa",
             ),
             _panel(),
-            _guia(),
+            guia(),
             class_name="pn pn--gemelo ef",
         ),
         prototipo.preparar("app p-nueva p-finca", niebla=False, scripts=("mascota.js",)),
