@@ -16,7 +16,7 @@ import hmac
 import json
 import os
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import (
@@ -1720,6 +1720,43 @@ def list_transactions(parcel_id: int, user: s.User = ANY):
 def create_transaction(parcel_id: int, body: s.TransactionCreate, user: s.User = EDITOR):
     _editable_parcel(parcel_id, user)
     return repo.create_transaction(parcel_id, body)
+
+
+# ---------------------------------------------------------------- tareas propias del panel
+
+
+@router.get("/parcels/{parcel_id}/tasks", response_model=list[s.Task], tags=["tareas"])
+def list_tasks(parcel_id: int, desde: Optional[date] = None, user: s.User = ANY):
+    _visible_parcel(parcel_id, user)
+    return repo.tasks(parcel_id, desde)
+
+
+@router.post("/parcels/{parcel_id}/tasks", response_model=s.Task, status_code=201, tags=["tareas"])
+def create_task(parcel_id: int, body: s.TaskCreate, user: s.User = EDITOR):
+    _editable_parcel(parcel_id, user)
+    if not body.title.strip():
+        raise HTTPException(422, "La tarea necesita un texto")
+    return repo.create_task(parcel_id, body, user.id)
+
+
+def _tarea_editable(task_id: int, user: s.User) -> s.Task:
+    t = repo.task(task_id)
+    if t is None:
+        raise HTTPException(404, "Tarea no encontrada")
+    _editable_parcel(t.parcel_id, user)
+    return t
+
+
+@router.patch("/tasks/{task_id}", response_model=s.Task, tags=["tareas"])
+def update_task(task_id: int, body: s.TaskUpdate, user: s.User = EDITOR):
+    _tarea_editable(task_id, user)
+    return repo.update_task(task_id, body.done)
+
+
+@router.delete("/tasks/{task_id}", status_code=204, tags=["tareas"])
+def delete_task(task_id: int, user: s.User = EDITOR):
+    _tarea_editable(task_id, user)
+    repo.delete_task(task_id)
 
 
 @router.get("/parcels/{parcel_id}/balance", response_model=s.Balance, tags=["costes"])

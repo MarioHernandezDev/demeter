@@ -15,7 +15,7 @@ El contrato (qué funciones hay, qué reciben y qué devuelven) está en
 import json
 import math
 from collections.abc import Iterable
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import and_, delete, func, or_, update
 from sqlalchemy.exc import IntegrityError
@@ -25,7 +25,7 @@ from sqlmodel import Session, select
 from demeter.api import schemas as s
 from demeter.db import conexion
 from demeter.models import (
-    Alert, Irrigation, Parcel, Planting, Sensor, SensorData, Tank, TerrainElement, Transaction, User, Zone,
+    Alert, Irrigation, Parcel, Planting, Sensor, SensorData, Tank, Task, TerrainElement, Transaction, User, Zone,
 )
 
 # ---------------------------------------------------------------------------------------
@@ -1314,6 +1314,58 @@ def create_transaction(parcel_id: int, body: s.TransactionCreate) -> s.Transacti
         session.add(row)
         session.commit()
         return _transaction(row)
+
+
+def _task(row: Task) -> s.Task:
+    return s.Task(id=row.id, parcel_id=row.parcel_id, title=row.title, due_on=row.due_on, done=row.done)
+
+
+def tasks(parcel_id: int, desde: date | None = None) -> list[s.Task]:
+    """Tareas propias de la parcela por día. Con ``desde``: las pendientes (aunque sean de antes, se
+    han quedado atrasadas) y las de ese día en adelante; las hechas de días pasados no."""
+    with conexion.open_session() as session:
+        q = select(Task).where(Task.parcel_id == parcel_id)
+        if desde is not None:
+            q = q.where(or_(Task.done == False, Task.due_on >= desde))  # noqa: E712
+        rows = session.exec(q.order_by(Task.due_on, Task.id)).all()
+        return [_task(row) for row in rows]
+
+
+def create_task(parcel_id: int, body: s.TaskCreate, user_id: int) -> s.Task:
+    """Apunta una tarea para ``due_on``. Parcela inexistente: ``NotFoundError``."""
+    with conexion.open_session() as session:
+        _require_parcel(session, parcel_id)
+        row = Task(parcel_id=parcel_id, title=body.title.strip(), due_on=body.due_on, created_by=user_id)
+        session.add(row)
+        session.commit()
+        return _task(row)
+
+
+def task(task_id: int) -> s.Task | None:
+    with conexion.open_session() as session:
+        row = session.get(Task, task_id)
+        return _task(row) if row else None
+
+
+def update_task(task_id: int, done: bool) -> s.Task | None:
+    with conexion.open_session() as session:
+        row = session.get(Task, task_id)
+        if row is None:
+            return None
+        row.done = done
+        session.add(row)
+        session.commit()
+        return _task(row)
+
+
+def delete_task(task_id: int) -> bool:
+    with conexion.open_session() as session:
+        row = session.get(Task, task_id)
+        if row is None:
+            return False
+        session.delete(row)
+        session.commit()
+        return True
 
 
 def balance(parcel_id: int) -> s.Balance:

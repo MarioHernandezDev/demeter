@@ -824,6 +824,29 @@ class TransactionCreate(BaseModel):
     description: Optional[str] = None
 
 
+class Task(BaseModel):
+    """Tarea propia de una parcela, para un día (``GET /api/parcels/{id}/tasks``)."""
+
+    id: int
+    parcel_id: int
+    title: str
+    due_on: date
+    done: bool = False
+
+
+class TaskCreate(BaseModel):
+    """Cuerpo de ``POST /api/parcels/{id}/tasks``."""
+
+    title: str = Field(min_length=1, max_length=200)
+    due_on: date
+
+
+class TaskUpdate(BaseModel):
+    """Cuerpo de ``PATCH /api/tasks/{id}``: tacharla o destacharla."""
+
+    done: bool
+
+
 class Balance(BaseModel):
     """Resumen económico. ``GET /api/parcels/{id}/balance``."""
 
