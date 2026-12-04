@@ -47,7 +47,7 @@ from demeter.services import riego_simulacion, riegos
 from demeter.services import sensor_placement
 from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, point_in_polygon, recommend
 from demeter.models import Planting, Zone
-from demeter.services import umbrales
+from demeter.services import acceso, umbrales
 from demeter.services.alerts import evaluar_lectura, umbrales_de_la_finca
 
 VERSION = "0.1.0-contrato"
@@ -605,13 +605,21 @@ def _active_parcel_ids() -> set[int]:
     return {p.id for p in repo.list_parcels()}
 
 
+def _con_acceso(parcel, user: s.User):
+    """La parcela con ``mi_rol``, ``puede_editar`` y el grupo de quien la consulta (ver demeter/services/acceso.py)."""
+    a = acceso.acceso_a_finca(user.role, parcel.id)
+    return parcel.model_copy(update={
+        "mi_rol": a.mi_rol, "puede_editar": a.puede_editar, "grupo_id": a.grupo_id, "grupo_nombre": a.grupo_nombre,
+    })
+
+
 def _visible_parcel(parcel_id: int, user: s.User) -> tuple[s.ParcelDetail, bool]:
     """La parcela y si está activa. Una dada de baja solo existe para un admin (404 al resto)."""
     parcel = repo.get_parcel(parcel_id)
     active = parcel_id in _active_parcel_ids() if parcel else False
     if parcel is None or (not active and user.role != "admin"):
         raise HTTPException(404, "Parcela no encontrada")
-    return parcel.model_copy(update={"is_active": active}), active
+    return _con_acceso(parcel.model_copy(update={"is_active": active}), user), active
 
 
 @router.get("/parcels", response_model=list[s.Parcel], tags=["parcelas"])
@@ -621,7 +629,7 @@ def list_parcels(include_inactive: bool = False, user: s.User = ANY):
         raise HTTPException(403, "Solo un admin puede ver las parcelas dadas de baja")
     active = _active_parcel_ids()
     return [
-        p.model_copy(update={"is_active": p.id in active})
+        _con_acceso(p.model_copy(update={"is_active": p.id in active}), user)
         for p in repo.list_parcels(include_inactive=include_inactive)
     ]
 
@@ -650,10 +658,10 @@ def create_parcel(body: s.ParcelCreate, user: s.User = EDITOR):
     else:
         latitude, longitude = body.latitude, body.longitude
     try:
-        return repo.create_parcel(
+        return _con_acceso(repo.create_parcel(
             owner_id=user.id, name=body.name, location=body.location, crop=body.crop,
             latitude=latitude, longitude=longitude, boundary=body.boundary, area_m2=area,
-        )
+        ), user)
     except repo.AlreadyExistsError as e:
         raise HTTPException(409, str(e))
     except ValueError as e:
@@ -666,7 +674,7 @@ def get_parcel(parcel_id: int, user: s.User = ANY):
 
 
 @router.patch("/parcels/{parcel_id}", response_model=s.Parcel, tags=["parcelas"])
-def update_parcel(parcel_id: int, body: s.ParcelUpdate, _: s.User = ADMIN):
+def update_parcel(parcel_id: int, body: s.ParcelUpdate, user: s.User = ADMIN):
     """Da de baja o reactiva una parcela y, con ella, todos sus sensores.
 
     Reactivarla da 409 si otra parcela activa del mismo propietario ya usa su nombre (una dada de
@@ -677,7 +685,7 @@ def update_parcel(parcel_id: int, body: s.ParcelUpdate, _: s.User = ADMIN):
         raise HTTPException(409, str(e))
     if parcel is None:
         raise HTTPException(404, "Parcela no encontrada")
-    return parcel.model_copy(update={"is_active": body.is_active})
+    return _con_acceso(parcel.model_copy(update={"is_active": body.is_active}), user)
 
 
 @router.put("/parcels/{parcel_id}/boundary", response_model=s.ParcelDetail, tags=["parcelas"])
@@ -695,7 +703,7 @@ def set_boundary(parcel_id: int, body: s.BoundaryUpdate, user: s.User = EDITOR):
         raise HTTPException(422, str(e))
     if updated is None:
         raise HTTPException(404, "Parcela no encontrada")
-    return updated.model_copy(update={"is_active": True})
+    return _con_acceso(updated.model_copy(update={"is_active": True}), user)
 
 
 @router.get("/parcels/{parcel_id}/sensors", response_model=list[s.Sensor], tags=["sensores"])
@@ -1302,7 +1310,7 @@ def set_water_source(parcel_id: int, body: s.WaterSourceUpdate, user: s.User = E
     comunidad de regantes). Con ``red`` el riego no se limita por el agua guardada en depósitos."""
     _editable_parcel(parcel_id, user)
     repo.set_water_source(parcel_id, body.water_source)
-    return repo.get_parcel(parcel_id)
+    return _con_acceso(repo.get_parcel(parcel_id), user)
 
 
 @router.post("/parcels/{parcel_id}/tanks", response_model=s.Tank, status_code=201, tags=["agua"])

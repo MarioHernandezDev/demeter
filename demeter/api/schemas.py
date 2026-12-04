@@ -221,6 +221,12 @@ class Parcel(BaseModel):
     area_m2: Optional[float] = None
     is_active: bool = True  # False = dada de baja (solo la ve un admin)
     water_source: WaterSource = "deposito"  # de dónde sale el agua de riego
+    # Qué puede hacer quien pregunta sobre esta finca (por finca, no por cuenta: con grupos, una misma persona puede
+    # ser admin en una y lector en otra). Por defecto lo mínimo; la API lo rellena según la cuenta que consulta.
+    mi_rol: Literal["admin", "tecnico", "lector"] = "lector"
+    puede_editar: bool = False  # admin y técnico; el lector solo ve
+    grupo_id: Optional[int] = None  # grupo al que pertenece la finca (None = personal)
+    grupo_nombre: Optional[str] = None
 
 
 class ParcelCreate(BaseModel):
