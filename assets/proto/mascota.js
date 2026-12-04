@@ -326,7 +326,10 @@ peek.addEventListener("click", (e) => {
   if (!enlace || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
   hide();
-  history.pushState({}, "", enlace.getAttribute("href"));
+  // En el servidor la app cuelga de /sites/demeter: sin el prefijo el router no reconoce la ruta y la pantalla queda vacía.
+  const destino = enlace.getAttribute("href");
+  const conPrefijo = prefijo && destino.startsWith("/") && !destino.startsWith("//") && !destino.startsWith(`${prefijo}/`);
+  history.pushState({}, "", conPrefijo ? prefijo + destino : destino);
   dispatchEvent(new PopStateEvent("popstate"));
 });
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !peek.hidden) hide(); });
