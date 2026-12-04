@@ -203,7 +203,7 @@ if (host404) {
   const p = $("[data-404-path]"); if (p) p.textContent = location.pathname.split("/").pop() || "/";
   // «Esta parcela no existe» solo si la dirección era de una parcela; para cualquier otra, «Esta página no existe».
   const t = $("[data-404-titulo]");
-  const deParcela = /^\/parcelas\/.+/.test(location.pathname) || (/^\/dashboard\/?$/.test(location.pathname) && new URLSearchParams(location.search).has("parcela"));
+  const deParcela = /\/parcelas\/.+/.test(location.pathname) || (/\/dashboard\/?$/.test(location.pathname) && new URLSearchParams(location.search).has("parcela"));
   if (t && deParcela) t.firstChild.textContent = "Esta parcela ";
   return; // en la 404 la mascota es la protagonista: sin pie ni avisos
 }

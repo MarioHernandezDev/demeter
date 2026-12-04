@@ -97,8 +97,8 @@ class AuthState(rx.State):
         """
         if self.is_authenticated:
             return None
-        here = self.router.url.path or HOME_AFTER_LOGIN
-        if pagina(here) in PUBLIC_ROUTES:
+        here = pagina(self.router.url.path) or HOME_AFTER_LOGIN
+        if here in PUBLIC_ROUTES:
             return None
         return rx.redirect(f"{LOGIN_ROUTE}?next={here}")
 
@@ -179,12 +179,12 @@ class AuthState(rx.State):
     def sesion_caducada(self):
         """La API respondió 401 (token caducado): se cierra la sesión y, tras entrar de nuevo,
         se vuelve a la página en la que estaba."""
-        here = self.router.url.path or HOME_AFTER_LOGIN
+        here = pagina(self.router.url.path) or HOME_AFTER_LOGIN
         self.token = ""
         self.username = ""
         self.role = ""
         self.error = "Tu sesión ha caducado. Vuelve a entrar."
-        if pagina(here) in PUBLIC_ROUTES:
+        if here in PUBLIC_ROUTES:
             return rx.redirect(LOGIN_ROUTE)
         # Con la consulta (?parcela=2&sensor=h001), codificada para que quepa en ?next=.
         consulta = urlencode(self.router.url.query_parameters)
