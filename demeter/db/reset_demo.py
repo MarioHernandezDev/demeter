@@ -18,6 +18,9 @@ Qué NO hace, a propósito:
 - No borra la carpeta ``data/``, solo el fichero de la base de datos (y los que SQLite deja
   pegados a él). En esa carpeta viven también ``clima_cache.json`` (el clima sin internet) y
   ``data/gemelo/``, que no son de la base de datos y no se pueden volver a generar sin conexión.
+- No crea la finca de demostración «Los Cerros» (gemelo 3D, árboles, riego): ``demeter.db.finca_demo`` habla con
+  la API y necesita la aplicación EN MARCHA, y este comando necesita la aplicación PARADA (con la base abierta
+  Windows no deja borrarla). Por eso, al terminar, solo IMPRIME los pasos que quedan (issue #131).
 - No toca ninguna base de datos que no sea un fichero SQLite (si alguien apuntara
   ``DEMETER_DATABASE_URL`` a un servidor, esto se niega a borrar nada).
 """
@@ -175,6 +178,22 @@ def _dias(n: int) -> str:
     return "1 día" if n == 1 else f"{n} días"
 
 
+def pasos_siguientes() -> list[str]:
+    """Las líneas que se le enseñan al usuario al terminar: qué hacer para ver la demo COMPLETA.
+
+    El seed deja 3 fincas con sensores, pero sin gemelo ni riego, y la finca que sí los tiene (Los Cerros) se
+    crea con ``finca_demo`` a través de la API. Esos dos comandos no se pueden encadenar aquí dentro (uno
+    necesita la app parada y el otro en marcha), así que se explican. Es una función aparte, y no un
+    ``print`` suelto en ``main``, para poder probar el texto sin ejecutar nada."""
+    return [
+        "Para ver la demo completa (el gemelo 3D y el consejo de riego con datos), faltan dos pasos:",
+        "  1. Arranca la aplicación (en otra terminal):   reflex run",
+        "  2. Con la aplicación en marcha, crea la finca Los Cerros:   python -m demeter.db.finca_demo",
+        "     (con Docker, añade --api http://localhost:3000; tarda unos 2 minutos; sin internet se salta el gemelo 3D)",
+        "  Opcional, para que las lecturas se muevan en directo:   python -m simulator --rapido",
+    ]
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -227,6 +246,9 @@ def main(
     print(resumen + ".")
     usuarios = ", ".join(username for username, _email, _rol in seed.USERS)
     print(f"Usuarios de prueba: {usuarios} (contraseña: {seed.DEMO_PASSWORD}).")
+    # Solo cuando todo ha ido bien: si algo falla, arriba ya se ha devuelto 1 y estos pasos no tienen sentido.
+    print()
+    print("\n".join(pasos_siguientes()))
     return 0
 
 
