@@ -88,6 +88,26 @@ def test_pasar_todos_los_arboles_al_cultivo_de_la_tarjeta(ed):
     assert ed.cultivo_tarjeta == ""
 
 
+def test_toda_la_parcela_es_una_zona_sin_redibujar(ed):
+    from demeter.api.geo import forma_medidas
+
+    E = EditarFincaState
+    ed.boundary = forma_medidas(LAT, LON, 40, 30).model_dump()
+    E.zona_entera.fn(ed)  # sin tarjeta de zona no hace nada
+    assert ed.elementos == [] and ed.zona_tarjeta == ""
+    E.elegir_tarjeta.fn(ed, "zone:invernadero")
+    assert ed.zona_tarjeta == "invernadero"
+    E.zona_entera.fn(ed)
+    z = ed.elementos[0]
+    assert z["type"] == "zone" and z["subtype"] == "invernadero" and ed.cambios
+    assert z["geometry"]["coordinates"] == ed.boundary["coordinates"]
+    assert polygon_area_m2(s.Polygon(**z["geometry"])) == pytest.approx(1200, rel=0.02)
+    E.zona_entera.fn(ed)  # otra vez: no se duplica
+    assert len(ed.elementos) == 1
+    E.deshacer.fn(ed)
+    assert ed.elementos == []
+
+
 # ---------------------------------------------------------------- riego y depósitos (fase 5)
 from demeter.state.editar_finca import conexion, plan_depositos  # noqa: E402
 
