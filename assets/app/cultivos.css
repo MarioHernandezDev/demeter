@@ -1,0 +1,26 @@
+/* Cultivos (/parcelas/cultivos). Se apoya en cuenta.css (tarjetas, mensajes), usuarios.css (campos) y datos.css (tabla). */
+
+.cv-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 18px; align-items: start; }
+.cv-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cv-lista--cat { max-height: 420px; overflow: auto; }
+.cv-opcion { display: grid; gap: 2px; width: 100%; text-align: left; padding: 10px 14px; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--dm-linea); background: var(--dm-papel); color: var(--dm-tinta); font: 15px var(--dm-fuente-sans); }
+.cv-opcion em { font-size: 13px; color: var(--dm-tinta-suave); }
+.cv-opcion[aria-pressed="true"] { border-color: var(--dm-tinta); }
+.cv-opcion:focus-visible, .cv-fin input:focus-visible, .cv-plantar input:focus-visible { outline: 2px solid var(--dm-tinta); outline-offset: 1px; }
+
+.cv-ficha { display: grid; gap: 10px; padding: 16px; border-radius: 14px; background: var(--dm-papel); border: 1px solid var(--dm-linea); }
+.cv-ficha p, .cv-ficha h3, .cv-ficha h4 { margin: 0; }
+.cv-nombre { font-size: 20px; }
+.cv-h4 { font: 500 12px var(--dm-fuente-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--dm-tinta-suave); }
+.cv-sub { font-size: 13px; color: var(--dm-tinta-suave); }
+
+.cv-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px;
+  border-radius: 14px; background: var(--dm-papel); border: 1px solid var(--dm-linea); }
+.cv-info { display: grid; gap: 2px; }
+.cv-fin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cv-fin input, .cv-plantar input[type="date"] { color: var(--dm-tinta); }
+.cv-fin input, .cv-plantar input { height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--dm-linea);
+  background: transparent; font: 15px var(--dm-fuente-sans); }
+
+@media (max-width: 860px) { .cv-cuerpo { grid-template-columns: 1fr; } }

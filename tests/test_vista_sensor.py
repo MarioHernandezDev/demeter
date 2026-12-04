@@ -134,3 +134,12 @@ def test_finca_trae_sensores_con_las_claves_de_la_vista():
 
 def test_finca_sin_panel_no_tiene_sensores():
     assert v.finca({"id": 1, "name": "F"}, None, None, None, AHORA)["sensores"] == []
+
+
+def test_sensor_mapa_usa_el_umbral_efectivo_y_dice_de_donde_sale():
+    snap = {**_snap(bajo=10, alto=30), "effective_low": 20, "effective_high": 40, "threshold_source": "cultivo"}
+    s = v.sensor_mapa(snap, "ok", None, AHORA)
+    assert (s["margen"], s["margen_lbl"], s["bajo"], s["alto"]) == ("20–40 %", "margen del cultivo", 20, 40)
+    # API antigua: sin claves efectivas, el del sensor y sin sufijo
+    s = v.sensor_mapa(_snap(bajo=10, alto=30), "ok", None, AHORA)
+    assert (s["margen"], s["margen_lbl"]) == ("10–30 %", "margen")
