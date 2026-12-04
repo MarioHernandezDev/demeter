@@ -7,15 +7,22 @@
   (puerto 8000 por defecto).
 """
 
+import os
+
 import reflex as rx
 
 import demeter.pages  # noqa: F401  (registra todas las rutas con @rx.page)
 from demeter.api.app import api
 from demeter.components import tema
+from demeter.despliegue import llamadas_internas, quitar_prefijo
 from demeter.theme import GOOGLE_FONTS, css_global
 
+# En el servidor, las llamadas de la app a su propia API van por 127.0.0.1 (ver despliegue.py).
+llamadas_internas(rx.config.get_config().api_url, os.environ.get("DEMETER_API_INTERNA"))
+
 app = rx.App(
-    api_transformer=api,
+    # quitar_prefijo: con DEMETER_RUTA_BASE, /sites/demeter/api/... llega como /api/... (ver despliegue.py)
+    api_transformer=[api, quitar_prefijo],
     stylesheets=[GOOGLE_FONTS],
     head_components=[rx.el.style(css_global()), *tema.cabeza()],
     html_lang="es",
