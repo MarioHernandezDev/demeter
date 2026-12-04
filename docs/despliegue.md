@@ -1,0 +1,96 @@
+# Despliegue en el servidor del instituto
+
+Demeter está publicado en **https://demeter.ieszaidinvergeles.es/sites/demeter/** (público, sin contraseña).
+La raíz del dominio es el *Panel de despliegue* del centro (con contraseña: **no la subáis a git**).
+
+## Cómo está montado
+
+```
+Internet ──https──▶ proxy del centro ──▶ nginx (panel, puerto 80)
+                                           ├─ /            panel, ficheros y shell (con contraseña)
+                                           ├─ /sites/xxx/  carpetas estáticas de /srv/app
+                                           └─ /sites/demeter/ ──▶ Demeter en 127.0.0.1:3000 (supervisord)
+                                                                   └─ simulador (supervisord) ──▶ API
+```
+
+- La máquina es un contenedor Ubuntu 26.04 **sin Docker y sin systemd**: los servicios los arranca
+  `supervisord`. Por eso no usamos el `docker-compose.yml`, sino Python 3.14 en un entorno virtual.
+- `/srv/app` es **público** (todo lo que hay ahí se sirve tal cual), así que Demeter vive fuera:
+
+| Ruta | Qué es |
+|---|---|
+| `/srv/demeter/codigo` | el repositorio (clon de `main`) |
+| `/srv/demeter/codigo/.env` | configuración y secretos (no está en git; plantilla en `despliegue/env.servidor.ejemplo`) |
+| `/srv/demeter/venv` | entorno virtual de Python |
+| `/srv/demeter/data/demeter.db` | la base de datos SQLite |
+| `/srv/demeter/logs/` | `demeter.log` y `simulador.log` |
+| `/etc/supervisor/conf.d/demeter.conf` | copia de `despliegue/supervisor-demeter.conf` |
+| `/etc/nginx/snippets/demeter.conf` | copia de `despliegue/nginx-demeter.conf` (incluido desde `panel.conf`) |
+
+## Demeter en una subcarpeta
+
+En local la app vive en la raíz; en el servidor, en `/sites/demeter`. Lo resuelven tres piezas
+(`demeter/despliegue.py`), que **no hacen nada si `DEMETER_RUTA_BASE` está vacía** (en local todo sigue igual):
+
+1. `DEMETER_RUTA_BASE=/sites/demeter` → `frontend_path` de Reflex: páginas, enlaces y redirecciones llevan el prefijo.
+2. `quitar_prefijo` (un `api_transformer`): `/sites/demeter/api/...`, `/docs` y la conexión de Reflex (`/_event`)
+   llegan a la app sin el prefijo.
+3. `DEMETER_API_INTERNA`: el servidor no llega a su propia dirección pública desde dentro, así que las llamadas
+   que la app se hace a sí misma (`httpx` a `API_URL`) salen por `127.0.0.1`.
+
+Además, nginx reenvía a `/sites/demeter/...` las rutas fijas que escribe el código (`/proto/app.css`,
+`href="/alertas"`...) cuando vienen de una página de Demeter (cabecera `Referer`). Si añadís hojas, imágenes
+o enlaces nuevos con ruta absoluta funcionarán igual; para hacerlo bien del todo, usad `ruta("/x")`
+de `demeter/despliegue.py`.
+
+## Actualizar el servidor con lo último de `main`
+
+En el panel → **Shell**:
+
+```bash
+sh /srv/demeter/codigo/despliegue/actualizar.sh
+```
+
+Hace `git pull`, instala dependencias y reinicia. Tarda 1-2 minutos en compilar la interfaz: mientras tanto la
+web da error 502. Para ver cómo va:
+
+```bash
+tail -f /srv/demeter/logs/demeter.log
+```
+
+Otras órdenes útiles:
+
+```bash
+sudo supervisorctl status                     # ¿están en marcha demeter y demeter-simulador?
+sudo supervisorctl restart demeter            # reiniciar solo la app
+sudo supervisorctl stop demeter-simulador     # parar las lecturas de ejemplo
+```
+
+## Instalarlo desde cero (lo que se hizo la primera vez)
+
+```bash
+sudo apt-get install -y python3.14-venv unzip
+sudo mkdir -p /srv/demeter && sudo chown deploy:deploy /srv/demeter && cd /srv/demeter
+git clone https://github.com/MarioHernandezDev/demeter.git codigo
+python3 -m venv venv && venv/bin/pip install -r codigo/requirements.txt
+mkdir -p data logs
+cp codigo/despliegue/env.servidor.ejemplo codigo/.env      # y rellenar DEMETER_JWT_SECRET
+chmod 600 codigo/.env
+sudo cp codigo/despliegue/supervisor-demeter.conf /etc/supervisor/conf.d/demeter.conf
+sudo cp codigo/despliegue/nginx-demeter.conf /etc/nginx/snippets/demeter.conf
+# en /etc/nginx/conf.d/panel.conf (se guardó copia en panel.conf.bak-demeter), dentro de server { ... }:
+#     include /etc/nginx/snippets/demeter.conf;
+sudo nginx -t && sudo nginx -s reload
+sudo supervisorctl reread && sudo supervisorctl update
+```
+
+## Cuentas
+
+Las de los datos de ejemplo (`admin`, `tecnico`, `lector`, contraseña `demo1234`). Con `DEMETER_DEMO=1` la
+pantalla de entrada enseña la cuenta de prueba para quien corrija. Sin correo configurado (SMTP), las cuentas
+nuevas no reciben el enlace de verificación (sale en `demeter.log`).
+
+## Cuidado
+
+- La máquina es del centro y no hay nadie que la arregle rápido: antes de tocar nginx, `sudo nginx -t`.
+- La base de datos es un fichero: para empezar de cero, parad la app y borrad `/srv/demeter/data/demeter.db`.
