@@ -1,7 +1,6 @@
 # Despliegue en el servidor del instituto
 
 Demeter está publicado en **https://demeter.ieszaidinvergeles.es/sites/demeter/** (público, sin contraseña).
-La raíz del dominio es el *Panel de despliegue* del centro (con contraseña: **no la subáis a git**).
 
 ## Cómo está montado
 
@@ -87,11 +86,7 @@ sudo nginx -t && sudo nginx -s reload
 sudo supervisorctl reread && sudo supervisorctl update
 ```
 
-## Cuentas
-
-Las de los datos de ejemplo (`admin`, `tecnico`, `lector`, contraseña `demo1234`). Con `DEMETER_DEMO=1` la
-pantalla de entrada enseña la cuenta de prueba para quien corrija. Sin correo configurado (SMTP), las cuentas
-nuevas no reciben el enlace de verificación (sale en `demeter.log`).
+Sin correo configurado (SMTP), las cuentas nuevas no reciben el enlace de verificación (sale en `demeter.log`).
 
 ## Cuidado
 
