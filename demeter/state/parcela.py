@@ -62,6 +62,11 @@ REFRESCO_S = 60  # sin eventos, cada cuánto se vuelve a pedir todo
 REFRESCO_GRAFICA_S = 60  # una lectura del sensor elegido vuelve a pedir su histórico como mucho así
 
 
+def _instante(iso: str) -> datetime:
+    """La hora de una lectura de la API («…Z» o «+00:00»), para comparar cuál es más nueva."""
+    return datetime.fromisoformat(iso.replace("Z", "+00:00"))
+
+
 class ParcelaState(rx.State):
     """Panel de una parcela."""
 
@@ -604,6 +609,11 @@ class ParcelaState(rx.State):
         if self._dashboard is None or not dato.get("sensor_id"):
             return False
         lectura = Reading.from_api(dato)
+        actual = next((s.last for s in self._dashboard.sensors if s.sensor.id == lectura.sensor_id), None)
+        if actual is not None and _instante(lectura.timestamp) <= _instante(actual.timestamp):
+            # Llega tarde (la API publica desde varios hilos, y el refresco completo puede ir por delante):
+            # pintarla devolvería la tarjeta a un valor viejo.
+            return False
         snaps = []
         for s in self._dashboard.sensors:
             if s.sensor.id == lectura.sensor_id:
