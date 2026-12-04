@@ -7,11 +7,8 @@
 .df { --df-paso: 48px; }   /* alto de un botón del riel (44) + su hueco (4) */
 /* el bloque va pegado al centro de mando: sin el aire de 132 px que .page deja para la barra */
 #contenido.page--below { padding-top: 40px; min-height: 0; }
-/* a todo el ancho, con el mismo margen de 16 px que los paneles del centro de mando */
-@media (min-width: 761px) {
-  #contenido.page--below:has(.dt) { padding-left: 16px; padding-right: 16px; }
-  .page__in.dt { max-width: none; }
-}
+/* casi todo el ancho: algo más que el 1180 de .page__in, sin pegarse a los bordes */
+.page__in.dt { max-width: 1320px; }
 
 /* ---- cabecera: título grande con su frase, acciones a la derecha */
 .df__cab { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 20px; margin-bottom: 18px; }

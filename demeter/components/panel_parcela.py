@@ -220,7 +220,6 @@ def _tarjetas() -> rx.Component:
         _cabecera_sec(
             rx.fragment("Sensores · ", S.tarjetas.length()),
             rx.el.span(S.resumen, class_name="dt-sec__dato"),
-            rx.cond(S.en_vivo, rx.el.span(rx.el.i(), "En directo", class_name="pd-vivo")),
         ),
         rx.cond(
             S.hay_sensores,
