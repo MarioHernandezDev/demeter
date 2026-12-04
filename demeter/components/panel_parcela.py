@@ -43,6 +43,7 @@ from demeter.state import panel_vista as cm
 from demeter.state.auth import AuthState
 from demeter.state.parcela import ParcelaState
 from demeter.state.parcela_vista import TarjetaSensor
+from demeter.despliegue import ruta
 
 S = ParcelaState
 
@@ -742,8 +743,8 @@ def panel() -> rx.Component:
     """El ``<main>`` del panel con sus hojas y su arranque (para meterlo en ``layout()``)."""
     return rx.fragment(
         *prototipo.hojas(),
-        rx.el.link(rel="stylesheet", href="/app/parcela.css"),
-        rx.el.link(rel="stylesheet", href="/app/datos.css"),
+        rx.el.link(rel="stylesheet", href=ruta("/app/parcela.css")),
+        rx.el.link(rel="stylesheet", href=ruta("/app/datos.css")),
         rx.el.main(_contenido(), id="top"),
         prototipo.preparar("app has-tabs p-panel datos-reales", scripts=("mascota.js", "cuenta.js")),
     )

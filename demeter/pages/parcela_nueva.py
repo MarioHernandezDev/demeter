@@ -23,9 +23,10 @@ from demeter.state.auth import AuthState
 from demeter.state.parcela_nueva import CULTIVOS, PASOS, TITULOS
 from demeter.state.guia import GuiaState as G
 from demeter.state.parcela_nueva import ParcelaNuevaState as S
+from demeter.despliegue import ruta
 
-HOJA = "/gemelo/nueva.css"
-DEMETREO = "/login/img/demetreo-1.webp"  # la mascota, como en /parcelas
+HOJA = ruta("/gemelo/nueva.css")
+DEMETREO = ruta("/login/img/demetreo-1.webp")  # la mascota, como en /parcelas
 
 
 def _icono(d: str, tam: int = 18) -> rx.Component:
