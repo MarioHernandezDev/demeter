@@ -276,6 +276,7 @@ def _barra_mando() -> rx.Component:
         _resumen(),
         rx.el.span(class_name="parc-hueco"),
         _buscador(),
+        rx.el.a("Cultivos", href="/parcelas/cultivos", class_name="parc-btn parc-btn--linea"),
         # «Añadir parcela»: lleva al asistente con el mapa para dibujar el contorno (gemelo digital).
         # Solo admin y técnico pueden dar de alta parcelas; el lector ve el botón apagado.
         rx.cond(
