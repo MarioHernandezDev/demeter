@@ -9,6 +9,7 @@ from demeter.components import prototipo
 from demeter.components.layout import layout
 from demeter.state.auth import AuthState
 from demeter.state.cultivos import CultivosState as S
+from demeter.despliegue import ruta
 
 
 def _aviso() -> rx.Component:
@@ -175,11 +176,11 @@ def _contenido() -> rx.Component:
 def cultivos() -> rx.Component:
     return layout(
         *prototipo.hojas(),
-        rx.el.link(rel="stylesheet", href="/app/parcela.css"),
-        rx.el.link(rel="stylesheet", href="/app/cuenta.css"),
-        rx.el.link(rel="stylesheet", href="/app/usuarios.css"),
-        rx.el.link(rel="stylesheet", href="/app/datos.css"),
-        rx.el.link(rel="stylesheet", href="/app/cultivos.css"),
+        rx.el.link(rel="stylesheet", href=ruta("/app/parcela.css")),
+        rx.el.link(rel="stylesheet", href=ruta("/app/cuenta.css")),
+        rx.el.link(rel="stylesheet", href=ruta("/app/usuarios.css")),
+        rx.el.link(rel="stylesheet", href=ruta("/app/datos.css")),
+        rx.el.link(rel="stylesheet", href=ruta("/app/cultivos.css")),
         rx.el.main(
             rx.el.section(rx.el.div(_contenido(), class_name="page__in pd cu"), class_name="page page--top"),
             id="top",

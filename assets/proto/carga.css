@@ -9,8 +9,8 @@
 
 html {
   --carga-fondo: #eceeed; --carga-texto: #56626a; --carga-sombra: rgba(18, 24, 26, .16);
-  --carga-frente: url("/proto/img/carga/aguacate-frente.svg");
-  --carga-dorso: url("/proto/img/carga/aguacate-dorso.svg");
+  --carga-frente: url("img/carga/aguacate-frente.svg");
+  --carga-dorso: url("img/carga/aguacate-dorso.svg");
 }
 html.dark { --carga-fondo: #0e1315; --carga-texto: #95a3a9; --carga-sombra: rgba(0, 0, 0, .5); }
 

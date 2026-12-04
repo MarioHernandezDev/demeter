@@ -12,6 +12,8 @@ from typing import Any
 
 import reflex as rx
 
+from demeter.despliegue import pagina
+
 from demeter.services import chatbot as arbol
 from demeter.state import api
 from demeter.state.auth import AuthState
@@ -109,7 +111,7 @@ class ChatbotState(rx.State):
         async with self:
             token = (await self.get_state(AuthState)).token
             url = self.router.url
-            pedida, ruta = url.query_parameters.get("parcela", ""), url.path
+            pedida, ruta = url.query_parameters.get("parcela", ""), pagina(url.path)
             seleccionada = (await self.get_state(ParcelasState)).seleccionada
         if not token:
             return

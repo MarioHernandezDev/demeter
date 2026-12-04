@@ -23,6 +23,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from demeter.despliegue import ruta
+
 ZONA = ZoneInfo("Europe/Madrid")  # las horas se enseñan en hora de la Costa Tropical
 
 # Nombre de cada magnitud en las tarjetas.
@@ -55,11 +57,11 @@ def _el_sensor(sensor: dict) -> str:
 # Foto de la tarjeta según el cultivo, mientras la BD no guarde una por parcela.
 # Son las imágenes del prototipo (assets/proto/img).
 FOTOS_CULTIVO: dict[str, str] = {
-    "aguacate": "/proto/img/mundos/avisar.webp",
-    "mango": "/proto/img/mundos/regar.webp",
-    "tomate": "/proto/img/mundos/medir.webp",
+    "aguacate": ruta("/proto/img/mundos/avisar.webp"),
+    "mango": ruta("/proto/img/mundos/regar.webp"),
+    "tomate": ruta("/proto/img/mundos/medir.webp"),
 }
-FOTO_GENERICA = "/proto/img/costa.webp"
+FOTO_GENERICA = ruta("/proto/img/costa.webp")
 
 # Estado de la finca entera, de más a menos urgente. El número ordena la lista.
 URGENCIA: dict[str, int] = {"alerta": 0, "sin_senal": 1, "sin_datos": 2, "ok": 3}

@@ -203,7 +203,7 @@ if (host404) {
   const p = $("[data-404-path]"); if (p) p.textContent = location.pathname.split("/").pop() || "/";
   // «Esta parcela no existe» solo si la dirección era de una parcela; para cualquier otra, «Esta página no existe».
   const t = $("[data-404-titulo]");
-  const deParcela = /^\/parcelas\/.+/.test(location.pathname) || (/^\/dashboard\/?$/.test(location.pathname) && new URLSearchParams(location.search).has("parcela"));
+  const deParcela = /\/parcelas\/.+/.test(location.pathname) || (/\/dashboard\/?$/.test(location.pathname) && new URLSearchParams(location.search).has("parcela"));
   if (t && deParcela) t.firstChild.textContent = "Esta parcela ";
   return; // en la 404 la mascota es la protagonista: sin pie ni avisos
 }
@@ -213,11 +213,17 @@ if (host404) {
 document.querySelectorAll("footer.mf, .mpeek").forEach((n) => n.remove());
 const foot = document.createElement("footer");
 foot.className = "mf";
+// Documentación de la API: en el servidor cuelga del mismo prefijo que los scripts (/sites/demeter/proto/…);
+// en local, la API está en el puerto 8000.
+const prefijo = new URL(import.meta.url).pathname.split("/proto/")[0];
+// Una ruta de la app («/parcelas?guia=1») con el prefijo del servidor delante, si lo hay y no lo lleva ya.
+const conPrefijo = (d) => (prefijo && d.startsWith("/") && !d.startsWith("//") && !d.startsWith(`${prefijo}/`) ? prefijo + d : d);
+const docsApi = prefijo ? `${prefijo}/docs` : `${location.protocol}//${location.hostname}:8000/docs`;
 foot.innerHTML = `
   <div class="mf__top">
-    <nav class="mf__col" aria-label="Explorar"><p class="mf__h">Explorar</p><a href="/dashboard">Panel</a><a href="/parcelas">Parcelas</a><a href="/alertas">Alertas</a><a href="http://localhost:8000/docs" target="_blank" rel="noopener">API</a></nav>
-    <nav class="mf__col" aria-label="Proyecto"><p class="mf__h">Proyecto</p><a href="https://github.com/MarioHernandezDev/demeter" target="_blank" rel="noopener">Código en GitHub</a><a href="https://github.com/MarioHernandezDev/demeter/blob/main/LICENSE" target="_blank" rel="noopener">Licencia GPL v3</a><a href="/">Equipo Who is Json</a></nav>
-    <a class="mf__word" href="/">Demeter</a>
+    <nav class="mf__col" aria-label="Explorar"><p class="mf__h">Explorar</p><a href="${prefijo}/dashboard">Panel</a><a href="${prefijo}/parcelas">Parcelas</a><a href="${prefijo}/alertas">Alertas</a><a href="${docsApi}" target="_blank" rel="noopener">API</a></nav>
+    <nav class="mf__col" aria-label="Proyecto"><p class="mf__h">Proyecto</p><a href="https://github.com/MarioHernandezDev/demeter" target="_blank" rel="noopener">Código en GitHub</a><a href="https://github.com/MarioHernandezDev/demeter/blob/main/LICENSE" target="_blank" rel="noopener">Licencia GPL v3</a><a href="${prefijo}/">Equipo Who is Json</a></nav>
+    <a class="mf__word" href="${prefijo}/">Demeter</a>
     <div class="mf__col"><p class="mf__h">Reto</p><span>II Reto Agrotech 2026</span><span>Asociación Granada +</span></div>
     <div class="mf__col"><p class="mf__h">Finca</p><span>La Costa · Carchuna</span><span>Motril, Granada</span></div>
   </div>
@@ -235,7 +241,7 @@ function refreshFoot() {
   const n = unread();
   setMood(footAg, n ? "alerta" : "ok");
   status.innerHTML = n
-    ? `<i class="is-warn"></i>${n} aviso${n > 1 ? "s" : ""} sin leer · <a href="/alertas">Ver alertas</a>`
+    ? `<i class="is-warn"></i>${n} aviso${n > 1 ? "s" : ""} sin leer · <a href="${prefijo}/alertas">Ver alertas</a>`
     : `<i></i>Todo en orden en Finca La Costa`;
 }
 refreshFoot();
@@ -261,7 +267,7 @@ peek.className = "mpeek"; peek.hidden = true;
 peek.innerHTML = `
   <div class="mpeek__bubble" role="status" aria-live="polite">
     <p class="mpeek__k mono"></p><p class="mpeek__t"></p><p class="mpeek__s"></p><p class="mpeek__more mono"></p>
-    <div class="mpeek__act"><a class="mpeek__go" href="/alertas">Ver alerta</a><a class="mpeek__otro" href="/alertas" hidden>Ver en el panel</a><button type="button" class="mpeek__no">Ahora no</button></div>
+    <div class="mpeek__act"><a class="mpeek__go" href="${prefijo}/alertas">Ver alerta</a><a class="mpeek__otro" href="${prefijo}/alertas" hidden>Ver en el panel</a><button type="button" class="mpeek__no">Ahora no</button></div>
   </div>
   <div class="mpeek__pit">${aguacate("alerta", "ag--peek", "senal")}</div>`;
 document.body.appendChild(peek);
@@ -290,10 +296,10 @@ function newAlert(force = false, real = null) {
   const pid = real ? new URL(real.href || "/", location.origin).searchParams.get("parcela") : null;
   const ir = pid ? "¿Qué hago?" : real ? "Ver en el panel" : "Ver alerta";
   if (!real) $$("[data-unread]").forEach((b) => (b.textContent = (parseInt(b.textContent, 10) || 0) + 1));
-  $(".mpeek__go", peek).href = pid ? `/parcelas?guia=${pid}` : (real && real.href) || "/alertas";
+  $(".mpeek__go", peek).href = pid ? `${prefijo}/parcelas?guia=${pid}` : conPrefijo((real && real.href) || "/alertas");
   const otro = $(".mpeek__otro", peek);
   otro.hidden = !pid;
-  if (pid) otro.href = real.href;
+  if (pid) otro.href = conPrefijo(real.href);
   if (peek.classList.contains("is-in")) {      // ya está a la vista: agrupa
     shown++; $(".mpeek__k", peek).textContent = `${shown} alertas nuevas`;
     $(".mpeek__more", peek).textContent = `+ ${a.t.toLowerCase()} · ${a.k}`;
@@ -322,7 +328,8 @@ peek.addEventListener("click", (e) => {
   if (!enlace || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
   hide();
-  history.pushState({}, "", enlace.getAttribute("href"));
+  // En el servidor la app cuelga de /sites/demeter: sin el prefijo el router no reconoce la ruta y la pantalla queda vacía.
+  history.pushState({}, "", conPrefijo(enlace.getAttribute("href")));
   dispatchEvent(new PopStateEvent("popstate"));
 });
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !peek.hidden) hide(); });

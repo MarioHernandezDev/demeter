@@ -12,6 +12,7 @@ from demeter.components.layout import layout
 from demeter.pages.cuenta import SIN_AUTORRELLENO
 from demeter.state.cuenta import PASSWORD_MAX, PASSWORD_MIN
 from demeter.state.usuarios import ROL_ETIQUETA, ROLES, UsuariosState as S
+from demeter.despliegue import ruta
 
 AYUDA_ROLES = (
     ("Administrador", "todo, incluida la gestión de usuarios"),
@@ -234,9 +235,9 @@ def _contenido() -> rx.Component:
 def usuarios() -> rx.Component:
     return layout(
         *prototipo.hojas(),
-        rx.el.link(rel="stylesheet", href="/app/parcela.css"),
-        rx.el.link(rel="stylesheet", href="/app/cuenta.css"),
-        rx.el.link(rel="stylesheet", href="/app/usuarios.css"),
+        rx.el.link(rel="stylesheet", href=ruta("/app/parcela.css")),
+        rx.el.link(rel="stylesheet", href=ruta("/app/cuenta.css")),
+        rx.el.link(rel="stylesheet", href=ruta("/app/usuarios.css")),
         rx.el.main(
             rx.el.section(rx.el.div(_contenido(), class_name="page__in pd cu"), class_name="page page--top"),
             id="top",

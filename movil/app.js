@@ -3,7 +3,7 @@
 import {
   fincasDesdeApi, sensoresDe, etiquetaFinca, seleccionValida, normalizarBase, validarValor, estadoUmbral, peticion,
   puedeEnviar, describirRespuesta, formatear, valorAutomatico,
-} from "./logica.js";
+} from "./logica.js?v=2";
 
 const CLAVE_ALMACEN = "demeter-movil";
 const CLAVE_FINCA = "demeter-movil-finca";

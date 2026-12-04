@@ -27,8 +27,9 @@ from demeter.components.layout import layout
 from demeter.state.alertas_state import AlertasState as S
 from demeter.state.alertas_vista import ESTADOS, TIPOS
 from demeter.state.auth import AuthState
+from demeter.despliegue import ruta
 
-HOJA = "/alertas/alertas.css"
+HOJA = ruta("/alertas/alertas.css")
 AYUDA = ("Una alerta salta cuando un sensor se sale de su margen o deja de enviar datos, y se resuelve sola cuando "
          "vuelve a la normalidad. Marcarla como vista solo indica que ya lo sabes.")
 NOTA_LECTOR = "Solo un técnico o un administrador puede marcar alertas como vistas."

@@ -18,7 +18,7 @@ async function iniciar() {
   const ac = new AbortController(); // todos los listeners de esta ejecución se quitan con ac.abort()
   const { signal } = ac;
 
-  const MUNDOS = window.__CAB3_MUNDOS || (await (await fetch('/proto/cabina/mundos.json')).json());
+  const MUNDOS = window.__CAB3_MUNDOS || (await (await fetch(new URL('mundos.json', import.meta.url))).json());
   if (!raiz.isConnected || window.__cab3Turno !== turno) return;
 
   const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
