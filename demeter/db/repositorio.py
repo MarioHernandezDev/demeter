@@ -12,6 +12,7 @@ El contrato (qué funciones hay, qué reciben y qué devuelven) está en
 - Una consulta de algo que no existe devuelve ``None`` (o una lista vacía), no un error.
 """
 
+import json
 import math
 from collections.abc import Iterable
 from datetime import datetime, timezone
@@ -531,6 +532,11 @@ def create_parcel(
         return _parcel_detail(row)
 
 
+def _mismo_anillo(a: list, b: list, tol: float = 1e-7) -> bool:
+    """Dos anillos [[lon, lat]...] iguales punto a punto (~1 cm de margen por los decimales)."""
+    return len(a) == len(b) and all(abs(p[0] - q[0]) <= tol and abs(p[1] - q[1]) <= tol for p, q in zip(a, b))
+
+
 def set_boundary(parcel_id: int, boundary: s.Polygon, area_m2: float) -> s.ParcelDetail | None:
     """Guarda el contorno dibujado de la parcela y su superficie.
 
@@ -542,6 +548,12 @@ def set_boundary(parcel_id: int, boundary: s.Polygon, area_m2: float) -> s.Parce
         row = session.get(Parcel, parcel_id)
         if row is None:
             return None
+        # Las zonas de cultivo que eran la parcela entera («Toda la parcela») siguen al borde nuevo.
+        viejo = json.loads(row.boundary)["coordinates"][0] if row.boundary else None
+        if viejo:
+            for z in session.exec(select(Zone).where(Zone.parcel_id == parcel_id, Zone.type == "crop")).all():
+                if z.boundary and _mismo_anillo(json.loads(z.boundary)["coordinates"][0], viejo):
+                    z.boundary, z.area_m2 = boundary.model_dump_json(), area_m2
         # SQLite no tiene tipo JSON: el contorno se guarda como texto GeoJSON y ``_parcel_detail``
         # lo convierte de nuevo en ``Polygon`` al leerlo.
         row.boundary = boundary.model_dump_json()
