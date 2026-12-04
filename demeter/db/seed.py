@@ -187,9 +187,14 @@ def seed(session: Session) -> dict[str, int]:
 
 
 def main() -> int:
+    # Import aquí dentro: el catálogo de cultivos importa el seed (para saber qué fincas hay) y a la
+    # inversa daría un import circular. Solo hace falta al ejecutar ``python -m demeter.db.seed``.
+    from demeter.db.cultivos_datos import seed_cultivos
+
     try:
         with open_session() as session:
             created = seed(session)
+            seed_cultivos(session)  # el catálogo y lo plantado, aparte del seed (ver su docstring)
             session.commit()
     except OperationalError as exc:
         # Lo más habitual: la base de datos existe pero sin tablas porque falta migrar.
