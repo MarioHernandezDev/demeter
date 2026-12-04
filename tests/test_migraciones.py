@@ -120,7 +120,8 @@ def test_los_sensores_que_ya_existian_quedan_sin_umbral_propio(alembic_cfg):
                 " is_active) VALUES (:id, 1, 'temperatura', 'ºC', '', :lo, :hi, 1)"),
                 {"id": codigo, "lo": bajo, "hi": alto})
 
-    command.upgrade(alembic_cfg, "head")
+    # Solo hasta la estructura: la migración de datos (después) sí marca los que se apartan de la partida.
+    command.upgrade(alembic_cfg, CATALOGO)
 
     with _engine(alembic_cfg).connect() as con:
         filas = con.execute(sa.text("SELECT id, custom_thresholds, threshold_low FROM sensors ORDER BY id")).all()
@@ -159,6 +160,26 @@ def test_la_migracion_crea_las_restricciones(alembic_cfg, sql, restriccion):
 # ------------------------------------------------------------------ la migración de datos (parte b)
 
 
+def _migracion_de_datos():
+    """El módulo de la migración de datos, cargado desde su fichero (``alembic/versions`` no es un paquete)."""
+    import importlib.util
+    from pathlib import Path
+    ruta = next(Path(__file__).resolve().parent.parent.joinpath("alembic", "versions").glob(f"{DATOS}_*.py"))
+    espec = importlib.util.spec_from_file_location("migracion_datos", ruta)
+    modulo = importlib.util.module_from_spec(espec)
+    espec.loader.exec_module(modulo)
+    return modulo, ruta
+
+
+def test_la_migracion_de_datos_no_importa_nada_de_demeter():
+    """Una migración ya aplicada tiene que hacer siempre lo mismo: sus datos están copiados dentro y no se
+    leen de ``demeter`` (cuya lista de cultivos cambiará). Esto falla si alguien vuelve a importarlo."""
+    import re
+    _, ruta = _migracion_de_datos()
+    importa = re.findall(r"^\s*(?:from|import)\s+demeter\b.*$", ruta.read_text(encoding="utf-8"), flags=re.M)
+    assert importa == []
+
+
 def _filas(cfg, sql: str) -> list[tuple]:
     with _engine(cfg).connect() as con:
         return [tuple(f) for f in con.execute(sa.text(sql))]
@@ -166,7 +187,8 @@ def _filas(cfg, sql: str) -> list[tuple]:
 
 def test_los_datos_iniciales_llenan_el_catalogo(alembic_cfg):
     """En una base de datos vacía solo entran los cultivos y sus rangos: no hay fincas que plantar."""
-    from demeter.db.cultivos_datos import CULTIVOS, TIPOS_CON_RANGO
+    from demeter.db.cultivos_datos import TIPOS_CON_RANGO
+    CULTIVOS = _migracion_de_datos()[0]._CULTIVOS  # los congelados en la migración, no los de ahora
 
     command.upgrade(alembic_cfg, "head")
     assert _filas(alembic_cfg, "SELECT count(*) FROM crops") == [(len(CULTIVOS),)]
@@ -204,10 +226,37 @@ def test_las_plantaciones_salen_de_lo_que_ya_hay(alembic_cfg):
         (2, None, 'aguacate', '2026-03-05', None),
         (2, 1, 'mango', '2026-03-05', None),
     ]
-    from demeter.db.cultivos_datos import CULTIVOS
+    CULTIVOS = _migracion_de_datos()[0]._CULTIVOS
     # El cultivo desconocido NO se da de alta (issue #173: «se deja como estaba») y su texto sigue en la finca.
     assert _filas(alembic_cfg, "SELECT count(*) FROM crops") == [(len(CULTIVOS),)]
     assert _filas(alembic_cfg, "SELECT crop FROM parcels WHERE id = 3") == [('Fruta del dragón',)]
+
+
+def test_sensores_editados_antes_de_migrar_se_marcan_como_propios(alembic_cfg):
+    """La estructura dejó ``custom_thresholds`` en falso en todos. La migración marca como propio el sensor
+    cuyo umbral se aparta del de partida de su tipo, y deja en falso los que coinciden (incluidos los
+    de luminosidad sin mínimo y depósito sin máximo) y los de un tipo desconocido."""
+    command.upgrade(alembic_cfg, CATALOGO)
+    with _engine(alembic_cfg).begin() as con:
+        _usuario_y_finca(con)
+        # (id, tipo, bajo, alto): los tres primeros son de partida; el resto, cambiados a mano.
+        sensores = [("t001", "temperatura", 8, 35), ("l001", "luminosidad", None, 100),
+                    ("d001", "nivel_deposito", 20, None),
+                    ("t002", "temperatura", 5, 38),          # otro máximo y otro mínimo
+                    ("h001", "humedad_suelo", 25, 70),       # solo cambia el máximo
+                    ("l002", "luminosidad", 10, 100),        # le pusieron un mínimo a la luz
+                    ("d002", "nivel_deposito", 20, 90),      # le pusieron un máximo al depósito
+                    ("a001", "humedad_ambiente", None, None),  # le quitaron los dos
+                    ("x001", "otro_tipo", 1, 2)]             # tipo que no está en la partida: no se toca
+        for sid, tipo, bajo, alto in sensores:
+            con.execute(sa.text(
+                "INSERT INTO sensors (id, parcel_id, type, unit, description, threshold_low, threshold_high, "
+                "custom_thresholds, is_active) VALUES (:i, 1, :t, 'u', '', :b, :a, 0, 1)"), {"i": sid, "t": tipo, "b": bajo, "a": alto})
+
+    command.upgrade(alembic_cfg, "head")
+
+    marcados = _filas(alembic_cfg, "SELECT id FROM sensors WHERE custom_thresholds = 1 ORDER BY id")
+    assert marcados == [("a001",), ("d002",), ("h001",), ("l002",), ("t002",)]
 
 
 def test_los_datos_no_pisan_lo_que_ya_habia(alembic_cfg):

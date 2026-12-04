@@ -42,11 +42,18 @@ del depósito no dependen del cultivo: esos sensores siguen con su propio umbral
 La migración es idempotente: no duplica un cultivo que ya exista ni pisa un rango corregido a mano. Su bajada
 **vacía** las tres tablas.
 
+También marca `sensors.custom_thresholds = True` en los sensores cuyo umbral se apartaba del de partida de su
+tipo (temperatura 8/35, humedad del suelo 25/60, humedad ambiente 30/85, luminosidad —/100, depósito 20/—):
+alguien lo había cambiado antes de que existiera la marca, y no debe pasar a seguir el rango del cultivo sin
+que nadie lo decida. La bajada no lo deshace.
+
 ## Cómo añadir o cambiar un cultivo
 
 1. Para una base de datos ya migrada: `cultivos.create_crop(...)` y `cultivos.set_crop_range(...)`.
 2. Para que lo traiga todo `reset_demo`: añádelo a `CULTIVOS` en `cultivos_datos.py`. **Editar esa lista no
-   cambia las bases de datos que ya se migraron.**
+   cambia las bases de datos que ya se migraron**, y la migración `b91e5d3a7c42` **no se toca**: lleva su
+   propia copia congelada de los 34 cultivos, para que haga siempre lo mismo. Si un cambio tiene que llegar a
+   bases ya migradas, se escribe una migración nueva.
 3. Si es de los 3 de la demo (aguacate, mango o tomate), pasa `tests/test_cultivos_datos.py`: comprueba que el
    histórico de 30 días queda dentro del rango y que cada escenario lo cruza.
 
