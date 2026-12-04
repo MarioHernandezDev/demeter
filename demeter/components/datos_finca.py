@@ -1,7 +1,7 @@
 """«Datos de la finca»: todo lo que va debajo del gemelo digital en el panel (#122; antes también ``/insights``).
 
-Un riel de iconos vertical a la izquierda (oscuro, con una pastilla que se desliza a la sección
-activa) y una sola sección a la vista a la derecha, para que el panel no reviente de datos:
+Un riel vertical a la izquierda (icono y nombre de cada sección, con una pastilla que se desliza
+a la activa) y una sola sección a la vista a la derecha, para que el panel no reviente de datos:
 
 - **Hoy**: lo que pide atención y las tareas (``panel_parcela._hoy``).
 - **Sensores**: las tarjetas de sensor y el histórico del elegido (``_tarjetas`` y ``_grafica``).
@@ -61,13 +61,12 @@ def _boton(clave: str, etiqueta: str, trazos: tuple[str, ...]) -> rx.Component:
     activo = S.seccion == clave
     return rx.el.button(
         _icono(trazos),
-        rx.el.span(etiqueta, class_name="df__tip"),
+        rx.el.span(etiqueta, class_name="df__lbl"),
         type="button",
         role="tab",
         id=f"df-tab-{clave}",
         aria_selected=activo,
         aria_controls="df-vista",
-        aria_label=etiqueta,
         on_click=S.elegir_seccion(clave),
         class_name="df__b",
     )
@@ -296,8 +295,11 @@ def datos_finca(hoy: rx.Component, sensores: rx.Component, agua: rx.Component) -
     ``hoy``, ``sensores`` y ``agua`` son las secciones de siempre del panel (``panel_parcela``).
     """
     return rx.el.section(
-        rx.el.div(
-            rx.el.h3("Datos de la finca"),
+        rx.el.header(
+            rx.el.div(
+                rx.el.h2("Datos de la finca", class_name="df__titulo"),
+                rx.el.p("Lo de hoy, los sensores, lo que viene, el riego y las cuentas.", class_name="df__sub"),
+            ),
             rx.el.div(
                 rx.el.button("Descargar lecturas ↓", type="button", on_click=S.descargar("csv"), class_name="pill pill--s pill--ink",
                              title="Todas las lecturas de la última semana, en CSV"),
@@ -305,7 +307,7 @@ def datos_finca(hoy: rx.Component, sensores: rx.Component, agua: rx.Component) -
                              title="El mismo CSV, con punto y coma y coma decimal"),
                 class_name="df__acciones",
             ),
-            class_name="sec__h",
+            class_name="df__cab",
         ),
         rx.cond(S.error != "", rx.el.p(S.error, class_name="cu-err", role="alert")),
         rx.cond(S.aviso != "", rx.el.p(S.aviso, class_name="cu-ok", role="status")),
