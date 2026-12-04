@@ -395,7 +395,9 @@ html.dark :is(.cm, .dt) {
 /* ---- controles: pastillas y fichas como las de /parcelas */
 .cm .chip { border: 0; background: var(--p-card); box-shadow: 0 0 0 1px var(--p-linea-2), 0 1px 2px rgba(18, 24, 26, .05);
   transition: background-color var(--d2) var(--ease-out), color var(--d2) var(--ease-out), box-shadow var(--d3) var(--ease-out), transform var(--d2) var(--ease-out); }
-.cm .chip[aria-pressed="true"] { box-shadow: 0 0 0 1.5px var(--ink), 0 8px 20px -10px rgba(18, 24, 26, .3); }
+/* elegido: como las tarjetas de sensor, resalta el fondo y el texto sigue en tinta */
+.cm .chip[aria-pressed="true"], html.dark .cm .chip[aria-pressed="true"] { background: color-mix(in srgb, var(--p-ok) 16%, var(--p-card)); color: var(--dm-tinta);
+  box-shadow: 0 0 0 1.5px var(--p-ok), 0 8px 20px -10px rgba(18, 24, 26, .3); }
 .cm .layers button, .g3__vistas button { transition: background-color var(--d2) var(--ease-out), color var(--d2) var(--ease-out), transform var(--d2) var(--ease-out); }
 .cm .layers button:active, .g3__vistas button:active, .cm-editar:active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) {
