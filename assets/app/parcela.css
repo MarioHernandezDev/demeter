@@ -287,13 +287,6 @@ html.dark .plano--color .plano__finca { fill: rgba(122,160,84,.25); stroke: #a9c
 .dt-sen__prev { margin: 0; font-size: 13px; } .dt-sen__prev em { font-style: normal; color: var(--warn); }
 .dt-sen__id { padding-top: 10px; border-top: 1px solid var(--hair); font-size: 11px; color: var(--muted); }
 /* elegido: tinta, como los chips y las pastillas pulsadas */
-.dt-sen[aria-pressed="true"] { background: var(--ink); color: #fff; box-shadow: 0 24px 40px -24px rgba(18,24,26,.55); }
-.dt-sen[aria-pressed="true"] :is(.kick, .dt-sen__st, .dt-sen__v small, .dt-sen__pie, .dt-sen__id) { color: #9fb0b7; }
-.dt-sen[aria-pressed="true"] .dt-sen__bar { background: rgba(255,255,255,.16); }
-.dt-sen[aria-pressed="true"] .dt-sen__dot { background: #fff; box-shadow: 0 0 0 2.5px var(--ink); }
-.dt-sen[aria-pressed="true"] .dt-sen__spark { color: #fff; }
-.dt-sen[aria-pressed="true"] .dt-sen__id { border-color: rgba(255,255,255,.16); }
-.dt-sen[aria-pressed="true"].warn :is(.dt-sen__v, .dt-sen__st, .dt-sen__prev em) { color: #ffb48a; }
 @media (hover: hover) and (pointer: fine) { .dt-sen:not([aria-pressed="true"]):hover { background: rgba(255,255,255,.75); } }
 
 /* ---- histórico */
@@ -332,12 +325,6 @@ html.dark .dt-tarea__in:checked + .dt-tarea__caja::after { border-color: #12181a
 html.dark :is(.dt-sen__bar, .dt-dep__bar) { background: rgba(255,255,255,.12); }
 html.dark .dt-sen__dot { background: #eef1f0; box-shadow: 0 0 0 2.5px #161d20; }
 html.dark .dt-sen__spark { color: #eef1f0; }
-html.dark .dt-sen[aria-pressed="true"] { background: #eef1f0; color: #12181a; }
-html.dark .dt-sen[aria-pressed="true"] :is(.kick, .dt-sen__st, .dt-sen__v small, .dt-sen__pie, .dt-sen__id) { color: #56626a; }
-html.dark .dt-sen[aria-pressed="true"] .dt-sen__spark { color: #12181a; }
-html.dark .dt-sen[aria-pressed="true"] .dt-sen__dot { background: #12181a; box-shadow: 0 0 0 2.5px #eef1f0; }
-html.dark .dt-sen[aria-pressed="true"] .dt-sen__bar { background: rgba(18,24,26,.15); }
-html.dark .dt-sen[aria-pressed="true"].warn :is(.dt-sen__v, .dt-sen__st) { color: #b33a12; }
 @media (hover: hover) and (pointer: fine) { html.dark .dt-sen:not([aria-pressed="true"]):hover { background: rgba(30,39,43,.8); } }
 
 @media (max-width: 900px) {
@@ -418,8 +405,9 @@ html.dark :is(.cm, .dt) {
   -webkit-backdrop-filter: none; backdrop-filter: none;
   transition: box-shadow var(--d3) var(--ease-out), background-color var(--d3) var(--ease-out), color var(--d3) var(--ease-out), transform var(--d2) var(--ease-out); }
 .dt-sen.glass.warn { box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 38%, transparent), 0 1px 2px rgba(18, 24, 26, .05); }
-.dt-sen.glass[aria-pressed="true"] { background: var(--ink); box-shadow: 0 0 0 1.5px var(--ink), 0 12px 28px -12px rgba(18, 24, 26, .45); }
-html.dark .dt-sen.glass[aria-pressed="true"] { background: #eef1f0; box-shadow: 0 0 0 1.5px #eef1f0, 0 12px 28px -12px rgba(0, 0, 0, .6); }
+/* elegido: el texto se queda como está; resalta el fondo (verde del semáforo) y un aro */
+.dt-sen.glass[aria-pressed="true"] { background: color-mix(in srgb, var(--p-ok) 14%, var(--p-card)); box-shadow: 0 0 0 2px var(--p-ok), 0 12px 28px -12px rgba(18, 24, 26, .35); }
+html.dark .dt-sen.glass[aria-pressed="true"] { background: color-mix(in srgb, var(--p-ok) 22%, var(--p-card)); box-shadow: 0 0 0 2px var(--p-ok), 0 12px 28px -12px rgba(0, 0, 0, .6); }
 
 /* ---- «en directo»: el punto late con un anillo, como .parc-vivo */
 .cm .liveDot { position: relative; animation: none; background: var(--p-ok); }
