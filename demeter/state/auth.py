@@ -27,6 +27,8 @@ from urllib.parse import quote, urlencode
 import httpx
 import reflex as rx
 
+from demeter.despliegue import pagina
+
 from demeter.state.types import LoginResponse, Role
 
 # Rutas que usa la sesión. Si C2 cambia alguna, se cambia solo aquí.
@@ -96,7 +98,7 @@ class AuthState(rx.State):
         if self.is_authenticated:
             return None
         here = self.router.url.path or HOME_AFTER_LOGIN
-        if here in PUBLIC_ROUTES:
+        if pagina(here) in PUBLIC_ROUTES:
             return None
         return rx.redirect(f"{LOGIN_ROUTE}?next={here}")
 
@@ -182,7 +184,7 @@ class AuthState(rx.State):
         self.username = ""
         self.role = ""
         self.error = "Tu sesión ha caducado. Vuelve a entrar."
-        if here in PUBLIC_ROUTES:
+        if pagina(here) in PUBLIC_ROUTES:
             return rx.redirect(LOGIN_ROUTE)
         # Con la consulta (?parcela=2&sensor=h001), codificada para que quepa en ?next=.
         consulta = urlencode(self.router.url.query_parameters)

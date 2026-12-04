@@ -40,6 +40,8 @@ from typing import Any
 
 import reflex as rx
 
+from demeter.despliegue import pagina
+
 from demeter.services import eventos
 from demeter.state import api
 from demeter.state import panel_vista as cm
@@ -348,7 +350,7 @@ class ParcelaState(rx.State):
                     evento = None
                 es_lectura = bool(evento) and evento.get("type") == "reading"
                 async with self:
-                    if self._vigia != mia or self.router.url.path.rstrip("/") != "/dashboard":
+                    if self._vigia != mia or pagina(self.router.url.path) != "/dashboard":
                         return
                     token = (await self.get_state(AuthState)).token
                     pedir_grafica = self._aplicar_lectura(evento.get("data") or {}) if es_lectura else False

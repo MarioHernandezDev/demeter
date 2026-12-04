@@ -20,6 +20,8 @@ from typing import Any
 
 import reflex as rx
 
+from demeter.despliegue import pagina
+
 from demeter.state import alertas_vista as vista
 from demeter.state import api
 from demeter.state.auth import AuthState
@@ -168,7 +170,7 @@ class AlertasState(rx.State):
             while True:
                 await asyncio.sleep(REFRESCO_S)
                 async with self:
-                    if self.router.url.path.rstrip("/") != RUTA:
+                    if pagina(self.router.url.path) != RUTA:
                         return
                     token = (await self.get_state(AuthState)).token
                 if not token:
