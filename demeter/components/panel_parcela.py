@@ -65,13 +65,37 @@ def _tarea(t: rx.Var) -> rx.Component:
                 type="checkbox",
                 checked=t["hecha"].to(bool),
                 disabled=~S.puede_marcar | (S.marcando != 0),
-                on_change=lambda v: S.marcar_tarea(t["alerta_id"].to(int), v),
+                on_change=lambda v: S.marcar_tarea(t["alerta_id"].to(int), v, t["propia_id"].to(int)),
                 class_name="dt-tarea__in",
             ),
             rx.el.span(class_name="dt-tarea__caja", aria_hidden="true"),
             rx.el.span(rx.el.b(t["texto"]), rx.el.small(t["cuando"]), class_name="dt-tarea__txt"),
         ),
         class_name=rx.cond(t["hecha"].to(bool), "dt-tarea is-hecha", "dt-tarea is-" + t["tono"].to(str)),
+    )
+
+
+def _proxima(t: rx.Var) -> rx.Component:
+    return rx.el.li(
+        rx.el.span(rx.el.b(t["texto"]), rx.el.small(t["cuando"]), class_name="dt-tarea__txt"),
+        rx.cond(
+            S.puede_marcar,
+            rx.el.button("×", type="button", on_click=S.borrar_tarea(t["id"].to(int)), class_name="dt-prox__x",
+                         aria_label="Borrar la tarea", title="Borrar la tarea"),
+        ),
+        class_name="dt-prox",
+    )
+
+
+def _nueva_tarea() -> rx.Component:
+    return rx.el.form(
+        rx.el.input(name="title", type="text", placeholder="Qué hay que hacer (p. ej. podar el bancal 3)",
+                    required=True, max_length=200, auto_focus=True, aria_label="Tarea", class_name="dt-nueva__txt"),
+        rx.el.input(name="due_on", type="date", default_value=S.hoy_iso, min=S.hoy_iso, aria_label="Día",
+                    class_name="dt-nueva__dia"),
+        rx.el.button(rx.cond(S.guardando_tarea, "Guardando…", "Añadir"), type="submit", disabled=S.guardando_tarea,
+                     class_name="pill pill--s pill--ink"),
+        on_submit=S.nueva_tarea, reset_on_submit=True, class_name="dt-nueva",
     )
 
 
@@ -103,9 +127,23 @@ def _hoy() -> rx.Component:
                     class_name="dt-tareas__h",
                 ),
                 rx.cond(
+                    S.puede_marcar,
+                    rx.el.button(rx.cond(S.anadiendo_tarea, "Cancelar", "+ Añadir tarea"), type="button",
+                                 on_click=S.alternar_nueva_tarea, class_name="pill pill--s dt-tareas__mas"),
+                ),
+                rx.cond(S.anadiendo_tarea, _nueva_tarea()),
+                rx.cond(
                     S.tareas.length() > 0,
                     rx.el.ul(rx.foreach(S.tareas, _tarea), class_name="dt-tareas__l"),
                     rx.el.p("Nada que hacer hoy en esta parcela.", class_name="dt-vacio__txt"),
+                ),
+                rx.cond(
+                    S.proximas.length() > 0,
+                    rx.el.div(
+                        rx.el.p("Próximas", class_name="kick"),
+                        rx.el.ul(rx.foreach(S.proximas, _proxima), class_name="dt-tareas__l"),
+                        class_name="dt-proximas",
+                    ),
                 ),
                 rx.cond(~S.puede_marcar, rx.el.small("Solo un técnico o un administrador puede tacharlas.", class_name="dt-nota")),
                 class_name="dt-tareas glass",
