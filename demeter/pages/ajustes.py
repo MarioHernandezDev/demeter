@@ -25,6 +25,7 @@ import reflex as rx
 from demeter.components import prototipo
 from demeter.components.layout import layout
 from demeter.state.ajustes import AjustesState as S
+from demeter.state.ajustes_vista import FILTROS
 from demeter.state.auth import AuthState
 
 HOJA = "/ajustes/ajustes.css"
@@ -43,6 +44,14 @@ NOTA_ESTIMACION = (
 
 CARGA_ESQUELETOS = 3  # tarjetas fantasma mientras llegan los sensores
 
+# «¿Cómo funciona?» en tres pasos (#172): lo justo para usar la pantalla sin saber qué es un margen.
+PASOS = (
+    ("Elige la finca", "Arriba salen sus sensores. Los que necesitan atención van primero."),
+    ("Ajusta el mínimo y el máximo", "Escribe los números o arrastra los extremos de la barra. "
+                                     "«Usar recomendado» pone valores de partida para la Costa Tropical."),
+    ("Pulsa Guardar", "Desde la siguiente lectura, si el sensor se sale de ese margen, salta una alerta."),
+)
+
 
 # ------------------------------------------------------------------------------------------ piezas
 def _ic(nombre: str) -> rx.Component:
@@ -54,6 +63,8 @@ def _ic(nombre: str) -> rx.Component:
             rx.el.svg.path(d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"),
         ),
         "flecha": rx.el.svg.path(d="M7 17L17 7M9 7h8v8"),
+        "buscar": rx.fragment(rx.el.svg.circle(cx="11", cy="11", r="6.5"), rx.el.svg.path(d="M16 16l4 4")),
+        "varita": rx.el.svg.path(d="M5 19L15 9M14 4v3M19 9h-3M17.5 5.5l-2 2"),
     }
     return rx.el.svg(trazos[nombre], view_box="0 0 24 24", class_name="aj-ic", aria_hidden="true")
 
@@ -160,6 +171,11 @@ def _acciones(f) -> rx.Component:
             f["cambiado"].to(bool) & ~guardando,
             rx.el.button("Restablecer", type="button", on_click=S.restablecer(f["id"]), class_name="aj-btn aj-btn--linea"),
         ),
+        rx.cond(
+            (_txt(f["rec_txt"]) != "") & ~f["es_recomendado"].to(bool) & ~guardando,
+            rx.el.button(_ic("varita"), "Usar recomendado (", _txt(f["rec_txt"]), ")", type="button",
+                         on_click=S.usar_recomendado(f["id"]), class_name="aj-btn aj-btn--suave"),
+        ),
         # Región «viva» siempre presente: el lector de pantalla anuncia el cambio de texto («Guardado»).
         rx.el.p(
             rx.cond(
@@ -169,6 +185,7 @@ def _acciones(f) -> rx.Component:
             role="status",
             class_name="aj-guardado",
         ),
+        rx.cond(_txt(f["pista"]) != "", rx.el.p(_txt(f["pista"]), class_name="aj-pista")),
         class_name="aj-acc",
     )
 
@@ -274,13 +291,90 @@ def _leyenda() -> rx.Component:
     )
 
 
+def _secciones() -> rx.Component:
+    """Las secciones de Ajustes como pestañas: se ve dónde estás y qué más hay (antes eran pastillas sueltas)."""
+    return rx.el.nav(
+        rx.el.a("Márgenes de los sensores", href="/ajustes", aria_current="page", class_name="aj-sec"),
+        rx.el.a("Mi cuenta", href="/cuenta", class_name="aj-sec"),
+        rx.cond(AuthState.is_admin, rx.el.a("Usuarios", href="/usuarios", class_name="aj-sec")),
+        rx.el.a("API", _ic("flecha"), href=DOCS_API, target="_blank", rel="noopener", class_name="aj-sec",
+                title="Documentación de la API (se abre en otra pestaña)"),
+        class_name="aj-secciones",
+        aria_label="Secciones de ajustes",
+    )
+
+
+def _como_funciona() -> rx.Component:
+    """Tres pasos plegables. Abierto la primera vez que se entra, para quien nunca ha cambiado un margen."""
+    return rx.el.details(
+        rx.el.summary("¿Cómo funciona?"),
+        rx.el.ol(
+            *[rx.el.li(rx.el.b(t), rx.el.span(d)) for t, d in PASOS],
+            class_name="aj-pasos",
+        ),
+        class_name="aj-como",
+    )
+
+
+def _herramientas() -> rx.Component:
+    """Filtro (todos / necesitan atención / en margen) y búsqueda por nombre o código."""
+    def boton(clave: str, texto: str):
+        cuenta = {"atencion": S.n_atencion, "ok": S.n_ok}.get(clave)
+        numero = [rx.el.span(cuenta.to_string(), class_name="aj-filtro__n")] if cuenta is not None else []
+        return rx.el.button(texto, *numero, type="button", on_click=S.poner_filtro(clave),
+                            aria_pressed=rx.cond(S.filtro == clave, "true", "false"), class_name="aj-filtro")
+
+    return rx.el.div(
+        rx.el.div(*[boton(k, t) for k, t in FILTROS.items()], role="group", aria_label="Qué sensores ver",
+                  class_name="aj-filtros"),
+        rx.el.div(
+            rx.el.label("Buscar sensor", html_for="aj-q", class_name="aj-sr"),
+            _ic("buscar"),
+            rx.el.input(id="aj-q", type="search", value=S.q, on_change=S.poner_q, placeholder="Buscar por nombre o código",
+                        auto_complete="off", spell_check=False),
+            class_name="aj-buscar",
+        ),
+        class_name="aj-herr",
+    )
+
+
+def _pendientes() -> rx.Component:
+    """Barra fija abajo cuando hay cambios sin guardar: guardar todo o descartar sin buscar tarjeta a tarjeta.
+    ``data-aj-pendientes`` hace que ``ajustes.js`` avise antes de salir de la página."""
+    return rx.cond(
+        S.puede_editar & (S.pendientes > 0),
+        rx.el.div(
+            rx.el.p(S.frase_pendientes, role="status"),
+            rx.el.div(
+                rx.el.button("Descartar", type="button", on_click=S.descartar_todo, class_name="aj-btn aj-btn--linea"),
+                rx.el.button("Guardar todo", type="button", on_click=S.guardar_todo, class_name="aj-btn aj-btn--tinta"),
+                class_name="aj-pend__acc",
+            ),
+            class_name="aj-pend",
+            data_aj_pendientes="1",
+            role="region",
+            aria_label="Cambios sin guardar",
+        ),
+    )
+
+
 def _lista() -> rx.Component:
     return rx.el.div(
         _leyenda(),
-        rx.el.ul(
-            rx.foreach(S.filas, _tarjeta),
-            class_name=rx.cond(S.cargando_finca, "aj-lista is-cargando", "aj-lista"),
-            aria_busy=S.cargando_finca,
+        rx.cond(
+            S.visibles.length() > 0,
+            rx.el.ul(
+                rx.foreach(S.visibles, _tarjeta),
+                class_name=rx.cond(S.cargando_finca, "aj-lista is-cargando", "aj-lista"),
+                aria_busy=S.cargando_finca,
+            ),
+            rx.el.div(
+                rx.el.p("Ningún sensor coincide", class_name="aj-vacio__t"),
+                rx.el.p("Prueba con otro nombre o quita el filtro.", class_name="aj-vacio__s"),
+                rx.el.button("Ver todos los sensores", type="button", on_click=S.limpiar_busqueda,
+                             class_name="aj-btn aj-btn--linea"),
+                class_name="aj-vacio",
+            ),
         ),
     )
 
@@ -294,15 +388,10 @@ def _contenido() -> rx.Component:
                 rx.el.p(AYUDA, class_name="aj-ayuda"),
                 class_name="aj-cab__t",
             ),
-            rx.el.nav(
-                rx.el.a("Mi cuenta", _ic("flecha"), href="/cuenta"),
-                rx.cond(AuthState.is_admin, rx.el.a("Usuarios", _ic("flecha"), href="/usuarios")),
-                rx.el.a("API", _ic("flecha"), href=DOCS_API, target="_blank", rel="noopener", title="Documentación de la API"),
-                class_name="aj-enlaces",
-                aria_label="Otros ajustes",
-            ),
             class_name="aj-cab",
         ),
+        _secciones(),
+        _como_funciona(),
         rx.cond(
             ~S.cargando & ~S.puede_editar,
             rx.el.p(_ic("candado"), NOTA_LECTOR, class_name="aj-nota", role="note"),
@@ -322,6 +411,7 @@ def _contenido() -> rx.Component:
                 S.hay_parcelas,
                 rx.el.div(
                     rx.el.div(_selector(), rx.el.p(S.resumen, class_name="aj-resumen", role="status"), class_name="aj-barra-fincas"),
+                    rx.cond(S.hay_sensores, _herramientas()),
                     rx.cond(
                         S.hay_sensores | S.cargando_finca,
                         _lista(),
@@ -352,6 +442,7 @@ def _contenido() -> rx.Component:
             rx.el.a("Ver la bienvenida", href="/parcelas?bienvenida=1", class_name="aj-btn aj-btn--linea"),
             class_name="aj-acc",
         ),
+        _pendientes(),
     )
 
 
@@ -366,6 +457,6 @@ def ajustes() -> rx.Component:
         ),
         prototipo.preparar("app has-tabs p-ajustes datos-reales", scripts=("mascota.js",)),
         # Carga el arrastre de los extremos (se registra una sola vez por pestaña).
-        rx.el.div(hidden=True, on_mount=rx.call_script(f"import('{SCRIPT}?v=1').catch(() => {{}});")),
+        rx.el.div(hidden=True, on_mount=rx.call_script(f"import('{SCRIPT}?v=2').catch(() => {{}});")),
         activa="/ajustes",
     )

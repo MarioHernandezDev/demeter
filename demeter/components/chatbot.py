@@ -1,7 +1,7 @@
 """«Pregúntale a Demetreo»: la caja de chat del árbol de decisiones (ver ``demeter/services/chatbot.py``).
 
 No hay campo de texto: se contesta pulsando botones, así no hay preguntas que Demetreo no entienda.
-Estilos en ``assets/app/insights.css`` y ``assets/app/chatbot.css`` (prefijo ``.dm-chat``). Estado: ``ChatbotState``.
+Estilos en ``assets/app/chatbot.css`` (prefijo ``.dm-chat``). Estado: ``ChatbotState``.
 
 ``chat_flotante()`` es el botón de Demetreo y su panel, que ``layout()`` monta solo en /dashboard, /parcelas y /alertas.
 """

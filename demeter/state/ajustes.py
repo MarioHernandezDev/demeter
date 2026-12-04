@@ -47,6 +47,8 @@ class AjustesState(rx.State):
     borradores: dict[str, dict[str, str]] = {}  # sensor → textos de los campos que se han tocado
     estados: dict[str, dict[str, str]] = {}  # sensor → {"fase": guardando|guardado|error, "texto": …}
 
+    filtro: str = "todos"  # todos | atencion | ok (#172)
+    q: str = ""  # búsqueda por nombre, código o tipo
     _vigilando: bool = False
 
     # ------------------------------------------------------------------ lo que ve la pantalla
@@ -57,6 +59,32 @@ class AjustesState(rx.State):
             vista.fila(b, self.semana.get(b["id"]), self.borradores.get(b["id"]), self.estados.get(b["id"]))
             for b in self.sensores
         ]
+
+    @rx.var
+    def visibles(self) -> list[dict[str, Any]]:
+        """Las tarjetas que dejan pasar el filtro y la búsqueda, con lo que necesita atención arriba."""
+        return vista.filtrar(self.filas, self.filtro, self.q)
+
+    @rx.var
+    def n_atencion(self) -> int:
+        return sum(1 for f in self.filas if vista.necesita_atencion(f))
+
+    @rx.var
+    def n_ok(self) -> int:
+        return sum(1 for f in self.filas if f["estado"] == "ok")
+
+    @rx.var
+    def pendientes(self) -> int:
+        """Sensores con cambios sin guardar (para la barra de abajo y el aviso al salir)."""
+        return sum(1 for f in self.filas if f["cambiado"])
+
+    @rx.var
+    def frase_pendientes(self) -> str:
+        return vista.frase_pendientes(self.pendientes)
+
+    @rx.var
+    def hay_busqueda(self) -> bool:
+        return bool(self.q.strip()) or self.filtro != "todos"
 
     @rx.var
     def hay_sensores(self) -> bool:
@@ -214,6 +242,42 @@ class AjustesState(rx.State):
         }
         self.borradores = {**self.borradores, sensor_id: {**actual, lado: valor}}
         self._limpiar_estado(sensor_id)
+
+    @rx.event
+    def poner_filtro(self, valor: str):
+        if valor in vista.FILTROS:
+            self.filtro = valor
+
+    @rx.event
+    def poner_q(self, valor: str):
+        self.q = valor[:60]
+
+    @rx.event
+    def limpiar_busqueda(self):
+        self.filtro, self.q = "todos", ""
+
+    @rx.event
+    def usar_recomendado(self, sensor_id: str):
+        """«Usar recomendado»: rellena los dos campos con el margen recomendado del tipo (falta pulsar Guardar)."""
+        if not self.puede_editar:
+            return
+        base = next((s for s in self.sensores if s["id"] == sensor_id), None)
+        rec = vista.RECOMENDADO.get(base["tipo_id"]) if base else None
+        if rec is None:
+            return
+        self.borradores = {**self.borradores, sensor_id: {"min": vista.numero_txt(rec[0]), "max": vista.numero_txt(rec[1])}}
+        self._limpiar_estado(sensor_id)
+
+    @rx.event
+    def descartar_todo(self):
+        """«Descartar»: todos los campos vuelven a lo guardado."""
+        self.borradores = {}
+        self.estados = {k: v for k, v in self.estados.items() if v.get("fase") == "guardado"}
+
+    @rx.event
+    def guardar_todo(self):
+        """«Guardar todo»: guarda, uno a uno, los sensores con cambios válidos."""
+        return [AjustesState.guardar(f["id"]) for f in self.filas if f["puede_guardar"]]
 
     @rx.event
     def restablecer(self, sensor_id: str):

@@ -15,15 +15,15 @@ CATALOGO: dict[str, dict] = {
     },
     "temperatura": {
         "nombre": "Temperatura", "prefijo": "t", "unidad": "ºC",
-        "para": "Heladas y golpes de calor", "umbral_bajo": 5.0, "umbral_alto": 38.0, "color": "#d2a033",
+        "para": "Heladas y golpes de calor", "umbral_bajo": 8.0, "umbral_alto": 35.0, "color": "#d2a033",
     },
     "humedad_ambiente": {
         "nombre": "Humedad ambiente", "prefijo": "a", "unidad": "%",
-        "para": "Hongos y estrés por aire seco", "umbral_bajo": 30.0, "umbral_alto": 90.0, "color": "#7fb6c9",
+        "para": "Hongos y estrés por aire seco", "umbral_bajo": 30.0, "umbral_alto": 85.0, "color": "#7fb6c9",
     },
     "luminosidad": {
         "nombre": "Luminosidad", "prefijo": "l", "unidad": "klx",
-        "para": "Sombreo e invernaderos", "umbral_bajo": None, "umbral_alto": None, "color": "#f2b134",
+        "para": "Sombreo e invernaderos", "umbral_bajo": None, "umbral_alto": 100.0, "color": "#f2b134",
     },
     "nivel_deposito": {
         "nombre": "Nivel de depósito", "prefijo": "d", "unidad": "%",

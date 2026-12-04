@@ -48,7 +48,7 @@ def test_todas_las_paginas_usan_layout(paginas):
 def test_el_chat_de_demetreo_solo_se_monta_en_panel_parcelas_y_alertas():
     for ruta in ("/dashboard", "/parcelas", "/alertas"):
         assert "dm-chatfab" in str(layout(rx.el.p("x"), activa=ruta)), ruta
-    for ruta in ("/ajustes", "/insights", "/cuenta", "/usuarios"):
+    for ruta in ("/ajustes", "/cuenta", "/usuarios"):
         assert "dm-chatfab" not in str(layout(rx.el.p("x"), activa=ruta)), ruta
     for barra in ("portada", "acceso"):
         assert "dm-chatfab" not in str(layout(rx.el.p("x"), activa="/dashboard", barra=barra))
@@ -95,8 +95,9 @@ def test_la_paleta_oscura_cubre_las_variables_del_prototipo():
 
 def test_cada_pagina_del_prototipo_tiene_su_plantilla():
     # /parcelas y /dashboard ya no son maqueta: están hechas con componentes Reflex
-    # (tests/test_parcelas.py y tests/test_panel_parcela.py), y /ajustes también (tests/test_ajustes.py).
-    for nombre in ("inicio", "alertas", "no_encontrada"):
+    # (tests/test_parcelas.py y tests/test_panel_parcela.py), y /ajustes y /alertas también
+    # (tests/test_ajustes.py y tests/test_alertas_pagina.py).
+    for nombre in ("inicio", "no_encontrada"):
         html = prototipo.plantilla(nombre)
         assert "<main" in html
         # Los enlaces ya apuntan a las rutas de Reflex, no a los .html del prototipo.
@@ -132,6 +133,8 @@ def test_la_portada_lleva_la_cabina_3d_y_el_gemelo(paginas):
     import demeter.pages.inicio as inicio
 
     assert '"scroll-split.js"' in inspect.getsource(inicio)
+    # la sierra en líneas de la primera visita: el script y sus trazos en la plantilla
+    assert '"sierra.js"' in inspect.getsource(inicio) and 'class="sierra"' in prototipo.plantilla("inicio")
     assets = prototipo.PLANTILLAS.parent.parent.parent / "assets"
     ids = [m["id"] for m in mundos()]
     assert ids == ["medir", "avisar", "regar", "gemelo"]

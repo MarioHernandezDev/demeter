@@ -27,7 +27,9 @@ from typing import Optional
 
 from sqlmodel import Session, col, select
 
-from demeter.models import Alert, Parcel, Sensor
+from demeter.api import schemas as s
+from demeter.db.cultivos import crop_key
+from demeter.models import Alert, Crop, CropRange, Parcel, Sensor, Zone
 from demeter.services.alert_rules import (
     OFFLINE_CHECK_EVERY,
     AlertKind,
@@ -35,6 +37,7 @@ from demeter.services.alert_rules import (
     is_offline,
     message,
 )
+from demeter.services.umbrales import ORIGEN_SENSOR, Umbral, cultivo_del_sensor, umbral_efectivo
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +80,74 @@ def _cerrar(session: Session, alerta: Alert, cuando: datetime) -> None:
     session.add(alerta)
 
 
+# ------------------------------------------------------------------ umbral que vale
+
+
+def _zonas_con_cultivo(session: Session, parcel_id: int) -> list[s.Zone]:
+    """Las zonas de la finca que tienen cultivo (el texto de ``zones.crop``), con su contorno ya leído.
+    Una con el contorno roto se salta."""
+    zonas = []
+    for fila in session.exec(select(Zone).where(Zone.parcel_id == parcel_id)).all():
+        if not fila.crop:
+            continue
+        try:
+            contorno = s.Polygon.model_validate_json(fila.boundary)
+        except ValueError:
+            continue
+        zonas.append(s.Zone(id=fila.id, parcel_id=fila.parcel_id, name=fila.name, type=fila.type,
+                            crop=fila.crop, boundary=contorno, area_m2=fila.area_m2, kind=fila.kind))
+    return zonas
+
+
+def _contexto_de_la_finca(session: Session, parcel_id: int) -> tuple[list[s.Zone], Optional[str]]:
+    """Lo que hace falta para saber el cultivo de cualquier sensor de la finca: sus zonas con cultivo y el
+    cultivo de la finca entera. Se calcula una vez por finca, no por sensor."""
+    parcela = session.get(Parcel, parcel_id)
+    return _zonas_con_cultivo(session, parcel_id), (parcela.crop if parcela else None)
+
+
+def _umbral(session: Session, sensor: Sensor, zonas: list[s.Zone], cultivo_finca: Optional[str]) -> Umbral:
+    if sensor.custom_thresholds:
+        return Umbral(sensor.threshold_low, sensor.threshold_high, ORIGEN_SENSOR)
+    cultivo = cultivo_del_sensor(sensor.latitude, sensor.longitude, zonas, cultivo_finca)
+    rango = None
+    if cultivo and cultivo.strip():
+        fila = session.exec(
+            select(CropRange).join(Crop, Crop.id == CropRange.crop_id)
+            .where(Crop.key == crop_key(cultivo), CropRange.sensor_type == sensor.type)
+        ).first()
+        if fila is not None:
+            rango = (fila.min_value, fila.max_value)
+    return umbral_efectivo(
+        custom_thresholds=False, sensor_low=sensor.threshold_low, sensor_high=sensor.threshold_high,
+        rango_cultivo=rango,
+    )
+
+
+def umbral_del_sensor(session: Session, sensor: Sensor) -> Umbral:
+    """El umbral con el que se compara una lectura de este sensor (issue #176, ``services/umbrales.py``).
+
+    Si el sensor tiene umbral propio no se mira nada más. Si no, el rango del catálogo para el cultivo de
+    su zona (o el de la finca si no cae en ninguna) y su tipo. El cultivo es el texto libre de la zona o de la
+    finca, no ``plantings`` (que es informativa, acuerdo con #173); sin cultivo, sin rango o con un cultivo
+    que el catálogo no conoce, el del sensor, como siempre.
+    """
+    if sensor.custom_thresholds:
+        return _umbral(session, sensor, [], None)
+    zonas, cultivo_finca = _contexto_de_la_finca(session, sensor.parcel_id)
+    return _umbral(session, sensor, zonas, cultivo_finca)
+
+
+def umbrales_de_la_finca(session: Session, parcel_id: int) -> dict[str, Umbral]:
+    """El umbral vigente de cada sensor de la finca (``{código: Umbral}``), mirando las zonas de la
+    finca una sola vez. Lo usa el dashboard, que lo pide en cada refresco."""
+    sensores = session.exec(select(Sensor).where(Sensor.parcel_id == parcel_id)).all()
+    if all(x.custom_thresholds for x in sensores):
+        return {x.id: _umbral(session, x, [], None) for x in sensores}
+    zonas, cultivo_finca = _contexto_de_la_finca(session, parcel_id)
+    return {x.id: _umbral(session, x, zonas, cultivo_finca) for x in sensores}
+
+
 # ------------------------------------------------------------------ lecturas
 
 
@@ -102,7 +173,8 @@ def evaluar_lectura(session: Session, sensor_id: str, recorded_at: datetime,
     if offline is not None:
         _cerrar(session, offline, cuando)
 
-    low, high = sensor.threshold_low, sensor.threshold_high
+    umbral_vigente = umbral_del_sensor(session, sensor)
+    low, high = umbral_vigente.low, umbral_vigente.high
 
     # Normalmente hay como mucho una de umbral; si por un fallo hubiera dos,
     # la que ya no se cumple se cierra igualmente.

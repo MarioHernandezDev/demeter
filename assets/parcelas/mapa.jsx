@@ -403,13 +403,14 @@ function crearFicha(onCerrar, onDentro) {
       <div class="pm-card__pie">
         <button type="button" class="pm-card__dentro"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V9"/><circle cx="12" cy="6" r="3"/><path d="M5 21h14"/></svg>Ver desde dentro</button>
         <a class="pm-card__go">Abrir panel <span aria-hidden="true">→</span></a>
+        <a class="pm-card__go pm-card__cultivos">Cultivos</a>
       </div>
     </div>`;
   const q = (s) => el.querySelector(s);
   el._r = {
     img: q("img"), chip: q(".pm-card__chip"), nombre: q(".pm-card__nombre"), sub: q(".pm-card__sub"), lbl: q(".pm-card__lbl"),
     ent: q(".pm-ent"), dc: q(".pm-dc"), dec: q(".pm-dec"), uni: q(".pm-uni"), meta: q(".pm-card__meta"), act: q(".pm-act"),
-    at: q(".pm-act__t"), ax: q(".pm-act__x"), go: q(".pm-card__go"), dentro: q(".pm-card__dentro"),
+    at: q(".pm-act__t"), ax: q(".pm-act__x"), go: q(".pm-card__go"), cultivos: q(".pm-card__cultivos"), dentro: q(".pm-card__dentro"),
   };
   el._r.dentro.addEventListener("click", (e) => { e.stopPropagation(); onDentro?.(); });
   q(".pm-card__x").addEventListener("click", (e) => { e.stopPropagation(); onCerrar(); });
@@ -438,6 +439,7 @@ function actualizarFicha(el, f) {
   r.at.textContent = f.accion_titulo;
   r.ax.textContent = f.accion_texto;
   r.go.setAttribute("href", `/dashboard?parcela=${f.id}`);
+  r.cultivos.setAttribute("href", `/parcelas/cultivos?finca=${f.id}`);
   r.dentro.hidden = !(f.sensores && f.sensores.length);
 }
 

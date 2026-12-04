@@ -24,6 +24,8 @@ from fastapi import (
     WebSocketDisconnect, WebSocketException,
 )
 
+from sqlmodel import select
+
 from demeter.api import schemas as s
 from demeter.api.auth import (
     ADMIN, ANY, EDITOR, DbUserStore, UserStore, authenticate, get_user_store, session_for, user_from_token,
@@ -33,7 +35,7 @@ from demeter.api.ranges import out_of_range
 from demeter.api.security import (
     create_purpose_token, decode_purpose_token, hash_password, password_version, verify_password,
 )
-from demeter.db import conexion
+from demeter.db import conexion, cultivos
 from demeter.db import repositorio as repo
 from demeter.services.alert_rules import card_status
 from demeter.services import avisos_correo, correo, correo_html, eventos, google_auth, limite
@@ -44,7 +46,9 @@ from demeter.services.forecast import predict_sensor
 from demeter.services import riego_simulacion, riegos
 from demeter.services import sensor_placement
 from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, point_in_polygon, recommend
-from demeter.services.alerts import evaluar_lectura
+from demeter.models import Planting, Zone
+from demeter.services import umbrales
+from demeter.services.alerts import evaluar_lectura, umbrales_de_la_finca
 
 VERSION = "0.1.0-contrato"
 INGEST_KEY = os.environ.get("DEMETER_INGEST_KEY", "demo-ingest-key")
@@ -720,7 +724,9 @@ def create_sensor(parcel_id: int, body: s.SensorCreate, user: s.User = EDITOR):
         raise HTTPException(422, "El umbral mínimo debe ser menor que el máximo")
     if not body.description.strip():
         body = body.model_copy(update={"description": datos["nombre"]})
-    return repo.create_sensor(parcel_id, body, datos["unidad"], lambda existentes: cat.siguiente_codigo(body.type, existentes))
+    propio = umbrales.es_umbral_propio(body.type, low, high)
+    return repo.create_sensor(parcel_id, body, datos["unidad"],
+                              lambda existentes: cat.siguiente_codigo(body.type, existentes), custom_thresholds=propio)
 
 
 @router.patch("/sensors/{sensor_id}", response_model=s.Sensor, tags=["sensores"])
@@ -750,6 +756,11 @@ def update_sensor(sensor_id: str, body: s.SensorUpdate, user: s.User = EDITOR):
     high = changes.get("threshold_high", sensor.threshold_high)
     if low is not None and high is not None and low >= high:
         raise HTTPException(422, "El umbral mínimo debe ser menor que el máximo")
+
+    # Si se tocan los umbrales, el servidor marca si son propios (distintos de los de partida de su tipo)
+    # o no: solo los propios mandan sobre el rango del cultivo plantado (#176).
+    if "threshold_low" in changes or "threshold_high" in changes:
+        changes["custom_thresholds"] = umbrales.es_umbral_propio(sensor.type, low, high)
 
     updated = repo.update_sensor(sensor_id, changes)
     if updated is None:
@@ -1036,17 +1047,22 @@ def build_dashboard(parcel_id: int, user: s.User) -> s.DashboardSummary:
     if user.role == "lector":
         sensors = [x for x in sensors if x.is_active]
     last = repo.last_readings(parcel_id)
+    with conexion.open_session() as session:
+        vigentes = umbrales_de_la_finca(session, parcel_id)
     snaps = []
     for sensor in sensors:
         reading = last.get(sensor.id)
+        umbral = vigentes.get(sensor.id) or umbrales.Umbral(sensor.threshold_low, sensor.threshold_high,
+                                                            umbrales.ORIGEN_SENSOR)
         snaps.append(s.SensorSnapshot(
             sensor=sensor,
             last=reading,
             status=card_status(
                 reading.value if reading else None, reading.timestamp if reading else None,
-                now, sensor.threshold_low, sensor.threshold_high,
+                now, umbral.low, umbral.high,
             ),
             recent=[r.value for r in repo.readings(sensor.id, limit=RECENT_POINTS)],
+            effective_low=umbral.low, effective_high=umbral.high, threshold_source=umbral.origen,
         ))
     # Las 5 más recientes, las activas primero y después las ya resueltas.
     alerts, _total = repo.list_alerts(parcel_id=parcel_id, active=True, limit=DASHBOARD_ALERTS)
@@ -1608,6 +1624,87 @@ def delete_element(element_id: int, _: s.User = EDITOR):
     tiene historial que conservar)."""
     if not repo.delete_element(element_id):
         raise HTTPException(404, "Elemento no encontrado")
+
+
+# ---------------------------------------------------------------- cultivos y plantaciones (#175)
+
+
+def _plantacion(p: cultivos.Plantacion, nombres_zonas: Optional[dict[int, str]] = None) -> s.Planting:
+    if nombres_zonas is None:
+        nombres_zonas = _nombres_de_zonas(p.parcel_id)
+    return s.Planting(id=p.id, crop_id=p.crop_id, crop_name=p.crop_name, parcel_id=p.parcel_id,
+                      zone_id=p.zone_id, zone_name=nombres_zonas.get(p.zone_id), planted_at=p.planted_at,
+                      ended_at=p.ended_at)
+
+
+def _nombres_de_zonas(parcel_id: int) -> dict[int, str]:
+    """``{id: nombre}`` de las zonas de la finca, para ponerles nombre a las plantaciones sin una consulta por cada una."""
+    with conexion.open_session() as session:
+        return {i: n for i, n in session.exec(select(Zone.id, Zone.name).where(Zone.parcel_id == parcel_id)).all()}
+
+
+@router.get("/crops", response_model=list[s.CropSummary], tags=["cultivos"])
+def list_crops(_: s.User = ANY):
+    """El catálogo de cultivos por orden alfabético, para elegir cuál plantar."""
+    return [s.CropSummary(id=c.id, name=c.name, scientific_name=c.scientific_name) for c in cultivos.list_crops()]
+
+
+@router.get("/crops/{crop_id}", response_model=s.CropDetail, tags=["cultivos"])
+def get_crop(crop_id: int, _: s.User = ANY):
+    """La ficha de un cultivo y sus rangos de aviso por tipo de sensor (orientativos, no el óptimo agronómico)."""
+    c = cultivos.get_crop(crop_id)
+    if c is None:
+        raise HTTPException(404, "Cultivo no encontrado")
+    rangos = [s.CropRangeOut(sensor_type=t, min_value=lo, max_value=hi)
+              for t, (lo, hi) in sorted(cultivos.crop_ranges(crop_id).items())]
+    return s.CropDetail(id=c.id, name=c.name, scientific_name=c.scientific_name, kc=c.kc,
+                        description=c.description, ranges=rangos)
+
+
+@router.get("/parcels/{parcel_id}/plantings", response_model=list[s.Planting], tags=["cultivos"])
+def list_plantings(parcel_id: int, user: s.User = ANY):
+    """Lo que hay plantado ahora en la finca: primero la finca entera y luego por zona."""
+    _visible_parcel(parcel_id, user)
+    nombres = _nombres_de_zonas(parcel_id)
+    return [_plantacion(p, nombres) for p in cultivos.active_plantings(parcel_id)]
+
+
+@router.post("/parcels/{parcel_id}/plantings", response_model=s.Planting, status_code=201, tags=["cultivos"])
+def create_planting(parcel_id: int, body: s.PlantingCreate, user: s.User = EDITOR):
+    """Apunta que se ha plantado un cultivo en la finca o en una de sus zonas. **Admin y técnico.**
+
+    Cultivo, zona o finca inexistentes (o zona de otra finca): 404. El mismo cultivo ya plantado en el
+    mismo sitio: 409. Parcela de baja: 409. Cultivos distintos en el mismo sitio sí se admiten.
+    """
+    _editable_parcel(parcel_id, user)
+    try:
+        return _plantacion(cultivos.create_planting(body.crop_id, parcel_id, body.planted_at, body.zone_id))
+    except repo.NotFoundError as e:
+        raise HTTPException(404, str(e))
+    except repo.AlreadyExistsError as e:
+        raise HTTPException(409, str(e))
+
+
+@router.post("/plantings/{planting_id}/end", response_model=s.Planting, tags=["cultivos"])
+def end_planting(planting_id: int, body: s.PlantingEnd, user: s.User = EDITOR):
+    """Da por terminada una plantación (arrancada o cosechada). **Admin y técnico.**
+
+    No se borra: queda con su fecha de fin. 404 si no existe; 422 si la fecha es anterior a la de
+    plantación; 409 si ya estaba terminada o la parcela está de baja.
+    """
+    with conexion.open_session() as session:
+        fila = session.get(Planting, planting_id)
+        parcel_id = fila.parcel_id if fila else None
+    if parcel_id is None:
+        raise HTTPException(404, "Plantación no encontrada")
+    _editable_parcel(parcel_id, user)
+    try:
+        hecha = cultivos.end_planting(planting_id, body.ended_at)
+    except ValueError as e:
+        raise HTTPException(409 if "ya terminó" in str(e) else 422, str(e))
+    if hecha is None:
+        raise HTTPException(404, "Plantación no encontrada")
+    return _plantacion(hecha)
 
 
 # ---------------------------------------------------------------- costes e ingresos

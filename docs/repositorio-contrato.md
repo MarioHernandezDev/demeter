@@ -131,6 +131,26 @@ Nada riega de verdad: un riego es un recordatorio con estado (`programado` → `
 
 **`DbIrrigationStore`** tiene los 4 métodos de `IrrigationStore` (`demeter/services/riegos.py`: `create`, `get`, `list`, `close`) y delega en las funciones de arriba. Para usar la base de datos en lugar de la versión en memoria, `get_irrigation_store` (en `routes.py`) solo tiene que devolver `DbIrrigationStore()`. Los tests de `test_repository.py` pasan el mismo guion contra `InMemoryIrrigationStore` y contra `DbIrrigationStore`, para que el cambio no se note.
 
+### 4.5 Catálogo de cultivos (#173)
+
+Van en un módulo aparte, **`demeter/db/cultivos.py`**, con las mismas reglas y los mismos errores. Como la API todavía no tiene esquemas de cultivos, devuelven `dataclass` congeladas propias (`Cultivo`, `Plantacion`) o tuplas: datos sin conexión, válidos con la sesión cerrada. Los nombres de cultivo se comparan **normalizados** con `crop_key`: sin mayúsculas, sin espacios de más y sin tildes ni diéresis, pero conservando la «ñ». Así «Maíz», «maiz » y «MAÍZ» son el mismo cultivo, y «piña» y «pina» no.
+
+| Función | Devuelve | Qué hace |
+|---|---|---|
+| `crop_range(crop_name, sensor_type)` | `(min, max) \| None` | **La del motor de alertas (#176).** El rango del cultivo *llamado así* para ese tipo. `crop_name` es lo que devuelve `umbrales.cultivo_del_sensor` (texto libre o `None`), y el resultado va tal cual como `rango_cultivo` de `umbrales.umbral_efectivo`. `None` si no hay cultivo, el catálogo no lo conoce o no tiene rango para ese tipo. Una sola consulta |
+| `list_crops()` | `list[Cultivo]` | Todo el catálogo, por orden alfabético |
+| `get_crop(crop_id)` / `find_crop(name)` | `Cultivo \| None` | Por id o por nombre (escrito de cualquier forma) |
+| `crop_ranges(crop_id)` | `dict[str, (min, max)]` | Todos los rangos de un cultivo, por tipo de sensor. Vacío si no tiene |
+| `create_crop(name, scientific_name=None, kc=None, description=None)` | `Cultivo` | Alta en el catálogo. Nombre de 1 a 100 caracteres y `kc` en (0, 2]: si no, `ValueError`. Nombre repetido (normalizado): `AlreadyExistsError` |
+| `set_crop_range(crop_id, sensor_type, min_value, max_value)` | `(min, max)` | Fija el rango; si ya había uno para ese tipo, lo **sustituye**. Cultivo inexistente: `NotFoundError`. Los dos lados vacíos, `min > max`, valor no finito o tipo vacío: `ValueError`. El tipo no es lista cerrada (el pH entra sin tocar nada) |
+| `create_planting(crop_id, parcel_id, planted_at, zone_id=None)` | `Plantacion` | Apunta una plantación. `zone_id=None`: toda la finca. Cultivo, finca o zona inexistentes, o **zona de otra finca**: `NotFoundError`. `planted_at` debe ser `date` sin hora (`ValueError`). El mismo cultivo ya plantado y activo en el mismo sitio: `AlreadyExistsError`. Cultivos distintos en el mismo sitio sí se admiten |
+| `end_planting(planting_id, ended_at)` | `Plantacion \| None` | La da por terminada. `None` si no existe. Fecha anterior a la plantación, con hora o plantación ya terminada: `ValueError` |
+| `active_plantings(parcel_id)` | `list[Plantacion]` | Lo plantado ahora (sin `ended_at`): primero lo de finca entera y luego por zona, y por fecha |
+
+**Quitar zonas en el editor:** `replace_crop_zones` borra, en la misma transacción, las plantaciones de las zonas que desaparecen. Los riegos siguen protegiendo su zona (`ZoneInUseError`), y si saltan no se toca nada.
+
+**`sensors.custom_thresholds`** (booleano, `False` por defecto) no tiene función propia aquí. La lee y la escribe la parte de sensores de la API (Alex, #176), con `umbrales.es_umbral_propio` al guardar.
+
 ## 5. Errores
 
 Hay dos, y se importan de `demeter.db.repositorio`:

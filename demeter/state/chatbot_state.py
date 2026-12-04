@@ -21,10 +21,11 @@ MAX_BURBUJAS = 40  # la conversación no crece sin fin
 
 
 def ruta_enlace(ruta: str, pid: int = 0) -> str:
-    """Los enlaces a /insights van al panel de la finca (``/dashboard?parcela=ID``)."""
-    if not ruta.startswith("/insights"):
+    """Los enlaces al panel van a la finca del chat (``/dashboard?parcela=ID``), con su ``#ancla`` si la llevan."""
+    if not ruta.startswith("/dashboard"):
         return ruta
-    return f"/dashboard?parcela={pid}" if pid else "/dashboard"
+    ancla = ruta[ruta.index("#"):] if "#" in ruta else ""
+    return (f"/dashboard?parcela={pid}" if pid else "/dashboard") + ancla
 
 
 def elegir_pid(fincas: list[dict[str, Any]], pedida: str = "", ruta: str = "", seleccionada: int = 0) -> int:

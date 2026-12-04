@@ -31,8 +31,8 @@ HOJAS_PANTALLAS = tuple(
         *dict.fromkeys((*theme.HOJAS_PORTADA, *theme.HOJAS_APP)),
         "/login/login.css",
         "/parcelas/parcelas.css", "/parcelas/mapa.css", "/parcelas/movimiento.css",
-        "/ajustes/ajustes.css",
-        "/app/parcela.css", "/app/cuenta.css", "/app/usuarios.css", "/app/insights.css", "/app/chatbot.css",
+        "/ajustes/ajustes.css", "/alertas/alertas.css",
+        "/app/parcela.css", "/app/cuenta.css", "/app/usuarios.css", "/app/datos.css", "/app/chatbot.css", "/app/cultivos.css",
         "/gemelo/nueva.css",
     )
     if (_ASSETS / h.lstrip("/")).is_file()

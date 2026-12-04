@@ -72,7 +72,7 @@ Se cargan desde Google Fonts (`theme.GOOGLE_FONTS`); si no hay red, caen a las f
 | Login | `demeter/pages/login.py` (Reflex) + `assets/login/` | Variante «Aurora» del prototipo de login: fondo WebGL (`fondo.js`), caja de cristal y Demetreo, que llega corriendo, sigue el usuario con los ojos y se tapa los ojos con la contraseña (`demetreo.js`). El formulario envía a `AuthState.login` (C3 #30 lo conecta a la API). |
 | Contenido de cada pantalla | `demeter/pages/plantillas/*.html` | Maqueta del prototipo con datos de ejemplo, insertada con `prototipo.contenido()`. |
 | Modo oscuro | `demeter/components/tema.py` + `assets/proto/tema.css` y `tema.js` | Botón sol/luna de la barra y lo que va en el `<head>` de todas las páginas (`tema.cabeza()`, desde `demeter/demeter.py`). |
-| Estilos, scripts e imágenes | `assets/proto/` | `proto.css`, `app.css` y `mascota.css`; `intro.js` (portada: niebla y bancal en líneas con Three.js), `twin.js` (gemelo 3D del panel), `app.js` (gráficas, mapa, alertas y umbrales de ejemplo) y `mascota.js` (Demetreo griego: pie, aviso y 404). |
+| Estilos, scripts e imágenes | `assets/proto/` | `proto.css`, `app.css` y `mascota.css`; `intro.js` (portada: niebla y bancal en líneas con Three.js), `sierra.js` (portada: en la primera visita de la sesión la sierra se dibuja en líneas antes de que entre la foto), `twin.js` (gemelo 3D del panel), `app.js` (gráficas, mapa, alertas y umbrales de ejemplo) y `mascota.js` (Demetreo griego: pie, aviso y 404). |
 | Cabina de los mundos (portada) | `demeter/components/cabina3d.py` + `assets/cabina3d/cabina3d.jsx` | Componente React con three.js (dependencia npm, va empaquetada). Cabina de nave que gira con una ventana por mundo, paralaje por profundidad y postprocesado (dithering, grano, viñeta). Datos en `assets/proto/cabina/mundos.json`. Sin WebGL, si la escena falla o con «reducir movimiento», usa la versión CSS de `assets/proto/cabina/` (GSAP desde cdnjs). Se mete en `inicio.html` con `prototipo.contenido_con_centro()` en el marcador `@mundos`. |
 | Gemelo con scroll (portada) | `assets/proto/scroll-split.js` + `.ss` en `proto.css` | Bancal en terrazas con three.js (copiado en `assets/proto/vendor/`, sin CDN) que al bajar se parte en tres paneles y se dan la vuelta: medir, avisar y regar. Se pausa fuera de pantalla. |
 | Cambio de página | `proto.css` (`dm-enter`) | Cada pantalla entra desenfocada y se enfoca en 0,55 s. |
@@ -140,7 +140,7 @@ fincas por urgencia a la izquierda, capas a la derecha, últimas 24 horas abajo)
 - **Riego en la ficha:** el bloque con gota sale solo con una orden real de `GET /api/parcels/{id}/irrigation`
   (`irrigate` → «Hoy: riega 1.200 L · Bancal 3 · 10:35»; `skip` → «No riegues: lluvia el jueves»). Con `wait` no se
   pinta nada, y tampoco si la humedad del suelo está sin señal (no se riega a ciegas). Siempre dice que es una
-  estimación. Sin enlace «Ver riego»: la página de insights aún no tiene ruta.
+  estimación. Sin enlace «Ver riego»: el detalle está en el panel, en «Datos de la finca».
 - **Sin señal:** con 3 o más sensores callados (o la mitad) en una finca, un aviso único arriba del panel con
   «Ver cuáles»; las fichas cubiertas lo resumen en una línea gris. La mini gráfica se corta donde se perdió la señal
   (resto punteado) y dice «sin datos desde las HH:MM» en hora de Madrid.

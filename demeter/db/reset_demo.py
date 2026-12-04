@@ -30,7 +30,7 @@ from pathlib import Path
 
 from sqlalchemy.engine import make_url
 
-from demeter.db import conexion, seed
+from demeter.db import conexion, cultivos_datos, seed
 
 
 class ResetError(Exception):
@@ -100,9 +100,14 @@ def migrate_database() -> None:
 
 
 def seed_database() -> dict[str, int]:
-    """Rellena la base de datos recién migrada con los datos de ejemplo (``demeter.db.seed``)."""
+    """Rellena la base de datos recién migrada con los datos de ejemplo (``demeter.db.seed``).
+
+    Después del seed, el catálogo de cultivos y lo plantado en cada finca (``cultivos_datos``): en la misma
+    sesión y el mismo ``commit``. El resultado es el del seed, sin esas cifras: el resumen que se le enseña
+    al usuario («3 usuarios, 3 fincas...») no cambia."""
     with conexion.open_session() as session:
         creados = seed.seed(session)
+        cultivos_datos.seed_cultivos(session)
         session.commit()
     return creados
 

@@ -506,6 +506,11 @@ class SensorSnapshot(BaseModel):
     last: Optional[Reading] = None
     status: SensorStatus = "sin_datos"
     recent: list[float] = Field(default_factory=list)  # últimos 20 valores, de antiguo a reciente
+    # El umbral con el que se calculó ``status``: el del sensor si es propio, y si no el rango del cultivo
+    # plantado donde está (#176). ``sensor.threshold_*`` sigue siendo lo guardado en el sensor.
+    effective_low: Optional[float] = None
+    effective_high: Optional[float] = None
+    threshold_source: Literal["sensor", "cultivo"] = "sensor"
 
 
 WeatherCondition = Literal["sun", "partly", "cloud", "fog", "drizzle", "rain", "snow", "storm"]
@@ -652,6 +657,61 @@ class Zone(BaseModel):
     boundary: Polygon
     area_m2: Optional[float] = None  # lo calcula el servidor a partir del contorno
     kind: Optional[ZoneKind] = None  # cultivo | arboles | invernadero (vacío en las de antes)
+
+
+class CropSummary(BaseModel):
+    """Un cultivo del catálogo, lo justo para elegirlo al plantar. ``GET /api/crops``."""
+
+    id: int
+    name: str
+    scientific_name: Optional[str] = None
+
+
+class CropRangeOut(BaseModel):
+    """Margen de aviso de un cultivo para un tipo de sensor. Un lado en ``null`` es un lado sin límite."""
+
+    sensor_type: SensorType
+    min_value: Optional[float] = None
+    max_value: Optional[float] = None
+
+
+class CropDetail(CropSummary):
+    """La ficha de un cultivo con sus rangos. ``GET /api/crops/{id}``. Los rangos son orientativos."""
+
+    kc: Optional[float] = None
+    description: Optional[str] = None
+    ranges: list[CropRangeOut] = Field(default_factory=list)
+
+
+class Planting(BaseModel):
+    """Qué hay plantado: un cultivo en una finca entera (``zone_id`` vacío) o en una zona, desde una fecha.
+
+    Sin ``ended_at`` sigue plantado. Es lo que usa el motor de alertas para saber qué rango del catálogo
+    vale para un sensor (issue #176).
+    """
+
+    id: int
+    crop_id: int
+    crop_name: str
+    parcel_id: int
+    zone_id: Optional[int] = None
+    zone_name: Optional[str] = None  # el nombre de la zona; vacío si es la finca entera
+    planted_at: date
+    ended_at: Optional[date] = None
+
+
+class PlantingCreate(BaseModel):
+    """Cuerpo de ``POST /api/parcels/{id}/plantings``. La fecha puede ser futura (siembra planificada)."""
+
+    crop_id: int
+    zone_id: Optional[int] = None
+    planted_at: date
+
+
+class PlantingEnd(BaseModel):
+    """Cuerpo de ``POST /api/plantings/{id}/end``: cuándo se arrancó o se cosechó."""
+
+    ended_at: date
 
 
 class ZoneCreate(BaseModel):

@@ -1,8 +1,8 @@
-"""Lo que pinta la página de Insights (``/insights``, E7 issue #6 e idea #58), en funciones puras.
+"""Lo que pinta «Datos de la finca» en el panel (#122; antes ``/insights``, E7 #6 e idea #58), en funciones puras.
 
 Reciben el JSON de la API tal cual y devuelven diccionarios de **textos ya formateados** (y los
-trazos de las gráficas en SVG), así la página solo coloca cosas y todo esto se prueba sin
-navegador (``tests/test_insights_vista.py``):
+trazos de las gráficas en SVG), así el componente solo coloca cosas y todo esto se prueba sin
+navegador (``tests/test_datos_finca_vista.py``):
 
 - :func:`grafica_prediccion`: la gráfica de 24 h de un sensor (línea, banda y umbrales).
 - :func:`vista_riego`: el consejo de riego con su porqué y el horario por zonas.
