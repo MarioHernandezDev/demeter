@@ -29,8 +29,18 @@ function guardar(clave, valor) {
 // `reflex run` y 3000 con Docker. Si no hay nada guardado, se prueba cuál responde (detectarBase, más abajo).
 const ajustes = { base: "", clave: "", ...(leer(CLAVE_ALMACEN) || {}) };
 
+// En la app de Android (apk/, Capacitor) la página vive en https://localhost dentro del móvil: el servidor de Demeter
+// no está ahí, está en internet. Por defecto se usa el del instituto; la clave de ingesta la pone cada uno.
+const SERVIDOR_APK = "https://demeter.ieszaidinvergeles.es/sites/demeter";
+const esApk = () => Boolean(window.Capacitor?.isNativePlatform?.());
+
 async function detectarBase() {
   if (ajustes.base || !location.hostname) return;
+  if (esApk()) {
+    ajustes.base = SERVIDOR_APK;
+    $("base").value = SERVIDOR_APK;
+    return;
+  }
   let elegida = `${location.protocol}//${location.hostname}:3000`; // por defecto, la de Docker
   for (const puerto of [8000, 3000]) {
     const candidata = `${location.protocol}//${location.hostname}:${puerto}`;
