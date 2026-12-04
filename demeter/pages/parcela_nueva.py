@@ -424,7 +424,8 @@ def _cuerpo_zonas() -> rx.Component:
         rx.el.h2("Dibuja las zonas"),
         rx.el.p(
             "Elige qué hay y rodea la zona en el mapa tocando punto a punto; pulsa Intro (o doble clic) para "
-            "cerrarla. Con «Revisar» la seleccionas y con «Borrar» la quitas.",
+            "cerrarla. Si toda la parcela es lo mismo, pulsa «Toda la parcela». Con «Revisar» la seleccionas y con "
+            "«Borrar» la quitas.",
             class_name="pn-texto",
         ),
         rx.el.div(rx.foreach(S.tipos_zona, _tarjeta_zona), class_name="pn-sensores", role="group",

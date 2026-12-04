@@ -114,3 +114,19 @@ def test_recomendar_sin_zonas_usa_la_parcela(monkeypatch):
                     json={"boundary": cuadro(-3.515, 36.73, 0.0005), "cultivo": "mango"}).json()
     assert any("parcela entera" in a for a in j["avisos"])
     assert {x["zona"] for x in j["recomendaciones"]} == {"Toda la parcela"}
+
+
+def test_la_zona_de_toda_la_parcela_sigue_al_borde_nuevo():
+    lon, lat = centro()
+    h = auth()
+    borde = cuadro(lon - 0.001, lat - 0.001, 0.002)
+    assert client.put("/api/parcels/1/boundary", headers=h, json={"boundary": borde}).status_code == 200
+    r = client.put("/api/parcels/1/zonas", headers=h, json={"zonas": [
+        {"name": "Toda", "kind": "arboles", "boundary": borde},
+        {"name": "Trozo", "kind": "cultivo", "boundary": cuadro(lon, lat)}]})
+    assert r.status_code == 200, r.text
+    nuevo = cuadro(lon - 0.0012, lat - 0.0012, 0.0024)
+    assert client.put("/api/parcels/1/boundary", headers=h, json={"boundary": nuevo}).status_code == 200
+    zonas = {z["name"]: z for z in client.get("/api/parcels/1/zonas", headers=h).json()}
+    assert zonas["Toda"]["boundary"]["coordinates"] == nuevo["coordinates"]
+    assert zonas["Trozo"]["boundary"]["coordinates"] == cuadro(lon, lat)["coordinates"]  # la otra no se mueve

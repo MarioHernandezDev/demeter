@@ -393,6 +393,12 @@ class EditarFincaState(rx.State):
         return self.tarjeta.split(":", 1)[1] if self.tarjeta.startswith("tree:") else ""
 
     @rx.var
+    def zona_tarjeta(self) -> str:
+        """Qué hay en la zona de la tarjeta elegida, en minúscula (para «Toda la parcela es de…»)."""
+        sub = self.tarjeta.split(":", 1)[1] if self.tarjeta.startswith("zone:") else ""
+        return TIPOS_ZONA[sub][0].lower() if sub in TIPOS_ZONA else ""
+
+    @rx.var
     def es_linea(self) -> bool:
         return self.tarjeta.partition(":")[0] in LINEAS
 
@@ -650,6 +656,21 @@ class EditarFincaState(rx.State):
             self._cambiar(con_cultivo(self.elementos, c))
             return rx.toast.success(f"Todos los árboles son ahora {c}")
         return None
+
+    @rx.event
+    def zona_entera(self):
+        """La zona de la tarjeta elegida con el contorno de la parcela: no hay que volver a dibujarlo."""
+        ring = (self.boundary or {}).get("coordinates") or []
+        if not self.zona_tarjeta or not ring:
+            return None
+        if any(e.get("type") == "zone" and e["geometry"].get("coordinates") == ring for e in self.elementos):
+            return rx.toast.info("La parcela entera ya es una zona")
+        sub = self.tarjeta.split(":", 1)[1]
+        zona = {"type": "zone", "subtype": sub, "id": None, "height_m": None,
+                "geometry": {"type": "Polygon", "coordinates": [list(map(list, ring[0]))]},
+                "crop": cultivo_por_defecto(sub, self.cultivo)}
+        self._cambiar([*self.elementos, zona])
+        return rx.toast.success(f"Toda la parcela es de {self.zona_tarjeta}")
 
     @rx.event
     def poner_litros(self, valor: str):

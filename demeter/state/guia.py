@@ -62,8 +62,8 @@ GUIAS: dict[str, list[_P]] = {
     "finca": [
         _p("Hola, soy Demetreo", "Esta es tu finca en 3D, con su relieve. Arrástrala para girarla y usa la rueda "
            "(o pellizca) para acercarte.", "mapa"),
-        _p("Plantación", "Elige un árbol o una zona y toca el terreno donde va. Tocar algo ya puesto lo elige para "
-           "«Mover», «Borrar» o «Soltar».", "Plantación"),
+        _p("Plantación", "Elige un árbol o una zona y toca el terreno donde va (si la finca entera es de un tipo, "
+           "«Toda la parcela es de…»). Tocar algo ya puesto lo elige para «Mover», «Borrar» o «Soltar».", "Plantación"),
         _p("El riego", "Las tuberías se trazan tocando punto a punto y se cierran con «Terminar línea». "
            "Si empiezan cerca de un depósito, se enganchan a él.", "Riego"),
         _p("El agua", "Pon los depósitos y balsas de donde sale el riego.", "Agua"),
