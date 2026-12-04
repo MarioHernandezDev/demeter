@@ -1,0 +1,13 @@
+{
+  "appId": "es.ieszaidinvergeles.demeter.sensores",
+  "appName": "Demeter Sensores",
+  "webDir": "../movil",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "demeter-sensores-apk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App Android de sensores de Demeter: envuelve movil/ con Capacitor y apunta al servidor",
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/cli": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  }
+}
