@@ -10,8 +10,8 @@
 //    «Volver a la automática». Los cambios se ven al momento y se avisan con onAlturas para guardarlos.
 //  · «Relieve ×2» exagera la altura para leer mejor las fincas suaves. Respeta «reducir movimiento».
 //  · modo="panel" (el centro de /dashboard): solo mirar. Maqueta de líneas sobre fondo transparente
-//    (solo la finca, con los cantos de muros y bancales). `capa`: "color" (ortofoto, color real) o "bn"
-//    (blanco y negro, maqueta de líneas). Los sensores
+//    (solo la finca, con los cantos de muros y bancales). `capa`: "color" (ortofoto, color real), "colores"
+//    (suelo verde liso y muros de piedra) o "bn" (blanco y negro, maqueta de líneas). Los sensores
 //    (`sensores`: [{id, nombre, valor, clase, lon, lat}]) flotan como etiquetas; pulsar una avisa con
 //    onSensor(id). No se tocan cotas.
 //  · Objetos de la finca (fase 6, modelos3d.js): árboles, invernaderos, tuberías y postes de sensores sobre
@@ -83,7 +83,8 @@ export function Gemelo3D({
   const [sel, setSel] = useState(-1);
   const [, repintar] = useState(0);
   const [exag, setExag] = useState(1);
-  const foto = panel && capa !== "bn"; // color real (ortofoto) en el panel
+  const foto = panel && capa === "color"; // color real (ortofoto) en el panel
+  const liso = panel && capa === "colores"; // suelo verde liso, sin ortofoto
   const pines = useRef({}); // id del sensor → <button> de su etiqueta
   const sens = useRef([]);
   sens.current = sensores || [];
@@ -186,7 +187,7 @@ export function Gemelo3D({
     for (let i = 0; i < nx * ny; i++) {
       pos.array[i * 3 + 1] = z[i] * exag;
       let k = [1, 1, 1];
-      if (panel && foto) k = d.textura ? [1, 1, 1] : et[i] < 0 ? PIEDRA : [0.62, 0.74, 0.46]; // sin ortofoto, verde liso
+      if (panel && (foto || liso)) k = foto && d.textura ? [1, 1, 1] : et[i] < 0 ? PIEDRA : [0.62, 0.74, 0.46]; // verde liso
       else if (panel) k = et[i] < 0 ? [0.8, 0.82, 0.83] : [0.9, 0.92, 0.925];
       else if (!dentro[i]) k = [0.55, 0.57, 0.6];
       else if (et[i] < 0) k = PIEDRA;
@@ -202,11 +203,11 @@ export function Gemelo3D({
       const oscuro = document.documentElement.classList.contains("dark");
       t.bordes = new THREE.LineSegments(
         new THREE.EdgesGeometry(t.mesh.geometry, 28),
-        new THREE.LineBasicMaterial({ color: oscuro ? 0xdfe6e8 : 0x12181a, transparent: true, opacity: foto ? 0.28 : 0.6 }),
+        new THREE.LineBasicMaterial({ color: oscuro ? 0xdfe6e8 : 0x12181a, transparent: true, opacity: foto || liso ? 0.28 : 0.6 }),
       );
       t.scene.add(t.bordes);
     }
-  }, [sel, exag, foto]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sel, exag, foto, liso]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { pintar(); }, [pintar]);
 
@@ -425,10 +426,10 @@ export function Gemelo3D({
     t.mesh.material.map = foto ? d.textura || null : null;
     t.mesh.material.needsUpdate = true;
     // la ortofoto ya trae su luz: menos cielo para que no se queme; la maqueta gris, más
-    t.cielo.intensity = foto ? 1.25 : 2.2;
-    t.sol.intensity = foto ? 1.1 : 0.9;
+    t.cielo.intensity = foto || liso ? 1.25 : 2.2;
+    t.sol.intensity = foto || liso ? 1.1 : 0.9;
     pintar();
-  }, [foto, estado]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [foto, liso, estado]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- elegir un bancal
   useEffect(() => {

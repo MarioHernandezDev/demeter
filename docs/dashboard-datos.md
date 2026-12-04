@@ -26,9 +26,9 @@ La solución, sacada del vídeo de referencia (panel de cristal con riel lateral
 
 - **Un único bloque** que enseña **una sección cada vez**: debajo del gemelo ya no hay una lista
   larga de secciones, solo este bloque.
-- **Riel vertical de iconos** (oscuro, redondeado, como el del vídeo) con una pastilla clara que
-  marca la sección activa y se desliza al cambiar. Al pasar el ratón sale la etiqueta al lado. Es
-  `sticky`: en una sección larga (Sensores) acompaña al bajar.
+- **Riel vertical** con icono y nombre de cada sección (al principio eran solo iconos con tooltip,
+  pero no se entendía qué hacía cada uno) y una pastilla de tinta que marca la sección activa y se
+  desliza al cambiar. Es `sticky`: en una sección larga (Sensores) acompaña al bajar.
 - Al cambiar de sección, las tarjetas **entran en cascada** (fundido + subir + desenfoque 6 → 0,
   la misma animación `cm-entra` del centro de mando) y **las cifras cuentan** desde 0.
 - Todo con los tokens de Demeter (`--dm-*`, `--p-*`, `.glass`, `.kick`, `.pill`, Geist Mono para
@@ -133,31 +133,30 @@ Estructura:
 
 ```
 section.sec.df#datos
-  .sec__h  «Datos de la finca»  [Descargar lecturas] [Para Excel]
+  header.df__cab  h2 «Datos de la finca» + frase   [Descargar lecturas] [Para Excel]
   .df__caja.glass
     nav.df__riel[role=tablist][aria-orientation=vertical]   (style --i = índice activo)
-      span.df__marca            ← la pastilla clara que se desliza
-      button.df__b[role=tab][aria-selected] × 5   (icono + span.df__tip con la etiqueta)
+      span.df__marca            ← la pastilla de tinta que se desliza
+      button.df__b[role=tab][aria-selected] × 5   (icono + span.df__lbl con el nombre)
     .df__vista[role=tabpanel]
       rx.match(seccion, hoy | sensores | prediccion | riego | economia)
 ```
 
-- **Accesible**: `role="tablist"`/`tab`/`tabpanel`, `aria-selected`, `aria-controls`, etiqueta
-  visible al enfocar con teclado (no solo con ratón), `aria-label` en cada botón.
+- **Accesible**: `role="tablist"`/`tab`/`tabpanel`, `aria-selected`, `aria-controls`; el nombre
+  visible de cada botón es su etiqueta.
 - `rx.match` cambia los nodos del DOM al cambiar de sección: por eso las animaciones de entrada
   se repiten solas sin JavaScript.
 
 Estilos en `assets/app/datos.css` (prefijo `.df-`, va tras `parcela.css` y reutiliza sus
 variables `--p-*` y su `@keyframes cm-entra`):
 
-- Riel: `background: var(--ink)`, radio 99 px, botones de 44 px; la marca se mueve con
-  `transform: translateY(calc(var(--i) * 52px))` y la curva `--ease-out`.
-- Tooltip: pastilla oscura a la derecha del icono; aparece con `:hover` y `:focus-visible`.
+- Riel: 196 px de ancho, fondo de tarjeta (`--p-card`), botones de 44 px con icono y nombre; la
+  marca (tinta) se mueve con `transform: translateY(calc(var(--i) * 48px))` y la curva `--ease-out`.
 - Vista: tarjetas en rejilla tipo «bento»; cada hija directa lleva `--k` (1, 2, 3…) y entra con
   `cm-entra 520ms var(--ease-out) calc(var(--k) * 70ms) backwards`.
-- Móvil (≤ 760 px): el riel pasa a fila de 5 botones encima (icono + etiqueta corta) y la marca se desliza en X.
+- Móvil (≤ 760 px): el riel pasa a fila de 5 botones encima (nombre bajo el icono) y la marca se desliza en X.
 - `prefers-reduced-motion`: solo un fundido corto; ni desplazamiento, ni desenfoque, ni contador.
-- Modo oscuro: el riel pasa a papel claro con iconos en tinta (como `.dt-sen[aria-pressed]`).
+- Modo oscuro: la marca pasa a papel claro y el botón activo a tinta.
 
 ## Fase 3 · Cifras que cuentan
 

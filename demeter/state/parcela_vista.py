@@ -14,7 +14,7 @@ from __future__ import annotations
 import csv
 import dataclasses
 import io
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable
 from zoneinfo import ZoneInfo
 
@@ -471,3 +471,40 @@ def avisos(
     if lluvia_texto:
         out.append({"texto": lluvia_texto + ".", "tono": "info"})
     return out
+
+
+# ---------------------------------------------------------------- tareas propias (las que apunta una persona)
+MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+
+def hoy_finca() -> date:
+    return datetime.now(ZONA).date()
+
+
+def dia_corto(d: date, hoy: date) -> str:
+    """``mañana``, o ``mar 8 dic``."""
+    if d == hoy + timedelta(days=1):
+        return "mañana"
+    return f"{DIAS[d.weekday()]} {d.day} {MESES[d.month - 1]}"
+
+
+def tareas_propias(propias: list[dict], hoy: date) -> tuple[list[dict], list[dict]]:
+    """Reparte las tareas de ``GET /api/parcels/{id}/tasks`` en las de hoy (con las atrasadas sin hacer)
+    y las próximas (pendientes, por fecha). Las de hoy llevan la forma de las tareas de alertas."""
+    de_hoy, proximas = [], []
+    for t in propias:
+        try:
+            dia = date.fromisoformat(str(t.get("due_on")))
+        except ValueError:
+            continue
+        hecha = bool(t.get("done"))
+        if dia > hoy:
+            if not hecha:
+                proximas.append({"id": int(t["id"]), "texto": t.get("title", ""), "cuando": dia_corto(dia, hoy),
+                                 "dia": dia.isoformat()})
+            continue
+        cuando = "hoy · apuntada por ti" if dia == hoy else f"atrasada · era para el {dia_corto(dia, hoy)}"
+        de_hoy.append({"texto": t.get("title", ""), "cuando": cuando, "tono": "propia" if dia == hoy else "alerta",
+                       "hecha": hecha, "n": 1, "alerta_id": 0, "propia_id": int(t["id"])})
+    proximas.sort(key=lambda p: (p["dia"], p["id"]))
+    return de_hoy, proximas
