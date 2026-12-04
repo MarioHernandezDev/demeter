@@ -24,6 +24,7 @@ Internet ──https──▶ proxy del centro ──▶ nginx (panel, puerto 80
 | `/srv/demeter/venv` | entorno virtual de Python |
 | `/srv/demeter/data/demeter.db` | la base de datos SQLite |
 | `/srv/demeter/logs/` | `demeter.log` y `simulador.log` |
+| `/srv/demeter/home` | HOME de los servicios: Reflex guarda ahí bun y node (`/home/deploy` no es escribible) |
 | `/etc/supervisor/conf.d/demeter.conf` | copia de `despliegue/supervisor-demeter.conf` |
 | `/etc/nginx/snippets/demeter.conf` | copia de `despliegue/nginx-demeter.conf` (incluido desde `panel.conf`) |
 
@@ -73,7 +74,7 @@ sudo apt-get install -y python3.14-venv unzip
 sudo mkdir -p /srv/demeter && sudo chown deploy:deploy /srv/demeter && cd /srv/demeter
 git clone https://github.com/MarioHernandezDev/demeter.git codigo
 python3 -m venv venv && venv/bin/pip install -r codigo/requirements.txt
-mkdir -p data logs
+mkdir -p data logs home
 cp codigo/despliegue/env.servidor.ejemplo codigo/.env      # y rellenar DEMETER_JWT_SECRET
 chmod 600 codigo/.env
 sudo cp codigo/despliegue/supervisor-demeter.conf /etc/supervisor/conf.d/demeter.conf
