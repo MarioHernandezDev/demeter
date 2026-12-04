@@ -213,9 +213,13 @@ if (host404) {
 document.querySelectorAll("footer.mf, .mpeek").forEach((n) => n.remove());
 const foot = document.createElement("footer");
 foot.className = "mf";
+// Documentación de la API: en el servidor cuelga del mismo prefijo que los scripts (/sites/demeter/proto/…);
+// en local, la API está en el puerto 8000.
+const prefijo = new URL(import.meta.url).pathname.split("/proto/")[0];
+const docsApi = prefijo ? `${prefijo}/docs` : `${location.protocol}//${location.hostname}:8000/docs`;
 foot.innerHTML = `
   <div class="mf__top">
-    <nav class="mf__col" aria-label="Explorar"><p class="mf__h">Explorar</p><a href="/dashboard">Panel</a><a href="/parcelas">Parcelas</a><a href="/alertas">Alertas</a><a href="http://localhost:8000/docs" target="_blank" rel="noopener">API</a></nav>
+    <nav class="mf__col" aria-label="Explorar"><p class="mf__h">Explorar</p><a href="/dashboard">Panel</a><a href="/parcelas">Parcelas</a><a href="/alertas">Alertas</a><a href="${docsApi}" target="_blank" rel="noopener">API</a></nav>
     <nav class="mf__col" aria-label="Proyecto"><p class="mf__h">Proyecto</p><a href="https://github.com/MarioHernandezDev/demeter" target="_blank" rel="noopener">Código en GitHub</a><a href="https://github.com/MarioHernandezDev/demeter/blob/main/LICENSE" target="_blank" rel="noopener">Licencia GPL v3</a><a href="/">Equipo Who is Json</a></nav>
     <a class="mf__word" href="/">Demeter</a>
     <div class="mf__col"><p class="mf__h">Reto</p><span>II Reto Agrotech 2026</span><span>Asociación Granada +</span></div>
