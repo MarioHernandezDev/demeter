@@ -800,7 +800,14 @@ def _contenido() -> rx.Component:
     )
     return rx.cond(
         S.cargando,
-        aviso(rx.el.p("Cargando la parcela…", class_name="pd-aviso")),
+        aviso(
+            rx.el.div(
+                rx.el.span(class_name="pd-carga__aguacate", aria_hidden="true"),
+                rx.el.p("Cargando la parcela…", class_name="kick"),
+                class_name="pd-carga",
+                role="status",
+            )
+        ),
         rx.cond(
             S.error != "",
             aviso(

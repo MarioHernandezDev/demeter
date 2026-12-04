@@ -67,6 +67,13 @@
 
 .pd-aviso { padding: 18px; border-radius: var(--dm-radio); background: var(--dm-papel-2); color: var(--dm-tinta-suave); }
 .pd-aviso.error { color: var(--dm-acento); background: var(--dm-acento-suave); }
+/* cargando una parcela: el mismo aguacate que gira de la pantalla de carga (assets/proto/carga.css) */
+.pd-carga { display: grid; justify-items: center; gap: 22px; padding: 18vh 0 22vh; color: var(--dm-tinta-suave); }
+.pd-carga .kick { margin: 0; letter-spacing: .14em; }
+.pd-carga__aguacate { width: 64px; height: 81px; background: var(--carga-frente) center / contain no-repeat;
+  filter: drop-shadow(0 16px 6px var(--carga-sombra));
+  animation: dm-carga-giro 1.5s linear infinite, dm-carga-bote .75s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .pd-carga__aguacate { animation: dm-carga-latido 1.6s ease-in-out infinite alternate; } }
 
 @media (max-width: 760px) {
   .pd-cab { grid-template-columns: 1fr; }
