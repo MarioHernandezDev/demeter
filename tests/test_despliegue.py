@@ -116,3 +116,11 @@ def test_con_ruta_base_ninguna_ruta_del_head_ni_de_las_pantallas_sale_sin_prefij
     assert salida.returncode == 0, salida.stderr[-500:]
     ultima = salida.stdout.strip().splitlines()[-1]
     assert ultima == "SIN_PREFIJO []", ultima
+
+
+def test_actualizar_no_vuelve_a_arrancar_un_simulador_parado():
+    from pathlib import Path
+
+    guion = (Path(__file__).resolve().parent.parent / "despliegue" / "actualizar.sh").read_text(encoding="utf-8")
+    assert "restart demeter demeter-simulador" not in guion  # eso lo arrancaba aunque estuviera parado
+    assert "grep -q RUNNING" in guion and "restart demeter-simulador" in guion

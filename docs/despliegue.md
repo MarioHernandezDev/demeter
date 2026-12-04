@@ -67,6 +67,8 @@ sudo supervisorctl restart demeter            # reiniciar solo la app
 sudo supervisorctl stop demeter-simulador     # parar las lecturas de ejemplo
 ```
 
+`actualizar.sh` reinicia el simulador solo si estaba en marcha: si lo paras con `stop`, sigue parado tras actualizar.
+
 ## Instalarlo desde cero (lo que se hizo la primera vez)
 
 ```bash
