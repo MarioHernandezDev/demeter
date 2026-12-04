@@ -69,3 +69,12 @@ def test_llamadas_internas_redirige_solo_la_api_publica(monkeypatch):
         c.get("https://a.es/sites/demeter/api/health")
         c.get("https://otro.es/api/x")
     assert vistos == ["http://127.0.0.1:3000/sites/demeter/api/health", "https://otro.es/api/x"]
+
+
+def test_pagina_quita_el_prefijo_del_servidor_para_comparar_con_las_rutas_de_siempre():
+    # Las tareas que refrescan datos paran si la ruta no es la suya: con el prefijo nunca coincidía.
+    assert d.pagina("/sites/demeter/parcelas/", "/sites/demeter") == "/parcelas"
+    assert d.pagina("/sites/demeter/dashboard", "/sites/demeter") == "/dashboard"
+    assert d.pagina("/sites/demeter", "/sites/demeter") == ""
+    assert d.pagina("/parcelas/", "") == "/parcelas"
+    assert d.pagina("/sites/demeterx/parcelas", "/sites/demeter") == "/sites/demeterx/parcelas"
