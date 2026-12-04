@@ -150,6 +150,11 @@ html.is-fog .bar__cta { background: var(--ink); color: #fff; border-color: var(-
 .term pre[hidden] { display: none; }
 .term__label { margin: 0; padding: 10px 18px 0; border-top: 1px solid rgba(255,255,255,.12); opacity: .7; }
 .term__out { padding-top: 6px !important; min-height: 3.2em; color: #9fe0b4; }
+/* teléfono: sin los puntitos, para que quepan las tres pestañas y «Copiar» */
+.term__corto { display: none; }
+@media (max-width: 480px) { .term__dots { display: none; } .term__bar { gap: 6px; padding: 10px; } .term button { padding: 4px 8px; }
+  /* «JS» se ve, pero el lector de pantalla sigue leyendo «JavaScript» (el largo solo se oculta a la vista) */
+  .term__largo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .term__corto { display: inline; } }
 .api__cards { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .api__cards li { display: grid; gap: 4px; padding: 18px 20px; border: 1px solid rgba(18,24,26,.18); border-radius: 14px; background: rgba(255,255,255,.5); transition: transform .2s var(--ease), box-shadow .2s ease; }
 .api__cards span { color: #2b3438; font-size: 15px; }
