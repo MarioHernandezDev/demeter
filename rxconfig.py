@@ -31,5 +31,7 @@ config = rx.Config(
     # El sitemap no hace falta: es una app privada salvo la portada.
     disable_plugins=[SitemapPlugin],
     frontend_path=RUTA,
+    # Reflex pone en producción una insignia fija «Built with Reflex» (abajo a la derecha) que tapa la interfaz.
+    show_built_with_reflex=False,
     **({"api_url": _api_url.rstrip("/")} if _api_url else {}),
 )
