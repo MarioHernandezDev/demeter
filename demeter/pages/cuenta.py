@@ -24,6 +24,7 @@ from demeter.components.layout import layout
 from demeter.pages.login import acceso
 from demeter.state.auth import AuthState
 from demeter.state.cuenta import PASSWORD_MAX, PASSWORD_MIN, CuentaState
+from demeter.despliegue import ruta
 
 
 # ---------------------------------------------------------------- piezas de la escena de acceso
@@ -377,8 +378,8 @@ def _contenido_cuenta() -> rx.Component:
 def cuenta() -> rx.Component:
     return layout(
         *prototipo.hojas(),
-        rx.el.link(rel="stylesheet", href="/app/parcela.css"),
-        rx.el.link(rel="stylesheet", href="/app/cuenta.css"),
+        rx.el.link(rel="stylesheet", href=ruta("/app/parcela.css")),
+        rx.el.link(rel="stylesheet", href=ruta("/app/cuenta.css")),
         rx.el.main(
             rx.el.section(
                 rx.el.div(_contenido_cuenta(), class_name="page__in pd cu"),

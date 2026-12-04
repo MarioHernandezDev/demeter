@@ -34,6 +34,7 @@ from demeter.components.mapa_parcelas import mapa_parcelas
 from demeter.state.auth import AuthState
 from demeter.state.parcelas import ParcelasState as S
 from demeter.state.parcelas_vista import PASOS_BIENVENIDA
+from demeter.despliegue import ruta
 
 # Fuentes de la prueba tipográfica anterior. /parcelas ya usa las de la app (theme.py), pero el
 # asistente «Añadir parcela» (pages/parcela_nueva.py) las sigue cargando desde aquí.
@@ -42,10 +43,10 @@ FUENTES = (
     "&family=JetBrains+Mono:wght@400..600&family=Instrument+Serif:ital@1&display=swap"
 )
 
-HOJA = "/parcelas/parcelas.css"
-HOJA_MAPA = "/parcelas/mapa.css"  # marcadores, ficha flotante y controles del mapa
-HOJA_MOV = "/parcelas/movimiento.css"  # entrada, cifras que cuentan, paleta y hoja del móvil
-DEMETREO = "/login/img/demetreo-1.webp"
+HOJA = ruta("/parcelas/parcelas.css")
+HOJA_MAPA = ruta("/parcelas/mapa.css")  # marcadores, ficha flotante y controles del mapa
+HOJA_MOV = ruta("/parcelas/movimiento.css")  # entrada, cifras que cuentan, paleta y hoja del móvil
+DEMETREO = ruta("/login/img/demetreo-1.webp")
 
 CAPAS = (
     ("estado", "Estado"), ("humedad", "Humedad del suelo"), ("depositos", "Depósitos"), ("riego", "Riego hoy"), ("sin_senal", "Sin señal"),
@@ -109,8 +110,8 @@ ARRANQUE_MOV = """(() => {
   r.classList.remove('parc-go', 'parc-listo');
   clearTimeout(window.__parcGoT);
   window.__parcGoT = setTimeout(() => r.classList.add('parc-go'), 5000);
-  import(`/parcelas/parcelas.js?v=${Date.now()}`).catch(() => r.classList.add('parc-go'));
-})();"""
+  import(`__PARCELAS_JS__?v=${Date.now()}`).catch(() => r.classList.add('parc-go'));
+})();""".replace("__PARCELAS_JS__", ruta("/parcelas/parcelas.js"))
 PARADA_MOV = """(() => {
   clearTimeout(window.__parcGoT);
   if (window.__parcMov) window.__parcMov.destruir();

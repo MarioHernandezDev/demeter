@@ -22,6 +22,8 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import reflex as rx
 
+from demeter.despliegue import pagina
+
 from demeter.state import api
 from demeter.state import parcelas_vista as vista
 from demeter.state.auth import AuthState
@@ -353,7 +355,7 @@ class ParcelasState(rx.State):
             while True:
                 await asyncio.sleep(REFRESCO_S)
                 async with self:
-                    if self.router.url.path.rstrip("/") != "/parcelas":
+                    if pagina(self.router.url.path) != "/parcelas":
                         return
                     await self._recargar()
         finally:

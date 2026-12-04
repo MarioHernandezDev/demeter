@@ -50,7 +50,8 @@ SECCIONES: tuple[Seccion, ...] = (
 
 # Enlaces de la barra de la portada. «Panel» baja a su sección de la portada; el resto
 # lleva a la app (sin sesión, require_login manda antes al login y luego vuelve) o fuera.
-API_DOCS = "http://localhost:8000/docs"  # documentación de la API en local
+# Documentación de la API: junto a la API, donde esté (en local :8000; en el servidor /sites/demeter/docs).
+API_DOCS = f"{rx.config.get_config().api_url.rstrip('/')}/docs"
 REPO = "https://github.com/MarioHernandezDev/demeter"
 ANCLAS_PORTADA: tuple[tuple[str, str], ...] = (
     ("#panel", "Panel"),

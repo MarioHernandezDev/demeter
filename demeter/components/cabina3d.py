@@ -16,12 +16,16 @@ from pathlib import Path
 import reflex as rx
 from reflex.vars import Var
 
+from demeter.despliegue import ruta
+
 MUNDOS_JSON = Path(__file__).resolve().parents[2] / "assets" / "proto" / "cabina" / "mundos.json"
 
 
 def mundos() -> list[dict]:
     """Los mundos (proyectos) de la cabina, en el orden en que aparecen."""
-    return json.loads(MUNDOS_JSON.read_text(encoding="utf-8"))
+    datos = json.loads(MUNDOS_JSON.read_text(encoding="utf-8"))
+    # La imagen y el enlace de cada mundo son rutas de la app: en el servidor llevan el prefijo (/sites/demeter).
+    return [{**m, **{k: ruta(m[k]) for k in ("img", "href") if k in m}} for m in datos]
 
 
 class Cabina3D(rx.Component):

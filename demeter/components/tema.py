@@ -15,6 +15,7 @@ from pathlib import Path
 import reflex as rx
 
 from demeter import theme
+from demeter.despliegue import ruta
 
 HOJA = "/proto/tema.css"
 SCRIPT = "/proto/tema.js"
@@ -44,8 +45,8 @@ _APP_CSS = "/proto/app.css"
 
 def _hoja_global(href: str) -> rx.Component:
     if href == _APP_CSS:
-        return rx.el.link(rel="stylesheet", href=href, media="not all", id="dm-app-css")
-    return rx.el.link(rel="stylesheet", href=href)
+        return rx.el.link(rel="stylesheet", href=ruta(href), media="not all", id="dm-app-css")
+    return rx.el.link(rel="stylesheet", href=ruta(href))
 
 
 def cabeza() -> list[rx.Component]:
@@ -55,13 +56,17 @@ def cabeza() -> list[rx.Component]:
     desde el primer pintado; ``carga.js`` la quita cuando la página está lista.
     """
     return [
-        rx.el.link(rel="stylesheet", href=HOJA),
-        rx.el.link(rel="stylesheet", href="/proto/carga.css"),
+        # El nginx del servidor manda «Referrer-Policy: same-origin»: el navegador no envía Referer a
+        # otros dominios y OpenStreetMap bloquea (403) los mosaicos sin él. Con esto se envía solo el
+        # origen (https://demeter...), que es lo que pide su política de uso.
+        rx.el.meta(name="referrer", content="strict-origin-when-cross-origin"),
+        rx.el.link(rel="stylesheet", href=ruta(HOJA)),
+        rx.el.link(rel="stylesheet", href=ruta("/proto/carga.css")),
         *[_hoja_global(h) for h in HOJAS_PANTALLAS],
-        rx.el.link(rel="preload", href="/proto/img/carga/aguacate-frente.svg", custom_attrs={"as": "image"}),
-        rx.el.link(rel="preload", href="/proto/img/carga/aguacate-dorso.svg", custom_attrs={"as": "image"}),
-        rx.el.script(src=SCRIPT, defer=True),
-        rx.el.script(src="/proto/carga.js", defer=True),
+        rx.el.link(rel="preload", href=ruta("/proto/img/carga/aguacate-frente.svg"), custom_attrs={"as": "image"}),
+        rx.el.link(rel="preload", href=ruta("/proto/img/carga/aguacate-dorso.svg"), custom_attrs={"as": "image"}),
+        rx.el.script(src=ruta(SCRIPT), defer=True),
+        rx.el.script(src=ruta("/proto/carga.js"), defer=True),
     ]
 
 

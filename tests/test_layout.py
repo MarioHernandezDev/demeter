@@ -86,6 +86,12 @@ def test_el_tema_y_la_carga_van_en_el_head_y_sus_archivos_existen():
         assert (assets / ruta.lstrip("/")).is_file(), ruta
 
 
+def test_el_head_envia_el_origen_como_referer_para_los_mosaicos_del_mapa():
+    # El nginx del servidor manda Referrer-Policy: same-origin y OpenStreetMap bloquea sin Referer.
+    cabeza = " ".join(str(c) for c in tema.cabeza())
+    assert "referrer" in cabeza and "strict-origin-when-cross-origin" in cabeza
+
+
 def test_la_paleta_oscura_cubre_las_variables_del_prototipo():
     css = (prototipo.PLANTILLAS.parent.parent.parent / "assets" / "proto" / "tema.css").read_text()
     oscuro = css[css.index("html.dark {") :]
@@ -198,7 +204,7 @@ def test_la_404_dice_pagina_y_solo_dice_parcela_si_la_direccion_es_de_una_parcel
     html = (raiz / "demeter" / "pages" / "plantillas" / "no_encontrada.html").read_text(encoding="utf-8")
     assert '<h1 class="h" data-404-titulo>Esta página <em>no existe.</em></h1>' in html
     js = (raiz / "assets" / "proto" / "mascota.js").read_text(encoding="utf-8")
-    assert "/^\\/parcelas\\/.+/" in js and "has(\"parcela\")" in js and "Esta parcela " in js
+    assert "/\\/parcelas\\/.+/" in js and "has(\"parcela\")" in js and "Esta parcela " in js
 
 
 def test_en_tableta_la_barra_con_sesion_cabe_aunque_salga_usuarios():

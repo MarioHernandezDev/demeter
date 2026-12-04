@@ -35,10 +35,12 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 import reflex as rx
+
+from demeter.despliegue import pagina
 
 from demeter.services import eventos
 from demeter.state import api
@@ -60,6 +62,11 @@ from demeter.state.types import (
 TEXTO_RANGO: dict[str, str] = {"24h": "24 h", "7d": "7 días", "30d": "30 días"}
 REFRESCO_S = 60  # sin eventos, cada cuánto se vuelve a pedir todo
 REFRESCO_GRAFICA_S = 60  # una lectura del sensor elegido vuelve a pedir su histórico como mucho así
+
+
+def _instante(iso: str) -> datetime:
+    """La hora de una lectura de la API («…Z» o «+00:00»), para comparar cuál es más nueva."""
+    return datetime.fromisoformat(iso.replace("Z", "+00:00"))
 
 
 class ParcelaState(rx.State):
@@ -86,9 +93,13 @@ class ParcelaState(rx.State):
     atencion_texto: str = ""
     atencion_tono: str = "sin_datos"  # alerta | sin_senal | ok | sin_datos (parcelas_vista.accion)
     avisos: list[dict[str, str]] = []  # riegos que tocan, previsiones, lluvia
-    tareas: list[dict[str, Any]] = []  # una por alerta activa; «hecha» = alerta leída
+    tareas: list[dict[str, Any]] = []  # una por alerta activa («hecha» = alerta leída) y las propias de hoy
+    proximas: list[dict[str, Any]] = []  # tareas propias de otros días, pendientes
     puede_marcar: bool = False  # admin y técnico; el lector solo mira
-    marcando: int = 0  # id de la alerta que se está marcando
+    marcando: int = 0  # id de la alerta (o de la tarea propia, en negativo) que se está marcando
+    anadiendo_tarea: bool = False  # el formulario «+ Añadir»
+    guardando_tarea: bool = False
+    hoy_iso: str = ""  # día de hoy en la finca: el que propone el formulario
 
     # ---- agua (módulo 6a)
     agua_hay: bool = False
@@ -104,7 +115,8 @@ class ParcelaState(rx.State):
     # ---- centro de mando: gemelo 3D o plano 2D
     gemelo_modo: str = ""  # "3d" | "2d" | "nada" ("" mientras se mira)
     gemelo_bancales: int = 0
-    capa: str = "color"  # "color" (color real) o "bn" (blanco y negro): 3D y plano 2D
+    capa: str = "color"  # "color" (color real), "colores" (suelo verde liso) o "bn" (blanco y negro): 3D y plano 2D
+    capas_abiertas: bool = False  # el menú del botón de capas
     pines: list[dict[str, Any]] = []  # [{id, nombre, valor, clase, lon, lat}] sobre el gemelo
     plano_contorno: str = ""  # puntos del <polygon> en la caja de panel_vista (ANCHO × ALTO)
     plano_muros: list[str] = []
@@ -158,6 +170,7 @@ class ParcelaState(rx.State):
     _riego: dict[str, Any] | None = None
     _agua: dict[str, Any] | None = None
     _programados: list[dict[str, Any]] = []
+    _propias: list[dict[str, Any]] = []  # GET /api/parcels/{id}/tasks
     _boundary: dict[str, Any] | None = None
     _muros: list[dict[str, Any]] = []
     _riego_tocado: bool = False  # el usuario movió la barra: el refresco no la devuelve a su sitio
@@ -305,9 +318,14 @@ class ParcelaState(rx.State):
             yield paso
 
     @rx.event
-    async def marcar_tarea(self, alerta_id: int, hecha: bool):
-        """Tachar (o destachar) una tarea: marca su alerta como leída, como «Hoy toca» de Parcelas."""
+    async def marcar_tarea(self, alerta_id: int, hecha: bool, propia_id: int = 0):
+        """Tachar (o destachar) una tarea: marca su alerta como leída, como «Hoy toca» de Parcelas.
+        Una tarea propia (``propia_id``) se tacha en ``PATCH /api/tasks/{id}``."""
         if not self.puede_marcar or self.marcando:
+            return
+        if propia_id:
+            async for paso in self._marcar_propia(int(propia_id), bool(hecha)):
+                yield paso
             return
         self.marcando = int(alerta_id)
         yield
@@ -332,6 +350,62 @@ class ParcelaState(rx.State):
         except api.ApiError:
             pass
 
+    async def _marcar_propia(self, tid: int, hecha: bool):
+        self.marcando = -tid
+        yield
+        token = (await self.get_state(AuthState)).token
+        try:
+            await api.send("PATCH", f"/api/tasks/{tid}", token, {"done": hecha})
+        except api.ApiError as exc:
+            self.marcando = 0
+            yield AuthState.sesion_caducada if exc.caducada else rx.toast("No se ha podido marcar la tarea.")
+            return
+        for t in self._propias:
+            if int(t.get("id", 0)) == tid:
+                t["done"] = hecha
+        self._pintar_atencion()
+        self.marcando = 0
+
+    @rx.event
+    def alternar_nueva_tarea(self):
+        self.anadiendo_tarea = not self.anadiendo_tarea
+
+    @rx.event
+    async def nueva_tarea(self, form: dict[str, Any]):
+        """«+ Añadir»: apunta una tarea propia para el día elegido (``POST /api/parcels/{id}/tasks``)."""
+        titulo = str(form.get("title") or "").strip()
+        dia = str(form.get("due_on") or "") or self.hoy_iso
+        if not titulo or not self.puede_marcar or self.guardando_tarea:
+            return
+        self.guardando_tarea = True
+        yield
+        token = (await self.get_state(AuthState)).token
+        try:
+            nueva = await api.send("POST", f"/api/parcels/{self.pid}/tasks", token, {"title": titulo, "due_on": dia})
+        except api.ApiError as exc:
+            self.guardando_tarea = False
+            yield AuthState.sesion_caducada if exc.caducada else rx.toast(exc.detail or "No se ha podido guardar la tarea.")
+            return
+        self._propias.append(nueva)
+        self._pintar_atencion()
+        self.guardando_tarea = False
+        self.anadiendo_tarea = False
+        cuando = "hoy" if dia == self.hoy_iso else vista.dia_corto(date.fromisoformat(dia), vista.hoy_finca())
+        yield rx.toast(f"Tarea apuntada para {cuando}.")
+
+    @rx.event
+    async def borrar_tarea(self, tid: int):
+        if not self.puede_marcar:
+            return
+        token = (await self.get_state(AuthState)).token
+        try:
+            await api.send("DELETE", f"/api/tasks/{int(tid)}", token)
+        except api.ApiError as exc:
+            yield AuthState.sesion_caducada if exc.caducada else rx.toast("No se ha podido borrar la tarea.")
+            return
+        self._propias = [t for t in self._propias if int(t.get("id", 0)) != int(tid)]
+        self._pintar_atencion()
+
     @rx.event(background=True)
     async def vigilar(self):
         """En directo: escucha el bus de eventos de la parcela mientras la página esté abierta."""
@@ -348,7 +422,7 @@ class ParcelaState(rx.State):
                     evento = None
                 es_lectura = bool(evento) and evento.get("type") == "reading"
                 async with self:
-                    if self._vigia != mia or self.router.url.path.rstrip("/") != "/dashboard":
+                    if self._vigia != mia or pagina(self.router.url.path) != "/dashboard":
                         return
                     token = (await self.get_state(AuthState)).token
                     pedir_grafica = self._aplicar_lectura(evento.get("data") or {}) if es_lectura else False
@@ -388,8 +462,13 @@ class ParcelaState(rx.State):
 
     @rx.event
     def poner_capa(self, capa: str):
-        if capa in ("color", "bn"):
+        if capa in ("color", "colores", "bn"):
             self.capa = capa
+        self.capas_abiertas = False
+
+    @rx.event
+    def alternar_capas(self):
+        self.capas_abiertas = not self.capas_abiertas
 
     @rx.event
     def mover_minutos(self, valor: str):
@@ -503,12 +582,14 @@ class ParcelaState(rx.State):
             api.get(f"/api/parcels/{pid}/water", token),
             api.get(f"/api/parcels/{pid}/irrigations", token, {"status": "programado", "limit": 20}),
             api.contar("/api/alerts", token, {"unread_only": "true"}),
+            api.get(f"/api/parcels/{pid}/tasks", token, {"desde": vista.hoy_finca().isoformat()}),
             return_exceptions=True,
         )
 
     def _poner_extras(self, extras: list[Any]) -> int | None:
         """Guarda y pinta riego, agua y programados. Devuelve las alertas sin leer (o ``None``)."""
-        riego, agua, programados, sin_leer = extras
+        riego, agua, programados, sin_leer, propias = extras
+        self._propias = propias if isinstance(propias, list) else []
         self._riego = riego if isinstance(riego, dict) else None
         self._agua = agua if isinstance(agua, dict) else None
         self._programados = programados if isinstance(programados, list) else []
@@ -530,6 +611,11 @@ class ParcelaState(rx.State):
         if self._dashboard is None or not dato.get("sensor_id"):
             return False
         lectura = Reading.from_api(dato)
+        actual = next((s.last for s in self._dashboard.sensors if s.sensor.id == lectura.sensor_id), None)
+        if actual is not None and _instante(lectura.timestamp) <= _instante(actual.timestamp):
+            # Llega tarde (la API publica desde varios hilos, y el refresco completo puede ir por delante):
+            # pintarla devolvería la tarjeta a un valor viejo.
+            return False
         snaps = []
         for s in self._dashboard.sensors:
             if s.sensor.id == lectura.sensor_id:
@@ -567,7 +653,11 @@ class ParcelaState(rx.State):
         snaps = self._dashboard.sensors if self._dashboard else []
         lluvia = pv.lluvia(self._dash_raw.get("weather"), ahora)
         self.avisos = vista.avisos(snaps, self._predicciones, self._programados, self._riego, lluvia, ahora)
-        self.tareas = pv.ordenar_tareas(pv.tareas(self.nombre, self.pid, self._dash_raw, self._riego))
+        hoy = vista.hoy_finca()
+        self.hoy_iso = hoy.isoformat()
+        de_hoy, self.proximas = vista.tareas_propias(self._propias, hoy)
+        alertas = [{**t, "propia_id": 0} for t in pv.tareas(self.nombre, self.pid, self._dash_raw, self._riego)]
+        self.tareas = pv.ordenar_tareas(alertas + de_hoy)
 
     def _poner_gemelo(self, detalle: Any, gemelo: Any) -> None:
         """Contorno y gemelo guardado → qué se ve en el centro: 3D, plano 2D o nada."""
@@ -609,6 +699,7 @@ class ParcelaState(rx.State):
         self.pid = pid
         self.cargando = True
         self.error = ""
+        self.capas_abiertas = False
         self.no_encontrada = False
         self.tarjetas = []
         self.titulo_grafica = ""
@@ -623,7 +714,10 @@ class ParcelaState(rx.State):
         self._dash_raw = {}
         self._riego = self._agua = None
         self._programados = []
+        self._propias = []
         self.tareas = []
+        self.proximas = []
+        self.anadiendo_tarea = False
         self.avisos = []
         self.atencion_titulo = self.atencion_texto = ""
         self.agua_hay = False

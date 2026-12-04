@@ -1,7 +1,6 @@
 # Despliegue en el servidor del instituto
 
 Demeter está publicado en **https://demeter.ieszaidinvergeles.es/sites/demeter/** (público, sin contraseña).
-La raíz del dominio es el *Panel de despliegue* del centro (con contraseña: **no la subáis a git**).
 
 ## Cómo está montado
 
@@ -24,6 +23,7 @@ Internet ──https──▶ proxy del centro ──▶ nginx (panel, puerto 80
 | `/srv/demeter/venv` | entorno virtual de Python |
 | `/srv/demeter/data/demeter.db` | la base de datos SQLite |
 | `/srv/demeter/logs/` | `demeter.log` y `simulador.log` |
+| `/srv/demeter/home` | HOME de los servicios: Reflex guarda ahí bun y node (`/home/deploy` no es escribible) |
 | `/etc/supervisor/conf.d/demeter.conf` | copia de `despliegue/supervisor-demeter.conf` |
 | `/etc/nginx/snippets/demeter.conf` | copia de `despliegue/nginx-demeter.conf` (incluido desde `panel.conf`) |
 
@@ -66,6 +66,8 @@ sudo supervisorctl restart demeter            # reiniciar solo la app
 sudo supervisorctl stop demeter-simulador     # parar las lecturas de ejemplo
 ```
 
+`actualizar.sh` reinicia el simulador solo si estaba en marcha: si lo paras con `stop`, sigue parado tras actualizar.
+
 ## Instalarlo desde cero (lo que se hizo la primera vez)
 
 ```bash
@@ -73,7 +75,7 @@ sudo apt-get install -y python3.14-venv unzip
 sudo mkdir -p /srv/demeter && sudo chown deploy:deploy /srv/demeter && cd /srv/demeter
 git clone https://github.com/MarioHernandezDev/demeter.git codigo
 python3 -m venv venv && venv/bin/pip install -r codigo/requirements.txt
-mkdir -p data logs
+mkdir -p data logs home
 cp codigo/despliegue/env.servidor.ejemplo codigo/.env      # y rellenar DEMETER_JWT_SECRET
 chmod 600 codigo/.env
 sudo cp codigo/despliegue/supervisor-demeter.conf /etc/supervisor/conf.d/demeter.conf
@@ -84,11 +86,7 @@ sudo nginx -t && sudo nginx -s reload
 sudo supervisorctl reread && sudo supervisorctl update
 ```
 
-## Cuentas
-
-Las de los datos de ejemplo (`admin`, `tecnico`, `lector`, contraseña `demo1234`). Con `DEMETER_DEMO=1` la
-pantalla de entrada enseña la cuenta de prueba para quien corrija. Sin correo configurado (SMTP), las cuentas
-nuevas no reciben el enlace de verificación (sale en `demeter.log`).
+Sin correo configurado (SMTP), las cuentas nuevas no reciben el enlace de verificación (sale en `demeter.log`).
 
 ## Cuidado
 

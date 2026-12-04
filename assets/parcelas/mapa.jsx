@@ -38,6 +38,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
+// En el servidor la app cuelga de /sites/demeter: las rutas de la app llevan ese prefijo delante.
+// Se mira al usarlo (no al cargar el módulo): con la SPA puede cargarse antes de entrar en /parcelas.
+const baseApp = () => (location.pathname.match(/^(.*?)\/parcelas(\/|$)/) || [, ""])[1];
 const OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 // Ortofoto PNOA del IGN por WMTS: teselas ya hechas (más rápido y nítido que pedir la imagen por WMS).
 const PNOA =
@@ -438,8 +441,8 @@ function actualizarFicha(el, f) {
   r.act.className = `pm-act pm-act--${f.accion_tono}`;
   r.at.textContent = f.accion_titulo;
   r.ax.textContent = f.accion_texto;
-  r.go.setAttribute("href", `/dashboard?parcela=${f.id}`);
-  r.cultivos.setAttribute("href", `/parcelas/cultivos?finca=${f.id}`);
+  r.go.setAttribute("href", `${baseApp()}/dashboard?parcela=${f.id}`);
+  r.cultivos.setAttribute("href", `${baseApp()}/parcelas/cultivos?finca=${f.id}`);
   r.dentro.hidden = !(f.sensores && f.sensores.length);
 }
 
@@ -1647,11 +1650,11 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
   const idx = S ? lista.findIndex((x) => x.id === S.id) : -1;
   const graf = S ? graficaSensor(S) : null;
   const varEstado = { ok: "var(--p-ok)", alerta: "var(--p-acento)", sin_senal: "var(--p-sin)" };
-  const verHistorico = S ? `/dashboard?parcela=${F.id}&sensor=${encodeURIComponent(S.id)}` : "#";
+  const verHistorico = S ? `${baseApp()}/dashboard?parcela=${F.id}&sensor=${encodeURIComponent(S.id)}` : "#";
   // «¿Qué hago?»: sale sin el viaje largo de cámara y navega dentro de la SPA (sin recargar).
   const queHago = (e) => {
     e.preventDefault();
-    const href = `/parcelas?guia=${F.id}`;
+    const href = `${baseApp()}/parcelas?guia=${F.id}`;
     salir({ corto: true });
     history.pushState({}, "", href);
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -1727,7 +1730,7 @@ export function MapaParcelas({ fincas = [], destacada = 0, seleccionada = 0, res
             ) : null}
             <div className="pm-hoja__acc">
               <a className="pm-hoja__btn" href={verHistorico}>Ver histórico <span aria-hidden="true">→</span></a>
-              {S.estado === "alerta" ? <a className="pm-hoja__btn pm-hoja__btn--acento" href={`/parcelas?guia=${F.id}`} onClick={queHago}>¿Qué hago?</a> : null}
+              {S.estado === "alerta" ? <a className="pm-hoja__btn pm-hoja__btn--acento" href={`${baseApp()}/parcelas?guia=${F.id}`} onClick={queHago}>¿Qué hago?</a> : null}
             </div>
             {mini ? (
               <aside className="pm-hoja__mini">

@@ -22,8 +22,9 @@ from demeter.services.catalogo_finca import CATEGORIAS
 from demeter.state.auth import AuthState
 from demeter.state.editar_finca import EditarFincaState as S
 from demeter.state.guia import GuiaState as G
+from demeter.despliegue import ruta
 
-HOJA_FINCA = "/gemelo/finca.css"
+HOJA_FINCA = ruta("/gemelo/finca.css")
 
 
 def _tarjeta(t: rx.Var) -> rx.Component:

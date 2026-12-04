@@ -41,6 +41,19 @@ def ruta(camino: str, base: str | None = None) -> str:
     return base + camino
 
 
+def pagina(camino: str, base: str | None = None) -> str:
+    """La ruta de la página sin el prefijo del servidor: ``"/sites/demeter/parcelas/"`` → ``"/parcelas"``.
+
+    ``router.url.path`` trae el prefijo de ``frontend_path``; el código compara con rutas sin él
+    (``"/parcelas"``, ``"/dashboard"``...). Sin ruta base solo se quita la barra final.
+    """
+    base = RUTA if base is None else _normalizar(base)
+    camino = camino.rstrip("/")
+    if base and (camino == base or camino.startswith(base + "/")):
+        camino = camino[len(base):]
+    return camino
+
+
 def es_backend(camino: str) -> bool:
     return any(camino == b or camino.startswith(b + "/") for b in BACKEND)
 

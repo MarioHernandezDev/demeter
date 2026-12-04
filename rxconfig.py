@@ -19,6 +19,10 @@ from demeter.despliegue import RUTA  # noqa: E402  (después de leer el .env)
 # sesiones). data/ solo guarda la base de datos, así que se saca de la vigilancia.
 os.environ.setdefault("REFLEX_HOT_RELOAD_EXCLUDE_PATHS", "data")
 
+# Dirección de la API que usa el navegador. Reflex 0.11 solo lee REFLEX_API_URL; aceptamos también API_URL (la de
+# siempre en este proyecto). Sin ninguna, Reflex la deduce del puerto (lo normal en local).
+_api_url = os.environ.get("REFLEX_API_URL") or os.environ.get("API_URL")
+
 config = rx.Config(
     app_name="demeter",
     # Base de datos: SQLite en local por defecto. Para otro motor basta con
@@ -27,4 +31,5 @@ config = rx.Config(
     # El sitemap no hace falta: es una app privada salvo la portada.
     disable_plugins=[SitemapPlugin],
     frontend_path=RUTA,
+    **({"api_url": _api_url.rstrip("/")} if _api_url else {}),
 )

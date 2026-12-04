@@ -27,6 +27,8 @@ from urllib.parse import quote, urlencode
 import httpx
 import reflex as rx
 
+from demeter.despliegue import pagina
+
 from demeter.state.types import LoginResponse, Role
 
 # Rutas que usa la sesión. Si C2 cambia alguna, se cambia solo aquí.
@@ -95,7 +97,7 @@ class AuthState(rx.State):
         """
         if self.is_authenticated:
             return None
-        here = self.router.url.path or HOME_AFTER_LOGIN
+        here = pagina(self.router.url.path) or HOME_AFTER_LOGIN
         if here in PUBLIC_ROUTES:
             return None
         return rx.redirect(f"{LOGIN_ROUTE}?next={here}")
@@ -177,7 +179,7 @@ class AuthState(rx.State):
     def sesion_caducada(self):
         """La API respondió 401 (token caducado): se cierra la sesión y, tras entrar de nuevo,
         se vuelve a la página en la que estaba."""
-        here = self.router.url.path or HOME_AFTER_LOGIN
+        here = pagina(self.router.url.path) or HOME_AFTER_LOGIN
         self.token = ""
         self.username = ""
         self.role = ""

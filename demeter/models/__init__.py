@@ -12,5 +12,6 @@ from .movimientos import Transaction  # noqa: F401
 from .parcelas import Parcel  # noqa: F401
 from .riegos import Irrigation  # noqa: F401
 from .sensores import Sensor  # noqa: F401
+from .tareas import Task  # noqa: F401
 from .terreno import Tank, TerrainElement, Zone  # noqa: F401
 from .usuarios import User  # noqa: F401

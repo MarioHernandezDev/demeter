@@ -43,6 +43,7 @@ from demeter.state import panel_vista as cm
 from demeter.state.auth import AuthState
 from demeter.state.parcela import ParcelaState
 from demeter.state.parcela_vista import TarjetaSensor
+from demeter.despliegue import ruta
 
 S = ParcelaState
 
@@ -65,13 +66,37 @@ def _tarea(t: rx.Var) -> rx.Component:
                 type="checkbox",
                 checked=t["hecha"].to(bool),
                 disabled=~S.puede_marcar | (S.marcando != 0),
-                on_change=lambda v: S.marcar_tarea(t["alerta_id"].to(int), v),
+                on_change=lambda v: S.marcar_tarea(t["alerta_id"].to(int), v, t["propia_id"].to(int)),
                 class_name="dt-tarea__in",
             ),
             rx.el.span(class_name="dt-tarea__caja", aria_hidden="true"),
             rx.el.span(rx.el.b(t["texto"]), rx.el.small(t["cuando"]), class_name="dt-tarea__txt"),
         ),
         class_name=rx.cond(t["hecha"].to(bool), "dt-tarea is-hecha", "dt-tarea is-" + t["tono"].to(str)),
+    )
+
+
+def _proxima(t: rx.Var) -> rx.Component:
+    return rx.el.li(
+        rx.el.span(rx.el.b(t["texto"]), rx.el.small(t["cuando"]), class_name="dt-tarea__txt"),
+        rx.cond(
+            S.puede_marcar,
+            rx.el.button("×", type="button", on_click=S.borrar_tarea(t["id"].to(int)), class_name="dt-prox__x",
+                         aria_label="Borrar la tarea", title="Borrar la tarea"),
+        ),
+        class_name="dt-prox",
+    )
+
+
+def _nueva_tarea() -> rx.Component:
+    return rx.el.form(
+        rx.el.input(name="title", type="text", placeholder="Qué hay que hacer (p. ej. podar el bancal 3)",
+                    required=True, max_length=200, auto_focus=True, aria_label="Tarea", class_name="dt-nueva__txt"),
+        rx.el.input(name="due_on", type="date", default_value=S.hoy_iso, min=S.hoy_iso, aria_label="Día",
+                    class_name="dt-nueva__dia"),
+        rx.el.button(rx.cond(S.guardando_tarea, "Guardando…", "Añadir"), type="submit", disabled=S.guardando_tarea,
+                     class_name="pill pill--s pill--ink"),
+        on_submit=S.nueva_tarea, reset_on_submit=True, class_name="dt-nueva",
     )
 
 
@@ -103,9 +128,23 @@ def _hoy() -> rx.Component:
                     class_name="dt-tareas__h",
                 ),
                 rx.cond(
+                    S.puede_marcar,
+                    rx.el.button(rx.cond(S.anadiendo_tarea, "Cancelar", "+ Añadir tarea"), type="button",
+                                 on_click=S.alternar_nueva_tarea, class_name="pill pill--s dt-tareas__mas"),
+                ),
+                rx.cond(S.anadiendo_tarea, _nueva_tarea()),
+                rx.cond(
                     S.tareas.length() > 0,
                     rx.el.ul(rx.foreach(S.tareas, _tarea), class_name="dt-tareas__l"),
                     rx.el.p("Nada que hacer hoy en esta parcela.", class_name="dt-vacio__txt"),
+                ),
+                rx.cond(
+                    S.proximas.length() > 0,
+                    rx.el.div(
+                        rx.el.p("Próximas", class_name="kick"),
+                        rx.el.ul(rx.foreach(S.proximas, _proxima), class_name="dt-tareas__l"),
+                        class_name="dt-proximas",
+                    ),
                 ),
                 rx.cond(~S.puede_marcar, rx.el.small("Solo un técnico o un administrador puede tacharlas.", class_name="dt-nota")),
                 class_name="dt-tareas glass",
@@ -220,7 +259,6 @@ def _tarjetas() -> rx.Component:
         _cabecera_sec(
             rx.fragment("Sensores · ", S.tarjetas.length()),
             rx.el.span(S.resumen, class_name="dt-sec__dato"),
-            rx.cond(S.en_vivo, rx.el.span(rx.el.i(), "En directo", class_name="pd-vivo")),
         ),
         rx.cond(
             S.hay_sensores,
@@ -414,7 +452,7 @@ def _plano() -> rx.Component:
             rx.cond(S.puede_marcar, rx.el.a("haz su gemelo 3D", href="/parcelas/nueva?editar=" + S.pid.to_string()), "aún sin gemelo 3D"),
             class_name="plano__nota mono",
         ),
-        class_name=rx.cond(S.capa == "color", "plano plano--color", "plano"),
+        class_name=rx.cond(S.capa == "bn", "plano", "plano plano--color"),
     )
 
 
@@ -543,17 +581,59 @@ def _lectura() -> rx.Component:
     )
 
 
-CAPAS = (("color", "Color real"), ("bn", "Blanco y negro"))
+# (clave, nombre, trazos del icono 24×24): el mismo menú «Capas» que el mapa de /parcelas
+CAPAS = (
+    ("color", "Color real", ("M4.5 5.5h15v13h-15z", "M4.5 15.5l4-4 4 4 3-3 4 4")),
+    ("colores", "Colores", ("M5 19c0-8 5-13 14-14-1 9-6 14-14 14z", "M5 19l7-7")),
+    ("bn", "Blanco y negro", ("M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16z", "M12 4v16")),
+)
+ICONO_CAPAS = ("M12 3.5l9 5-9 5-9-5z", "M3 13l9 5 9-5")
+
+
+def _ic(trazos: tuple[str, ...]) -> rx.Component:
+    return rx.el.svg(*[rx.el.svg.path(d=d) for d in trazos], view_box="0 0 24 24", class_name="cm-ic", aria_hidden="true")
+
+
+def _menu_capas() -> rx.Component:
+    """Botón con el icono de capas y, al pulsarlo, la lista de capas (pastilla de tinta en la elegida)."""
+    return rx.el.div(
+        rx.el.button(
+            _ic(ICONO_CAPAS),
+            rx.el.span("Capas"),
+            type="button",
+            aria_expanded=rx.cond(S.capas_abiertas, "true", "false"),
+            aria_controls="cm-capas",
+            on_click=S.alternar_capas,
+            class_name="cm-capas__btn",
+        ),
+        rx.cond(
+            S.capas_abiertas,
+            rx.el.div(
+                rx.el.p("Capas", class_name="cm-capas__cab"),
+                rx.el.div(
+                    rx.el.span(class_name="cm-capas__pulgar", aria_hidden="true"),
+                    *[
+                        rx.el.button(_ic(trazos), texto, type="button", aria_pressed=rx.cond(S.capa == clave, "true", "false"),
+                                     on_click=S.poner_capa(clave))
+                        for clave, texto, trazos in CAPAS
+                    ],
+                    class_name="cm-capas__lista",
+                    style={"--i": rx.match(S.capa, *[(c[0], i) for i, c in enumerate(CAPAS)], 0)},
+                ),
+                id="cm-capas",
+                role="group",
+                aria_label="Capa del gemelo",
+                class_name="cm-capas__menu glass",
+            ),
+        ),
+        class_name="cm-capas",
+    )
 
 
 def _capas() -> rx.Component:
-    """``.layers``: color real o blanco y negro (3D y plano), «Editar gemelo» y la leyenda de sensores."""
+    """``.layers``: menú de capas (3D y plano), «Editar gemelo» y la leyenda de sensores."""
     return rx.el.div(
-        rx.el.span("Capa", class_name="kick"),
-        *[
-            rx.el.button(texto, type="button", aria_pressed=rx.cond(S.capa == clave, "true", "false"), on_click=S.poner_capa(clave))
-            for clave, texto in CAPAS
-        ],
+        _menu_capas(),
         rx.cond(
             S.puede_marcar & (S.pid > 0),
             rx.el.a(
@@ -584,8 +664,6 @@ def _capas() -> rx.Component:
             ),
         ),
         class_name="layers glass",
-        role="group",
-        aria_label="Capa del gemelo",
     )
 
 
@@ -723,7 +801,14 @@ def _contenido() -> rx.Component:
     )
     return rx.cond(
         S.cargando,
-        aviso(rx.el.p("Cargando la parcela…", class_name="pd-aviso")),
+        aviso(
+            rx.el.div(
+                rx.el.span(class_name="pd-carga__aguacate", aria_hidden="true"),
+                rx.el.p("Cargando la parcela…", class_name="kick"),
+                class_name="pd-carga",
+                role="status",
+            )
+        ),
         rx.cond(
             S.error != "",
             aviso(
@@ -742,8 +827,8 @@ def panel() -> rx.Component:
     """El ``<main>`` del panel con sus hojas y su arranque (para meterlo en ``layout()``)."""
     return rx.fragment(
         *prototipo.hojas(),
-        rx.el.link(rel="stylesheet", href="/app/parcela.css"),
-        rx.el.link(rel="stylesheet", href="/app/datos.css"),
+        rx.el.link(rel="stylesheet", href=ruta("/app/parcela.css")),
+        rx.el.link(rel="stylesheet", href=ruta("/app/datos.css")),
         rx.el.main(_contenido(), id="top"),
         prototipo.preparar("app has-tabs p-panel datos-reales", scripts=("mascota.js", "cuenta.js")),
     )

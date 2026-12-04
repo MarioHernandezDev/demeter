@@ -84,7 +84,9 @@ export function normalizarBase(texto) {
   try {
     const u = new URL(t);
     if (!u.hostname) return "";
-    return u.origin;
+    // Se conserva la ruta si el servidor cuelga de una subcarpeta (https://host/sites/demeter); «/api» sobra.
+    const ruta = u.pathname.replace(/\/+$/, "").replace(/\/api$/i, "");
+    return u.origin + ruta;
   } catch {
     return "";
   }
