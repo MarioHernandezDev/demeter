@@ -54,8 +54,9 @@ def test_alta_con_codigo_unidad_y_umbrales_del_catalogo():
     assert t["id"] == "t004" and t["unit"] == "ºC" and t["description"] == "Temperatura"  # sin nombre: el del tipo
 
 
-def test_sin_umbrales_en_el_catalogo_y_umbrales_propios():
-    assert (alta("luminosidad").json()["threshold_low"], alta("luminosidad").json()["threshold_high"]) == (None, None)
+def test_umbrales_de_un_solo_lado_en_el_catalogo_y_umbrales_propios():
+    luz = alta("luminosidad").json()  # solo máximo
+    assert (luz["threshold_low"], luz["threshold_high"]) == (None, 100)
     s = alta("humedad_suelo", threshold_low=30, threshold_high=55).json()
     assert (s["threshold_low"], s["threshold_high"]) == (30, 55)
     assert alta("humedad_suelo", threshold_low=60, threshold_high=20).status_code == 422

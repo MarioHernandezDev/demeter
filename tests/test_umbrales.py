@@ -64,10 +64,12 @@ def test_vaciar_un_lado_es_un_umbral_propio():
     assert es_umbral_propio("humedad_suelo", bajo, None) is True
 
 
-def test_un_sensor_sin_umbrales_de_partida_sigue_sin_ser_propio_si_no_los_toca():
-    # la luminosidad nace sin umbrales: guardar (None, None) no cambia nada
-    assert es_umbral_propio("luminosidad", None, None) is False
-    assert es_umbral_propio("luminosidad", 10.0, None) is True
+def test_un_umbral_de_un_solo_lado_sigue_sin_ser_propio_si_no_se_toca():
+    # la luminosidad nace solo con máximo (100): guardarlo igual no cambia nada, cambiarlo o ponerle mínimo sí
+    assert umbral_de_partida("luminosidad") == (None, 100.0)
+    assert es_umbral_propio("luminosidad", None, 100.0) is False
+    assert es_umbral_propio("luminosidad", None, 80.0) is True
+    assert es_umbral_propio("luminosidad", 10.0, 100.0) is True
 
 
 # ---------------------------------------------------------------- el umbral que vale

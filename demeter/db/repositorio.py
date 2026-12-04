@@ -147,10 +147,12 @@ def get_sensor(sensor_id: str) -> s.Sensor | None:
 # Los únicos campos de un sensor que se pueden cambiar con ``update_sensor``. Lo demás (código,
 # parcela, tipo, unidad, ``last_seen_at``) no se edita: cambiar el tipo de un sensor dejaría sus
 # lecturas con una unidad equivocada, y ``last_seen_at`` solo lo mueve ``save_reading``.
-_SENSOR_EDITABLE = {"threshold_low", "threshold_high", "latitude", "longitude", "is_active"}
+# ``custom_thresholds`` no lo manda el usuario: lo pone la API al guardar umbrales (``services/umbrales.py``).
+_SENSOR_EDITABLE = {"threshold_low", "threshold_high", "latitude", "longitude", "is_active", "custom_thresholds"}
 
 
-def create_sensor(parcel_id: int, body: s.SensorCreate, unit: str, prefix_code) -> s.Sensor:
+def create_sensor(parcel_id: int, body: s.SensorCreate, unit: str, prefix_code,
+                  custom_thresholds: bool = False) -> s.Sensor:
     """Da de alta un sensor en la parcela con el primer código libre (``prefix_code(existentes)``).
 
     El código es la clave primaria y lo eligen a la vez la API y la base de datos: se calcula y se
@@ -162,6 +164,7 @@ def create_sensor(parcel_id: int, body: s.SensorCreate, unit: str, prefix_code) 
             id=codigo, parcel_id=parcel_id, type=body.type, unit=unit, description=body.description.strip(),
             threshold_low=body.threshold_low, threshold_high=body.threshold_high,
             latitude=body.latitude, longitude=body.longitude, is_active=True,
+            custom_thresholds=custom_thresholds,
         )
         session.add(row)
         session.commit()
