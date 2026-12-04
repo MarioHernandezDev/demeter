@@ -414,7 +414,7 @@ def _plano() -> rx.Component:
             rx.cond(S.puede_marcar, rx.el.a("haz su gemelo 3D", href="/parcelas/nueva?editar=" + S.pid.to_string()), "aún sin gemelo 3D"),
             class_name="plano__nota mono",
         ),
-        class_name=rx.cond(S.capa == "color", "plano plano--color", "plano"),
+        class_name=rx.cond(S.capa == "bn", "plano", "plano plano--color"),
     )
 
 
@@ -543,17 +543,59 @@ def _lectura() -> rx.Component:
     )
 
 
-CAPAS = (("color", "Color real"), ("bn", "Blanco y negro"))
+# (clave, nombre, trazos del icono 24×24): el mismo menú «Capas» que el mapa de /parcelas
+CAPAS = (
+    ("color", "Color real", ("M4.5 5.5h15v13h-15z", "M4.5 15.5l4-4 4 4 3-3 4 4")),
+    ("colores", "Colores", ("M5 19c0-8 5-13 14-14-1 9-6 14-14 14z", "M5 19l7-7")),
+    ("bn", "Blanco y negro", ("M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16z", "M12 4v16")),
+)
+ICONO_CAPAS = ("M12 3.5l9 5-9 5-9-5z", "M3 13l9 5 9-5")
+
+
+def _ic(trazos: tuple[str, ...]) -> rx.Component:
+    return rx.el.svg(*[rx.el.svg.path(d=d) for d in trazos], view_box="0 0 24 24", class_name="cm-ic", aria_hidden="true")
+
+
+def _menu_capas() -> rx.Component:
+    """Botón con el icono de capas y, al pulsarlo, la lista de capas (pastilla de tinta en la elegida)."""
+    return rx.el.div(
+        rx.el.button(
+            _ic(ICONO_CAPAS),
+            rx.el.span("Capas"),
+            type="button",
+            aria_expanded=rx.cond(S.capas_abiertas, "true", "false"),
+            aria_controls="cm-capas",
+            on_click=S.alternar_capas,
+            class_name="cm-capas__btn",
+        ),
+        rx.cond(
+            S.capas_abiertas,
+            rx.el.div(
+                rx.el.p("Capas", class_name="cm-capas__cab"),
+                rx.el.div(
+                    rx.el.span(class_name="cm-capas__pulgar", aria_hidden="true"),
+                    *[
+                        rx.el.button(_ic(trazos), texto, type="button", aria_pressed=rx.cond(S.capa == clave, "true", "false"),
+                                     on_click=S.poner_capa(clave))
+                        for clave, texto, trazos in CAPAS
+                    ],
+                    class_name="cm-capas__lista",
+                    style={"--i": rx.match(S.capa, *[(c[0], i) for i, c in enumerate(CAPAS)], 0)},
+                ),
+                id="cm-capas",
+                role="group",
+                aria_label="Capa del gemelo",
+                class_name="cm-capas__menu glass",
+            ),
+        ),
+        class_name="cm-capas",
+    )
 
 
 def _capas() -> rx.Component:
-    """``.layers``: color real o blanco y negro (3D y plano), «Editar gemelo» y la leyenda de sensores."""
+    """``.layers``: menú de capas (3D y plano), «Editar gemelo» y la leyenda de sensores."""
     return rx.el.div(
-        rx.el.span("Capa", class_name="kick"),
-        *[
-            rx.el.button(texto, type="button", aria_pressed=rx.cond(S.capa == clave, "true", "false"), on_click=S.poner_capa(clave))
-            for clave, texto in CAPAS
-        ],
+        _menu_capas(),
         rx.cond(
             S.puede_marcar & (S.pid > 0),
             rx.el.a(
@@ -584,8 +626,6 @@ def _capas() -> rx.Component:
             ),
         ),
         class_name="layers glass",
-        role="group",
-        aria_label="Capa del gemelo",
     )
 
 

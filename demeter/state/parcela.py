@@ -104,7 +104,8 @@ class ParcelaState(rx.State):
     # ---- centro de mando: gemelo 3D o plano 2D
     gemelo_modo: str = ""  # "3d" | "2d" | "nada" ("" mientras se mira)
     gemelo_bancales: int = 0
-    capa: str = "color"  # "color" (color real) o "bn" (blanco y negro): 3D y plano 2D
+    capa: str = "color"  # "color" (color real), "colores" (suelo verde liso) o "bn" (blanco y negro): 3D y plano 2D
+    capas_abiertas: bool = False  # el menú del botón de capas
     pines: list[dict[str, Any]] = []  # [{id, nombre, valor, clase, lon, lat}] sobre el gemelo
     plano_contorno: str = ""  # puntos del <polygon> en la caja de panel_vista (ANCHO × ALTO)
     plano_muros: list[str] = []
@@ -388,8 +389,13 @@ class ParcelaState(rx.State):
 
     @rx.event
     def poner_capa(self, capa: str):
-        if capa in ("color", "bn"):
+        if capa in ("color", "colores", "bn"):
             self.capa = capa
+        self.capas_abiertas = False
+
+    @rx.event
+    def alternar_capas(self):
+        self.capas_abiertas = not self.capas_abiertas
 
     @rx.event
     def mover_minutos(self, valor: str):
@@ -609,6 +615,7 @@ class ParcelaState(rx.State):
         self.pid = pid
         self.cargando = True
         self.error = ""
+        self.capas_abiertas = False
         self.no_encontrada = False
         self.tarjetas = []
         self.titulo_grafica = ""

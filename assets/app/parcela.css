@@ -424,6 +424,26 @@ html.dark .dt-sen.glass[aria-pressed="true"] { background: color-mix(in srgb, va
 
 .cm .ro { --ent-x: -18px; --ent-y: 0px; animation: cm-entra 560ms var(--ease-out) 0ms backwards; }
 .cm .layers { --ent-y: -14px; animation: cm-entra 520ms var(--ease-out) 120ms backwards; }
+
+/* ---- menú de capas del gemelo: botón con el icono de capas y la lista de /parcelas (pastilla de tinta) */
+.cm .layers { z-index: 5; overflow: visible; }
+.cm-capas { position: relative; }
+.cm-ic { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.cm .layers .cm-capas__btn { display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 10px; background: var(--p-card);
+  box-shadow: 0 0 0 1px var(--p-linea-2), 0 1px 2px rgba(18, 24, 26, .05); }
+.cm .layers .cm-capas__btn[aria-expanded="true"], .cm .layers .cm-capas__btn[aria-expanded="true"]:hover { background: var(--ink); color: #fff; }
+html.dark .cm .layers .cm-capas__btn[aria-expanded="true"], html.dark .cm .layers .cm-capas__btn[aria-expanded="true"]:hover { background: #eef1f0; color: #12181a; }
+.cm-capas__menu { position: absolute; left: -10px; top: calc(100% + 12px); z-index: 6; width: 210px; padding: 8px; display: grid; gap: 4px;
+  animation: cm-entra 260ms var(--ease-out) backwards; --ent-y: -6px; }
+.cm-capas__cab { margin: 0; padding: 6px 10px 4px; font: 500 10.5px/1 var(--dm-fuente-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--dm-tinta-suave); }
+.cm-capas__lista { position: relative; display: grid; }
+.cm-capas__pulgar { position: absolute; inset: 0 0 auto 0; height: 40px; border-radius: var(--p-r2); background: var(--ink); pointer-events: none;
+  transform: translateY(calc(var(--i, 0) * 40px)); transition: transform var(--d3) var(--ease-out); }
+.cm .layers .cm-capas__lista button { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px;
+  border-radius: var(--p-r2); background: transparent; color: var(--dm-tinta); font-size: 13.5px; text-align: left; }
+.cm .layers .cm-capas__lista button[aria-pressed="true"] { background: transparent; color: #fff; }
+html.dark .cm-capas__pulgar { background: #eef1f0; }
+html.dark .cm .layers .cm-capas__lista button[aria-pressed="true"] { color: #12181a; }
 .cm .g3__vistas { --ent-y: -14px; animation: cm-entra 520ms var(--ease-out) 200ms backwards; }
 .cm .fc { --ent-x: 18px; --ent-y: 0px; animation: cm-entra 520ms var(--ease-out) 260ms backwards; }
 .cm .irr { --ent-y: 26px; animation: cm-entra 560ms var(--ease-out) 380ms backwards; }
