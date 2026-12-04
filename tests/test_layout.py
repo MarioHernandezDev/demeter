@@ -86,6 +86,12 @@ def test_el_tema_y_la_carga_van_en_el_head_y_sus_archivos_existen():
         assert (assets / ruta.lstrip("/")).is_file(), ruta
 
 
+def test_el_head_envia_el_origen_como_referer_para_los_mosaicos_del_mapa():
+    # El nginx del servidor manda Referrer-Policy: same-origin y OpenStreetMap bloquea sin Referer.
+    cabeza = " ".join(str(c) for c in tema.cabeza())
+    assert "referrer" in cabeza and "strict-origin-when-cross-origin" in cabeza
+
+
 def test_la_paleta_oscura_cubre_las_variables_del_prototipo():
     css = (prototipo.PLANTILLAS.parent.parent.parent / "assets" / "proto" / "tema.css").read_text()
     oscuro = css[css.index("html.dark {") :]

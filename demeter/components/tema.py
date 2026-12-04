@@ -55,6 +55,10 @@ def cabeza() -> list[rx.Component]:
     desde el primer pintado; ``carga.js`` la quita cuando la página está lista.
     """
     return [
+        # El nginx del servidor manda «Referrer-Policy: same-origin»: el navegador no envía Referer a
+        # otros dominios y OpenStreetMap bloquea (403) los mosaicos sin él. Con esto se envía solo el
+        # origen (https://demeter...), que es lo que pide su política de uso.
+        rx.el.meta(name="referrer", content="strict-origin-when-cross-origin"),
         rx.el.link(rel="stylesheet", href=HOJA),
         rx.el.link(rel="stylesheet", href="/proto/carga.css"),
         *[_hoja_global(h) for h in HOJAS_PANTALLAS],
