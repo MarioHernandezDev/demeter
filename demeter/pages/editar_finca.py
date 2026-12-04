@@ -50,6 +50,11 @@ def _grupo(nombre: str) -> rx.Component:
             rx.el.button("Pasar todos los árboles a ", S.cultivo_tarjeta, type="button", on_click=S.cultivo_a_todos,
                          class_name="pn-btn pn-btn--linea pn-btn--mini ef-todos"),
         ),
+        rx.cond(
+            (nombre == "Plantación") & (S.zona_tarjeta != ""),
+            rx.el.button("Toda la parcela es de ", S.zona_tarjeta, type="button", on_click=S.zona_entera,
+                         class_name="pn-btn pn-btn--linea pn-btn--mini ef-todos"),
+        ),
         class_name="ef-grupo", data_foco=nombre,
     )
 

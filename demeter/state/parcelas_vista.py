@@ -304,6 +304,12 @@ def bloque_riego(riego: dict | None, snaps: list[dict], lluvia_txt: str, ahora: 
     return {"tipo": "regar", "texto": " · ".join(partes), "nota": nota, "estimado": True, "litros": int(round(float(total)))}
 
 
+def _limites(snap: dict) -> tuple[float | None, float | None]:
+    """Umbrales que mandan: los efectivos del snap (sensor o cultivo); sin ellos (API antigua), los del sensor."""
+    sen = snap["sensor"]
+    return (snap.get("effective_low", sen.get("threshold_low")), snap.get("effective_high", sen.get("threshold_high")))
+
+
 def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: bool = False) -> dict:
     """Qué hacer en la finca: título, frase y tono (``alerta``/``sin_senal``/``ok``/``sin_datos``).
 
@@ -319,10 +325,11 @@ def accion(snaps: list[dict], riego: dict | None, ahora: datetime, con_bloque: b
         tipo, zona = sensor.get("type", ""), _zona(sensor)
         sitio = zona or "el suelo"  # «Regar Bancal 3» / «Regar el suelo»
         valor, unidad = last.get("value"), sensor.get("unit", "")
+        bajo, alto = _limites(s)
         if s["status"] == "LOW":
-            limite = f"mínimo {_num(sensor.get('threshold_low'), unidad)}"
+            limite = f"mínimo {_num(bajo, unidad)}"
         else:
-            limite = f"máximo {_num(sensor.get('threshold_high'), unidad)}"
+            limite = f"máximo {_num(alto, unidad)}"
         if tipo == "humedad_suelo" and s["status"] == "LOW":
             if riego and riego.get("action") == "irrigate" and riego.get("summary") and not con_bloque:
                 return {"titulo": f"Regar {sitio}", "texto": riego["summary"], "tono": "alerta"}
@@ -450,8 +457,10 @@ def sensor_mapa(snap: dict, estado: str, lecturas: list[dict] | None, ahora: dat
     """Un sensor de la finca tal y como lo usan el mapa y la vista desde el sensor."""
     sen, last = snap["sensor"], snap.get("last") or {}
     unidad = sen.get("unit", "")
-    bajo, alto = sen.get("threshold_low"), sen.get("threshold_high")
+    bajo, alto = _limites(snap)
     margen, margen_lbl = margen_sensor(bajo, alto, unidad)
+    if margen_lbl != "sin margen" and snap.get("threshold_source") in ("sensor", "cultivo"):
+        margen_lbl += f" del {snap['threshold_source']}"  # de dónde sale el umbral que manda
     status = snap.get("status", "")
     cubos = _cubos_24h(lecturas, ahora)
     serie = cubos or [float(x) for x in snap.get("recent") or [] if x is not None]
@@ -519,7 +528,7 @@ def finca(
             "nombre": NOMBRES_TIPO.get(sen.get("type", ""), sen.get("type", "")),
             "valor": _num(last.get("value"), sen.get("unit", "")) if last else "—",
             "alerta": critico.get("status") in ("LOW", "HIGH"),
-            **spark(critico.get("recent") or [], sen.get("threshold_low"), sen.get("threshold_high"), hueco=callado),
+            **spark(critico.get("recent") or [], *_limites(critico), hueco=callado),
         }
 
     def ultimo(tipo: str) -> float | None:
