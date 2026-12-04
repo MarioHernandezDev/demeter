@@ -41,6 +41,8 @@ prueba("la dirección del servidor se normaliza", () => {
   assert.equal(normalizarBase("10.42.0.1:3000"), "http://10.42.0.1:3000");
   assert.equal(normalizarBase("  http://10.42.0.1:3000/  "), "http://10.42.0.1:3000");
   assert.equal(normalizarBase("https://demeter.example/api"), "https://demeter.example");
+  assert.equal(normalizarBase("https://demeter.example/sites/demeter"), "https://demeter.example/sites/demeter"); // subcarpeta
+  assert.equal(normalizarBase("https://demeter.example/sites/demeter/api/"), "https://demeter.example/sites/demeter");
   assert.equal(normalizarBase(""), "");
   assert.equal(normalizarBase(null), "");
   assert.equal(normalizarBase("http://"), "");
