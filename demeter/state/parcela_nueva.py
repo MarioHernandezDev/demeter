@@ -746,10 +746,7 @@ class ParcelaNuevaState(rx.State):
     # ---------------------------------------------------------------- carga
     @rx.event
     async def al_entrar(self):
-        """``on_load``: solo admin y técnico dan de alta parcelas. Tras crear una, se empieza de cero."""
-        auth = await self.get_state(AuthState)
-        if auth.is_authenticated and auth.role not in ROLES_EDITORES:
-            return rx.redirect("/parcelas")
+        """``on_load``: cualquier cuenta con sesión puede dar de alta parcelas. Tras crear una, se empieza de cero."""
         borde = str(self.router.url.query_parameters.get("contorno", "")).strip()
         if borde.isdigit() and int(borde) > 0:
             self.reset()
