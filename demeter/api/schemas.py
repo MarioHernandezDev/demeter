@@ -229,12 +229,22 @@ class Parcel(BaseModel):
     grupo_nombre: Optional[str] = None
 
 
+class Group(BaseModel):
+    """Un grupo de ``GET /api/groups`` con el rol de quien pregunta en él."""
+
+    id: int
+    name: str
+    mi_rol: Literal["admin", "tecnico", "lector"]
+    puede_crear_fincas: bool  # admin y técnico del grupo pueden crearle fincas
+
+
 class ParcelCreate(BaseModel):
     """Cuerpo de ``POST /api/parcels`` (pantalla «Añadir parcela»: se dibuja el borde y listo).
 
     Con ``boundary`` el centro (latitud y longitud) y los m² los calcula el servidor. Sin
     contorno hay que dar el centro. El propietario es quien la crea. El nombre no puede repetirse
-    entre las parcelas activas del mismo propietario (409).
+    entre las parcelas activas del mismo propietario (409). Con ``group_id`` la finca es del grupo (hay que ser
+    admin o técnico en él); sin él es personal.
     """
 
     name: str = Field(min_length=1, max_length=100)
@@ -243,6 +253,7 @@ class ParcelCreate(BaseModel):
     boundary: Optional[Polygon] = None
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    group_id: Optional[int] = Field(default=None, ge=1, description="Grupo al que pertenece la finca (sin él, es personal)")
 
     @model_validator(mode="after")
     def _centre_or_boundary(self):

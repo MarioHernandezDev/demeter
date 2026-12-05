@@ -1,14 +1,16 @@
 """Qué puede hacer una persona sobre una finca: su rol en ella y si puede editarla.
 
-Es el único sitio que decide el rol por finca (``mi_rol``), para que el resto de la API y el front lo lean de
-aquí. **De momento sale del rol global** de la cuenta (admin, técnico o lector): es lo que valía hasta ahora, así
-que nada cambia. Cuando existan los grupos (rol de cada persona en cada grupo, ver docs/modelo-datos.md), solo hay
-que cambiar :func:`acceso_a_finca` para que mire la pertenencia a la finca; sus llamadas no se tocan.
+Es el único sitio que decide el rol por finca (``mi_rol``). Sale del repositorio de grupos
+(:func:`repositorio.parcel_role` y :func:`repositorio.visible_parcels`, ver docs/modelo-datos.md): el dueño de una
+finca personal la controla entera, un miembro de grupo tiene el rol que le dieron en él y el admin de la
+plataforma es admin de todas.
 """
 
 from __future__ import annotations
 
 from typing import NamedTuple, Optional
+
+from demeter.db import repositorio as repo
 
 ROLES_QUE_EDITAN = ("admin", "tecnico")
 
@@ -20,7 +22,14 @@ class Acceso(NamedTuple):
     grupo_nombre: Optional[str]
 
 
-def acceso_a_finca(rol_global: str, parcel_id: Optional[int] = None) -> Acceso:
-    """El acceso de alguien con ``rol_global`` a la finca ``parcel_id`` (sin grupos todavía: no depende de ella)."""
-    rol = rol_global if rol_global in ("admin", "tecnico", "lector") else "lector"  # lo desconocido, lo mínimo
-    return Acceso(mi_rol=rol, puede_editar=rol in ROLES_QUE_EDITAN, grupo_id=None, grupo_nombre=None)
+def desde_acceso(a: repo.ParcelAccess) -> Acceso:
+    """El :class:`Acceso` de una fila de ``visible_parcels``."""
+    rol = a.role if a.role in ("admin", "tecnico", "lector") else "lector"  # lo desconocido, lo mínimo
+    return Acceso(rol, rol in ROLES_QUE_EDITAN, a.group.id if a.group else None, a.group.name if a.group else None)
+
+
+def acceso_a_finca(user_id: int, parcel_id: int) -> Acceso:
+    """El acceso de la cuenta ``user_id`` a la finca ``parcel_id``. Sin acceso, lo mínimo (lector, sin editar)."""
+    rol = repo.parcel_role(user_id, parcel_id)
+    grupo = repo.parcel_group(parcel_id)
+    return desde_acceso(repo.ParcelAccess(parcel_id, rol or "lector", grupo))

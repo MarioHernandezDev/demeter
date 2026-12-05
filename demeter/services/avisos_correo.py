@@ -10,8 +10,10 @@ para que el buzón de nadie se llene:
 - **Solo si hay SMTP**: sin ``DEMETER_SMTP_HOST`` no hace nada (ni cuenta como enviado ni llena el
   registro); las alertas siguen viéndose en la app y por WebSocket.
 
-Destinatarios: la lista ``DEMETER_ALERT_EMAILS`` (separada por comas) si está definida; si no, los
-administradores y técnicos activos con el correo verificado. Se descartan las direcciones de ejemplo
+Destinatarios: la lista ``DEMETER_ALERT_EMAILS`` (separada por comas) si está definida (recibe todas las
+alertas); si no, **por finca**: los administradores y técnicos de su grupo, o su dueño si es personal
+(``repositorio.destinatarios_de_finca``), con el correo verificado. Cada persona recibe un solo correo con las
+alertas de SUS fincas y nada de las demás. Se descartan las direcciones de ejemplo
 (``@demeter.example``, ``example.com``…): son las de la demo y no existen.
 
 Nunca lanza: un fallo de correo no debe romper la ingesta ni matar el vigilante.
@@ -69,33 +71,43 @@ def _es_ejemplo(email: str) -> bool:
         dominio.endswith("." + d) for d in _DOMINIOS_EJEMPLO)
 
 
-def destinatarios() -> list[str]:
-    """A quién se avisa (ver la cabecera del módulo). Sin repetidos, en minúsculas."""
+def destinatarios(parcel_id: int) -> list[str]:
+    """A quién se avisa de lo que pasa en la finca (ver la cabecera del módulo). Sin repetidos, en minúsculas."""
     explicita = os.environ.get("DEMETER_ALERT_EMAILS", "").strip()
     if explicita:
         correos = [c.strip().lower() for c in explicita.split(",") if "@" in c]
     else:
         correos = [
-            u.email.lower() for u in repo.list_users()
-            if u.is_active and u.email_verified and u.role in ("admin", "tecnico") and u.email
-            and not _es_ejemplo(u.email)
+            u.email.lower() for u in repo.destinatarios_de_finca(parcel_id)
+            if u.email_verified and u.email and not _es_ejemplo(u.email)
         ]
     return list(dict.fromkeys(correos))
 
 
-def _por_finca(nuevas: list[AlertaNueva]) -> dict[str, list[correo_html.AlertaCorreo]]:
-    """Agrupa por nombre de finca, con el nombre legible de cada sensor. Ignora sensores que ya no existen."""
-    fincas: dict[str, list[correo_html.AlertaCorreo]] = {}
+def _por_finca(nuevas: list[AlertaNueva]) -> dict[int, tuple[str, list[correo_html.AlertaCorreo]]]:
+    """Agrupa por finca (``id`` → nombre y alertas), con el nombre legible de cada sensor. Ignora sensores que ya no existen."""
+    fincas: dict[int, tuple[str, list[correo_html.AlertaCorreo]]] = {}
     with conexion.open_session() as session:
         for alerta in nuevas:
             sensor = session.get(Sensor, alerta.sensor_id)
             finca = session.get(Parcel, sensor.parcel_id) if sensor else None
             if sensor is None or finca is None:
                 continue
-            fincas.setdefault(finca.name, []).append(correo_html.AlertaCorreo(
+            fincas.setdefault(finca.id, (finca.name, []))[1].append(correo_html.AlertaCorreo(
                 sensor=sensor.description or sensor.id, sensor_id=sensor.id, tipo=alerta.type,
                 mensaje=alerta.message))
     return fincas
+
+
+def _alertas_por_persona(
+    fincas: dict[int, tuple[str, list[correo_html.AlertaCorreo]]],
+) -> dict[str, dict[str, list[correo_html.AlertaCorreo]]]:
+    """``correo`` → ``{nombre de finca: alertas}``: a cada persona, solo lo de las fincas de las que es destinataria."""
+    personas: dict[str, dict[str, list[correo_html.AlertaCorreo]]] = {}
+    for parcel_id, (nombre, alertas) in fincas.items():
+        for c in destinatarios(parcel_id):
+            personas.setdefault(c, {}).setdefault(nombre, []).extend(alertas)
+    return personas
 
 
 def avisar(nuevas: list[AlertaNueva], ahora: float | None = None) -> int:
@@ -111,15 +123,18 @@ def avisar(nuevas: list[AlertaNueva], ahora: float | None = None) -> int:
         ]
         if not pendientes:
             return 0
-        para = destinatarios()
         fincas = _por_finca(pendientes)
-        if not para or not fincas:
+        personas = _alertas_por_persona(fincas)
+        if not personas:
             return 0
         for a in pendientes:
             _ultimo_aviso[(a.sensor_id, a.type)] = ahora
-        mail = correo_html.avisos(fincas)
-        # Un correo por persona: nadie ve las direcciones de las demás.
-        return sum(correo.send(c, mail.asunto, mail.texto, html=mail.html) for c in para)
+        enviados = 0
+        # Un correo por persona, solo con las alertas de sus fincas: nadie ve las direcciones de las demás.
+        for c, sus_fincas in personas.items():
+            mail = correo_html.avisos(sus_fincas)
+            enviados += correo.send(c, mail.asunto, mail.texto, html=mail.html)
+        return enviados
     except Exception:  # noqa: BLE001 - un aviso fallido no debe romper la ingesta
         log.exception("No se pudo enviar el aviso de alertas por correo")
         return 0

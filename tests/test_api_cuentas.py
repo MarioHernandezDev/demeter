@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from demeter.api import security
 from demeter.api.app import api
 from demeter.db import repositorio as repo
+from tests.conftest import al_grupo_demo
 from demeter.services import correo, google_auth, limite
 
 pytestmark = pytest.mark.usefixtures("api_db")
@@ -259,12 +260,15 @@ def test_una_cuenta_nueva_solo_lee_y_un_admin_la_sube_de_rol_al_instante():
     registrar()
     token = client.post("/api/auth/verify-email", json={"token": enlace()}).json()["access_token"]
     h = {"Authorization": f"Bearer {token}"}
-    assert client.get("/api/parcels", headers=h).status_code == 200
+    assert client.get("/api/parcels", headers=h).json() == []  # nace sin fincas ni grupos
     cambio = {"threshold_high": 40}
     assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code == 403
+    al_grupo_demo(username="marta", rol="lector")
+    assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code == 403  # lector: solo lee
     assert client.get("/api/users", headers=h).status_code == 403
     uid = repo.get_user_by_username("marta").id
     client.patch(f"/api/users/{uid}", json={"role": "tecnico"}, headers=auth())
+    repo.set_member_role(repo.parcel_group(1).id, uid, "tecnico")  # y en el grupo, técnico
     assert client.post("/api/parcels/1/zones", headers=h, json={"name": "Z", "type": "crop", "boundary": {
         "type": "Polygon", "coordinates": [[[0, 0], [0, 0.001], [0.001, 0.001], [0, 0]]]}}).status_code == 201
     assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code == 200  # técnico: ya puede con los umbrales

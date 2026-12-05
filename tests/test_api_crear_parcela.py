@@ -69,10 +69,13 @@ def test_si_se_manda_un_centro_con_contorno_se_ignora():
 
 def test_la_parcela_creada_sale_en_las_listas_y_su_propietario_es_quien_la_crea():
     pid = crear().json()["id"]
-    assert pid in [x["id"] for x in client.get("/api/parcels", headers=auth("lector")).json()]
-    assert client.get(f"/api/parcels/{pid}", headers=auth("lector")).json()["boundary"] is not None
-    assert client.get(f"/api/parcels/{pid}/sensors", headers=auth("lector")).json() == []  # no crea sensores
-    assert client.get(f"/api/parcels/{pid}/terrain", headers=auth("lector")).json()["tanks"] == []  # ni depósitos
+    assert pid in [x["id"] for x in client.get("/api/parcels", headers=auth("tecnico")).json()]
+    assert client.get(f"/api/parcels/{pid}", headers=auth("tecnico")).json()["boundary"] is not None
+    assert client.get(f"/api/parcels/{pid}/sensors", headers=auth("tecnico")).json() == []  # no crea sensores
+    assert client.get(f"/api/parcels/{pid}/terrain", headers=auth("tecnico")).json()["tanks"] == []  # ni depósitos
+    # es personal: otra cuenta (aunque sea del grupo Demo) no la ve
+    assert pid not in [x["id"] for x in client.get("/api/parcels", headers=auth("lector")).json()]
+    assert client.get(f"/api/parcels/{pid}", headers=auth("lector")).status_code == 404
     # el técnico que la creó es su dueño
     tecnico = client.get("/api/auth/me", headers=auth("tecnico")).json()["id"]
     with Session(conexion.get_engine()) as s:

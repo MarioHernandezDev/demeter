@@ -605,21 +605,34 @@ def _active_parcel_ids() -> set[int]:
     return {p.id for p in repo.list_parcels()}
 
 
-def _con_acceso(parcel, user: s.User):
-    """La parcela con ``mi_rol``, ``puede_editar`` y el grupo de quien la consulta (ver demeter/services/acceso.py)."""
-    a = acceso.acceso_a_finca(user.role, parcel.id)
+def _con_acceso(parcel, user: s.User, accesos: dict | None = None):
+    """La parcela con ``mi_rol``, ``puede_editar`` y el grupo de quien la consulta (ver demeter/services/acceso.py).
+
+    ``accesos`` (``{parcel_id: ParcelAccess}``, de ``visible_parcels``) evita una consulta por finca en las listas.
+    """
+    fila = accesos.get(parcel.id) if accesos else None
+    a = acceso.desde_acceso(fila) if fila else acceso.acceso_a_finca(user.id, parcel.id)
     return parcel.model_copy(update={
         "mi_rol": a.mi_rol, "puede_editar": a.puede_editar, "grupo_id": a.grupo_id, "grupo_nombre": a.grupo_nombre,
     })
 
 
 def _visible_parcel(parcel_id: int, user: s.User) -> tuple[s.ParcelDetail, bool]:
-    """La parcela y si está activa. Una dada de baja solo existe para un admin (404 al resto)."""
+    """La parcela y si está activa. 404 si no existe o no es de quien pregunta (ni suya ni de uno de sus grupos).
+
+    Una dada de baja solo existe para un admin de la plataforma (404 al resto).
+    """
     parcel = repo.get_parcel(parcel_id)
     active = parcel_id in _active_parcel_ids() if parcel else False
-    if parcel is None or (not active and user.role != "admin"):
+    if parcel is None or (not active and user.role != "admin") or repo.parcel_role(user.id, parcel_id) is None:
         raise HTTPException(404, "Parcela no encontrada")
     return _con_acceso(parcel.model_copy(update={"is_active": active}), user), active
+
+
+def _exige_edicion(parcel: s.ParcelDetail) -> None:
+    """403 si quien consulta puede ver la finca pero no editarla (lector del grupo)."""
+    if not parcel.puede_editar:
+        raise HTTPException(403, "Tu rol en esta finca no permite editarla")
 
 
 @router.get("/parcels", response_model=list[s.Parcel], tags=["parcelas"])
@@ -628,9 +641,11 @@ def list_parcels(include_inactive: bool = False, user: s.User = ANY):
     if include_inactive and user.role != "admin":
         raise HTTPException(403, "Solo un admin puede ver las parcelas dadas de baja")
     active = _active_parcel_ids()
+    accesos = {a.parcel_id: a for a in repo.visible_parcels(user.id, include_inactive=include_inactive)}
     return [
-        _con_acceso(p.model_copy(update={"is_active": p.id in active}), user)
+        _con_acceso(p.model_copy(update={"is_active": p.id in active}), user, accesos)
         for p in repo.list_parcels(include_inactive=include_inactive)
+        if p.id in accesos  # solo las suyas o las de sus grupos
     ]
 
 
@@ -641,7 +656,8 @@ def create_parcel(body: s.ParcelCreate, user: s.User = EDITOR):
     - **El centro y los m² los calcula el servidor** a partir del contorno (el centro es el centro de masas
       de la superficie). Sin contorno hay que dar el centro (``latitude`` y ``longitude``); con contorno,
       si también se envía un centro se **ignora**.
-    - La parcela nace **activa** y su propietario es quien la crea. No crea sensores ni depósitos.
+    - La parcela nace **activa** y su propietario es quien la crea. Con ``group_id`` es del grupo (404 si no eres
+      miembro, 403 si eres lector en él); sin él es personal. No crea sensores ni depósitos.
     - El nombre no puede repetirse entre las parcelas **activas** del mismo propietario, sin mirar
       mayúsculas ni espacios de más (409); una dada de baja libera su nombre.
     - Solo técnico o admin (un lector no crea parcelas).
@@ -657,15 +673,30 @@ def create_parcel(body: s.ParcelCreate, user: s.User = EDITOR):
             raise HTTPException(422, "El contorno no encierra una superficie: dibuja al menos tres puntos que no estén en línea")
     else:
         latitude, longitude = body.latitude, body.longitude
+    if body.group_id is not None:
+        rol = repo.group_role(user.id, body.group_id)
+        if rol is None:  # no existe o no es suyo: igual que una finca ajena
+            raise HTTPException(404, "Grupo no encontrado")
+        if rol == "lector":
+            raise HTTPException(403, "Un lector no puede crear fincas en el grupo")
     try:
         return _con_acceso(repo.create_parcel(
             owner_id=user.id, name=body.name, location=body.location, crop=body.crop,
-            latitude=latitude, longitude=longitude, boundary=body.boundary, area_m2=area,
+            latitude=latitude, longitude=longitude, boundary=body.boundary, area_m2=area, group_id=body.group_id,
         ), user)
     except repo.AlreadyExistsError as e:
         raise HTTPException(409, str(e))
     except ValueError as e:
         raise HTTPException(422, str(e))
+
+
+@router.get("/groups", response_model=list[s.Group], tags=["grupos"])
+def list_groups(user: s.User = ANY):
+    """Mis grupos, con mi rol en cada uno (para elegir dónde crear una finca)."""
+    return [
+        s.Group(id=g.group.id, name=g.group.name, mi_rol=g.role, puede_crear_fincas=g.role in ("admin", "tecnico"))
+        for g in repo.user_groups(user.id)
+    ]
 
 
 @router.get("/parcels/{parcel_id}", response_model=s.ParcelDetail, tags=["parcelas"])
@@ -690,7 +721,8 @@ def update_parcel(parcel_id: int, body: s.ParcelUpdate, user: s.User = ADMIN):
 
 @router.put("/parcels/{parcel_id}/boundary", response_model=s.ParcelDetail, tags=["parcelas"])
 def set_boundary(parcel_id: int, body: s.BoundaryUpdate, user: s.User = EDITOR):
-    _, active = _visible_parcel(parcel_id, user)
+    parcel, active = _visible_parcel(parcel_id, user)
+    _exige_edicion(parcel)
     if not active:
         raise HTTPException(409, "La parcela está dada de baja: reactívala antes de editarla")
     try:
@@ -747,7 +779,8 @@ def update_sensor(sensor_id: str, body: s.SensorUpdate, user: s.User = EDITOR):
     sensor = repo.get_sensor(sensor_id)
     if sensor is None:
         raise HTTPException(404, "Sensor no encontrado")
-    _, parcel_active = _visible_parcel(sensor.parcel_id, user)
+    parcel, parcel_active = _visible_parcel(sensor.parcel_id, user)
+    _exige_edicion(parcel)
 
     # Solo lo enviado: un campo ausente no se toca y uno con null se deja vacío.
     changes = body.model_dump(exclude_unset=True)
@@ -1087,13 +1120,18 @@ def build_dashboard(parcel_id: int, user: s.User) -> s.DashboardSummary:
 
 
 @router.get("/dashboard", response_model=s.DashboardSummary, tags=["dashboard"])
-def dashboard(parcel_id: int = Query(default=1), user: s.User = ANY):
+def dashboard(parcel_id: Optional[int] = Query(default=None), user: s.User = ANY):
     """Último valor de cada sensor, alertas recientes, clima y agua de la parcela.
 
     Sensores y alertas salen de la base de datos. ``water`` sigue siendo de ejemplo hasta que
     exista el endpoint de agua; ``weather`` es el clima real (o ``null`` si no se pudo obtener).
     Para recibirlo sin preguntar cada pocos segundos, ver el WebSocket ``/api/ws/dashboard``.
     """
+    if parcel_id is None:  # sin finca: la primera que puede ver
+        visibles = repo.visible_parcel_ids(user.id)
+        if not visibles:
+            raise HTTPException(404, "Parcela no encontrada")
+        parcel_id = visibles[0]
     return build_dashboard(parcel_id, user)
 
 
@@ -1241,7 +1279,8 @@ def list_alerts(
     if parcel_id is not None:
         _visible_parcel(parcel_id, user)
     page, total = repo.list_alerts(
-        parcel_id=parcel_id, unread_only=unread_only, alert_type=type, sensor_id=sensor_id,
+        parcel_id=parcel_id,
+        parcel_ids=None if parcel_id is not None else repo.visible_parcel_ids(user.id, include_inactive=user.role == "admin"), unread_only=unread_only, alert_type=type, sensor_id=sensor_id,
         active=active, limit=limit, offset=offset, opened_since=since,
     )
     response.headers["X-Total-Count"] = str(total)
@@ -1251,12 +1290,16 @@ def list_alerts(
 @router.post("/alerts/ack-all", response_model=s.AckAllResult, tags=["alertas"])
 def acknowledge_all_alerts(parcel_id: int = Query(), user: s.User = EDITOR):
     """Marca como leídas todas las alertas sin leer de la parcela."""
-    _visible_parcel(parcel_id, user)
+    _exige_edicion(_visible_parcel(parcel_id, user)[0])
     return s.AckAllResult(updated=repo.acknowledge_all(parcel_id))
 
 
 @router.patch("/alerts/{alert_id}", response_model=s.Alert, tags=["alertas"])
-def update_alert(alert_id: int, body: s.AlertUpdate, _: s.User = EDITOR):
+def update_alert(alert_id: int, body: s.AlertUpdate, user: s.User = EDITOR):
+    parcel_id = repo.alert_parcel(alert_id)
+    if parcel_id is None:
+        raise HTTPException(404, "Alerta no encontrada")
+    _exige_edicion(_visible_parcel(parcel_id, user)[0])
     alert = repo.set_acknowledged(alert_id, body.acknowledged)
     if alert is None:
         raise HTTPException(404, "Alerta no encontrada")
@@ -1570,6 +1613,7 @@ def close_irrigation(
 def _editable_parcel(parcel_id: int, user: s.User) -> s.ParcelDetail:
     """La parcela, solo si se puede editar: existe, la ve el usuario y no está dada de baja."""
     parcel, active = _visible_parcel(parcel_id, user)
+    _exige_edicion(parcel)
     if not active:
         raise HTTPException(409, "La parcela está dada de baja: reactívala antes de editarla")
     return parcel
@@ -1627,9 +1671,13 @@ def create_element(parcel_id: int, body: s.ElementCreate, user: s.User = EDITOR)
 
 
 @router.delete("/elements/{element_id}", status_code=204, tags=["terreno"])
-def delete_element(element_id: int, _: s.User = EDITOR):
+def delete_element(element_id: int, user: s.User = EDITOR):
     """Borra un elemento del terreno (lo único que se borra de verdad: un árbol mal colocado no
     tiene historial que conservar)."""
+    parcel_id = repo.element_parcel(element_id)
+    if parcel_id is None:
+        raise HTTPException(404, "Elemento no encontrado")
+    _editable_parcel(parcel_id, user)
     if not repo.delete_element(element_id):
         raise HTTPException(404, "Elemento no encontrado")
 
