@@ -28,6 +28,11 @@ const PASO_CM = 0.1;
 const PIEDRA = [0.86, 0.82, 0.74];
 const ELEGIDO = [1.0, 0.86, 0.42];
 
+// icono de pila casi vacía para la etiqueta del sensor con batería baja (acompaña al texto, no lo sustituye)
+const Pila = () => (
+  <svg viewBox="0 0 16 14" aria-hidden="true"><rect x="1" y="3" width="11" height="8" rx="1.5" /><path d="M14 6v2" /><rect x="3" y="5" width="2" height="4" /></svg>
+);
+
 function b64(s, Tipo) {
   const bin = atob(s);
   const u8 = new Uint8Array(bin.length);
@@ -526,12 +531,14 @@ export function Gemelo3D({
           key={s.id}
           type="button"
           ref={(n) => { pines.current[s.id] = n; }}
-          className={`tw__pin${s.clase ? ` is-${s.clase}` : ""}${s.id === sensorSel ? " is-sel" : ""}`}
+          className={`tw__pin${s.clase ? ` is-${s.clase}` : ""}${s.bateria_baja ? " is-bat" : ""}${s.id === sensorSel ? " is-sel" : ""}`}
           style={{ visibility: "hidden" }}
           onClick={() => cb.current.onSensor?.(s.id)}
-          title={`${s.nombre} · ${s.id}`}
+          title={`${s.nombre} · ${s.id}${s.bateria ? ` · batería ${s.bateria}` : ""}`}
         >
-          <b>{s.valor}</b><span>{s.nombre}</span><i />
+          <b>{s.valor}</b><span>{s.nombre}</span>
+          {s.bateria_baja ? <em className="tw__bat"><Pila />Batería baja {s.bateria}</em> : null}
+          <i />
         </button>
       )) : null}
     </div>

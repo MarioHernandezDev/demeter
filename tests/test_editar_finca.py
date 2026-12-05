@@ -210,6 +210,11 @@ def test_el_sensor_guardado_enseña_su_valor_estado_y_como_conectarlo(ed):
     ed.elementos = [{"type": "sensor", "subtype": "humedad_suelo", "id": "h004", "height_m": None,
                      "geometry": {"type": "Point", "coordinates": [LON, LAT]}}]
     assert etiquetas(ed.elementos, vivos)[0]["clase"] == "warn"
+    assert etiquetas(ed.elementos, vivos)[0]["bateria_baja"] is False  # sin batería en la lectura, nada (#179)
+    con_pila = _dash(12.0, "LOW")
+    con_pila["sensors"][0]["last"]["battery"] = 9
+    pin = etiquetas(ed.elementos, sensores_vivos(con_pila))[0]
+    assert (pin["bateria"], pin["bateria_baja"]) == ("9 %", True)
     EditarFincaState.elegir_sensor.fn(ed, "h004")
     assert ed.elegido_codigo == "h004" and ed.umbral_bajo == "20,0" and "sensor=h004" in ed.panel_href
     assert "/api/sensors/h004/data" in ed.ejemplo and "TU_CLAVE_DE_INGESTA" in ed.ejemplo

@@ -165,3 +165,17 @@ def test_estadisticas_tabla_y_csv():
     assert csv[0] == "inicio_tramo,minimo,media,maximo,lecturas,unidad"
     assert csv[1].startswith("2026-11-30T08:00:00+01:00,26,28,30,6,%")
     assert v.estadisticas(SensorHistory.from_api({"sensor_id": "h001"})) == []
+
+
+def test_bateria_en_la_tarjeta():
+    """#179: el porcentaje se ve; por debajo del mínimo se marca baja; sin batería, nada."""
+    def con(bat):
+        s = snap()
+        return v.tarjeta(SensorSnapshot.from_api({
+            "sensor": SENSOR, "status": "ok", "last": {**vars(s.last), "battery": bat},
+        }))
+
+    assert (con(64).bateria, con(64).bateria_baja) == ("64 %", False)
+    assert (con(12.4).bateria, con(12.4).bateria_baja) == ("12 %", True)
+    sin = v.tarjeta(snap())
+    assert (sin.bateria, sin.bateria_baja) == ("", False)

@@ -210,6 +210,8 @@ class TarjetaSensor:
     texto_tendencia: str = ""
     prevision: str = ""  # «Bajará de 25 % hoy a las 15:00» o ""
     sparkline: str = ""  # puntos de un <polyline> en una caja 100 × 30
+    bateria: str = ""  # «15 %» o "" si el sensor no manda batería
+    bateria_baja: bool = False
 
 
 def _pc(valor: float, escala: tuple[float, float]) -> float:
@@ -238,6 +240,9 @@ def texto_prevision(pred: SensorPrediction | None, unidad: str, tipo: str, ahora
     return f"Saldrá del margen {lado} {cuando(c.at, ahora)} ({num(c.value, decimales(tipo))} {unidad})"
 
 
+BATERIA_BAJA = 20  # % de batería por debajo del cual el sensor se marca en el gemelo
+
+
 def tarjeta(snap: SensorSnapshot, pred: SensorPrediction | None = None, ahora: datetime | None = None) -> TarjetaSensor:
     s = snap.sensor
     d = decimales(s.type)
@@ -247,6 +252,7 @@ def tarjeta(snap: SensorSnapshot, pred: SensorPrediction | None = None, ahora: d
     lo = s.threshold_low if s.threshold_low is not None else escala[0]
     hi = s.threshold_high if s.threshold_high is not None else escala[1]
     tendencia = pred.trend if pred else ""
+    bat = snap.last.battery if snap.last else None
     return TarjetaSensor(
         id=s.id,
         nombre=nombre_tipo(s.type),
@@ -265,6 +271,8 @@ def tarjeta(snap: SensorSnapshot, pred: SensorPrediction | None = None, ahora: d
         texto_tendencia=TEXTO_TENDENCIA.get(tendencia, ""),
         prevision=texto_prevision(pred, s.unit, s.type, ahora),
         sparkline=sparkline(snap.recent),
+        bateria=f"{num(bat)} %" if bat is not None else "",
+        bateria_baja=bat is not None and bat < BATERIA_BAJA,
     )
 
 
