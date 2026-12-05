@@ -148,7 +148,7 @@ def test_quien_no_es_admin_no_invita_ni_a_mano(estado):
 # ---------------------------------------------------------------- /unirse
 from types import SimpleNamespace  # noqa: E402
 
-from demeter.state.auth import AuthState  # noqa: E402
+from demeter.state.auth import HOME_AFTER_LOGIN, AuthState  # noqa: E402
 from demeter.state.grupos import UnirseState as U  # noqa: E402
 
 
@@ -243,7 +243,7 @@ def test_tras_entrar_va_a_la_invitacion_pendiente_salvo_que_haya_next(monkeypatc
     assert a._next_route() == "/grupos"
     object.__setattr__(a, "invitacion", "")
     _con_url(monkeypatch, AuthState, "/verificar", {})
-    assert a._next_route() == "/dashboard"
+    assert a._next_route() == HOME_AFTER_LOGIN
 
 
 # ---------------------------------------------------------------- cambiar el rol de un miembro
