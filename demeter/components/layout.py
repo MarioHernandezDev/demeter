@@ -72,6 +72,12 @@ def _marca(href: str = "/") -> rx.Component:
     return rx.el.a(*logos, "Demeter", href=href, class_name="bar__logo")
 
 
+def volver(href: str = "/parcelas", texto: str = "Volver al mapa") -> rx.Component:
+    """«← Volver al mapa» al principio de cada vista: el mapa de parcelas es la vista principal."""
+    return rx.el.a(rx.el.span(rx.icon("arrow-left", size=16, aria_hidden="true"), class_name="dm-volver__i"),
+                   texto, href=href, view_transition=True, data_dm_vt="", class_name="dm-volver")
+
+
 def _enlace(s: Seccion, activa: str) -> rx.Component:
     hijos: list = [rx.icon(s.icono, size=22, aria_hidden="true")]
     if s.ruta == "/alertas":
@@ -84,16 +90,8 @@ def _enlace(s: Seccion, activa: str) -> rx.Component:
                    data_dm_vt="", aria_label=s.texto, title=s.texto, class_name="nav__icono")
 
 
-def _volver() -> rx.Component:
-    """Vuelta al mapa de parcelas, la vista principal (en móvil, solo la flecha)."""
-    return rx.el.a(rx.icon("arrow-left", size=18, aria_hidden="true"), rx.el.span("Mapa"), href="/parcelas",
-                   view_transition=True, data_dm_vt="", aria_label="Volver al mapa de parcelas",
-                   class_name="bar__cta bar__cta--ghost bar__volver")
-
-
-def _barra_app(activa: str, volver: bool = True) -> list[rx.Component]:
+def _barra_app(activa: str) -> list[rx.Component]:
     return [
-        *([_volver()] if volver else []),
         _marca("/parcelas"),
         rx.el.nav(
             *[_enlace(s, activa) for s in SECCIONES],
@@ -148,16 +146,15 @@ def _aviso_real() -> rx.Component:
     )
 
 
-def layout(*contenido: rx.Component, activa: str = "", barra: Barra = "app", volver: bool = True) -> rx.Component:
+def layout(*contenido: rx.Component, activa: str = "", barra: Barra = "app") -> rx.Component:
     """Barra superior + contenido (+ pestañas en móvil en las páginas con sesión).
 
     Args:
         contenido: el ``<main>`` de la página y lo que vaya detrás.
         activa: ruta de la sección actual (``"/parcelas"``), para ``aria-current``.
         barra: ``"app"``, ``"portada"`` o ``"acceso"`` (ver arriba).
-        volver: botón «← Mapa» en la barra de la app; ``False`` solo en el propio mapa (``/parcelas``).
     """
-    piezas = {"app": lambda: _barra_app(activa, volver), "portada": _barra_portada, "acceso": _barra_acceso}[barra]()
+    piezas = {"app": lambda: _barra_app(activa), "portada": _barra_portada, "acceso": _barra_acceso}[barra]()
     # `bar--app`: la barra de la app lleva su estilo en el propio HTML. Las clases del <body> (`app has-tabs`) las pone
     # el script de arranque al montarse la página; hasta entonces (o si tarda, o el servidor no responde) el menú salía en
     # blanco sobre gris claro y no se leía.

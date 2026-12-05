@@ -23,7 +23,7 @@ from __future__ import annotations
 import reflex as rx
 
 from demeter.components import prototipo
-from demeter.components.layout import layout
+from demeter.components.layout import layout, volver
 from demeter.state.alertas_state import AlertasState as S
 from demeter.state.alertas_vista import ESTADOS, TIPOS
 from demeter.state.auth import AuthState
@@ -70,6 +70,7 @@ def _cifra(clave: str, texto: str, filtro: str) -> rx.Component:
 def _cabecera() -> rx.Component:
     return rx.el.header(
         rx.el.div(
+            volver(),
             rx.el.p("Alertas", class_name="avs-kick"),
             rx.el.h1("Avisos de ", rx.el.em("tus fincas")),
             rx.el.p(AYUDA, class_name="avs-ayuda"),

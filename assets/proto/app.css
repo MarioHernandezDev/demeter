@@ -19,7 +19,6 @@ html.is-fog .bar__nav a[aria-current="page"] { background: var(--ink); color: #f
 html.dark .bar__nav b, html.dark .tabs b { color: #12181a; }
 .bar__cta--ghost { background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.55); }
 html.is-fog .bar__cta--ghost { background: transparent; color: var(--ink); border-color: rgba(18,24,26,.35); }
-.bar__volver { gap: 6px; padding: 0 14px 0 10px; margin-right: -12px; }
 
 /* acto 1 con un dato a la derecha y, en el login, el botón que baja al formulario */
 .act1__go { justify-self: start; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 22px; border-radius: 99px; background: #fff; color: var(--ink); font-size: 15px; font-weight: 500; transition: transform .16s var(--ease); }
@@ -185,8 +184,6 @@ body.app.has-tabs .bar { background: rgba(214,218,218,.72); backdrop-filter: blu
   body.has-tabs .act2 { bottom: 96px; }
   body.has-tabs .toast { bottom: 84px; }
   body.has-tabs .bar__cta--ghost { display: none; }
-  body.has-tabs .bar__cta--ghost.bar__volver { display: inline-flex; width: 36px; padding: 0; justify-content: center; margin-right: -8px; }
-  .bar__volver span { display: none; }
   .thr__in input { width: 54px; font-size: 30px; }
 
   .page { padding: 96px 18px 110px; }
@@ -485,3 +482,16 @@ body.app .page { padding-top: 132px; background: linear-gradient(180deg, #a8afb1
   .ar { transition: opacity .26s ease; }
   .ar.is-leaving { transform: none; }
 }
+
+/* «Volver al mapa» al principio de cada vista (layout.volver). */
+.dm-volver { display: inline-flex; align-items: center; gap: 10px; width: fit-content; margin-bottom: 18px; font-size: 13px; font-weight: 500;
+  color: inherit; text-decoration: none; opacity: .78; transition: opacity .2s; }
+.dm-volver__i { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(18,24,26,.25);
+  background: rgba(255,255,255,.35); transition: transform .25s cubic-bezier(.3,.7,.4,1), background .2s, color .2s, border-color .2s; }
+.dm-volver:hover, .dm-volver:focus-visible { opacity: 1; }
+.dm-volver:hover .dm-volver__i, .dm-volver:focus-visible .dm-volver__i { transform: translateX(-3px); background: var(--ink); border-color: var(--ink); color: #fff; }
+.dm-volver:focus-visible { outline: none; }
+.dm-volver:focus-visible .dm-volver__i { box-shadow: 0 0 0 3px rgba(181,61,20,.35); }
+html.dark .dm-volver__i { border-color: rgba(230,235,233,.3); background: rgba(255,255,255,.06); }
+html.dark .dm-volver:hover .dm-volver__i, html.dark .dm-volver:focus-visible .dm-volver__i { background: #e6ebe9; border-color: #e6ebe9; color: #12181a; }
+@media (prefers-reduced-motion: reduce) { .dm-volver__i { transition: none; } .dm-volver:hover .dm-volver__i { transform: none; } }

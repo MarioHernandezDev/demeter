@@ -16,5 +16,5 @@ Rama `feature/nav-logo`. Una fase, un commit (o pocos). Se marca `[x]` al cerrar
 
 ## Fase 4 — Repaso `[~]`
 - [x] Fuera el enlace «Gemelo» de la portada: al panel se entra eligiendo parcela.
-- [x] Botón «← Mapa» en la barra de todas las vistas salvo el propio mapa (en móvil, solo la flecha).
+- [x] «Volver al mapa» al principio de cada vista (panel, Alertas, Ajustes, Cultivos, Mi cuenta); Usuarios vuelve a Ajustes. Editar finca y Nueva parcela ya tenían su aspa.
 - Probar a mano: login → parcelas → abrir panel → volver; modo claro/oscuro; móvil.

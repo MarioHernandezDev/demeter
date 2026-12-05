@@ -39,6 +39,7 @@ from demeter.components import prototipo
 from demeter.components.clima_panel import tarjeta_7_dias
 from demeter.components.datos_finca import datos_finca
 from demeter.components.gemelo3d import gemelo3d
+from demeter.components.layout import volver
 from demeter.state import panel_vista as cm
 from demeter.state.auth import AuthState
 from demeter.state.parcela import ParcelaState
@@ -531,6 +532,7 @@ def _lectura() -> rx.Component:
     """``.ro``: la columna de la izquierda."""
     sel = S.sel
     return rx.el.aside(
+        volver(),
         rx.el.p(
             S.nombre,
             " · ",

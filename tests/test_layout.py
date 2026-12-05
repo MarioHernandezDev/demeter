@@ -273,9 +273,8 @@ def test_la_barra_de_la_app_lleva_su_estilo_en_el_html_y_se_lee_antes_de_que_arr
     assert 'html.dark .bar.bar--app .bar__nav a[aria-current="page"] { background: var(--ink); color: #12181a;' in css
 
 
-def test_boton_volver_al_mapa_salvo_en_el_mapa():
-    from demeter.components.layout import layout
-
-    assert "bar__volver" in str(layout(rx.el.p("x"), activa="/dashboard"))
-    assert "bar__volver" not in str(layout(rx.el.p("x"), activa="/parcelas", volver=False))
-    assert "bar__volver" not in str(layout(rx.el.p("x"), barra="portada"))
+def test_volver_al_mapa_en_cada_vista_salvo_el_mapa(paginas):
+    for nombre in ("dashboard", "alertas", "ajustes"):
+        assert "dm-volver" in paginas[nombre], nombre
+    assert "dm-volver" not in paginas["parcelas"]
+    assert "dm-volver" not in str(layout(rx.el.p("x")))  # la barra no lo lleva
