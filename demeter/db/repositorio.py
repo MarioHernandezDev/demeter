@@ -1771,6 +1771,7 @@ class ParcelAccess:
     parcel_id: int
     role: str
     group: GroupRef | None
+    es_propietario: bool = False  # la finca es suya (la creó); en un grupo, el rol no lo dice
 
 
 @dataclass(frozen=True)
@@ -1867,6 +1868,7 @@ def visible_parcels(user_id: int, include_inactive: bool = False) -> list[Parcel
                 parcel_id=parcel.id,
                 role=_role_in_parcel(user, parcel.owner_id, parcel.group_id, member_role),
                 group=GroupRef(group.id, group.name) if group is not None else None,
+                es_propietario=parcel.owner_id == user_id,
             )
             for parcel, group, member_role in session.exec(query)
         ]
