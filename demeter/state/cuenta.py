@@ -199,8 +199,10 @@ class CuentaState(rx.State):
                            login.user.role if login.user else "")
         self.loading = False
         self.hecho = True
-        self.aviso = "¡Correo verificado! Te llevamos a tu panel."
-        yield rx.redirect(HOME_AFTER_LOGIN)
+        destino = auth._next_route()  # a la invitación pendiente, si la hay; si no, al panel
+        self.aviso = ("¡Correo verificado! Te llevamos a tu invitación." if destino != HOME_AFTER_LOGIN
+                      else "¡Correo verificado! Te llevamos a tu panel.")
+        yield rx.redirect(destino)
 
     @rx.event
     async def reenviar_verificacion(self, form: dict):

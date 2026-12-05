@@ -31,6 +31,11 @@ class Falso:
         self.token, self.username, self.role = token, username, role
         self.abierta = (token, username, role)
 
+    def _next_route(self):
+        return self.destino
+
+    destino = "/dashboard"
+
 
 @pytest.fixture
 def estado(monkeypatch):
@@ -152,6 +157,17 @@ def test_verificar_abre_sesion_y_lleva_al_panel(estado):
     assert estado.falso.abierta == ("jwt-nuevo", "ana", "lector")
     assert any(getattr(x, "__class__", None).__name__ == "EventSpec" or "redirect" in repr(x) for x in salidas)
     assert estado.llamadas[0][3] == {"token": "tok-del-enlace"}
+
+
+def test_verificar_con_invitacion_pendiente_lleva_al_grupo(estado):
+    con_enlace(estado)
+    estado.falso.destino = "/unirse?codigo=X"
+    estado.respuestas["/api/auth/verify-email"] = {
+        "access_token": "jwt-nuevo", "token_type": "bearer",
+        "user": {"id": 4, "username": "ana", "role": "lector", "is_active": True},
+    }
+    salidas = correr(CuentaState.verificar_correo, estado)
+    assert "/unirse?codigo=X" in repr(salidas) and "invitación" in estado.aviso
 
 
 def test_verificar_con_enlace_caducado_no_abre_sesion(estado):
