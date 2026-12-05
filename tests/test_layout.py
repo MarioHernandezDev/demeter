@@ -67,6 +67,13 @@ def test_las_publicas_no_tienen_pestanas(paginas):
         assert '"tabs"' not in paginas[nombre], nombre
 
 
+def test_la_barra_solo_tiene_campana_y_engranaje_y_el_logo_lleva_a_parcelas():
+    """Panel y Parcelas ya no están en la barra: se entra por /parcelas y al panel eligiendo una parcela."""
+    assert [(s.ruta, s.icono) for s in SECCIONES] == [("/alertas", "bell"), ("/ajustes", "settings")]
+    html = str(layout(rx.el.p("x"), activa="/alertas"))
+    assert 'href:"/dashboard"' not in html and "bar__marca--negro" in html and "bar__marca--blanco" in html
+
+
 def test_la_seccion_activa_lleva_aria_current():
     html = str(layout(rx.el.p("x"), activa="/alertas"))
     # Dos enlaces activos: el de la barra y el de la pestaña móvil.
@@ -242,7 +249,7 @@ def test_las_secciones_cambian_con_view_transition_y_la_pastilla_se_desliza():
     from demeter.components.layout import layout
 
     html = str(layout(rx.el.p("x"), activa="/parcelas"))
-    assert html.count("viewTransition:true") >= 8  # 4 secciones en la barra + 4 en las pestañas
+    assert html.count("viewTransition:true") >= 4  # 2 secciones en la barra + 2 en las pestañas
     css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "carga.css").read_text(encoding="utf-8")
     assert "view-transition-name: dm-activa" in css and "html.dm-vt::view-transition-new(root)" in css
     assert "prefers-reduced-motion" in css

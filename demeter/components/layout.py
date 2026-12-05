@@ -4,9 +4,9 @@ Reproduce la barra y las pestañas del prototipo «Demeter web completa con
 Demetreo griego», pero en Reflex, para que la sesión, el contador de alertas y la
 sección activa salgan del estado y no de HTML fijo:
 
-- ``barra="app"`` (páginas con sesión): Panel · Parcelas · Alertas · Ajustes, el
-  usuario y «Salir». En móvil (≤ 760 px, ``assets/proto/app.css``) la navegación
-  pasa a una píldora de cuatro pestañas abajo, al alcance del pulgar.
+- ``barra="app"`` (páginas con sesión): el logo (lleva a /parcelas, la vista principal; al panel
+  se entra eligiendo una parcela), la campana de Alertas, el engranaje de Ajustes, el usuario y
+  «Salir». En móvil (≤ 760 px, ``assets/proto/app.css``) los dos iconos pasan a una píldora abajo.
 - ``barra="portada"`` (``/``): los anclajes de la portada y «Ver el panel en vivo».
 - ``barra="acceso"`` (``/login`` y la 404): solo la marca y «Volver al inicio».
 
@@ -40,13 +40,12 @@ class Seccion:
 
     ruta: str
     texto: str
+    icono: str  # nombre de lucide para rx.icon
 
 
 SECCIONES: tuple[Seccion, ...] = (
-    Seccion("/dashboard", "Panel"),
-    Seccion("/parcelas", "Parcelas"),
-    Seccion("/alertas", "Alertas"),
-    Seccion("/ajustes", "Ajustes"),
+    Seccion("/alertas", "Alertas", "bell"),
+    Seccion("/ajustes", "Ajustes", "settings"),
 )
 
 # Enlaces de la barra de la portada. «Panel» baja a su sección de la portada; el resto
@@ -75,7 +74,7 @@ def _marca(href: str = "/") -> rx.Component:
 
 
 def _enlace(s: Seccion, activa: str) -> rx.Component:
-    hijos: list = [s.texto]
+    hijos: list = [rx.icon(s.icono, size=19, aria_hidden="true")]
     if s.ruta == "/alertas":
         # Los scripts del prototipo leen y actualizan [data-unread]; por eso se pinta
         # siempre, vacío cuando no hay alertas.
@@ -83,12 +82,12 @@ def _enlace(s: Seccion, activa: str) -> rx.Component:
     # view_transition: React Router cambia de página dentro de document.startViewTransition, y carga.css
     # anima el cambio (la pastilla de la sección activa se desliza y la página nueva entra enfocándose).
     return rx.el.a(*hijos, href=s.ruta, aria_current="page" if s.ruta == activa else None, view_transition=True,
-                   data_dm_vt="")
+                   data_dm_vt="", aria_label=s.texto, title=s.texto, class_name="nav__icono")
 
 
 def _barra_app(activa: str) -> list[rx.Component]:
     return [
-        _marca(),
+        _marca("/parcelas"),
         rx.el.nav(
             *[_enlace(s, activa) for s in SECCIONES],
             # Solo la ve un admin (la API lo exige igualmente). En móvil se llega desde «Mi cuenta».
