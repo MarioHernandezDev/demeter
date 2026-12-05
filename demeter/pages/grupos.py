@@ -24,7 +24,22 @@ def _fila(g) -> rx.Component:
     )
 
 
+def _confirmacion(m, texto: str, boton: str) -> rx.Component:
+    """«¿Seguro? [Sí, …] [Cancelar]» dentro de la fila (como en «Usuarios»)."""
+    return rx.cond(
+        S.confirmar == "sacar:" + m["user_id"],
+        rx.el.div(
+            rx.el.span(texto, class_name="us-conf__t"),
+            rx.el.button(boton, type="button", on_click=S.sacar(m["user_id"]), disabled=S.ocupado,
+                         class_name="pill pill--s cu-btn--peligro"),
+            rx.el.button("Cancelar", type="button", on_click=S.cancelar, class_name="pill pill--s"),
+            class_name="us-conf", role="alertdialog",
+        ),
+    )
+
+
 def _miembro(m) -> rx.Component:
+    es_yo = m["username"] == AuthState.username
     return rx.el.li(
         rx.el.div(
             rx.el.strong(m["username"]),
@@ -45,7 +60,24 @@ def _miembro(m) -> rx.Component:
             ),
             rx.el.span(m["rol"], class_name="us-chip"),
         ),
-        rx.el.div(class_name="us-acc"),
+        rx.el.div(
+            rx.cond(
+                es_yo,
+                rx.el.button("Salir del grupo", type="button", on_click=S.pedir("sacar:" + m["user_id"]),
+                             disabled=S.ocupado, class_name="pill pill--s us-eliminar"),
+                rx.cond(
+                    S.grupo["es_admin"] == "1",
+                    rx.el.button("Sacar", type="button", on_click=S.pedir("sacar:" + m["user_id"]),
+                                 disabled=S.ocupado, class_name="pill pill--s us-eliminar"),
+                ),
+            ),
+            class_name="us-acc",
+        ),
+        rx.cond(
+            es_yo,
+            _confirmacion(m, "Dejarás de ver este grupo y sus fincas.", "Sí, salir"),
+            _confirmacion(m, "Dejará de ver este grupo y sus fincas.", "Sí, sacar"),
+        ),
         class_name="us-fila",
     )
 

@@ -27,6 +27,7 @@ class GruposState(rx.State):
     miembros: list[dict[str, str]] = []  # user_id, username, rol (etiqueta y crudo) y email (vacío si no lo da la API)
     error_grupo: str = ""
     error_miembros: str = ""  # fallo al cambiar un rol, sacar a alguien…: el detalle sigue a la vista
+    confirmar: str = ""  # «sacar:ID» del miembro que espera confirmación (vacío = ninguno)
 
     # Invitar (solo un admin del grupo): la invitación recién creada (url y código; vacío = ninguna).
     invitacion: dict[str, str] = {}
@@ -186,6 +187,47 @@ class GruposState(rx.State):
             return
         self.ocupado = False
         self._poner_detalle(g)
+
+    @rx.event
+    def pedir(self, accion: str):
+        """Abre la confirmación de una acción (``sacar:5``). Pulsar otra vez la misma la cierra."""
+        self.error_miembros = ""
+        self.confirmar = "" if self.confirmar == accion else accion
+
+    @rx.event
+    def cancelar(self):
+        self.confirmar = ""
+
+    @rx.event
+    async def sacar(self, user_id: str):
+        """«Sacar» (un admin, a otro) o «Salir del grupo» (cualquiera, a sí mismo): ``DELETE …/members/{id}`` → 204."""
+        auth = await self.get_state(AuthState)
+        propio = any(m["user_id"] == user_id and m["username"] == auth.username for m in self.miembros)
+        if not user_id.isdigit() or not (propio or self.grupo.get("es_admin") == "1"):
+            return
+        self.error_miembros, self.confirmar = "", ""
+        self.ocupado = True
+        yield
+        try:
+            await api.send("DELETE", f"/api/groups/{self.grupo_id}/members/{user_id}", auth.token)
+        except api.ApiError as e:
+            self.ocupado = False
+            if e.caducada:
+                yield AuthState.sesion_caducada
+                return
+            self.error_miembros = mensaje_error(e, {
+                409: "Eres el último admin: nombra a otro admin antes de " + ("salir." if propio else "sacarlo."),
+                403: "Solo un admin del grupo puede sacar a otras personas."})
+            return
+        if propio:  # ya no soy miembro: se recarga la lista y se cierra el detalle
+            sesion = await self._recargar(auth)
+            self.ocupado = False
+            yield sesion if sesion is not None else GruposState.cerrar
+            return
+        sesion = await self._cargar_grupo(auth)
+        self.ocupado = False
+        if sesion is not None:
+            yield sesion
 
     @rx.event
     def marcar_copiado(self):

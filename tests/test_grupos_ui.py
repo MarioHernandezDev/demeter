@@ -219,3 +219,49 @@ def test_quien_no_es_admin_no_cambia_roles_ni_a_mano(estado):
     _abierto(estado, rol="lector")
     correr(S.cambiar_rol, estado, "2", "admin")
     assert estado.llamadas == []
+
+
+# ---------------------------------------------------------------- sacar a un miembro / salirse
+def _con_miembros(estado, rol="admin"):
+    _abierto(estado, rol)
+    estado.miembros = [{"user_id": "1", "username": "ana", "role": "admin", "rol": "Admin", "email": ""},
+                       {"user_id": "2", "username": "beto", "role": "lector", "rol": "Lector", "email": ""}]
+    object.__setattr__(estado, "respuesta", None)  # 204
+
+
+def test_pedir_abre_y_cancelar_cierra_la_confirmacion(estado):
+    correr(S.pedir, estado, "sacar:2")
+    assert estado.confirmar == "sacar:2"
+    correr(S.cancelar, estado)
+    assert estado.confirmar == ""
+
+
+def test_un_admin_saca_a_otro_y_se_recarga_el_detalle(estado):
+    _con_miembros(estado)
+    object.__setattr__(estado, "lista", DETALLE)
+    correr(S.sacar, estado, "2")
+    assert estado.llamadas == [("DELETE", "/api/groups/7/members/2", "tok", None)]
+    assert estado.grupo_id == 7 and not estado.ocupado
+
+
+def test_quien_se_sale_recarga_la_lista_y_cierra_el_detalle(estado):
+    _con_miembros(estado, rol="lector")
+    estado.grupos = [{"id": "7", "nombre": "Riegos", "rol": "Lector"}]
+    object.__setattr__(estado, "lista", [])
+    salidas = correr(S.sacar, estado, "1")  # el usuario del falso es «ana» (id 1): se sale él mismo
+    assert estado.llamadas == [("DELETE", "/api/groups/7/members/1", "tok", None)]
+    assert estado.grupos == [] and "cerrar" in repr(salidas)
+
+
+@pytest.mark.parametrize("quien,fin", [("1", "salir."), ("2", "sacarlo.")])
+def test_el_ultimo_admin_no_puede_irse_ni_ser_sacado(estado, quien, fin):
+    _con_miembros(estado)
+    object.__setattr__(estado, "respuesta", cliente_api.ApiError(409, "x"))
+    correr(S.sacar, estado, quien)
+    assert estado.error_miembros == "Eres el último admin: nombra a otro admin antes de " + fin and not estado.ocupado
+
+
+def test_quien_no_es_admin_no_saca_a_otros_ni_a_mano(estado):
+    _con_miembros(estado, rol="lector")
+    correr(S.sacar, estado, "2")
+    assert estado.llamadas == []
