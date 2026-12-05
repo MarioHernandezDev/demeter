@@ -14,6 +14,6 @@ Rama `feature/nav-logo`. Una fase, un commit (o pocos). Se marca `[x]` al cerrar
 - `/dashboard` sin `?parcela=` redirige a `/parcelas`: al panel solo se entra eligiendo parcela.
 - Los enlaces del chatbot al panel sin finca elegida llevan a `/parcelas`.
 
-## Fase 4 — Repaso `[ ]`
-- Enlace «Gemelo» de la portada (`ANCLAS_PORTADA`): hoy cae en `/parcelas` por la redirección; decidir si se queda o se quita.
+## Fase 4 — Repaso `[~]`
+- [x] Fuera el enlace «Gemelo» de la portada: al panel se entra eligiendo parcela.
 - Probar a mano: login → parcelas → abrir panel → volver; modo claro/oscuro; móvil.

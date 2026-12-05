@@ -56,7 +56,6 @@ REPO = "https://github.com/MarioHernandezDev/demeter"
 ANCLAS_PORTADA: tuple[tuple[str, str], ...] = (
     ("#panel", "Panel"),
     ("/parcelas", "Cultivos"),
-    ("/dashboard", "Gemelo"),
     (API_DOCS, "API"),
     (REPO, "Código"),
 )
