@@ -8,7 +8,7 @@ a quien lo intente por otro camino.
 import reflex as rx
 
 from demeter.components import prototipo
-from demeter.components.layout import layout
+from demeter.components.layout import layout, volver
 from demeter.pages.cuenta import SIN_AUTORRELLENO
 from demeter.state.cuenta import PASSWORD_MAX, PASSWORD_MIN
 from demeter.state.usuarios import ROL_ETIQUETA, ROLES, UsuariosState as S
@@ -178,7 +178,7 @@ def _filtros() -> rx.Component:
 
 def _contenido() -> rx.Component:
     return rx.fragment(
-        rx.el.nav(rx.el.a("Ajustes", href="/ajustes"), " › Usuarios", class_name="pd__migas", aria_label="Migas"),
+        volver("/ajustes", "Volver a ajustes"),
         rx.el.header(
             rx.el.div(
                 rx.el.h1("Usuarios"),

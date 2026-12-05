@@ -1,7 +1,7 @@
 """``/dashboard?parcela=ID``: el panel de una parcela.
 
-Requiere sesión. «Abrir panel» de ``/parcelas`` trae aquí con ``?parcela=``; sin él se abre la
-finca de siempre (Finca La Costa o la primera). El contenido es :func:`panel_parcela.panel`, con
+Requiere sesión. «Abrir panel» de ``/parcelas`` trae aquí con ``?parcela=``; sin él se vuelve a
+``/parcelas`` (al panel solo se entra eligiendo una parcela). El contenido es :func:`panel_parcela.panel`, con
 datos de la API (:class:`ParcelaState`), la tarjeta «7 días» (:class:`ClimaPanelState`) y, bajo el
 gemelo, «Datos de la finca» (:class:`DatosFincaState`, lo que antes era ``/insights``).
 La maqueta ``plantillas/panel.html`` ya no se usa aquí.

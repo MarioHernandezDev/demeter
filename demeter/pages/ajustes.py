@@ -23,7 +23,7 @@ from __future__ import annotations
 import reflex as rx
 
 from demeter.components import prototipo
-from demeter.components.layout import layout
+from demeter.components.layout import layout, volver
 from demeter.state.ajustes import AjustesState as S
 from demeter.state.ajustes_vista import FILTROS
 from demeter.state.auth import AuthState
@@ -384,6 +384,7 @@ def _contenido() -> rx.Component:
     return rx.fragment(
         rx.el.header(
             rx.el.div(
+                volver(),
                 rx.el.p("Ajustes", class_name="aj-kick"),
                 rx.el.h1("Márgenes de ", rx.el.em("los sensores")),
                 rx.el.p(AYUDA, class_name="aj-ayuda"),

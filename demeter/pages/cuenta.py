@@ -20,7 +20,7 @@ Todo lo que hacen sale de ``CuentaState`` (``demeter/state/cuenta.py``). Su aspe
 import reflex as rx
 
 from demeter.components import prototipo
-from demeter.components.layout import layout
+from demeter.components.layout import layout, volver
 from demeter.pages.login import acceso
 from demeter.state.auth import AuthState
 from demeter.state.cuenta import PASSWORD_MAX, PASSWORD_MIN, CuentaState
@@ -354,7 +354,7 @@ def _contenido_cuenta() -> rx.Component:
         peligro=True,
     )
     return rx.fragment(
-        rx.el.nav(rx.el.a("Ajustes", href="/ajustes"), " › Mi cuenta", class_name="pd__migas", aria_label="Migas"),
+        volver(),
         _cabecera(),
         _mensajes_app(),
         rx.el.div(

@@ -33,7 +33,7 @@ from demeter.state.types import LoginResponse, Role
 
 # Rutas que usa la sesión. Si C2 cambia alguna, se cambia solo aquí.
 LOGIN_ROUTE = "/login"
-HOME_AFTER_LOGIN = "/dashboard"
+HOME_AFTER_LOGIN = "/parcelas"  # la vista principal; al panel se entra eligiendo una parcela
 # Páginas que se ven sin sesión. Todo lo demás exige haber entrado.
 # ``/registro``, ``/recuperar``, ``/restablecer``, ``/verificar`` y ``/confirmar-correo`` son las
 # pantallas de cuenta (demeter/pages/cuenta.py); los tres últimos son los destinos de los enlaces de
@@ -52,7 +52,7 @@ def _detalle(resp: httpx.Response) -> str:
 
 
 def destino_panel(con_sesion: bool) -> str:
-    """A dónde lleva «Ver el panel» desde la portada: al panel, o al login y luego al panel."""
+    """A dónde lleva «Ver el panel» desde la portada: a las parcelas, o al login y luego a ellas."""
     return HOME_AFTER_LOGIN if con_sesion else f"{LOGIN_ROUTE}?next={HOME_AFTER_LOGIN}"
 
 
@@ -70,6 +70,8 @@ class AuthState(rx.State):
     token: str = rx.LocalStorage("", name="demeter_token", sync=True)
     username: str = rx.LocalStorage("", name="demeter_user", sync=True)
     role: str = rx.LocalStorage("", name="demeter_role", sync=True)
+    # Código de una invitación pendiente de aceptar (abierta sin sesión).
+    invitacion: str = rx.LocalStorage("", name="demeter_invitacion", sync=True)
 
     # Estado del formulario de login (no se guarda).
     error: str = ""
@@ -178,6 +180,7 @@ class AuthState(rx.State):
         self.token = ""
         self.username = ""
         self.role = ""
+        self.invitacion = ""  # ordenador compartido
         self.error = ""
         return rx.redirect(LOGIN_ROUTE)
 
@@ -203,8 +206,10 @@ class AuthState(rx.State):
         self.error = ""
 
     def _next_route(self) -> str:
-        """A dónde ir después de entrar: ``?next=`` si es una ruta interna, si no el dashboard."""
+        """A dónde ir después de entrar: ``?next=`` si es una ruta interna, si no las parcelas."""
         nxt = self.router.url.query_parameters.get("next", "")
         if nxt.startswith("/") and not nxt.startswith("//") and nxt not in PUBLIC_ROUTES:
             return nxt
+        if self.invitacion:  # invitación abierta sin cuenta: sigue esperando tras registrarse
+            return f"/unirse?codigo={quote(self.invitacion)}"
         return HOME_AFTER_LOGIN
