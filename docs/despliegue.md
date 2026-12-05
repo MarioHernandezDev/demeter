@@ -91,4 +91,5 @@ Sin correo configurado (SMTP), las cuentas nuevas no reciben el enlace de verifi
 ## Cuidado
 
 - La máquina es del centro y no hay nadie que la arregle rápido: antes de tocar nginx, `sudo nginx -t`.
+- Si `/sites/demeter/` da **404 de nginx** con la app en marcha (`curl http://127.0.0.1:3000/sites/demeter/` da 200), el panel ha regenerado `panel.conf` y ha perdido la línea `include /etc/nginx/snippets/demeter.conf;`. `actualizar.sh` la vuelve a poner (y copia el snippet) cada vez que se ejecuta; se puede lanzar solo para eso.
 - La base de datos es un fichero: para empezar de cero, parad la app y borrad `/srv/demeter/data/demeter.db`.
