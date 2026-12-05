@@ -1,6 +1,7 @@
 """``/grupos``: mis grupos y crear uno. Toda la lógica está en ``GruposState``.
 
-Reutiliza las hojas de «Usuarios» (lista y chips) y de «Mi cuenta» (tarjetas, campos y mensajes): no hay CSS propio.
+Reutiliza las hojas de «Usuarios» (lista y chips) y de «Mi cuenta» (tarjetas, campos y mensajes); ``grupos.css`` solo
+añade la cabecera del grupo abierto y la separación en bloques (miembros, añadir finca, invitar).
 """
 
 import reflex as rx
@@ -13,14 +14,28 @@ from demeter.state.grupos import GruposState as S
 
 
 def _fila(g) -> rx.Component:
+    abierto = S.grupo_id.to_string() == g["id"]
     return rx.el.li(
         rx.el.div(rx.el.strong(g["nombre"]), class_name="us-nombre"),
         rx.el.span(g["rol"], class_name="us-chip"),
         rx.el.div(
-            rx.el.button("Abrir", type="button", on_click=S.abrir(g["id"]), class_name="pill pill--s"),
+            rx.cond(
+                abierto,
+                rx.el.span("Abierto", class_name="gr-abierto"),
+                rx.el.button("Abrir", type="button", on_click=S.abrir(g["id"]), class_name="pill pill--s"),
+            ),
             class_name="us-acc",
         ),
-        class_name="us-fila",
+        class_name=rx.cond(abierto, "us-fila gr-fila--abierta", "us-fila"),
+    )
+
+
+def _bloque(titulo: str, ayuda: str, *hijos, **kw) -> rx.Component:
+    """Un apartado del grupo abierto: título, una línea que dice para qué sirve y su contenido."""
+    return rx.el.div(
+        rx.el.div(rx.el.h3(titulo), rx.el.p(ayuda, class_name="cu-help"), class_name="gr-bloque__cab"),
+        *hijos,
+        class_name="gr-bloque", **kw,
     )
 
 
@@ -105,8 +120,9 @@ def _invitar() -> rx.Component:
     """Solo para un admin del grupo: crea un enlace de invitación de un solo uso."""
     return rx.cond(
         S.grupo["es_admin"] == "1",
-        rx.el.div(
-            rx.el.h3("Invitar"),
+        _bloque(
+            "Invitar a una persona",
+            "Crea un enlace para que alguien se una al grupo con el rol que elijas.",
             rx.el.form(
                 rx.el.div(
                     rx.el.label("Rol", html_for="gr-rol"),
@@ -123,7 +139,7 @@ def _invitar() -> rx.Component:
                     class_name="cu-field",
                 ),
                 rx.el.p("El enlace sirve una sola vez y caduca a los 7 días. Con correo, solo esa cuenta puede "
-                        "aceptarlo.", class_name="cu-help"),
+                        "aceptarlo. Admin: gestiona el grupo; Técnico: edita fincas; Lector: solo ve.", class_name="cu-help"),
                 rx.el.button(rx.cond(S.ocupado, "Creando…", "Crear invitación"), type="submit", disabled=S.ocupado,
                              class_name="pill pill--ink cu-btn"),
                 on_submit=S.invitar, class_name="cu-form", no_validate=True,
@@ -150,7 +166,6 @@ def _invitar() -> rx.Component:
                     rx.el.ul(rx.foreach(S.invitaciones, _vigente), class_name="us-lista"),
                 ),
             ),
-            class_name="cu-form",
         ),
     )
 
@@ -159,8 +174,9 @@ def _anadir_finca() -> rx.Component:
     """Solo para admin y técnico del grupo: pasarle una de mis fincas personales (sin vuelta atrás)."""
     return rx.cond(
         S.grupo["puede_fincas"] == "1",
-        rx.el.div(
-            rx.el.h3("Añadir una de mis fincas"),
+        _bloque(
+            "Añadir una finca al grupo",
+            "Pasa una de tus fincas personales al grupo para que la vean sus miembros.",
             rx.cond(
                 S.candidatas.length() > 0,
                 rx.el.div(
@@ -173,14 +189,14 @@ def _anadir_finca() -> rx.Component:
                         ),
                         class_name="cu-field",
                     ),
-                    rx.el.p("Pasará a ser del grupo y la verán sus miembros. No se puede deshacer.", class_name="cu-help"),
-                    rx.el.button("Pasar al grupo", type="button", on_click=S.pedir("pasar"), disabled=S.ocupado,
+                    rx.el.p("Cada miembro la verá con su rol del grupo. No se puede deshacer.", class_name="cu-help"),
+                    rx.el.button("Añadir al grupo", type="button", on_click=S.pedir("pasar"), disabled=S.ocupado,
                                  class_name="pill pill--ink cu-btn"),
                     rx.cond(
                         S.confirmar == "pasar",
                         rx.el.div(
-                            rx.el.span("¿Seguro? La finca dejará de ser solo tuya.", class_name="us-conf__t"),
-                            rx.el.button("Sí, pasar", type="button", on_click=S.pasar_finca, disabled=S.ocupado,
+                            rx.el.span("¿Seguro? La finca pasará al grupo y no se puede deshacer.", class_name="us-conf__t"),
+                            rx.el.button("Sí, añadir", type="button", on_click=S.pasar_finca, disabled=S.ocupado,
                                          class_name="pill pill--s cu-btn--peligro"),
                             rx.el.button("Cancelar", type="button", on_click=S.cancelar, class_name="pill pill--s"),
                             class_name="us-conf", role="alertdialog",
@@ -188,11 +204,10 @@ def _anadir_finca() -> rx.Component:
                     ),
                     class_name="cu-form",
                 ),
-                rx.el.p("No tienes fincas personales que pasar a este grupo.", class_name="cu-help"),
+                rx.el.p("No tienes fincas personales que añadir: las que ya son de un grupo no se pueden mover.", class_name="cu-help"),
             ),
             rx.cond(S.error_finca != "", rx.el.p(S.error_finca, class_name="cu-err", role="alert")),
             rx.el.p(S.aviso_finca, class_name="cu-help", role="status", aria_live="polite"),
-            class_name="cu-form",
         ),
     )
 
@@ -205,23 +220,35 @@ def _detalle() -> rx.Component:
                 S.error_grupo != "",
                 rx.el.p(S.error_grupo, class_name="cu-err", role="alert"),
                 rx.fragment(
-                    rx.el.h2(S.grupo["nombre"], rx.el.span(S.grupo["rol"], class_name="us-chip")),
-                    rx.el.p("Miembros", class_name="cu-help"),
-                    rx.el.ul(rx.foreach(S.miembros, _miembro), class_name="us-lista"),
-                    rx.cond(S.error_miembros != "", rx.el.p(S.error_miembros, class_name="cu-err", role="alert")),
+                    rx.el.div(
+                        rx.el.div(
+                            rx.el.h2("Grupo"),
+                            rx.el.div(rx.el.strong(S.grupo["nombre"]), rx.el.span(S.grupo["rol"], class_name="us-chip"),
+                                      class_name="gr-titulo"),
+                            class_name="gr-cab__t",
+                        ),
+                        rx.el.button("Cerrar", type="button", on_click=S.cerrar, class_name="pill pill--s"),
+                        class_name="gr-cab",
+                    ),
+                    _bloque(
+                        "Miembros",
+                        "Quién está en el grupo y qué puede hacer.",
+                        rx.el.ul(rx.foreach(S.miembros, _miembro), class_name="us-lista"),
+                        rx.cond(S.error_miembros != "", rx.el.p(S.error_miembros, class_name="cu-err", role="alert")),
+                    ),
                     _anadir_finca(),
                     _invitar(),
                 ),
             ),
-            rx.el.button("Cerrar", type="button", on_click=S.cerrar, class_name="pill pill--s"),
-            class_name="cu-card",
+            rx.cond(S.error_grupo != "", rx.el.button("Cerrar", type="button", on_click=S.cerrar, class_name="pill pill--s")),
+            class_name="cu-card gr-detalle",
         ),
     )
 
 
 def _crear() -> rx.Component:
-    return rx.el.section(
-        rx.el.h2("Crear grupo"),
+    return rx.el.div(
+        rx.el.h3("Crear un grupo nuevo"),
         rx.el.form(
             rx.el.div(
                 rx.el.label("Nombre del grupo", html_for="gr-nombre"),
@@ -230,9 +257,9 @@ def _crear() -> rx.Component:
             ),
             rx.el.button(rx.cond(S.ocupado, "Creando…", "Crear grupo"), type="submit", disabled=S.ocupado,
                          class_name="pill pill--ink cu-btn"),
-            on_submit=S.crear, reset_on_submit=True, class_name="cu-form", no_validate=True,
+            on_submit=S.crear, reset_on_submit=True, class_name="cu-form gr-crear", no_validate=True,
         ),
-        class_name="cu-card",
+        class_name="gr-bloque",
     )
 
 
@@ -258,10 +285,10 @@ def _contenido() -> rx.Component:
                     rx.el.p("Aún no estás en ningún grupo. Crea uno o pide a alguien que te invite.", class_name="cu-help"),
                 ),
             ),
+            _crear(),
             class_name="cu-card",
         ),
         _detalle(),
-        _crear(),
     )
 
 
@@ -272,6 +299,7 @@ def grupos() -> rx.Component:
         rx.el.link(rel="stylesheet", href=ruta("/app/parcela.css")),
         rx.el.link(rel="stylesheet", href=ruta("/app/cuenta.css")),
         rx.el.link(rel="stylesheet", href=ruta("/app/usuarios.css")),
+        rx.el.link(rel="stylesheet", href=ruta("/app/grupos.css")),
         rx.el.main(
             rx.el.section(rx.el.div(_contenido(), class_name="page__in pd cu"), class_name="page page--top"),
             id="top",

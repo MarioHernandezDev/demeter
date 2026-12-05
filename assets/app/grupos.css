@@ -1,0 +1,24 @@
+/* Grupos (/grupos). Se apoya en cuenta.css y usuarios.css; solo añade la cabecera del grupo abierto y los bloques. */
+
+.gr-abierto { font: 500 12px var(--dm-fuente-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--dm-tinta-suave); }
+.gr-fila--abierta { border-color: var(--dm-tinta); }
+
+/* cada apartado del grupo (miembros, añadir finca, invitar) y «crear un grupo»: separado y con su título */
+.gr-bloque { display: grid; gap: 14px; padding-top: 18px; border-top: 1px solid var(--dm-linea); }
+.gr-bloque h3 { margin: 0; font: 600 17px var(--dm-fuente-sans); color: var(--dm-tinta); }
+.gr-bloque__cab { display: grid; gap: 4px; }
+.gr-crear { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.gr-crear .cu-btn { justify-self: auto; }
+
+/* grupo abierto */
+.gr-detalle { gap: 22px; }
+.gr-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.gr-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 22px; }
+
+@media (max-width: 860px) {
+  .gr-crear { grid-template-columns: 1fr; }
+}
+
+/* en pantallas estrechas la fila pasa a una columna: la etiqueta de rol no debe estirarse a todo el ancho */
+.p-grupos .us-fila > .us-chip, .p-grupos .us-fila > .gr-abierto { justify-self: start; }
+.p-grupos .us-fila > .us-acc .gr-abierto { padding: 0 4px; }
