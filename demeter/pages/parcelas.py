@@ -279,25 +279,12 @@ def _barra_mando() -> rx.Component:
         _buscador(),
         rx.el.a("Cultivos", href="/parcelas/cultivos", class_name="parc-btn parc-btn--linea"),
         # «Añadir parcela»: lleva al asistente con el mapa para dibujar el contorno (gemelo digital).
-        # Solo admin y técnico pueden dar de alta parcelas; el lector ve el botón apagado.
-        rx.cond(
-            (AuthState.role == "admin") | (AuthState.role == "tecnico"),
-            rx.el.a(
-                _ic("mas"),
-                rx.el.span("Añadir parcela", class_name="parc-btn__t"),
-                href="/parcelas/nueva",
-                aria_label="Añadir parcela",
-                class_name="parc-btn parc-btn--acento parc-btn--anadir",
-            ),
-            rx.el.button(
-                _ic("mas"),
-                rx.el.span("Añadir parcela", class_name="parc-btn__t"),
-                type="button",
-                disabled=True,
-                aria_label="Añadir parcela",
-                title="Solo un técnico o un admin puede añadir parcelas",
-                class_name="parc-btn parc-btn--acento parc-btn--anadir",
-            ),
+        rx.el.a(
+            _ic("mas"),
+            rx.el.span("Añadir parcela", class_name="parc-btn__t"),
+            href="/parcelas/nueva",
+            aria_label="Añadir parcela",
+            class_name="parc-btn parc-btn--acento parc-btn--anadir",
         ),
         class_name=rx.cond(S.busca_movil, "parc-cmd parc-surf is-buscando", "parc-cmd parc-surf"),
     )
