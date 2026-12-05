@@ -21,7 +21,6 @@ from typing import Any
 from demeter.state.parcela_vista import DECIMALES, NOMBRES_TIPO, ZONA, num
 from demeter.state.parcelas_vista import CONSEJO_SIN_SENAL, CONSEJOS
 
-ROLES_EDITORES = ("admin", "tecnico")
 SEMANA = timedelta(days=7)
 
 # Filtros de la pantalla (el orden es el de los botones).
@@ -35,11 +34,6 @@ ICONO = {"LOW": "bajo", "HIGH": "alto", "OFFLINE": "sin_senal"}
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
          "noviembre", "diciembre")
-
-
-def puede_marcar(role: str) -> bool:
-    """Marcar como vista lo pueden hacer técnico y admin (la API lo exige igual)."""
-    return role in ROLES_EDITORES
 
 
 # ---------------------------------------------------------------- fechas
@@ -148,6 +142,7 @@ def fila(alerta: dict[str, Any], sensor: dict[str, Any] | None, finca: dict[str,
         "iso": abierta.isoformat() if abierta else "",
         "dia": abierta.date().isoformat() if abierta else "",
         "finca_id": str(pid) if pid is not None else "",
+        "puede": bool(finca.get("puede_editar")),  # permiso en la finca de esta alerta (la API lo exige igual)
         "panel": f"/dashboard?parcela={pid}&sensor={alerta.get('sensor_id', '')}" if pid is not None else "",
         "porque": porque,
         "pasos": pasos,

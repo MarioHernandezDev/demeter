@@ -32,7 +32,7 @@ from demeter.despliegue import ruta
 HOJA = ruta("/alertas/alertas.css")
 AYUDA = ("Una alerta salta cuando un sensor se sale de su margen o deja de enviar datos, y se resuelve sola cuando "
          "vuelve a la normalidad. Marcarla como vista solo indica que ya lo sabes.")
-NOTA_LECTOR = "Solo un técnico o un administrador puede marcar alertas como vistas."
+NOTA_LECTOR = "No puedes editar esta finca: hace falta ser técnico o administrador de ella para marcar sus alertas como vistas."
 
 
 def _ic(nombre: str) -> rx.Component:
@@ -162,7 +162,7 @@ def _alerta(a) -> rx.Component:
                         class_name="avs-a__medida"),
                 rx.el.div(
                     rx.cond(
-                        S.puede_marcar,
+                        a["puede"].to(bool),
                         rx.cond(
                             vista,
                             rx.el.button("Marcar como no vista", type="button", on_click=S.marcar(a["id"].to(str), False),
