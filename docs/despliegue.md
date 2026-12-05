@@ -9,7 +9,6 @@ Internet ──https──▶ proxy del centro ──▶ nginx (panel, puerto 80
                                            ├─ /            panel, ficheros y shell (con contraseña)
                                            ├─ /sites/xxx/  carpetas estáticas de /srv/app
                                            └─ /sites/demeter/ ──▶ Demeter en 127.0.0.1:3000 (supervisord)
-                                                                   └─ simulador (supervisord) ──▶ API
 ```
 
 - La máquina es un contenedor Ubuntu 26.04 **sin Docker y sin systemd**: los servicios los arranca
@@ -22,7 +21,7 @@ Internet ──https──▶ proxy del centro ──▶ nginx (panel, puerto 80
 | `/srv/demeter/codigo/.env` | configuración y secretos (no está en git; plantilla en `despliegue/env.servidor.ejemplo`) |
 | `/srv/demeter/venv` | entorno virtual de Python |
 | `/srv/demeter/data/demeter.db` | la base de datos SQLite |
-| `/srv/demeter/logs/` | `demeter.log` y `simulador.log` |
+| `/srv/demeter/logs/` | `demeter.log` y `autoactualizar.log` |
 | `/srv/demeter/home` | HOME de los servicios: Reflex guarda ahí bun y node (`/home/deploy` no es escribible) |
 | `/etc/supervisor/conf.d/demeter.conf` | copia de `despliegue/supervisor-demeter.conf` |
 | `/etc/nginx/snippets/demeter.conf` | copia de `despliegue/nginx-demeter.conf` (incluido desde `panel.conf`) |
@@ -61,12 +60,11 @@ tail -f /srv/demeter/logs/demeter.log
 Otras órdenes útiles:
 
 ```bash
-sudo supervisorctl status                     # ¿están en marcha demeter y demeter-simulador?
+sudo supervisorctl status                     # ¿están en marcha demeter (y demeter-autoupdate si lo activaste)?
 sudo supervisorctl restart demeter            # reiniciar solo la app
-sudo supervisorctl stop demeter-simulador     # parar las lecturas de ejemplo
 ```
 
-`actualizar.sh` reinicia el simulador solo si estaba en marcha: si lo paras con `stop`, sigue parado tras actualizar.
+**En el servidor no corre el simulador de sensores**: mandaría lecturas inventadas a los mismos sensores que las placas y la app de sensores y las mezclaría. Si un servidor lo tuviera de una instalación antigua, se quita al recargar la configuración (`reread` + `update`) o con `sudo supervisorctl stop demeter-simulador`. El simulador sigue existiendo para usarlo en local (`python -m simulator --rapido`, ver el README).
 
 ### Que se actualice solo cuando se mergea en `main`
 

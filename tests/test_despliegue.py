@@ -118,12 +118,12 @@ def test_con_ruta_base_ninguna_ruta_del_head_ni_de_las_pantallas_sale_sin_prefij
     assert ultima == "SIN_PREFIJO []", ultima
 
 
-def test_actualizar_no_vuelve_a_arrancar_un_simulador_parado():
+def test_el_servidor_no_arranca_ni_reinicia_el_simulador():
     from pathlib import Path
 
-    guion = (Path(__file__).resolve().parent.parent / "despliegue" / "actualizar.sh").read_text(encoding="utf-8")
-    assert "restart demeter demeter-simulador" not in guion  # eso lo arrancaba aunque estuviera parado
-    assert "grep -q RUNNING" in guion and "restart demeter-simulador" in guion
+    despliegue = Path(__file__).resolve().parent.parent / "despliegue"
+    for nombre in ("actualizar.sh", "supervisor-demeter.conf", "auto-actualizar.sh"):
+        assert "simulador" not in (despliegue / nombre).read_text(encoding="utf-8").lower().replace("; el simulador de sensores no corre", ""), nombre
 
 
 # ---------------------------------------------------------------- despliegue/auto-actualizar.sh

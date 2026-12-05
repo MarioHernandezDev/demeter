@@ -661,7 +661,8 @@ def create_parcel(body: s.ParcelCreate, user: s.User = EDITOR):
       miembro, 403 si eres lector en él); sin él es personal. No crea sensores ni depósitos.
     - El nombre no puede repetirse entre las parcelas **activas** del mismo propietario, sin mirar
       mayúsculas ni espacios de más (409); una dada de baja libera su nombre.
-    - Solo técnico o admin (un lector no crea parcelas).
+    - Vale con cualquier sesión: una cuenta es admin de sus fincas personales. Con ``group_id`` hay que ser admin o
+      técnico en ese grupo (403 si eres lector en él).
     """
     area = None
     if body.boundary is not None:
