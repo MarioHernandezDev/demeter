@@ -2000,7 +2000,9 @@ def _invitation(row: GroupInvitation) -> Invitation:
 
 def _usable(row: GroupInvitation | None, now: datetime) -> bool:
     """Vigente: existe, no se ha usado, no se ha anulado y no ha caducado."""
-    return (row is not None and row.accepted_by is None and row.revoked_at is None
+    # Se mira ``accepted_at`` y no ``accepted_by``: este se queda vacío (SET NULL) si se borra la cuenta de quien
+    # la aceptó, y una invitación ya gastada no puede volver a valer.
+    return (row is not None and row.accepted_at is None and row.revoked_at is None
             and _as_utc(row.expires_at) > now)
 
 
