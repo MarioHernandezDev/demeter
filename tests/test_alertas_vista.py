@@ -111,5 +111,7 @@ def test_textos_cuando_no_hay_nada():
     assert v.vacio("todas", True)[0] == "Nada con estos filtros"
 
 
-def test_solo_tecnico_y_admin_marcan_como_vista():
-    assert v.puede_marcar("admin") and v.puede_marcar("tecnico") and not v.puede_marcar("lector")
+def test_marcar_como_vista_depende_del_permiso_de_la_finca_de_la_alerta():
+    assert v.fila(alerta(), SUELO, {**FINCA, "puede_editar": True}, AHORA)["puede"]
+    assert not v.fila(alerta(), SUELO, {**FINCA, "puede_editar": False}, AHORA)["puede"]
+    assert not v.fila(alerta(), SUELO, FINCA, AHORA)["puede"]  # sin dato, lo mínimo

@@ -53,6 +53,13 @@ def test_el_svg_tiene_las_piezas_que_mueve_el_script():
     assert "avocado-arm-left" in svg and "avocado-state-cover" in css and "avocado-state-cover" in js
 
 
+def test_volver_del_login_conserva_la_consulta_de_la_pagina_pedida():
+    from demeter.state.auth import ir_al_login
+
+    assert ir_al_login("/unirse", {"codigo": "AB 1"}) == "/login?next=/unirse%3Fcodigo%3DAB%2B1"
+    assert ir_al_login("/ajustes", {}) == "/login?next=/ajustes"
+
+
 def test_hay_una_ruta_para_cerrar_sesion_desde_las_plantillas():
     import demeter.demeter  # noqa: F401  (registra las páginas igual que «reflex run»)
     from reflex_base.registry import RegistrationContext
@@ -71,6 +78,15 @@ def test_la_barra_de_la_portada_no_tiene_anclas_rotas():
     for href, _ in ANCLAS_PORTADA:
         if href.startswith("#"):
             assert f'id="{href[1:]}"' in portada, href
+
+
+def test_la_portada_tiene_las_secciones_finales_y_la_barra_no_apunta_a_localhost():
+    from demeter.components.layout import ANCLAS_PORTADA
+
+    portada = (pagina.SVG_DEMETREO.parent.parent / "pages" / "plantillas" / "inicio.html").read_text(encoding="utf-8")
+    assert "Aquí sigue la landing" not in portada
+    assert 'id="api"' in portada and 'id="preguntas"' in portada
+    assert not any("localhost:8000" in href for href, _ in ANCLAS_PORTADA)
 
 
 def test_el_aguacate_y_su_carrera_escalan_con_la_altura_de_la_ventana():
@@ -132,3 +148,22 @@ def test_el_usuario_de_prueba_solo_viene_escrito_en_modo_demo(monkeypatch):
     assert 'defaultValue:"tecnico"' not in str(pagina.login())
     monkeypatch.setenv("DEMETER_DEMO", "1")
     assert 'defaultValue:"tecnico"' in str(pagina.login())
+
+
+def test_la_seccion_api_de_la_portada_tiene_pestanas_y_sustituye_la_base():
+    from demeter.components import prototipo
+
+    portada = prototipo.plantilla("inicio")
+    assert portada.count('role="tab"') == 3 and 'role="tabpanel"' in portada
+    html = str(prototipo.contenido_con_centro("inicio", "<!-- @mundos: aquí va el componente Cabina3D (demeter/components/cabina3d.py) -->", pagina.rx.fragment(), ""))
+    assert "@API@" not in html and "/api/health" in html
+    assert (ASSETS / "proto" / "fin.js").is_file()
+    inicio = (pagina.SVG_DEMETREO.parent.parent / "pages" / "inicio.py").read_text(encoding="utf-8")
+    assert '"fin.js"' in inicio
+
+
+def test_las_preguntas_de_la_portada_se_abren_de_una_en_una():
+    from demeter.components import prototipo
+
+    portada = prototipo.plantilla("inicio")
+    assert portada.count('<details name="faq">') == 6 and "<details>" not in portada

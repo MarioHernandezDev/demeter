@@ -108,7 +108,7 @@ REGISTER_ATTEMPTS = (5, 3600.0)  # cuentas nuevas por IP, en 1 h
 RESEND_ATTEMPTS = (3, 3600.0)  # reenvíos del correo por IP y correo, en 1 h
 GOOGLE_ATTEMPTS = (30, 60.0)  # entradas con Google por IP, en 1 min
 VERIFY_TOKEN_MINUTES = 48 * 60
-DEFAULT_ROLE = "lector"  # toda cuenta nueva (registro o Google) empieza sin poder editar nada
+DEFAULT_ROLE = "lector"  # etiqueta de toda cuenta nueva (registro o Google). Ya no limita nada: editar depende del rol en cada finca (todo el mundo es admin de las suyas)
 
 
 @router.get("/auth/config", response_model=s.AuthConfig, tags=["auth"])
@@ -699,6 +699,132 @@ def list_groups(user: s.User = ANY):
     ]
 
 
+def _grupo_para(user: s.User, group_id: int) -> str:
+    """Mi rol en el grupo. 404 si no existe o no soy miembro (igual que una finca ajena)."""
+    rol = repo.group_role(user.id, group_id)
+    if rol is None:
+        raise HTTPException(404, "Grupo no encontrado")
+    return rol
+
+
+def _detalle_grupo(group_id: int, mi_rol: str) -> s.GroupDetail:
+    grupo = repo.get_group(group_id)
+    correos = {u.id: u.email for u in repo.list_users()} if mi_rol == "admin" else {}
+    return s.GroupDetail(
+        id=grupo.id, name=grupo.name, mi_rol=mi_rol, puede_crear_fincas=mi_rol in ("admin", "tecnico"),
+        members=[s.GroupMemberOut(user_id=m.user_id, username=m.username, role=m.role, email=correos.get(m.user_id))
+                 for m in repo.group_members(group_id)],
+    )
+
+
+@router.post("/groups", response_model=s.GroupDetail, status_code=201, tags=["grupos"])
+def create_group(body: s.GroupCreate, user: s.User = ANY):
+    """Crea un grupo; quien lo crea es su administrador. Vale con cualquier sesión."""
+    try:
+        grupo = repo.create_group(body.name, user.id)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return _detalle_grupo(grupo.id, "admin")
+
+
+@router.get("/groups/{group_id}", response_model=s.GroupDetail, tags=["grupos"])
+def get_group(group_id: int, user: s.User = ANY):
+    """El grupo y quién está en él (el correo de cada uno solo lo ve un admin del grupo). 404 si no eres miembro."""
+    return _detalle_grupo(group_id, _grupo_para(user, group_id))
+
+
+@router.patch("/groups/{group_id}/members/{member_id}", response_model=s.GroupDetail, tags=["grupos"])
+def update_group_member(group_id: int, member_id: int, body: s.GroupMemberUpdate, user: s.User = ANY):
+    """Cambia el rol de un miembro. **Solo un admin del grupo** (403 al resto). 404 si no está en el grupo.
+    409 si es el último admin y se le baja de rol: un grupo conserva siempre un administrador."""
+    mi_rol = _grupo_para(user, group_id)
+    if mi_rol != "admin":
+        raise HTTPException(403, "Solo un administrador del grupo cambia los roles")
+    try:
+        cambiado = repo.set_member_role(group_id, member_id, body.role)
+    except repo.LastAdminError as e:
+        raise HTTPException(409, str(e))
+    if cambiado is None:
+        raise HTTPException(404, "Esa persona no está en el grupo")
+    return _detalle_grupo(group_id, mi_rol)
+
+
+@router.delete("/groups/{group_id}/members/{member_id}", status_code=204, tags=["grupos"])
+def remove_group_member(group_id: int, member_id: int, user: s.User = ANY):
+    """Saca a un miembro del grupo. Un admin del grupo saca a cualquiera; cualquier miembro puede salirse él
+    mismo (``member_id`` = su id). 409 si es el último admin. Las fincas siguen siendo del grupo."""
+    mi_rol = _grupo_para(user, group_id)
+    if member_id != user.id and mi_rol != "admin":
+        raise HTTPException(403, "Solo un administrador del grupo saca a otras personas")
+    try:
+        quitado = repo.remove_member(group_id, member_id)
+    except repo.LastAdminError as e:
+        raise HTTPException(409, str(e))
+    if not quitado:
+        raise HTTPException(404, "Esa persona no está en el grupo")
+
+
+def _admin_del_grupo(user: s.User, group_id: int) -> None:
+    if _grupo_para(user, group_id) != "admin":
+        raise HTTPException(403, "Solo un administrador del grupo gestiona las invitaciones")
+
+
+def _invitacion_out(inv: repo.Invitation) -> s.Invitation:
+    base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
+    return s.Invitation(id=inv.id, code=inv.code, url=f"{base}/unirse?codigo={inv.code}", role=inv.role,
+                        email=inv.email, created_at=inv.created_at, expires_at=inv.expires_at)
+
+
+@router.post("/groups/{group_id}/invitations", response_model=s.Invitation, status_code=201, tags=["grupos"])
+def create_invitation(group_id: int, body: s.InvitationCreate, user: s.User = ANY):
+    """Invita a alguien al grupo. **Solo un admin del grupo.** Devuelve un código de un solo uso (caduca a los
+    7 días) y el enlace para aceptarlo: se reparte como se quiera. Con ``email`` solo esa cuenta puede aceptarla
+    y, si hay SMTP, se le envía el enlace por correo."""
+    _admin_del_grupo(user, group_id)
+    if body.email is not None and "@" not in body.email:
+        raise HTTPException(422, "El correo no parece válido")
+    inv = repo.create_invitation(group_id, user.id, body.role, body.email)
+    out = _invitacion_out(inv)
+    if inv.email:
+        grupo = repo.get_group(group_id)
+        correo.send(inv.email, f"{user.username} te invita al grupo «{grupo.name}» en Demeter",
+                    f"{user.username} te ha invitado al grupo «{grupo.name}» como {inv.role}.\n\n"
+                    f"Entra con este enlace (con tu cuenta de este correo, ya verificado): {out.url}\n"
+                    f"Caduca el {inv.expires_at:%d/%m/%Y}.")
+    return out
+
+
+@router.get("/groups/{group_id}/invitations", response_model=list[s.Invitation], tags=["grupos"])
+def list_invitations(group_id: int, user: s.User = ANY):
+    """Las invitaciones vigentes del grupo (sin usar, sin anular y sin caducar). Solo un admin del grupo."""
+    _admin_del_grupo(user, group_id)
+    return [_invitacion_out(i) for i in repo.group_invitations(group_id)]
+
+
+@router.delete("/groups/{group_id}/invitations/{invitation_id}", status_code=204, tags=["grupos"])
+def revoke_invitation(group_id: int, invitation_id: int, user: s.User = ANY):
+    """Anula una invitación vigente. Solo un admin del grupo."""
+    _admin_del_grupo(user, group_id)
+    if not repo.revoke_invitation(group_id, invitation_id):
+        raise HTTPException(404, "Invitación no encontrada")
+
+
+@router.post("/invitations/accept", response_model=s.GroupDetail, tags=["grupos"])
+def accept_invitation(body: s.InvitationAccept, user: s.User = ANY):
+    """Acepta una invitación con su código: entras en el grupo con el rol de la invitación. Hace falta el correo
+    verificado (403). 404 si el código no vale (no existe, caducó, se anuló, ya se usó o es de otro correo);
+    409 si ya estás en el grupo."""
+    if not user.email_verified:
+        raise HTTPException(403, "Verifica tu correo antes de aceptar una invitación")
+    try:
+        grupo, rol = repo.accept_invitation(body.code.strip(), user.id)
+    except repo.NotFoundError:
+        raise HTTPException(404, "Invitación no válida o caducada")
+    except repo.AlreadyExistsError as e:
+        raise HTTPException(409, str(e))
+    return _detalle_grupo(grupo.id, rol)
+
+
 @router.get("/parcels/{parcel_id}", response_model=s.ParcelDetail, tags=["parcelas"])
 def get_parcel(parcel_id: int, user: s.User = ANY):
     return _visible_parcel(parcel_id, user)[0]
@@ -741,9 +867,9 @@ def set_boundary(parcel_id: int, body: s.BoundaryUpdate, user: s.User = EDITOR):
 @router.get("/parcels/{parcel_id}/sensors", response_model=list[s.Sensor], tags=["sensores"])
 def list_sensors(parcel_id: int, user: s.User = ANY):
     """Sensores de la parcela. Los dados de baja solo los ven admin y técnico."""
-    _visible_parcel(parcel_id, user)
+    parcel, _ = _visible_parcel(parcel_id, user)
     sensors = repo.parcel_sensors(parcel_id)
-    return sensors if user.role != "lector" else [x for x in sensors if x.is_active]
+    return sensors if parcel.puede_editar else [x for x in sensors if x.is_active]
 
 
 @router.post("/parcels/{parcel_id}/sensors", response_model=s.Sensor, status_code=201, tags=["sensores"])
@@ -812,9 +938,11 @@ def update_sensor(sensor_id: str, body: s.SensorUpdate, user: s.User = EDITOR):
 def _readable_sensor(sensor_id: str, user: s.User) -> s.Sensor:
     """El sensor, si el usuario puede verlo (un lector no ve los dados de baja ni los de parcelas de baja)."""
     sensor = repo.get_sensor(sensor_id)
-    if sensor is None or (user.role == "lector" and not sensor.is_active):
+    if sensor is None:
         raise HTTPException(404, "Sensor no encontrado")
-    _visible_parcel(sensor.parcel_id, user)
+    parcel, _ = _visible_parcel(sensor.parcel_id, user)
+    if not sensor.is_active and not parcel.puede_editar:
+        raise HTTPException(404, "Sensor no encontrado")
     return sensor
 
 
@@ -923,9 +1051,9 @@ def export_parcel(
 ):
     """Las lecturas de todos los sensores de la parcela en un solo CSV, ordenadas por sensor y fecha.
     Un lector no recibe los sensores dados de baja (igual que en la lista de sensores)."""
-    _visible_parcel(parcel_id, user)
+    parcel, _ = _visible_parcel(parcel_id, user)
     start, end = _export_window(from_, to)
-    sensors = [x for x in repo.parcel_sensors(parcel_id) if x.is_active or user.role != "lector"]
+    sensors = [x for x in repo.parcel_sensors(parcel_id) if x.is_active or parcel.puede_editar]
     rows = [row for x in sorted(sensors, key=lambda x: x.id) for row in export_service.sensor_rows(x, start, end)]
     return _csv_response(export_service.to_csv(rows, fmt),
                          export_service.filename(f"parcela{parcel_id}", start, end))
@@ -1085,7 +1213,7 @@ def build_dashboard(parcel_id: int, user: s.User) -> s.DashboardSummary:
     parcel, _ = _visible_parcel(parcel_id, user)
     now = datetime.now(timezone.utc)
     sensors = repo.parcel_sensors(parcel_id)
-    if user.role == "lector":
+    if not parcel.puede_editar:
         sensors = [x for x in sensors if x.is_active]
     last = repo.last_readings(parcel_id)
     with conexion.open_session() as session:
@@ -1650,7 +1778,7 @@ def terrain(parcel_id: int, user: s.User = ANY):
     """Todo lo del editor 3D en una llamada. Un lector no ve los sensores dados de baja."""
     parcel, _ = _visible_parcel(parcel_id, user)
     found = repo.get_terrain(parcel_id)
-    sensors = found.sensors if user.role != "lector" else [x for x in found.sensors if x.is_active]
+    sensors = found.sensors if parcel.puede_editar else [x for x in found.sensors if x.is_active]
     return found.model_copy(update={"parcel": parcel, "sensors": sensors})
 
 

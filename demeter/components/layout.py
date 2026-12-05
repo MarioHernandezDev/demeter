@@ -5,8 +5,8 @@ Demetreo griego», pero en Reflex, para que la sesión, el contador de alertas y
 sección activa salgan del estado y no de HTML fijo:
 
 - ``barra="app"`` (páginas con sesión): el logo (lleva a /parcelas, la vista principal; al panel
-  se entra eligiendo una parcela), la campana de Alertas, el engranaje de Ajustes, el usuario y
-  «Salir». En móvil (≤ 760 px, ``assets/proto/app.css``) los dos iconos pasan a una píldora abajo.
+  se entra eligiendo una parcela), los iconos de Grupos, Alertas (campana) y Ajustes (engranaje),
+  el usuario y «Salir». En móvil (≤ 760 px, ``assets/proto/app.css``) los tres iconos pasan a una píldora abajo.
 - ``barra="portada"`` (``/``): los anclajes de la portada y «Ver el panel en vivo».
 - ``barra="acceso"`` (``/login`` y la 404): solo la marca y «Volver al inicio».
 
@@ -44,19 +44,19 @@ class Seccion:
 
 
 SECCIONES: tuple[Seccion, ...] = (
+    Seccion("/grupos", "Grupos", "users"),
     Seccion("/alertas", "Alertas", "bell"),
     Seccion("/ajustes", "Ajustes", "settings"),
 )
 
-# Enlaces de la barra de la portada. «Panel» baja a su sección de la portada; el resto
-# lleva a la app (sin sesión, require_login manda antes al login y luego vuelve) o fuera.
-# Documentación de la API: junto a la API, donde esté (en local :8000; en el servidor /sites/demeter/docs).
-API_DOCS = f"{rx.config.get_config().api_url.rstrip('/')}/docs"
+# Enlaces de la barra de la portada. «Gemelo» y «API» bajan a su sección; Panel y Cultivos llevan a la app
+# (sin sesión, require_login manda antes al login y luego vuelve) y «Código» sale a GitHub.
 REPO = "https://github.com/MarioHernandezDev/demeter"
 ANCLAS_PORTADA: tuple[tuple[str, str], ...] = (
-    ("#panel", "Panel"),
+    ("/dashboard", "Panel"),
     ("/parcelas", "Cultivos"),
-    (API_DOCS, "API"),
+    ("#gemelo", "Gemelo"),
+    ("#api", "API"),
     (REPO, "Código"),
 )
 
@@ -115,9 +115,21 @@ def _barra_app(activa: str) -> list[rx.Component]:
 def _barra_portada() -> list[rx.Component]:
     return [
         _marca("#top"),
-        rx.el.nav(*[_enlace_portada(h, t) for h, t in ANCLAS_PORTADA], class_name="bar__nav", aria_label="Principal"),
+        rx.el.nav(*[_enlace_portada(h, t) for h, t in ANCLAS_PORTADA], class_name="bar__nav bar__nav--portada", aria_label="Principal"),
+        # Menú para móvil y tableta estrecha (el CSS lo muestra solo por debajo de 900 px). Sin JS de estado:
+        # un <details>; el on_click (script de cliente, sin ir al servidor) lo cierra al pulsar un enlace (los anclas no recargan la página).
+        rx.el.details(
+            rx.el.summary(rx.el.span(class_name="bar__burger", aria_hidden="true"), aria_label="Menú", class_name="bar__menu-btn"),
+            rx.el.nav(*[_enlace_portada(h, t) for h, t in ANCLAS_PORTADA], class_name="bar__menu-lista", aria_label="Menú",
+                      on_click=rx.call_script("document.querySelector('.bar__menu')?.removeAttribute('open')")),
+            class_name="bar__menu",
+        ),
         boton_tema(),
-        rx.el.button("Ver el panel en vivo", type="button", on_click=AuthState.ir_al_panel, class_name="bar__cta"),
+        # Dos textos y el CSS enseña uno: «Ver el panel» en móvil, «Ver el panel en vivo» en el resto.
+        rx.el.button(
+            "Ver el panel", rx.el.span(" en vivo", class_name="bar__cta-extra"),  # espacio duro: el botón es flex y se come el normal
+            type="button", on_click=AuthState.ir_al_panel, class_name="bar__cta",
+        ),
     ]
 
 
@@ -126,7 +138,7 @@ def _barra_acceso() -> list[rx.Component]:
 
 
 # Pantallas que no tienen pestaña propia y cuelgan de otra sección: en las pestañas de móvil (que solo
-# tienen cuatro) se marca esa. «Usuarios» y «Mi cuenta» salen de Ajustes.
+# tienen cinco) se marca esa. «Usuarios» y «Mi cuenta» salen de Ajustes.
 PESTANA_DE = {"/usuarios": "/ajustes", "/cuenta": "/ajustes"}
 
 

@@ -14,9 +14,10 @@ El contrato (qué funciones hay, qué reciben y qué devuelven) está en
 
 import json
 import math
+import secrets
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import and_, delete, func, or_, update
 from sqlalchemy.exc import IntegrityError
@@ -26,7 +27,7 @@ from sqlmodel import Session, select
 from demeter.api import schemas as s
 from demeter.db import conexion
 from demeter.models import (
-    Alert, Group, GroupMember, Irrigation, Parcel, Planting, Sensor, SensorData, Tank, Task, TerrainElement,
+    Alert, Group, GroupInvitation, GroupMember, Irrigation, Parcel, Planting, Sensor, SensorData, Tank, Task, TerrainElement,
     Transaction, User, Zone,
 )
 from demeter.models.grupos import ROLES_DE_GRUPO
@@ -1975,6 +1976,101 @@ def set_member_role(group_id: int, user_id: int, role: str) -> Membership | None
         session.commit()
         username = session.get(User, user_id).username
         return Membership(user_id, username, member.role)
+
+
+@dataclass(frozen=True)
+class Invitation:
+    """Una invitación vigente a un grupo (lo que ve un admin del grupo)."""
+
+    id: int
+    group_id: int
+    code: str
+    role: str
+    email: str | None
+    created_at: datetime
+    expires_at: datetime
+
+
+INVITATION_DAYS = 7
+
+
+def _invitation(row: GroupInvitation) -> Invitation:
+    return Invitation(row.id, row.group_id, row.code, row.role, row.email, _as_utc(row.created_at), _as_utc(row.expires_at))
+
+
+def _usable(row: GroupInvitation | None, now: datetime) -> bool:
+    """Vigente: existe, no se ha usado, no se ha anulado y no ha caducado."""
+    # Se mira ``accepted_at`` y no ``accepted_by``: este se queda vacío (SET NULL) si se borra la cuenta de quien
+    # la aceptó, y una invitación ya gastada no puede volver a valer.
+    return (row is not None and row.accepted_at is None and row.revoked_at is None
+            and _as_utc(row.expires_at) > now)
+
+
+def create_invitation(group_id: int, created_by: int, role: str, email: str | None = None,
+                      days: int = INVITATION_DAYS) -> Invitation:
+    """Crea una invitación de un solo uso al grupo con ese rol y un código imposible de adivinar.
+
+    ``email`` (opcional) la ata a esa cuenta: solo quien tenga ese correo podrá aceptarla. ``ValueError`` si el
+    rol no vale; ``NotFoundError`` si el grupo no existe. Quién puede invitar (admin del grupo) lo decide la API.
+    """
+    _check_group_role(role)
+    email = email.strip().lower() if email and email.strip() else None
+    with conexion.open_session() as session:
+        if session.get(Group, group_id) is None:
+            raise NotFoundError(f"No existe el grupo {group_id}")
+        now = datetime.now(timezone.utc)
+        row = GroupInvitation(group_id=group_id, code=secrets.token_urlsafe(16), role=role, email=email,
+                              created_by=created_by, created_at=now, expires_at=now + timedelta(days=days))
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        return _invitation(row)
+
+
+def group_invitations(group_id: int) -> list[Invitation]:
+    """Las invitaciones vigentes del grupo (sin usar, sin anular y sin caducar), las más nuevas primero."""
+    now = datetime.now(timezone.utc)
+    with conexion.open_session() as session:
+        rows = session.exec(select(GroupInvitation).where(GroupInvitation.group_id == group_id)
+                            .order_by(GroupInvitation.id.desc())).all()
+        return [_invitation(r) for r in rows if _usable(r, now)]
+
+
+def revoke_invitation(group_id: int, invitation_id: int) -> bool:
+    """Anula una invitación vigente del grupo. ``False`` si no existe, es de otro grupo o ya no estaba vigente."""
+    now = datetime.now(timezone.utc)
+    with conexion.open_session() as session:
+        row = session.get(GroupInvitation, invitation_id)
+        if row is None or row.group_id != group_id or not _usable(row, now):
+            return False
+        row.revoked_at = now
+        session.add(row)
+        session.commit()
+        return True
+
+
+def accept_invitation(code: str, user_id: int) -> tuple[GroupRef, str]:
+    """La persona entra en el grupo de la invitación con su rol. Devuelve ``(grupo, rol)``.
+
+    Todo en una transacción: el código se gasta y la persona entra a la vez (dos intentos a la vez no la usan dos
+    veces). ``NotFoundError`` si el código no existe, caducó, se anuló, ya se usó, o está atado a otro correo (un
+    mismo mensaje para todo: no se le dice a nadie por qué). ``AlreadyExistsError`` si ya está en el grupo (la
+    invitación no se gasta). La verificación del correo de quien acepta la comprueba la API.
+    """
+    now = datetime.now(timezone.utc)
+    with conexion.open_session() as session:
+        user = _active_user(session, user_id)
+        row = session.exec(select(GroupInvitation).where(GroupInvitation.code == code)).first()
+        if user is None or not _usable(row, now) or (row.email and row.email != (user.email or "").lower()):
+            raise NotFoundError("Invitación no válida")
+        if session.get(GroupMember, (row.group_id, user_id)) is not None:
+            raise AlreadyExistsError("Ya estás en ese grupo")
+        row.accepted_by, row.accepted_at = user_id, now
+        session.add(row)
+        session.add(GroupMember(group_id=row.group_id, user_id=user_id, role=row.role))
+        group = session.get(Group, row.group_id)
+        session.commit()
+        return GroupRef(group.id, group.name), row.role
 
 
 def remove_member(group_id: int, user_id: int) -> bool:

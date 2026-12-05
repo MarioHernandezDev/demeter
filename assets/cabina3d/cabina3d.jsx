@@ -557,7 +557,8 @@ function iniciarEscena(raiz, mundos) {
     const ver = detalle.querySelector("[data-d-ver]"); ver.href = m.href; ver.textContent = "Ver proyecto";
     raiz.classList.add("is-detalle");
     escena3.setAttribute("inert", "");
-    setTimeout(() => ver.focus({ preventScroll: true }), 1200);
+    // con movimiento reducido no hay animación que esperar
+    setTimeout(() => ver.focus({ preventScroll: true }), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1200);
   }
   function cerrarDetalle() {
     raiz.classList.remove("is-detalle");

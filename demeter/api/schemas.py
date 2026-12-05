@@ -238,6 +238,56 @@ class Group(BaseModel):
     puede_crear_fincas: bool  # admin y técnico del grupo pueden crearle fincas
 
 
+class GroupCreate(BaseModel):
+    """Cuerpo de ``POST /api/groups``: quien lo crea queda como admin del grupo."""
+
+    name: str = Field(min_length=1, max_length=100)
+
+
+class GroupMemberOut(BaseModel):
+    """Una persona del grupo con su rol en él. El correo solo lo ve un admin del grupo."""
+
+    user_id: int
+    username: str
+    role: Literal["admin", "tecnico", "lector"]
+    email: Optional[str] = None
+
+
+class GroupDetail(Group):
+    """``GET /api/groups/{id}``: el grupo, mi rol y quién está dentro."""
+
+    members: list[GroupMemberOut]
+
+
+class GroupMemberUpdate(BaseModel):
+    """Cuerpo de ``PATCH /api/groups/{id}/members/{user_id}``."""
+
+    role: Literal["admin", "tecnico", "lector"]
+
+
+class InvitationCreate(BaseModel):
+    """Cuerpo de ``POST /api/groups/{id}/invitations``."""
+
+    role: Literal["admin", "tecnico", "lector"] = "tecnico"
+    email: Optional[str] = Field(default=None, max_length=254, description="Si se da, solo esa cuenta puede aceptarla")
+
+
+class Invitation(BaseModel):
+    """Una invitación vigente: el ``code`` (de un solo uso) y el enlace para aceptarla."""
+
+    id: int
+    code: str
+    url: str
+    role: Literal["admin", "tecnico", "lector"]
+    email: Optional[str] = None
+    created_at: datetime
+    expires_at: datetime
+
+
+class InvitationAccept(BaseModel):
+    code: str = Field(min_length=1, max_length=100)
+
+
 class ParcelCreate(BaseModel):
     """Cuerpo de ``POST /api/parcels`` (pantalla «Añadir parcela»: se dibuja el borde y listo).
 

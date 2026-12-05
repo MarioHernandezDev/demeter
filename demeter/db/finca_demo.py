@@ -13,6 +13,9 @@ portátil, contra Docker o contra el servidor del instituto, y pasa por las mism
 parcela, permisos, rangos). Pide un usuario **técnico o administrador** (por defecto ``admin``; la contraseña, en
 ``DEMETER_ADMIN_PASSWORD`` o la pregunta) y la clave de ingesta para el histórico (``DEMETER_INGEST_KEY``).
 
+- **Entra en el grupo «Demo»** (el del seed, con el administrador, el técnico y el lector): así la ven las tres cuentas
+  y no solo quien la crea. Lo busca con ``GET /api/groups`` y pasa su ``group_id`` al crear la finca. Si la cuenta no
+  está en ningún grupo con ese nombre, la finca queda personal y lo dice. Un lector del grupo no puede crearla (403).
 - **No duplica:** si ya hay una finca activa con ese nombre, no toca nada.
 - **Si falla a medias**, deja la finca de baja (con un administrador) para poder repetirlo.
 - **Un servidor, una vez.** ``reset_demo`` borra la base de datos y con ella esta finca: hay que volver a lanzarlo.
@@ -129,10 +132,16 @@ def _lotes(iterable, n: int):
 # ---------------------------------------------------------------------------------------
 
 
+# El grupo del seed (``demeter.db.seed.GRUPO_DEMO``). Se repite aquí a propósito: este módulo solo habla con la API
+# y no importa la base de datos; una prueba comprueba que los dos nombres siguen coincidiendo.
+GRUPO_DEMO = "Demo"
+
+
 @dataclass
 class Resumen:
     ya_existia: bool = False
     id_finca: int | None = None
+    grupo: str | None = None  # el grupo en el que se ha creado la finca; ``None`` si es personal
     arboles: int = 0
     tuberias: int = 0
     zonas: int = 0
@@ -179,11 +188,25 @@ def crear_finca(
         r.ya_existia, r.id_finca = True, previa["id"]
         return r
 
+    # ¿En qué grupo va? En «Demo» si la cuenta es miembro (entre varios con ese nombre, prefiere uno donde pueda crear
+    # fincas). Se pasa el ``group_id`` aunque sea lector: así es la API la que dice que no (403) y no se crea una
+    # finca personal que nadie más vería. Sin grupo «Demo», queda personal y se avisa.
+    grupos = llamar("Mirar los grupos", "GET", "/api/groups")
+    candidatos = [g for g in grupos if g["name"].strip().lower() == GRUPO_DEMO.lower()]
+    demo = next((g for g in candidatos if g.get("puede_crear_fincas")), candidatos[0] if candidatos else None)
+    if demo is None:
+        r.avisos.append(f"No eres miembro de ningún grupo «{GRUPO_DEMO}»: la finca queda personal y solo la verás tú. "
+                        "Para compartirla, mete a las cuentas de la demo en un grupo y créala desde ahí")
+
     creada = None
     try:
         avisar("Creando la finca…")
-        creada = llamar("Crear la finca", "POST", "/api/parcels", {
-            "name": datos["nombre"], "location": datos["municipio"], "crop": datos["cultivo"], "boundary": datos["contorno"]})
+        cuerpo_finca = {"name": datos["nombre"], "location": datos["municipio"], "crop": datos["cultivo"],
+                        "boundary": datos["contorno"]}
+        if demo is not None:
+            cuerpo_finca["group_id"] = demo["id"]
+        creada = llamar("Crear la finca", "POST", "/api/parcels", cuerpo_finca)
+        r.grupo = demo["name"] if demo is not None else None
         pid = r.id_finca = creada["id"]
 
         if con_terreno:
@@ -283,7 +306,8 @@ def main(argv: list[str] | None = None) -> int:
     if r.ya_existia:
         print(f"«Finca Los Cerros» ya existe (parcela {r.id_finca}): no he tocado nada.")
         return 0
-    print(f"Listo: «Finca Los Cerros» (parcela {r.id_finca}) con {r.arboles} árboles, {r.zonas} sectores, "
+    donde = f", en el grupo «{r.grupo}»" if r.grupo else ", personal"
+    print(f"Listo: «Finca Los Cerros» (parcela {r.id_finca}{donde}) con {r.arboles} árboles, {r.zonas} sectores, "
           f"{r.tuberias} tuberías, la balsa «{r.deposito}», {len(r.sensores)} sensores ({', '.join(r.sensores)}) "
           f"y {r.lecturas} lecturas.")
     for aviso in r.avisos:

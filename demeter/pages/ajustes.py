@@ -4,7 +4,7 @@ Requiere sesión. Por cada sensor de la finca elegida enseña su estado y su úl
 margen y lo que midió el sensor esta semana, y los dos campos «Mínimo» y «Máximo» para cambiarlo. Todo sale de la
 API a través de :class:`~demeter.state.ajustes.AjustesState`; cambiar un margen es ``PATCH /api/sensors/{id}``.
 
-- **Quién puede cambiarlos**: admin y técnico (``puede_editar_umbrales``). El lector lo ve todo, pero los campos
+- **Quién puede cambiarlos**: quien es admin o técnico de la finca elegida (``puede_editar`` de ``/api/parcels``). Quien solo lee lo ve todo, pero los campos
   son de solo lectura y no hay botones: solo una nota discreta que lo explica.
 - **La barra** (``aj-barra``): la banda es el margen; la barra de debajo es el rango de la semana (verde la parte
   que habría quedado dentro, terracota la que habría saltado); el punto es la última lectura. Se mueve mientras se
@@ -37,7 +37,7 @@ AYUDA = (
     "El margen es el intervalo en el que un sensor está bien: si una lectura se sale de él, salta una alerta. "
     "Lo que cambies se aplica desde la siguiente lectura y no toca las alertas anteriores."
 )
-NOTA_LECTOR = "Solo un técnico o un admin puede cambiar los márgenes."
+NOTA_LECTOR = "No puedes editar esta finca: solo un técnico o un admin de ella puede cambiar los márgenes."
 NOTA_ESTIMACION = (
     "El porcentaje de lecturas fuera se estima con el mínimo, la media y el máximo de cada hora de la semana, "
     "no con cada lectura suelta."

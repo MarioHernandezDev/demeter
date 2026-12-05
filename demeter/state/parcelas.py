@@ -152,7 +152,6 @@ class ParcelasState(rx.State):
     capas_abiertas: bool = False  # móvil: menú de capas abierto tras el botón flotante
     hoja: str = "asomada"  # móvil: altura de la hoja inferior (asomada | media | completa)
 
-    puede_marcar: bool = False  # admin y técnico pueden marcar alertas como leídas; el resto, no
     marcando: int = 0  # id de la alerta que se está marcando (0 = ninguna)
 
     # guía de Demetreo («enséñame los avisos»): las fincas que recorre, fijadas al empezar para que un refresco que
@@ -217,6 +216,11 @@ class ParcelasState(rx.State):
         return self.tareas[:MAX_TAREAS]
 
     @rx.var
+    def tareas_sin_permiso(self) -> bool:
+        """Hay tareas a la vista de fincas donde el usuario no puede editar (se pintan sin poder tacharlas)."""
+        return any(not t["puede"] for t in self.tareas_vista)
+
+    @rx.var
     def texto_mas_tareas(self) -> str:
         resto = len(self.tareas) - MAX_TAREAS
         if resto <= 0:
@@ -244,7 +248,7 @@ class ParcelasState(rx.State):
     @rx.var
     def guia(self) -> dict:
         """Lo que dice Demetreo en el paso actual: ver ``vista.paso_guia``."""
-        return vista.paso_guia(self.fincas, self.guia_ids, max(self.guia_paso, 0), self.guia_hechas, self.puede_marcar)
+        return vista.paso_guia(self.fincas, self.guia_ids, max(self.guia_paso, 0), self.guia_hechas)
 
     @rx.var
     def guia_puntos(self) -> list[dict]:
@@ -311,7 +315,6 @@ class ParcelasState(rx.State):
     async def _recargar(self) -> None:
         auth = await self.get_state(AuthState)
         base = rx.config.get_config().api_url
-        self.puede_marcar = auth.role in ("admin", "tecnico")
         con_tira = not self._tira_hace or time.monotonic() - self._tira_hace > REFRESCO_TIRA_S
         fincas, error = await cargar_fincas(base, auth.headers, self.ver_bajas and auth.is_admin, con_tira, self.rango_valido)
         if con_tira and not error:
@@ -498,10 +501,12 @@ class ParcelasState(rx.State):
     async def guia_hecho(self):
         """«Hecho, siguiente»: tacha en «Hoy toca» las tareas de la finca del paso (marca sus alertas como leídas,
         igual que el check de la agenda) y pasa a la siguiente. Si la API no deja, se queda y lo dice."""
-        if not self.puede_marcar or not (0 <= self.guia_paso < len(self.guia_ids)):
+        if not (0 <= self.guia_paso < len(self.guia_ids)):
             return
         fid = self.guia_ids[self.guia_paso]
         finca = next((f for f in self.fincas if f["id"] == fid), None)
+        if not finca or not finca["puede_editar"]:  # el permiso es el de la finca del paso
+            return
         ids = vista.pendientes(finca) if finca else []
         if ids:
             self.marcando = ids[0]
@@ -577,7 +582,8 @@ class ParcelasState(rx.State):
     @rx.event
     async def marcar_tarea(self, alerta_id: int, hecha: bool):
         """Tachar (o destachar) una alerta suelta: la marca como leída en la API."""
-        if not self.puede_marcar:
+        tarea = next((t for f in self.fincas for t in f.get("tareas", []) if any(a["id"] == int(alerta_id) for a in t["alertas"])), None)
+        if tarea is None or not tarea["puede"]:
             return
         self.marcando = int(alerta_id)
         yield
@@ -592,10 +598,8 @@ class ParcelasState(rx.State):
         Usa la misma llamada que ``marcar_tarea`` (PATCH de cada alerta, sin cambiar la API). Solo manda las
         que aún no están en el estado pedido.
         """
-        if not self.puede_marcar:
-            return
         tarea = next((t for f in self.fincas for t in f.get("tareas", []) if t["clave"] == clave), None)
-        if tarea is None:
+        if tarea is None or not tarea["puede"]:
             return
         ids = [a["id"] for a in tarea["alertas"] if a["hecha"] != bool(hecha)]
         if not ids:

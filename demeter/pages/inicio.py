@@ -20,7 +20,7 @@ from demeter.components.layout import layout
 
 
 # Sitio de la cabina en plantillas/inicio.html
-MARCADOR_MUNDOS = "<!-- @mundos: aquí va el componente Cabina3D (demeter/components/cabina3d.jsx) -->"
+MARCADOR_MUNDOS = "<!-- @mundos: aquí va el componente Cabina3D (demeter/components/cabina3d.py) -->"
 
 
 @rx.page(route="/", title="Demeter · sensores de parcela en tiempo real")
@@ -32,7 +32,7 @@ def inicio() -> rx.Component:
             cabina3d(mundos=mundos()),
             "",
             niebla=False,
-            scripts=("intro.js", "sierra.js", "scroll-split.js", "mascota.js"),
+            scripts=("intro.js", "sierra.js", "scroll-split.js", "mascota.js", "fin.js"),
             app=False,
         ),
         barra="portada",

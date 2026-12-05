@@ -887,6 +887,37 @@ def test_list_alerts_filtra_por_parcela(db, alerts):
     assert repositorio.list_alerts(parcel_id=1)[1] == 4
 
 
+def test_list_alerts_parcel_ids_acepta_varias_parcelas(db, alerts):
+    assert repositorio.list_alerts(parcel_ids=[3])[1] == 1
+    page, total = repositorio.list_alerts(parcel_ids=[1, 3])
+    assert total == 5 and len(page) == 5
+    assert repositorio.list_alerts(parcel_ids=[2])[1] == 0  # una parcela sin sensores no tiene alertas
+
+
+def test_list_alerts_parcel_ids_vacio_no_devuelve_ninguna(db, alerts):
+    # Es lo que recibe quien no ve ninguna finca: lista vacía = nada (y no «sin filtro»).
+    assert repositorio.list_alerts(parcel_ids=[]) == ([], 0)
+    assert repositorio.list_alerts(parcel_ids=None)[1] == 5  # None sí es «sin filtro»
+
+
+def test_list_alerts_parcel_ids_se_combina_con_parcel_id_y_con_la_paginacion(db, alerts):
+    assert repositorio.list_alerts(parcel_id=1, parcel_ids=[3])[1] == 0  # las dos condiciones a la vez
+    page, total = repositorio.list_alerts(parcel_ids=[1], limit=2, offset=1)
+    assert total == 4 and len(page) == 2  # el total no depende de la página
+
+
+def test_alert_parcel_devuelve_la_parcela_del_sensor_de_la_alerta(db, alerts):
+    assert repositorio.alert_parcel(alerts["t001_offline_activa"]) == 1
+    assert repositorio.alert_parcel(alerts["t003_offline_activa"]) == 3
+    assert repositorio.alert_parcel(9999) is None
+
+
+def test_element_parcel_devuelve_la_parcela_del_elemento(db):
+    tree = repositorio.create_element(1, TREE)
+    assert repositorio.element_parcel(tree.id) == 1
+    assert repositorio.element_parcel(9999) is None
+
+
 def test_list_alerts_filtra_no_leidas(db, alerts):
     page, total = repositorio.list_alerts(unread_only=True)
     assert total == 4 and alerts["t001_low_resuelta"] not in [a.id for a in page]

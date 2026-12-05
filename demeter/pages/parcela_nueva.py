@@ -245,6 +245,17 @@ def _datos() -> rx.Component:
             rx.el.small("Centra el mapa al dibujar.", class_name="pn-campo__ayuda"),
             class_name="pn-campo",
         ),
+        rx.cond(
+            S.grupos_opciones.length() > 1,
+            rx.el.label(
+                rx.el.span("¿De quién es?"),
+                rx.el.select(
+                    rx.foreach(S.grupos_opciones, lambda g: rx.el.option(g["nombre"], value=g["id"])),
+                    value=S.grupo_elegido, on_change=S.elegir_grupo,
+                ),
+                class_name="pn-campo",
+            ),
+        ),
         rx.el.fieldset(
             rx.el.legend("Cultivo principal"),
             rx.el.div(*[_chip(c, c.capitalize()) for c in CULTIVOS], _chip("otro", "Otro…"), class_name="pn-chips"),
@@ -888,7 +899,7 @@ def _panel() -> rx.Component:
 @rx.page(
     route="/parcelas/nueva",
     title="Nueva parcela · Demeter",
-    on_load=[AuthState.require_login, S.al_entrar],
+    on_load=[AuthState.require_login, S.al_entrar, S.cargar_grupos],
 )
 def parcela_nueva() -> rx.Component:
     return layout(

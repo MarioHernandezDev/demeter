@@ -1,2 +1,356 @@
-# demeter
-**En línea:** https://demeter.ieszaidinvergeles.es/sites/demeter/
+# Demeter
+
+**Monitorización en tiempo real de los sensores de una parcela agrícola**, con alertas, consejo de riego y gemelo digital en 3D.
+Proyecto del concurso **Agrotech 2026**, hecho con software libre: Python y [Reflex](https://reflex.dev), una API REST con
+FastAPI, base de datos SQLite, control de versiones con git y código publicado en GitHub.
+
+**En línea:** <https://demeter.ieszaidinvergeles.es/sites/demeter/>
+
+## Índice
+
+1. [Qué hace](#qué-hace)
+2. [Capturas](#capturas)
+3. [Tecnologías](#tecnologías)
+4. [Instalación paso a paso](#instalación-paso-a-paso)
+5. [Ejecución en local](#ejecución-en-local)
+6. [Ver la demo completa](#ver-la-demo-completa)
+7. [Con Docker](#con-docker)
+8. [El simulador de sensores](#el-simulador-de-sensores)
+9. [La API: ejemplos con curl](#la-api-ejemplos-con-curl)
+10. [Configuración](#configuración)
+11. [Pruebas](#pruebas)
+12. [Estructura del proyecto](#estructura-del-proyecto)
+13. [Documentación](#documentación)
+14. [Equipo y licencia](#equipo-y-licencia)
+
+## Qué hace
+
+Un agricultor o un técnico puede ver en una sola web cómo está su parcela y qué tiene que hacer hoy.
+
+- **Sensores en tiempo real:** temperatura, humedad del suelo, humedad ambiente, luminosidad y nivel del depósito. Cada
+  lectura que llega actualiza el panel al momento, sin recargar.
+- **Alertas:** se abren cuando una lectura sale de su umbral o cuando un sensor deja de enviar datos, y se cierran solas
+  cuando el valor vuelve a la normalidad. Opcionalmente avisan por correo.
+- **Umbrales por sensor y por cultivo:** cada sensor puede tener su umbral, o seguir el margen del cultivo plantado.
+- **Catálogo de 34 cultivos** con sus márgenes de aviso por tipo de sensor. Los valores son **orientativos** (márgenes de
+  aviso, no el óptimo agronómico) y no están validados por un agrónomo. Ver [catálogo de cultivos](docs/catalogo-cultivos.md).
+- **Consejo de riego:** cuántos litros y cuántos minutos regar hoy según la humedad del suelo, la previsión de lluvia y el
+  agua que queda en los depósitos, con simulación del efecto y riego programable.
+- **Gemelo digital 3D:** el terreno de la finca con su relieve, los bancales y los árboles, y los sensores colocados donde
+  están.
+- **Agua y economía:** depósitos con su reparto por sectores, ingresos y gastos de la finca.
+- **Predicción a 24 h** de cada sensor, previsión del tiempo y tareas propias de la parcela con su día.
+- **Tres roles:** el lector ve; el técnico edita terreno, umbrales y riegos; el administrador lo puede todo, también los
+  usuarios.
+- **Exportación** de las lecturas a CSV (también para Excel) y un asistente de ayuda dentro de la app.
+- **App del móvil** (web y APK para Android) que manda lecturas como si fuera un sensor, para probar la demo en directo.
+
+## Capturas
+
+![Panel de la finca con su gemelo digital en 3D](docs/capturas/01-finca-gemelo.png)
+
+*Panel de la finca: gemelo 3D con árboles, sensores y consejo de riego.*
+
+![Consejo de riego del día](docs/capturas/02-riego.png)
+
+*Consejo de riego del día.*
+
+![Datos de la finca: sensores, histórico y riego](docs/capturas/03-datos-finca.png)
+
+*Datos de la finca: sensores, histórico, riego y agua.*
+
+![Avisos de las fincas](docs/capturas/04-alertas.png)
+
+*Alertas: avisos activos y resueltos, con filtros por finca y tipo.*
+
+## Tecnologías
+
+| Parte | Tecnología |
+|---|---|
+| Interfaz | Python con [Reflex](https://reflex.dev) 0.11 |
+| API | FastAPI (documentación automática en `/docs`) y WebSocket para el tiempo real |
+| Base de datos | SQLite con SQLModel / SQLAlchemy; migraciones con Alembic |
+| Gemelo digital | NumPy, SciPy y Pillow sobre el relieve y la ortofoto del IGN |
+| Pruebas y calidad | pytest y ruff, en GitHub Actions (Linux y Windows) |
+| Despliegue | Docker, o nginx y supervisor en un servidor |
+
+## Instalación paso a paso
+
+Hace falta **Python 3.12** (es la versión con la que se ha probado) y **git**. Node solo se necesita para las pruebas de
+JavaScript.
+
+**1. Descarga el código**
+
+```bash
+git clone https://github.com/MarioHernandezDev/demeter.git
+cd demeter
+```
+
+**2. Crea un entorno virtual e instala las dependencias**
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # en Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+**3. Crea tu fichero de configuración**
+
+```bash
+cp .env.example .env               # en Windows: copy .env.example .env
+```
+
+Todas las variables tienen un valor por defecto que sirve en local, así que puedes dejarlo tal cual. El `.env` no se sube
+a git. Si vas a poner la app en un servidor, lee antes [Configuración](#configuración).
+
+**4. Crea la base de datos y los datos de ejemplo**
+
+```bash
+reflex db migrate                  # crea las tablas
+python -m demeter.db.seed          # 3 fincas, 14 sensores y 3 usuarios de ejemplo
+```
+
+El seed crea tres usuarios de ejemplo (administrador, técnico y lector). Su usuario y su contraseña, que **solo valen en
+local**, están en la lista `USERS` de [`demeter/db/seed.py`](demeter/db/seed.py).
+
+## Ejecución en local
+
+```bash
+reflex run
+```
+
+- La interfaz queda en <http://localhost:3000>.
+- La API queda en <http://localhost:8000>, y su documentación interactiva en <http://localhost:8000/docs>.
+
+La primera vez tarda un poco más porque compila la interfaz. Para parar la aplicación, `Ctrl+C`.
+
+**Cada vez que bajes cambios nuevos**, ejecuta antes `reflex db migrate`: van entrando migraciones y, si te la saltas, la
+API responde 503 o falla con un error de columna que no existe.
+
+## Ver la demo completa
+
+El seed deja fincas con sensores, pero sin lecturas, gemelo ni riego. Para ver el panel con datos:
+
+```bash
+# 1. Con la aplicación cerrada: rehace la base de datos con 30 días de lecturas inventadas
+python -m demeter.db.reset_demo --si --historico
+
+# 2. Arranca la aplicación (déjala abierta)
+reflex run
+
+# 3. En otra terminal, con la aplicación en marcha: crea la finca Los Cerros (gemelo 3D, árboles, riego y sensores)
+python -m demeter.db.finca_demo
+
+# 4. Opcional, en otra terminal: que las lecturas se muevan en directo
+python -m simulator --rapido
+```
+
+- `reset_demo` **borra la base de datos** que indique `DEMETER_DATABASE_URL` (por defecto `data/demeter.db`) y la deja como
+  nueva. Cierra `reflex run` antes de lanzarlo.
+- `finca_demo` pide la contraseña de un usuario administrador (la del seed) y tarda unos dos minutos. El gemelo 3D necesita
+  internet para bajar el relieve; sin conexión se salta ese paso y la finca funciona igual.
+- Más detalle en [la finca de demostración](docs/demo/finca-los-cerros.md) y en el [guion de la demo](docs/demo/guion.md).
+
+## Con Docker
+
+```bash
+docker compose up --build
+```
+
+Levanta la web, la API y el simulador en <http://localhost:3000>. La primera vez tarda unos minutos porque compila la
+interfaz. Con Docker todo pasa por el puerto 3000; con `reflex run`, la API está en el 8000.
+
+## El simulador de sensores
+
+El simulador manda lecturas inventadas, pero con sentido (ciclos de día y noche, lluvia, riegos), a los sensores del seed a
+través de la API, igual que lo haría un sensor de verdad. La API tiene que estar en marcha.
+
+```bash
+python -m simulator                  # una ronda por minuto, en tiempo real
+python -m simulator --rapido         # para la demo: un día simulado cada 24 minutos
+python -m simulator --sensores t001,h001 --rondas 10
+```
+
+| Opción | Qué hace |
+|---|---|
+| `--rapido` | Atajo para la demo: `--intervalo 2 --velocidad 60` |
+| `--intervalo` y `--velocidad` | Segundos entre rondas y tiempo simulado por cada segundo real |
+| `--sensores` y `--excluir` | Solo estos sensores, o todos menos estos (códigos o nombre de finca) |
+| `--rondas` | Cuántas rondas mandar; 0 es sin fin |
+| `--semilla` | Para que la simulación salga igual cada vez |
+| `--api-url` | Dirección de la API (también `DEMETER_API_URL`) |
+| `--escenario`, `--en`, `--dura`, `--finca` | Provoca una crisis: `helada`, `ola_calor`, `fallo_riego` o `sequia` |
+
+Por ejemplo, una helada que empieza a los 3 minutos y dura 10 en la finca de la costa:
+
+```bash
+python -m simulator --rapido --escenario helada --en 3 --dura 10 --finca costa
+```
+
+La clave con la que el simulador se identifica ante la API es la de `DEMETER_INGEST_KEY` (ver
+[Configuración](#configuración)). Los escenarios están explicados en [docs/simulador-escenarios.md](docs/simulador-escenarios.md).
+
+## La API: ejemplos con curl
+
+La API se documenta sola en <http://localhost:8000/docs> (con `reflex run`) y su contrato está en
+[docs/api-contrato.md](docs/api-contrato.md). Estos ejemplos están probados contra la API en local.
+
+**Dos formas de identificarse:**
+
+- Los usuarios entran con **usuario y contraseña** y reciben un token (`Authorization: Bearer ...`).
+- Los sensores mandan lecturas con la **clave de ingesta** en la cabecera `X-API-Key`.
+
+En Windows PowerShell, escribe `curl.exe` en vez de `curl` (el segundo es otro programa).
+
+```bash
+API=http://localhost:8000/api
+```
+
+### Comprobar que funciona
+
+```bash
+curl $API/health
+# {"status":"ok","version":"..."}
+```
+
+### Entrar y guardar el token
+
+```bash
+curl -X POST $API/auth/login -H "Content-Type: application/json" \
+     -d '{"username":"<usuario>","password":"<contraseña>"}'
+# {"access_token":"...","token_type":"bearer","user":{...}}
+
+TOKEN="<el access_token de la respuesta>"
+curl $API/auth/me -H "Authorization: Bearer $TOKEN"
+```
+
+### Fincas y sensores
+
+```bash
+curl $API/parcels -H "Authorization: Bearer $TOKEN"                    # lista de fincas
+curl $API/parcels/1 -H "Authorization: Bearer $TOKEN"                  # una finca
+curl $API/parcels/1/sensors -H "Authorization: Bearer $TOKEN"          # sus sensores
+curl "$API/sensors/t001/data?limit=5" -H "Authorization: Bearer $TOKEN"   # últimas lecturas de un sensor
+curl $API/sensors/t001/history -H "Authorization: Bearer $TOKEN"       # histórico agrupado, con umbrales
+curl $API/parcels/1/export.csv -H "Authorization: Bearer $TOKEN"       # todas las lecturas en CSV
+```
+
+### Mandar una lectura (como un sensor)
+
+```bash
+curl -X POST $API/sensors/t001/data \
+     -H "X-API-Key: $DEMETER_INGEST_KEY" -H "Content-Type: application/json" \
+     -d '{"value": 21.5}'
+# {"sensor_id":"t001","timestamp":"...","stored":true,"duplicate":false}
+```
+
+`DEMETER_INGEST_KEY` es la clave de tu `.env`. Sin la cabecera, o con una clave equivocada, la API responde 401. El campo
+opcional `timestamp` permite mandar la hora de la lectura. Para mandar muchas de golpe, `POST /sensors/{id}/data/batch`.
+
+### Alertas, riego y cultivos
+
+```bash
+curl $API/alerts -H "Authorization: Bearer $TOKEN"                     # alertas abiertas y cerradas
+curl $API/parcels/1/irrigation -H "Authorization: Bearer $TOKEN"       # consejo de riego de la finca
+curl $API/parcels/1/weather -H "Authorization: Bearer $TOKEN"          # previsión del tiempo (necesita internet)
+curl $API/crops -H "Authorization: Bearer $TOKEN"                      # catálogo de cultivos
+curl $API/crops/1 -H "Authorization: Bearer $TOKEN"                    # un cultivo con sus márgenes de aviso
+curl $API/dashboard -H "Authorization: Bearer $TOKEN"                  # resumen del panel
+```
+
+### Escribir datos (técnico o administrador)
+
+```bash
+curl -X POST $API/parcels/1/tasks -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+     -d '{"title":"Revisar el goteo","due_on":"2026-12-10"}'
+# {"id":1,"parcel_id":1,"title":"Revisar el goteo","due_on":"2026-12-10","done":false}
+```
+
+La API tiene más de 80 rutas (zonas, árboles, depósitos, plantaciones, riegos, costes, usuarios, gemelo...). Todas están en
+`/docs`, con su esquema y un botón para probarlas.
+
+## Configuración
+
+Todo se configura con variables de entorno, en el fichero `.env` (parte de [`.env.example`](.env.example), que explica cada
+una). Las principales:
+
+| Variable | Para qué sirve |
+|---|---|
+| `DEMETER_DATABASE_URL` | Dónde está la base de datos. Por defecto, `sqlite:///data/demeter.db` |
+| `DEMETER_INGEST_KEY` | Clave que mandan los sensores y el simulador en `X-API-Key` |
+| `DEMETER_JWT_SECRET` | Secreto que firma los tokens de sesión |
+| `DEMETER_PUBLIC_URL` | Dirección pública de la web (va en el enlace del correo de verificación) |
+| `DEMETER_REGISTRATION` | `1` registro abierto, `0` solo un administrador crea cuentas |
+| `DEMETER_REQUIRE_VERIFIED_EMAIL` | `1` exige verificar el correo para entrar |
+| `DEMETER_SMTP_*` | Correo saliente, para verificar cuentas y avisar de alertas (opcional) |
+| `DEMETER_GOOGLE_CLIENT_ID` | Entrar con Google (opcional) |
+| `DEMETER_DEMO` | Modo presentación; apagado por defecto |
+
+> **Importante en un servidor:** los valores de ejemplo del `.env` son solo para local. Antes de publicar la app, cambia
+> `DEMETER_INGEST_KEY` y `DEMETER_JWT_SECRET` por valores largos y aleatorios, y no subas nunca tu `.env` a git.
+> Para generar un secreto: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+
+La guía para ponerla en un servidor está en [docs/despliegue.md](docs/despliegue.md).
+
+## Pruebas
+
+```bash
+pip install ruff
+ruff check .                                   # estilo y errores, lo mismo que corre el CI
+python -m pytest -q                            # toda la batería (unos 5 minutos)
+for f in tests/js/*.mjs; do node "$f"; done    # pruebas de JavaScript (necesitan Node)
+```
+
+El CI de GitHub corre `ruff` y `pytest` en Linux y en Windows en cada Pull Request ([cómo funciona](docs/ci.md)).
+
+## Estructura del proyecto
+
+```
+demeter/
+├── demeter/
+│   ├── api/          API REST y WebSocket (FastAPI)
+│   ├── db/           Repositorio, datos de ejemplo, reset_demo y finca_demo
+│   ├── models/       Tablas de la base de datos (SQLModel)
+│   ├── services/     Motor de alertas, riego, clima, avisos por correo
+│   ├── gemelo/       Motor del gemelo digital 3D
+│   ├── pages/        Páginas de la interfaz
+│   ├── components/   Componentes de la interfaz
+│   └── state/        Estado de las páginas (Reflex)
+├── alembic/          Migraciones de la base de datos
+├── simulator/        Simulador de sensores y generador de histórico
+├── movil/            App web del móvil que manda lecturas
+├── apk/              La misma app empaquetada para Android
+├── despliegue/       Ficheros para poner la app en un servidor
+├── docs/             Documentación
+└── tests/            Pruebas automáticas
+```
+
+## Documentación
+
+| Documento | Qué cuenta |
+|---|---|
+| [Primeros pasos](docs/primeros-pasos.md) | Montar el proyecto y ponerlo al día tras bajar cambios |
+| [Arquitectura](docs/arquitectura.md) | Cómo encajan las piezas |
+| [Contrato de la API](docs/api-contrato.md) | Rutas, entradas y salidas |
+| [Modelo de datos](docs/modelo-datos.md) | Tablas y decisiones de diseño |
+| [Catálogo de cultivos](docs/catalogo-cultivos.md) | Los 34 cultivos y sus márgenes de aviso |
+| [Alertas](docs/alertas-contrato.md) | Cómo se abren y se cierran |
+| [Simulador y escenarios](docs/simulador-escenarios.md) | Provocar crisis en directo |
+| [Demo](docs/demo/README.md) | Guion, plan B y finca de demostración |
+| [App del móvil](movil/README.md) y [APK](apk/README.md) | Mandar lecturas desde el móvil |
+| [Despliegue](docs/despliegue.md) | Ponerla en un servidor |
+
+## Equipo y licencia
+
+Equipo **Agrotech 2026**, con el reparto de trabajo de [`.github/CODEOWNERS`](.github/CODEOWNERS):
+
+- [@AlejandroSD2006](https://github.com/AlejandroSD2006): API y arquitectura
+- [@DavidMC-35](https://github.com/DavidMC-35): base de datos, simulador y README
+- [@N13T4C0](https://github.com/N13T4C0): interfaz y presentación
+- [@mlunlop](https://github.com/mlunlop): alertas, dashboard y calidad
+- [@MarioHernandezDev](https://github.com/MarioHernandezDev): repositorio, CI, Docker e insights
+
+Software libre bajo la licencia **GNU GPL v3**. Ver [LICENSE](LICENSE).
+
+> Los datos de la demo (lecturas, fincas y cultivos) son inventados o de ejemplo, y los márgenes del catálogo de cultivos son
+> orientativos. No sustituyen el consejo de un técnico agrícola.

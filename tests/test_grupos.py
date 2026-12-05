@@ -5,13 +5,15 @@ CALCULA a partir de tres cosas (el rol en la plataforma, el propietario y el gru
 sitio. Si estas pruebas pasan, ``parcel_role`` y ``visible_parcels`` son una fuente de verdad fiable para la API.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, select
 
 from demeter.db import conexion, repositorio as repo
-from demeter.models import Group, GroupMember, Parcel, User
+from demeter.models import Group, GroupInvitation, GroupMember, Parcel, User
 
 
 @pytest.fixture
@@ -421,6 +423,122 @@ def test_no_se_borra_a_quien_creo_un_grupo_aunque_ya_no_sea_su_admin(db):
 
 
 # ---------------------------------------------------------------------------------------
+# Invitaciones: código de un solo uso para entrar en un grupo
+# ---------------------------------------------------------------------------------------
+
+
+def test_crear_una_invitacion_da_un_codigo_largo_el_rol_y_una_semana_de_vida(db):
+    g = grupo_con("ana")
+    inv = repo.create_invitation(g, uid("ana"), "tecnico", email="  BETO@x.es ")
+    assert len(inv.code) >= 20 and inv.role == "tecnico"
+    assert inv.email == "beto@x.es"  # se guarda en minúsculas y sin espacios
+    assert inv.expires_at - inv.created_at == timedelta(days=repo.INVITATION_DAYS)
+    assert repo.create_invitation(g, uid("ana"), "lector").code != inv.code  # códigos distintos
+
+
+def test_crear_una_invitacion_valida_el_rol_y_el_grupo(db):
+    g = grupo_con("ana")
+    with pytest.raises(ValueError):
+        repo.create_invitation(g, uid("ana"), "jefe")
+    with pytest.raises(repo.NotFoundError):
+        repo.create_invitation(9999, uid("ana"), "lector")
+
+
+def test_group_invitations_solo_lista_las_vigentes_y_las_mas_nuevas_primero(db):
+    g = grupo_con("ana", beto="lector")
+    vieja = repo.create_invitation(g, uid("ana"), "lector")
+    gastada = repo.create_invitation(g, uid("ana"), "lector")
+    anulada = repo.create_invitation(g, uid("ana"), "lector")
+    caducada = repo.create_invitation(g, uid("ana"), "lector", days=-1)
+    nueva = repo.create_invitation(g, uid("ana"), "tecnico")
+    repo.accept_invitation(gastada.code, uid("cris"))
+    assert repo.revoke_invitation(g, anulada.id) is True
+    ids = [i.id for i in repo.group_invitations(g)]
+    assert ids == [nueva.id, vieja.id]
+    assert caducada.id not in ids and gastada.id not in ids and anulada.id not in ids
+
+
+def test_anular_una_invitacion_solo_funciona_una_vez_y_solo_en_su_grupo(db):
+    g = grupo_con("ana")
+    otro = repo.create_group("Otro", uid("beto")).id
+    inv = repo.create_invitation(g, uid("ana"), "lector")
+    assert repo.revoke_invitation(otro, inv.id) is False  # es de otro grupo: no se toca
+    assert [i.id for i in repo.group_invitations(g)] == [inv.id]
+    assert repo.revoke_invitation(g, inv.id) is True
+    assert repo.revoke_invitation(g, inv.id) is False  # ya no estaba vigente
+    assert repo.revoke_invitation(g, 9999) is False
+
+
+def test_aceptar_mete_a_la_persona_en_el_grupo_con_el_rol_de_la_invitacion(db):
+    g = grupo_con("ana")
+    inv = repo.create_invitation(g, uid("ana"), "tecnico")
+    grupo, rol = repo.accept_invitation(inv.code, uid("cris"))
+    assert (grupo.id, grupo.name, rol) == (g, "Coop", "tecnico")
+    assert repo.group_role(uid("cris"), g) == "tecnico"
+    assert repo.group_invitations(g) == []  # se ha gastado
+
+
+def test_el_codigo_vale_una_sola_vez(db):
+    g = grupo_con("ana")
+    inv = repo.create_invitation(g, uid("ana"), "lector")
+    repo.accept_invitation(inv.code, uid("beto"))
+    with pytest.raises(repo.NotFoundError):
+        repo.accept_invitation(inv.code, uid("cris"))
+    assert repo.group_role(uid("cris"), g) is None
+
+
+def test_el_codigo_sigue_gastado_aunque_se_borre_la_cuenta_de_quien_lo_acepto(db):
+    # Regresión: accepted_by es ON DELETE SET NULL; si «gastada» se mirara ahí, borrar a quien entró reactivaría el código.
+    g = grupo_con("ana")
+    inv = repo.create_invitation(g, uid("ana"), "lector")
+    repo.accept_invitation(inv.code, uid("beto"))
+    repo.delete_user(uid("beto"))
+    with Session(db) as s:
+        fila = s.exec(select(GroupInvitation)).one()
+        assert fila.accepted_by is None and fila.accepted_at is not None  # la FK sí se puso a NULL
+    assert repo.group_invitations(g) == []
+    with pytest.raises(repo.NotFoundError):
+        repo.accept_invitation(inv.code, uid("cris"))
+
+
+def test_una_invitacion_atada_a_un_correo_solo_la_acepta_esa_cuenta_y_no_se_gasta_si_falla(db):
+    g = grupo_con("ana")
+    inv = repo.create_invitation(g, uid("ana"), "lector", email="BETO@x.es")
+    with pytest.raises(repo.NotFoundError):
+        repo.accept_invitation(inv.code, uid("cris"))
+    assert [i.id for i in repo.group_invitations(g)] == [inv.id]  # sigue vigente
+    repo.accept_invitation(inv.code, uid("beto"))  # el correo se compara sin mayúsculas
+    assert repo.group_role(uid("beto"), g) == "lector"
+
+
+def test_aceptar_una_invitacion_a_un_grupo_donde_ya_estas_da_error_y_no_la_gasta(db):
+    g = grupo_con("ana", beto="lector")
+    inv = repo.create_invitation(g, uid("ana"), "tecnico")
+    with pytest.raises(repo.AlreadyExistsError):
+        repo.accept_invitation(inv.code, uid("beto"))
+    assert repo.group_role(uid("beto"), g) == "lector"  # el rol no cambia
+    assert [i.id for i in repo.group_invitations(g)] == [inv.id]
+
+
+@pytest.mark.parametrize("caso", ["caducada", "anulada", "inexistente", "cuenta de baja"])
+def test_un_codigo_no_valido_siempre_da_el_mismo_error(db, caso):
+    g = grupo_con("ana")
+    if caso == "caducada":
+        codigo, quien = repo.create_invitation(g, uid("ana"), "lector", days=-1).code, "cris"
+    elif caso == "anulada":
+        inv = repo.create_invitation(g, uid("ana"), "lector")
+        repo.revoke_invitation(g, inv.id)
+        codigo, quien = inv.code, "cris"
+    elif caso == "inexistente":
+        codigo, quien = "no-existe", "cris"
+    else:
+        codigo, quien = repo.create_invitation(g, uid("ana"), "lector").code, "baja"
+    with pytest.raises(repo.NotFoundError, match="Invitación no válida"):
+        repo.accept_invitation(codigo, uid(quien))
+    assert repo.group_role(uid(quien), g) is None
+
+
+# ---------------------------------------------------------------------------------------
 # Lo que impone la base de datos por sí sola
 # ---------------------------------------------------------------------------------------
 
@@ -464,3 +582,45 @@ def test_la_base_de_datos_rechaza_una_finca_en_un_grupo_que_no_existe(db):
     with Session(db) as s, pytest.raises(IntegrityError):
         s.add(Parcel(owner_id=uid("ana"), group_id=9999, name="F", location="M", crop="c", latitude=0, longitude=0))
         s.commit()
+
+
+def _invitacion_directa(session, grupo, creador, codigo="abc", rol="lector", **extra):
+    ahora = datetime.now(timezone.utc)
+    fila = GroupInvitation(group_id=grupo, code=codigo, role=rol, created_by=creador, created_at=ahora,
+                           expires_at=ahora + timedelta(days=1), **extra)
+    session.add(fila)
+    session.commit()
+    return fila
+
+
+def test_la_base_de_datos_rechaza_dos_invitaciones_con_el_mismo_codigo(db):
+    g = grupo_con("ana")
+    with Session(db) as s:
+        _invitacion_directa(s, g, uid("ana"), "mismo")
+        with pytest.raises(IntegrityError):
+            _invitacion_directa(s, g, uid("ana"), "mismo")
+
+
+def test_la_base_de_datos_rechaza_una_invitacion_con_un_rol_que_no_existe(db):
+    g = grupo_con("ana")
+    with Session(db) as s, pytest.raises(IntegrityError):
+        _invitacion_directa(s, g, uid("ana"), rol="jefe")
+
+
+def test_la_base_de_datos_rechaza_una_invitacion_a_un_grupo_o_de_un_usuario_que_no_existen(db):
+    g = grupo_con("ana")
+    with Session(db) as s, pytest.raises(IntegrityError):
+        _invitacion_directa(s, 9999, uid("ana"))
+    with Session(db) as s, pytest.raises(IntegrityError):
+        _invitacion_directa(s, g, 9999)
+
+
+def test_no_se_borra_un_grupo_con_invitaciones_y_borrar_a_quien_invito_borra_sus_invitaciones(db):
+    g = grupo_con("ana")
+    repo.create_invitation(g, uid("beto"), "lector")  # creada por un usuario que no es miembro (la API lo impide)
+    with Session(db) as s:
+        with pytest.raises(IntegrityError):
+            s.exec(Group.__table__.delete().where(Group.id == g))  # RESTRICT: el grupo tiene invitaciones
+            s.commit()
+    repo.delete_user(uid("beto"))  # created_by es CASCADE: sus invitaciones se van con él
+    assert repo.group_invitations(g) == []

@@ -67,9 +67,9 @@ def test_las_publicas_no_tienen_pestanas(paginas):
         assert '"tabs"' not in paginas[nombre], nombre
 
 
-def test_la_barra_solo_tiene_campana_y_engranaje_y_el_logo_lleva_a_parcelas():
-    """Panel y Parcelas ya no están en la barra: se entra por /parcelas y al panel eligiendo una parcela."""
-    assert [(s.ruta, s.icono) for s in SECCIONES] == [("/alertas", "bell"), ("/ajustes", "settings")]
+def test_la_barra_solo_tiene_iconos_y_el_logo_lleva_a_parcelas():
+    """Panel y Parcelas ya no están en la barra (se entra por /parcelas y al panel eligiendo una parcela); Grupos, Alertas y Ajustes son iconos."""
+    assert [(s.ruta, s.icono) for s in SECCIONES] == [("/grupos", "users"), ("/alertas", "bell"), ("/ajustes", "settings")]
     html = str(layout(rx.el.p("x"), activa="/alertas"))
     assert 'href:"/dashboard"' not in html and "bar__marca--negro" in html and "bar__marca--blanco" in html
 
@@ -249,7 +249,7 @@ def test_las_secciones_cambian_con_view_transition_y_la_pastilla_se_desliza():
     from demeter.components.layout import layout
 
     html = str(layout(rx.el.p("x"), activa="/parcelas"))
-    assert html.count("viewTransition:true") >= 4  # 2 secciones en la barra + 2 en las pestañas
+    assert html.count("viewTransition:true") >= 6  # 3 secciones en la barra + 3 en las pestañas
     css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "carga.css").read_text(encoding="utf-8")
     assert "view-transition-name: dm-activa" in css and "html.dm-vt::view-transition-new(root)" in css
     assert "prefers-reduced-motion" in css
@@ -279,3 +279,14 @@ def test_volver_al_mapa_en_cada_vista_salvo_el_mapa(paginas):
     assert "cm-volver" in paginas["dashboard"]  # en el panel, botón flotante sobre el gemelo
     assert "dm-volver" not in paginas["parcelas"]
     assert "dm-volver" not in str(layout(rx.el.p("x")))  # la barra no lo lleva
+
+
+def test_la_barra_de_la_portada_tiene_menu_movil_con_los_mismos_enlaces():
+    """En móvil .bar__nav se oculta; el <details> .bar__menu repite los 5 enlaces y el botón dice «Ver el panel»."""
+    from demeter.components.layout import ANCLAS_PORTADA
+
+    html = str(layout(barra="portada"))
+    assert "bar__menu" in html and "removeAttribute('open')" in html
+    for href, _ in ANCLAS_PORTADA:
+        assert html.count(href) >= 2  # una en la barra y otra en el menú
+    assert "bar__cta-extra" in html

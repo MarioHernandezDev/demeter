@@ -14,7 +14,7 @@ from demeter.state import parcelas_vista as v
 RAIZ = Path(__file__).resolve().parent.parent
 
 
-def _f(i, nombre, est="ok", fuera=0, sin=0, activa=True, cultivo="aguacate", riego_tipo="", riego_txt=""):
+def _f(i, nombre, est="ok", fuera=0, sin=0, activa=True, cultivo="aguacate", riego_tipo="", riego_txt="", puede_editar=True):
     """Una tarjeta mínima, con los campos que usan la guía y el filtrado."""
     return {
         "id": i, "nombre": nombre, "municipio": "Motril", "cultivo": cultivo, "activa": activa,
@@ -23,7 +23,7 @@ def _f(i, nombre, est="ok", fuera=0, sin=0, activa=True, cultivo="aguacate", rie
         "accion_titulo": {"alerta": "Regar Bancal 3", "sin_senal": "Humedad del suelo sin señal"}.get(est, "Todo en margen."),
         "accion_texto": {"alerta": "El suelo está al 18 % (mínimo 25 %).",
                          "sin_senal": "El sensor del Bancal 1 no envía datos desde hace 2 h. Revísalo."}.get(est, "No hace falta hacer nada ahora."),
-        "riego_tipo": riego_tipo, "riego_txt": riego_txt,
+        "riego_tipo": riego_tipo, "riego_txt": riego_txt, "puede_editar": puede_editar,
     }
 
 
@@ -186,14 +186,15 @@ def test_hecho_solo_si_hay_tareas_pendientes_y_permiso_y_el_cierre_cuenta_lo_res
     fincas = [_con_aviso(FINCAS[1], "humedad_suelo", "LOW", tareas=[_tarea(10, 11)]),
               _con_aviso(FINCAS[0], "humedad_suelo", "offline", tareas=[_tarea(12, hecha=True)])]
     assert v.pendientes(fincas[0]) == [10, 11] and v.pendientes(fincas[1]) == []
-    assert v.paso_guia(fincas, [2, 1], 0, [], True)["puede_hecho"]
-    assert not v.paso_guia(fincas, [2, 1], 0, [], False)["puede_hecho"]  # el lector no tacha
-    assert not v.paso_guia(fincas, [2, 1], 1, [], True)["puede_hecho"]  # nada que tachar
-    p = v.paso_guia(fincas, [2, 1], 0, [2], True)
+    assert v.paso_guia(fincas, [2, 1], 0, [])["puede_hecho"]
+    solo_lectura = [{**fincas[0], "puede_editar": False}, fincas[1]]
+    assert not v.paso_guia(solo_lectura, [2, 1], 0, [])["puede_hecho"]  # sin permiso en ESA finca no tacha
+    assert not v.paso_guia(fincas, [2, 1], 1, [])["puede_hecho"]  # nada que tachar
+    p = v.paso_guia(fincas, [2, 1], 0, [2])
     assert p["hecha"] and not p["puede_hecho"]
-    cierre = v.paso_guia(fincas, [2, 1], 2, [2], True)
+    cierre = v.paso_guia(fincas, [2, 1], 2, [2])
     assert "Has resuelto 1 de 2" in cierre["texto"] and [x["hecha"] for x in cierre["puntos"]] == [True, False, False]
-    todo = v.paso_guia(fincas, [2, 1], 2, [2, 1], True)
+    todo = v.paso_guia(fincas, [2, 1], 2, [2, 1])
     assert todo["nombre"] == "¡Todo hecho!" and "los 2 avisos" in todo["texto"]
 
 
@@ -201,7 +202,6 @@ def test_hecho_siguiente_tacha_las_tareas_de_la_finca_y_pasa(s, monkeypatch):
     E = estado.ParcelasState
     s.fincas = [_con_aviso(f, "humedad_suelo", "LOW", tareas=[_tarea(20 + f["id"])]) if f["id"] in (1, 2) else f
                 for f in s.fincas]
-    s.puede_marcar = True
     pedidas = []
 
     async def marcar(self, ids, hecha):

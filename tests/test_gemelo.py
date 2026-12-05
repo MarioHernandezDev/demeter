@@ -271,8 +271,9 @@ def test_api_detectar(api_motor):
 def test_api_detectar_permisos(api_motor):
     b = {"boundary": g.rectangulo(30, 30)}
     assert client.post("/api/gemelo/detectar", json=b).status_code == 401
-    assert client.post("/api/gemelo/detectar", json=b, headers=auth("lector")).status_code == 403
-    assert client.post("/api/gemelo/ajustar", json={**b, "muros": []}, headers=auth("lector")).status_code == 403
+    # solo calculan (no guardan nada): vale cualquier cuenta con sesión, también un lector
+    assert client.post("/api/gemelo/detectar", json=b, headers=auth("lector")).status_code != 403
+    assert client.post("/api/gemelo/ajustar", json={**b, "muros": []}, headers=auth("lector")).status_code != 403
 
 
 def test_api_detectar_errores(api_motor, monkeypatch):

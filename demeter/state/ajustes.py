@@ -36,7 +36,8 @@ RUTA = "/ajustes"
 class AjustesState(rx.State):
     """Estado de la pantalla de márgenes."""
 
-    puede_editar: bool = False  # admin o técnico (``puede_editar_umbrales``); el lector solo mira
+    puede_editar: bool = False  # permiso en la finca elegida (``puede_editar`` de /api/parcels); si no, solo mira
+    _editables: list[str] = []  # ids de las fincas donde el usuario puede cambiar márgenes
     cargando: bool = True  # primera carga: esqueletos
     cargando_finca: bool = False  # al cambiar de finca
     error: str = ""
@@ -117,7 +118,6 @@ class AjustesState(rx.State):
         auth = await self.get_state(AuthState)
         if not auth.is_authenticated:  # require_login ya redirige; aquí solo no se pide nada
             return
-        self.puede_editar = vista.puede_editar_umbrales(auth.role)
         self.error = ""
         self.cargando = not self.parcelas
         yield
@@ -135,11 +135,13 @@ class AjustesState(rx.State):
             for p in lista
             if p.get("is_active", True)
         ]
+        self._editables = [str(p["id"]) for p in lista if p.get("puede_editar")]
         pedida = self.router.url.query_parameters.get("parcela", "")
         ids = [p["id"] for p in self.parcelas]
         actual = str(self.parcela_id)
         elegida = pedida if pedida in ids else actual if actual in ids else (ids[0] if ids else "")
         self.parcela_id = int(elegida) if elegida else 0
+        self._poner_permiso()
         if not elegida:
             self.sensores, self.semana = [], {}
             self.cargando = False
@@ -164,12 +166,16 @@ class AjustesState(rx.State):
             return
         auth = await self.get_state(AuthState)
         self.parcela_id = int(valor)
+        self._poner_permiso()
         self.cargando_finca = True
         yield
         sesion = await self._cargar_finca(auth, int(valor))
         self.cargando_finca = False
         if sesion is not None:
             yield sesion
+
+    def _poner_permiso(self) -> None:
+        self.puede_editar = str(self.parcela_id) in self._editables
 
     async def _cargar_finca(self, auth: AuthState, pid: int):
         """Sensores, última lectura y semana de una finca. Devuelve el evento de «sesión caducada» si hace falta."""
@@ -298,7 +304,7 @@ class AjustesState(rx.State):
         base = next((s for s in self.sensores if s["id"] == sensor_id), None)
         if base is None or self.estados.get(sensor_id, {}).get("fase") == "guardando":
             return
-        if not vista.puede_editar_umbrales(auth.role):
+        if not self.puede_editar:
             self._poner_fase(sensor_id, "error", vista.mensaje_error(403))
             return
         borrador = self.borradores.get(sensor_id, {})
