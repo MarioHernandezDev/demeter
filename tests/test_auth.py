@@ -10,6 +10,7 @@ from demeter.api import security
 from demeter.api import schemas as s
 from demeter.api.app import api
 from demeter.api.geo import rectangle
+from demeter.db import repositorio as repo
 from demeter.api.auth import DemoUserStore, StoredUser, get_user_store
 
 client = TestClient(api)
@@ -138,6 +139,7 @@ def test_cambio_de_rol_vale_con_el_token_anterior(store):
     body = {"threshold_low": 5, "threshold_high": 40}
     assert client.patch("/api/sensors/t001", json=body, headers=bearer(token)).status_code == 403
     store.get_by_username("lector").user.role = "tecnico"
+    repo.set_member_role(repo.parcel_group(1).id, store.get_by_username("lector").user.id, "tecnico")
     assert client.patch("/api/sensors/t001", json=body, headers=bearer(token)).status_code == 200
 
 

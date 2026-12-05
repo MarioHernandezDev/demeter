@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from demeter.api.app import api
 from demeter.api.geo import offset, rectangle
+from tests.conftest import al_grupo_demo
 
 pytestmark = pytest.mark.usefixtures("api_db")
 client = TestClient(api)
@@ -21,6 +22,7 @@ def parcela():
     r = client.post("/api/parcels", headers=auth(),
                     json={"name": "Elementos", "location": "Motril", "crop": "aguacate", "boundary": rectangle(LAT, LON, 100, 80).model_dump()})
     assert r.status_code == 201, r.text
+    al_grupo_demo(r.json()["id"])  # que la vean también el técnico y el lector
     return r.json()["id"]
 
 

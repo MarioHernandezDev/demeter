@@ -642,11 +642,13 @@ def list_alerts(
     limit: int = 20,
     offset: int = 0,
     opened_since: datetime | None = None,
+    parcel_ids: list[int] | None = None,
 ) -> tuple[list[s.Alert], int]:
     """Alertas, las más recientes primero, por páginas. Devuelve ``(página, total)``.
 
     Filtros (todos opcionales y combinables):
     - ``parcel_id``: solo las de los sensores de esa parcela.
+    - ``parcel_ids``: solo las de los sensores de esas parcelas (lista vacía = ninguna).
     - ``unread_only``: solo las no leídas (``acknowledged=False``).
     - ``alert_type``: ``"LOW"``, ``"HIGH"`` u ``"OFFLINE"``.
     - ``sensor_id``: solo las de ese sensor.
@@ -670,6 +672,8 @@ def list_alerts(
         conditions.append(
             Alert.sensor_id.in_(select(Sensor.id).where(Sensor.parcel_id == parcel_id))
         )
+    if parcel_ids is not None:
+        conditions.append(Alert.sensor_id.in_(select(Sensor.id).where(Sensor.parcel_id.in_(parcel_ids))))
     if unread_only:
         conditions.append(Alert.acknowledged.is_(False))
     if alert_type is not None:
@@ -1277,6 +1281,21 @@ def elements_of(parcel_id: int, types: tuple[str, ...]) -> list[s.TerrainElement
             .order_by(TerrainElement.id)
         ).all()
         return [_element(row) for row in filas]
+
+
+def alert_parcel(alert_id: int) -> int | None:
+    """La parcela de la alerta (la de su sensor), o ``None`` si no existe."""
+    with conexion.open_session() as session:
+        return session.exec(
+            select(Sensor.parcel_id).join(Alert, Alert.sensor_id == Sensor.id).where(Alert.id == alert_id)
+        ).first()
+
+
+def element_parcel(element_id: int) -> int | None:
+    """La parcela del elemento del terreno, o ``None`` si no existe."""
+    with conexion.open_session() as session:
+        row = session.get(TerrainElement, element_id)
+        return row.parcel_id if row else None
 
 
 def delete_element(element_id: int) -> bool:

@@ -3,7 +3,7 @@
 import bcrypt
 import pytest
 from sqlalchemy import insert, update
-from sqlmodel import Session, SQLModel
+from sqlmodel import Session, SQLModel, select
 
 from demeter.api import sample_data as d
 from demeter.api import schemas as s
@@ -111,3 +111,21 @@ def cuentas_limpias(monkeypatch):
         monkeypatch.delenv(nombre, raising=False)
     yield
     limite.clear()
+
+
+def al_grupo_demo(parcel_id=None, username=None, rol="tecnico"):
+    """Para pruebas que dependen de los grupos: mete una finca en el grupo Demo del seed y/o a una cuenta en él.
+
+    Las fincas que crea la API son personales (solo las ve su dueño) y las cuentas nuevas no están en ningún
+    grupo: con esto la finca la ven los tres usuarios del seed, o la cuenta entra en Demo con ese rol.
+    """
+    from demeter.models import Group, Parcel
+
+    with Session(conexion.get_engine()) as session:
+        grupo = session.exec(select(Group).where(Group.name == seed.GRUPO_DEMO)).one()
+        if parcel_id is not None:
+            session.exec(update(Parcel).where(Parcel.id == parcel_id).values(group_id=grupo.id))
+        session.commit()
+        grupo_id = grupo.id
+    if username is not None:
+        repo.add_member(grupo_id, repo.get_user_by_username(username).id, rol)

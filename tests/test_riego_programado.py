@@ -10,6 +10,7 @@ from demeter.api import routes
 from demeter.api.app import api
 from demeter.api.geo import rectangle
 from demeter.db import repositorio as repo
+from tests.conftest import al_grupo_demo
 from demeter.services import riegos
 
 client = TestClient(api)
@@ -291,6 +292,7 @@ def test_quien_programo_un_riego_no_se_puede_eliminar_pero_si_dar_de_baja(almace
         pytest.skip("solo con la tabla: el almacén de memoria no impide borrar usuarios")
     body = {"username": "regante", "email": "regante@correo.es", "password": "una-clave-larga", "role": "tecnico"}
     assert client.post("/api/users", json=body, headers=auth()).status_code == 201
+    al_grupo_demo(username="regante")
     tok = client.post("/api/auth/login", json={"username": "regante", "password": "una-clave-larga"}).json()["access_token"]
     plan = client.post("/api/parcels/3/irrigations", json={"start_at": en(60), "minutes": 30},
                        headers={"Authorization": f"Bearer {tok}"})

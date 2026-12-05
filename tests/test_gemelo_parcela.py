@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from demeter.api.app import api
 from demeter.gemelo import regiones, servicio
 from tests import gemelo_sintetico as g
+from tests.conftest import al_grupo_demo
 from tests.test_gemelo import motor  # noqa: F401  (fixture: IGN sintético y carpetas temporales)
 
 client = TestClient(api)
@@ -93,6 +94,7 @@ def parcela(api_db, motor):  # noqa: F811
     r = client.post("/api/parcels", headers=auth(),
                     json={"name": "Gemelo", "location": "Motril", "crop": "aguacate", "boundary": g.rectangulo(90, 70)})
     assert r.status_code == 201, r.text
+    al_grupo_demo(r.json()["id"])  # que la vean también el técnico y el lector
     return r.json()["id"]
 
 
