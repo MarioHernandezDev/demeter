@@ -35,14 +35,14 @@ ADMIN = {
     ("PATCH", "/api/parcels/{parcel_id}"), ("DELETE", "/api/users/{user_id}"),
     ("POST", "/api/users/{user_id}/password-reset"),
 }
+# Rutas que escriben en una finca: ya no depende del rol de la cuenta sino del rol EN ESA FINCA. El lector del
+# grupo Demo recibe 403 (la ve pero no la edita) o 404 (el recurso no existe o no es suyo), nunca un 2xx.
 EDITOR = {
-    ("POST", "/api/parcels"), ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
-    ("POST", "/api/gemelo/detectar"), ("POST", "/api/gemelo/ajustar"), ("POST", "/api/gemelo/arboles"),
+    ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
     ("PUT", "/api/parcels/{parcel_id}/terreno"),
     ("POST", "/api/parcels/{parcel_id}/sensors"),
     ("PATCH", "/api/parcels/{parcel_id}/water-source"),
     ("PUT", "/api/parcels/{parcel_id}/zonas"),
-    ("POST", "/api/gemelo/sensores-recomendados"),
     ("POST", "/api/parcels/{parcel_id}/tanks"),
     ("PATCH", "/api/tanks/{tank_id}"),
     ("DELETE", "/api/tanks/{tank_id}"),
@@ -55,8 +55,11 @@ EDITOR = {
     ("POST", "/api/parcels/{parcel_id}/plantings"), ("POST", "/api/plantings/{planting_id}/end"),
 }
 # Rutas POST que puede usar cualquier usuario con sesión, también el lector: las que solo calculan (no
-# guardan nada) y las de «mi cuenta» (cada uno gestiona solo la suya).
+# guardan nada), las de «mi cuenta» (cada uno gestiona solo la suya) y crear una finca (personal: cada cuenta es
+# admin de las suyas; en un grupo se comprueba su rol en él).
 CALCULATE = {
+    ("POST", "/api/parcels"), ("POST", "/api/gemelo/detectar"), ("POST", "/api/gemelo/ajustar"),
+    ("POST", "/api/gemelo/arboles"), ("POST", "/api/gemelo/sensores-recomendados"),
     ("POST", "/api/parcels/{parcel_id}/irrigation/simulate"), ("POST", "/api/auth/google/link"),
     ("DELETE", "/api/auth/google/link"), ("PATCH", "/api/users/me"), ("POST", "/api/users/me/password"),
     ("DELETE", "/api/users/me"),
@@ -116,9 +119,14 @@ def test_sin_token_401(method, path):
     assert call(method, path).status_code == 401
 
 
-@pytest.mark.parametrize("method,path", sorted(ADMIN | EDITOR))
-def test_un_lector_no_puede_escribir(method, path):
+@pytest.mark.parametrize("method,path", sorted(ADMIN))
+def test_un_lector_no_puede_hacer_lo_del_admin(method, path):
     assert call(method, path, auth("lector")).status_code == 403
+
+
+@pytest.mark.parametrize("method,path", sorted(EDITOR))
+def test_un_lector_no_puede_escribir_en_las_fincas(method, path):
+    assert call(method, path, auth("lector")).status_code in (403, 404, 422)  # 422: el cuerpo vacío de la prueba falla antes de mirar la finca; lo que no puede dar es 2xx
 
 
 @pytest.mark.parametrize("method,path", sorted(CALCULATE))

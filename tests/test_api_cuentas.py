@@ -262,7 +262,7 @@ def test_una_cuenta_nueva_solo_lee_y_un_admin_la_sube_de_rol_al_instante():
     h = {"Authorization": f"Bearer {token}"}
     assert client.get("/api/parcels", headers=h).json() == []  # nace sin fincas ni grupos
     cambio = {"threshold_high": 40}
-    assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code == 403
+    assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code == 404  # no es de ningún grupo suyo
     al_grupo_demo(username="marta", rol="lector")
     assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code == 403  # lector: solo lee
     assert client.get("/api/users", headers=h).status_code == 403

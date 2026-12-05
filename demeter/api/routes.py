@@ -108,7 +108,7 @@ REGISTER_ATTEMPTS = (5, 3600.0)  # cuentas nuevas por IP, en 1 h
 RESEND_ATTEMPTS = (3, 3600.0)  # reenvíos del correo por IP y correo, en 1 h
 GOOGLE_ATTEMPTS = (30, 60.0)  # entradas con Google por IP, en 1 min
 VERIFY_TOKEN_MINUTES = 48 * 60
-DEFAULT_ROLE = "lector"  # toda cuenta nueva (registro o Google) empieza sin poder editar nada
+DEFAULT_ROLE = "lector"  # etiqueta de toda cuenta nueva (registro o Google). Ya no limita nada: editar depende del rol en cada finca (todo el mundo es admin de las suyas)
 
 
 @router.get("/auth/config", response_model=s.AuthConfig, tags=["auth"])
@@ -741,9 +741,9 @@ def set_boundary(parcel_id: int, body: s.BoundaryUpdate, user: s.User = EDITOR):
 @router.get("/parcels/{parcel_id}/sensors", response_model=list[s.Sensor], tags=["sensores"])
 def list_sensors(parcel_id: int, user: s.User = ANY):
     """Sensores de la parcela. Los dados de baja solo los ven admin y técnico."""
-    _visible_parcel(parcel_id, user)
+    parcel, _ = _visible_parcel(parcel_id, user)
     sensors = repo.parcel_sensors(parcel_id)
-    return sensors if user.role != "lector" else [x for x in sensors if x.is_active]
+    return sensors if parcel.puede_editar else [x for x in sensors if x.is_active]
 
 
 @router.post("/parcels/{parcel_id}/sensors", response_model=s.Sensor, status_code=201, tags=["sensores"])
@@ -812,9 +812,11 @@ def update_sensor(sensor_id: str, body: s.SensorUpdate, user: s.User = EDITOR):
 def _readable_sensor(sensor_id: str, user: s.User) -> s.Sensor:
     """El sensor, si el usuario puede verlo (un lector no ve los dados de baja ni los de parcelas de baja)."""
     sensor = repo.get_sensor(sensor_id)
-    if sensor is None or (user.role == "lector" and not sensor.is_active):
+    if sensor is None:
         raise HTTPException(404, "Sensor no encontrado")
-    _visible_parcel(sensor.parcel_id, user)
+    parcel, _ = _visible_parcel(sensor.parcel_id, user)
+    if not sensor.is_active and not parcel.puede_editar:
+        raise HTTPException(404, "Sensor no encontrado")
     return sensor
 
 
@@ -923,9 +925,9 @@ def export_parcel(
 ):
     """Las lecturas de todos los sensores de la parcela en un solo CSV, ordenadas por sensor y fecha.
     Un lector no recibe los sensores dados de baja (igual que en la lista de sensores)."""
-    _visible_parcel(parcel_id, user)
+    parcel, _ = _visible_parcel(parcel_id, user)
     start, end = _export_window(from_, to)
-    sensors = [x for x in repo.parcel_sensors(parcel_id) if x.is_active or user.role != "lector"]
+    sensors = [x for x in repo.parcel_sensors(parcel_id) if x.is_active or parcel.puede_editar]
     rows = [row for x in sorted(sensors, key=lambda x: x.id) for row in export_service.sensor_rows(x, start, end)]
     return _csv_response(export_service.to_csv(rows, fmt),
                          export_service.filename(f"parcela{parcel_id}", start, end))
@@ -1085,7 +1087,7 @@ def build_dashboard(parcel_id: int, user: s.User) -> s.DashboardSummary:
     parcel, _ = _visible_parcel(parcel_id, user)
     now = datetime.now(timezone.utc)
     sensors = repo.parcel_sensors(parcel_id)
-    if user.role == "lector":
+    if not parcel.puede_editar:
         sensors = [x for x in sensors if x.is_active]
     last = repo.last_readings(parcel_id)
     with conexion.open_session() as session:
@@ -1650,7 +1652,7 @@ def terrain(parcel_id: int, user: s.User = ANY):
     """Todo lo del editor 3D en una llamada. Un lector no ve los sensores dados de baja."""
     parcel, _ = _visible_parcel(parcel_id, user)
     found = repo.get_terrain(parcel_id)
-    sensors = found.sensors if user.role != "lector" else [x for x in found.sensors if x.is_active]
+    sensors = found.sensors if parcel.puede_editar else [x for x in found.sensors if x.is_active]
     return found.model_copy(update={"parcel": parcel, "sensors": sensors})
 
 

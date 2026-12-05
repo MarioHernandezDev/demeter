@@ -114,6 +114,6 @@ def test_api_arboles(api_db, ortofoto_con_arboles):
     r = client.post("/api/gemelo/arboles", json=b, headers=auth())
     assert r.status_code == 200, r.text
     assert len(r.json()["arboles"]) > 20
-    assert client.post("/api/gemelo/arboles", json=b, headers=auth("lector")).status_code == 403
+    assert client.post("/api/gemelo/arboles", json=b, headers=auth("lector")).status_code == 200  # solo calcula: vale con sesión
     assert client.post("/api/gemelo/arboles", json={"boundary": g.rectangulo(600, 40)}, headers=auth()).status_code == 422
     assert client.post("/api/gemelo/arboles", json={**b, "separacion_m": 0.5}, headers=auth()).status_code == 422

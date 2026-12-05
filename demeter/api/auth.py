@@ -154,5 +154,8 @@ def require(*roles: str):
 
 
 ANY = Depends(current_user)
-EDITOR = Depends(require("admin", "tecnico"))
+# Editar ya no depende del rol de la cuenta sino del rol en CADA finca (``mi_rol`` / ``puede_editar``): cada ruta
+# que escribe lo comprueba con ``_editable_parcel`` o ``_exige_edicion`` (403 al lector del grupo, 404 si no la ve).
+# Todo el mundo empieza como técnico de sus propias fincas; ``EDITOR`` queda como nombre de «usuario con sesión».
+EDITOR = ANY
 ADMIN = Depends(require("admin"))

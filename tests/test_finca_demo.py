@@ -36,9 +36,13 @@ def crear(usuario="admin", clave=CLAVE, **kw):
     return fd.crear_finca(ApiDePrueba(), fd.cargar_datos(), usuario, "demo1234", clave, **kw)
 
 
-def admin():
-    r = client.post("/api/auth/login", json={"username": "admin", "password": "demo1234"})
+def auth_de(usuario):
+    r = client.post("/api/auth/login", json={"username": usuario, "password": "demo1234"})
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def admin():
+    return auth_de("admin")
 
 
 # ---------------------------------------------------------------- los datos
@@ -139,10 +143,12 @@ def test_con_la_clave_de_ingesta_mala_deja_la_finca_de_baja_y_se_puede_repetir()
     assert r.lecturas == 5 * 1440
 
 
-def test_un_lector_no_puede_crearla():
-    with pytest.raises(fd.ErrorFinca, match="403"):
-        crear(usuario="lector")
-    assert "Finca Los Cerros" not in [p["name"] for p in client.get("/api/parcels", headers=admin()).json()]
+def test_si_la_crea_un_lector_es_suya_y_los_demas_no_la_ven():
+    # sin grupo, la finca es personal de quien la crea (mientras finca_demo no pida un group_id)
+    crear(usuario="lector")
+    visibles = lambda u: [p["name"] for p in client.get("/api/parcels", headers=auth_de(u)).json()]
+    assert "Finca Los Cerros" in visibles("lector")
+    assert "Finca Los Cerros" not in visibles("tecnico")
 
 
 def test_con_una_contrasena_mala_lo_dice():

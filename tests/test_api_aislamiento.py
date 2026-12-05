@@ -120,3 +120,42 @@ def test_un_lector_del_grupo_no_crea_fincas_en_el_y_un_ajeno_no_sabe_que_existe(
 def test_sin_group_id_la_finca_sigue_siendo_personal(mundo):
     r = _crear(_auth("beto"))
     assert r.status_code == 201 and r.json()["grupo_id"] is None
+
+
+# ---------------------------------------------------------------- editar depende de la finca, no de la cuenta
+
+
+def _cuenta_lector(nombre):
+    return repo.create_user(nombre, f"{nombre}@example.com", "lector", password_hash=_HASH, email_verified=True)
+
+
+def test_una_cuenta_de_rol_lector_es_admin_de_sus_propias_fincas():
+    _cuenta_lector("recien")  # así nacen las cuentas nuevas
+    h = _auth("recien")
+    r = _crear(h, name="Mi huerto")
+    assert r.status_code == 201 and r.json()["mi_rol"] == "admin" and r.json()["puede_editar"] is True
+    pid = r.json()["id"]
+    s = client.post(f"/api/parcels/{pid}/sensors", headers=h, json={"type": "humedad_suelo", "latitude": 36.7, "longitude": -3.5})
+    assert s.status_code == 201
+    assert client.post(f"/api/parcels/{pid}/tanks", headers=h, json={"capacity_l": 1000}).status_code == 201
+    assert client.post(f"/api/parcels/{pid}/tasks", headers=h, json={"title": "Regar", "due_date": "2026-12-10"}).status_code in (201, 422)
+    assert client.patch(f"/api/sensors/{s.json()['id']}", headers=h, json={"threshold_high": 90}).status_code == 200
+
+
+def test_un_lector_del_grupo_no_escribe_aunque_su_cuenta_sea_tecnica(mundo):
+    # Ana es técnica de plataforma, pero lectora del grupo Cooperativa
+    h = _auth("ana")
+    assert client.post(f"/api/parcels/{mundo['comun']}/tanks", headers=h, json={"capacity_l": 500}).status_code == 403
+    assert client.post(f"/api/parcels/{mundo['comun']}/sensors", headers=h,
+                       json={"type": "humedad_suelo", "latitude": 36.7, "longitude": -3.6}).status_code == 403
+    assert client.post(f"/api/parcels/{mundo['propia']}/tanks", headers=h, json={"capacity_l": 500}).status_code == 201
+
+
+def test_los_sensores_de_baja_solo_los_ve_quien_puede_editar(mundo):
+    h_beto, h_ana = _auth("beto"), _auth("ana")  # Beto admin del grupo, Ana lectora
+    s = client.post(f"/api/parcels/{mundo['comun']}/sensors", headers=h_beto,
+                    json={"type": "humedad_suelo", "latitude": 36.7, "longitude": -3.6}).json()["id"]
+    assert client.patch(f"/api/sensors/{s}", headers=h_beto, json={"is_active": False}).status_code == 200
+    assert s in [x["id"] for x in client.get(f"/api/parcels/{mundo['comun']}/sensors", headers=h_beto).json()]
+    assert s not in [x["id"] for x in client.get(f"/api/parcels/{mundo['comun']}/sensors", headers=h_ana).json()]
+    assert client.get(f"/api/sensors/{s}/data", headers=h_ana).status_code == 404

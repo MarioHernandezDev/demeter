@@ -159,7 +159,12 @@ def test_los_espacios_de_los_textos_se_recortan():
 # ---------------------------------------------------------------- permisos
 
 
-def test_un_lector_no_crea_parcelas_y_hace_falta_sesion():
-    assert crear("lector").status_code == 403
+def test_hace_falta_sesion_y_un_lector_solo_crea_fincas_personales():
+    # cualquier cuenta con sesión crea fincas suyas (personales y de las que es admin); en un grupo hace falta ser
+    # admin o técnico en él (ver test_api_aislamiento)
     assert client.post("/api/parcels", json=cuerpo()).status_code == 401
+    r = crear("lector", name="De la lectora")
+    assert r.status_code == 201 and r.json()["mi_rol"] == "admin" and r.json()["grupo_id"] is None
+    gid = client.get("/api/groups", headers=auth("lector")).json()[0]["id"]
+    assert client.post("/api/parcels", json={**cuerpo(name="En Demo"), "group_id": gid}, headers=auth("lector")).status_code == 403
     assert crear("admin").status_code == 201 and crear("tecnico", name="Otra").status_code == 201
