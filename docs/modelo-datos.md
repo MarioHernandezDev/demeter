@@ -1,11 +1,11 @@
 # Modelo de datos — Demeter
 
 > **Versión:** 1.5
-> **Estado:** definitivo. Diseño cerrado con Alex (API), Nieto (interfaz), Mario L. (alertas) y Mario H. (datos). Cualquier cambio posterior se hace con una versión nueva y aviso al equipo. La 1.1 cambia solo `users` (acceso con Google y registro con verificación de correo, acordado con Alex). La 1.2 añade solo la tabla `irrigations` (riego programado, acordada con Alex). La 1.3 añade solo la columna `users.requested_role` (solicitud de rol al registrarse, acordada con Alex el 01/12/2026). La 1.4 añade el catálogo de cultivos (`crops`, `crop_ranges`, `plantings`) y la columna `sensors.custom_thresholds` (umbrales por cultivo, acordado con Alex el 03/12/2026). La 1.5 añade los grupos de personas que comparten fincas (`groups`, `group_members` y `parcels.group_id`, acordado con Alex el 04/12/2026) y documenta `tasks` y `parcels.water_source`, que ya existían en el código
+> **Estado:** definitivo. Diseño cerrado con Alex (API), Nieto (interfaz), Mario L. (alertas) y Mario H. (datos). Cualquier cambio posterior se hace con una versión nueva y aviso al equipo. La 1.1 cambia solo `users` (acceso con Google y registro con verificación de correo, acordado con Alex). La 1.2 añade solo la tabla `irrigations` (riego programado, acordada con Alex). La 1.3 añade solo la columna `users.requested_role` (solicitud de rol al registrarse, acordada con Alex el 01/12/2026). La 1.4 añade el catálogo de cultivos (`crops`, `crop_ranges`, `plantings`) y la columna `sensors.custom_thresholds` (umbrales por cultivo, acordado con Alex el 03/12/2026). La 1.5 añade los grupos de personas que comparten fincas (`groups`, `group_members` y `parcels.group_id`, acordado con Alex el 04/12/2026) y documenta `tasks` y `parcels.water_source`, que ya existían en el código. La 1.6 añade solo la tabla `group_invitations` (invitaciones a un grupo, acordada con Alex el 05/12/2026)
 > **Tarjetas:** #11 [B1] y la idea "Modelo de datos del terreno 3D"
 > **Rama:** `feature/db-users-v1-1` · **Autor:** David · **Fecha:** 23/11/2026
 
-Este documento describe las dieciséis tablas de la aplicación, cómo se relacionan y
+Este documento describe las diecisiete tablas de la aplicación, cómo se relacionan y
 por qué se han diseñado así. Las tablas son el contrato que comparte todo el
 equipo: cualquier cambio de nombre o de columna debe avisarse antes de hacerse.
 
@@ -13,6 +13,13 @@ Está alineado con el contrato de la API (`docs/api-contrato.md` y
 `demeter/api/schemas.py`) y con el contrato de alertas
 (`docs/alertas-contrato.md`). Donde la base de datos y la API usan nombres
 distintos, se indica en la sección 6.
+
+**Cambios respecto a la versión 1.5**
+
+- Una tabla nueva, `group_invitations` (sección 3.7): el código de un solo uso con el que un
+  administrador de un grupo invita a otra persona. Migración `e3b7d9a15c28`.
+- Nada más cambia: ni `users`, ni `groups`, ni `group_members`.
+- Decisiones 44 a 46.
 
 **Cambios respecto a la versión 1.4**
 
@@ -117,6 +124,7 @@ distintos, se indica en la sección 6.
 | `plantings` | Qué hay plantado, dónde y desde cuándo | Cultivos | Media |
 | `groups` | Grupos de personas que comparten fincas | Grupos | Alta (varias personas, cada una con lo suyo) |
 | `group_members` | Quién está en cada grupo y con qué rol | Grupos | Alta (varias personas, cada una con lo suyo) |
+| `group_invitations` | Invitaciones a un grupo (código de un solo uso) | Grupos | Alta (cómo entra alguien en un grupo) |
 | `tasks` | Tareas que una persona apunta en el panel de una finca | Panel | Media |
 
 ## 2. Diagrama entidad-relación
@@ -141,6 +149,8 @@ erDiagram
     zones |o--o{ plantings : "tiene plantado"
     users ||--o{ groups : "crea"
     groups ||--o{ group_members : "tiene"
+    groups ||--o{ group_invitations : "se abre con"
+    users ||--o{ group_invitations : "las crea"
     users ||--o{ group_members : "es miembro de"
     groups |o--o{ parcels : "agrupa"
     parcels ||--o{ tasks : "tiene apuntadas"
@@ -299,6 +309,20 @@ erDiagram
         int user_id PK, FK
         string role
         datetime created_at
+    }
+
+    group_invitations {
+        int id PK
+        int group_id FK
+        string code UK
+        string role
+        string email
+        int created_by FK
+        datetime created_at
+        datetime expires_at
+        int accepted_by FK
+        datetime accepted_at
+        datetime revoked_at
     }
 
     tasks {
@@ -510,6 +534,35 @@ las cuentas `admin`, `tecnico` y `lector` y con las fincas de esas tres cuentas;
 registradas empiezan con su espacio personal vacío, y sus fincas, si las tienen, siguen siendo suyas.
 Si ninguna de las tres cuentas es administradora no se crea el grupo.
 
+### 3.7 `group_invitations`
+
+Cómo entra alguien en un grupo: un administrador del grupo crea una **invitación**, reparte su código
+(enlace, mensaje o correo) y quien la acepta entra con el rol de la invitación.
+
+| Columna | Tipo | Oblig. | Qué guarda |
+|---|---|---|---|
+| `id` | entero | Sí | Identificador único (clave primaria) |
+| `group_id` | entero | Sí | El grupo (clave foránea a `groups`, `RESTRICT`). Con índice |
+| `code` | texto | Sí | Código de un solo uso, aleatorio (`secrets.token_urlsafe(16)`, 128 bits). **Único**, con índice |
+| `role` | texto | Sí | Rol con el que entrará: `admin`, `tecnico` o `lector` (`ck_group_invitations_rol`) |
+| `email` | texto | No | Si lo lleva (en minúsculas), solo la cuenta con ese correo puede aceptarla |
+| `created_by` | entero | Sí | Quién invitó (clave foránea a `users`, `CASCADE`: al borrar a esa persona se van sus invitaciones) |
+| `created_at` | fecha y hora | Sí | Cuándo se creó (UTC) |
+| `expires_at` | fecha y hora | Sí | Caduca a los 7 días (UTC) |
+| `accepted_by` | entero | No | Quién la aceptó (clave foránea a `users`, `SET NULL`) |
+| `accepted_at` | fecha y hora | No | Cuándo se aceptó |
+| `revoked_at` | fecha y hora | No | Cuándo la anuló un administrador |
+
+**Vigente** quiere decir: sin aceptar, sin anular y sin caducar. Solo las vigentes se listan y se pueden
+aceptar. Las aceptadas, anuladas y caducadas se quedan en la tabla (no se borran) como registro.
+
+**Reglas que cumple el repositorio** (la base de datos no las comprueba):
+
+- Aceptar es una sola transacción: el código se gasta y la persona entra en el grupo a la vez.
+- Quien ya está en el grupo no la gasta (`AlreadyExistsError`).
+- Un código que no existe, caducó, se anuló, se usó o es de otro correo falla igual (`NotFoundError`): no
+  se le dice a nadie por qué. La API además pide el correo verificado de quien acepta.
+
 ## 4. Tablas del terreno 3D
 
 ### 4.1 `zones`
@@ -687,6 +740,7 @@ martes). Las tareas que salen de las alertas **no se guardan**: se calculan al v
 | `users.role` | `admin`, `tecnico`, `lector` |
 | `users.requested_role` | `tecnico` (o vacío) |
 | `group_members.role` | `admin`, `tecnico`, `lector` |
+| `group_invitations.role` | `admin`, `tecnico`, `lector` |
 | `parcels.water_source` | `deposito`, `red` |
 | `sensors.type` (unidad) | `temperatura` (ºC), `humedad_suelo` (%), `luminosidad` (klx), `humedad_ambiente` (%), `nivel_deposito` (%) |
 | `alerts.type` | `LOW`, `HIGH`, `OFFLINE` |
@@ -878,3 +932,16 @@ y en la API.
 43. **404 y no 403.** Si la finca existe pero no es tuya, la API contesta como si no
     existiera, para que nadie pueda averiguar qué fincas hay. Por eso `parcel_role` da
     `None` en los dos casos.
+44. **Editar depende del rol en la finca, no del de la cuenta.** Cada ruta de la API que escribe en una
+    finca mira `parcel_role`: el dueño de una finca personal es `admin` de ella aunque su cuenta sea
+    `lector`, y en un grupo vale su rol en él. Por eso `users.role` deja de limitar nada salvo para el
+    administrador de la plataforma, y la solicitud de rol (decisión 32) queda sin función práctica (se
+    retirará más adelante, no en esta versión). Acordado con Alex (05/12/2026).
+45. **Se entra en un grupo por invitación, no buscando personas.** Un administrador de grupo no puede
+    listar las cuentas de la plataforma (vería todos los correos): crea un código que reparte, y quien lo
+    recibe lo acepta. Un código de un solo uso, que caduca, que se puede anular y, si se quiere, atado a un
+    correo. Se guarda el código tal cual (no un resumen): el administrador necesita volver a verlo para
+    repartirlo, y es imposible de adivinar. Acordado con Alex (05/12/2026).
+46. **`created_by` de una invitación se borra con la persona; `accepted_by` queda vacío.** A diferencia de
+    `groups.created_by` (`RESTRICT`), una invitación no es algo que haya que conservar para explicar el
+    pasado: así dar de baja o borrar a una cuenta no queda bloqueado por las invitaciones que repartió.
