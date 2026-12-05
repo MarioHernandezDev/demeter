@@ -63,3 +63,30 @@ class GroupMember(SQLModel, table=True):
 
     role: str
     created_at: datetime = Field(default_factory=ahora_utc)
+
+
+class GroupInvitation(SQLModel, table=True):
+    """Invitación a un grupo: un código de un solo uso que un admin del grupo reparte (enlace, mensaje o correo).
+
+    Quien la acepta entra en el grupo con el ``role`` de la invitación. Si lleva ``email``, solo la puede aceptar
+    la cuenta con ese correo (verificado). Caduca (``expires_at``), se acepta una sola vez (``accepted_by``) y un
+    admin puede anularla (``revoked_at``).
+    """
+
+    __tablename__ = "group_invitations"
+
+    __table_args__ = (
+        sa.CheckConstraint("role IN ('admin', 'tecnico', 'lector')", name="ck_group_invitations_rol"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    group_id: int = Field(foreign_key="groups.id", index=True, ondelete="RESTRICT")
+    code: str = Field(sa_column_kwargs={"unique": True}, index=True)
+    role: str
+    email: str | None = None  # en minúsculas; sin él vale para cualquier cuenta con el correo verificado
+    created_by: int = Field(foreign_key="users.id", ondelete="CASCADE")
+    created_at: datetime = Field(default_factory=ahora_utc)
+    expires_at: datetime
+    accepted_by: int | None = Field(default=None, foreign_key="users.id", ondelete="SET NULL")
+    accepted_at: datetime | None = None
+    revoked_at: datetime | None = None

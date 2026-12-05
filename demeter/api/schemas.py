@@ -265,6 +265,29 @@ class GroupMemberUpdate(BaseModel):
     role: Literal["admin", "tecnico", "lector"]
 
 
+class InvitationCreate(BaseModel):
+    """Cuerpo de ``POST /api/groups/{id}/invitations``."""
+
+    role: Literal["admin", "tecnico", "lector"] = "tecnico"
+    email: Optional[str] = Field(default=None, max_length=254, description="Si se da, solo esa cuenta puede aceptarla")
+
+
+class Invitation(BaseModel):
+    """Una invitación vigente: el ``code`` (de un solo uso) y el enlace para aceptarla."""
+
+    id: int
+    code: str
+    url: str
+    role: Literal["admin", "tecnico", "lector"]
+    email: Optional[str] = None
+    created_at: datetime
+    expires_at: datetime
+
+
+class InvitationAccept(BaseModel):
+    code: str = Field(min_length=1, max_length=100)
+
+
 class ParcelCreate(BaseModel):
     """Cuerpo de ``POST /api/parcels`` (pantalla «Añadir parcela»: se dibuja el borde y listo).
 

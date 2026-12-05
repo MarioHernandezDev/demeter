@@ -34,6 +34,7 @@ ADMIN = {
     ("GET", "/api/users"), ("POST", "/api/users"), ("PATCH", "/api/users/{user_id}"),
     ("PATCH", "/api/parcels/{parcel_id}"), ("DELETE", "/api/users/{user_id}"),
     ("POST", "/api/users/{user_id}/password-reset"),
+    ("GET", "/api/groups/{group_id}/invitations"),  # en realidad: admin DEL GRUPO; aquí basta con que lector y técnico del seed reciban 403
 }
 # Rutas que escriben en una finca: ya no depende del rol de la cuenta sino del rol EN ESA FINCA. El lector del
 # grupo Demo recibe 403 (la ve pero no la edita) o 404 (el recurso no existe o no es suyo), nunca un 2xx.
@@ -62,6 +63,8 @@ CALCULATE = {
     ("POST", "/api/gemelo/arboles"), ("POST", "/api/gemelo/sensores-recomendados"),
     ("POST", "/api/groups"), ("PATCH", "/api/groups/{group_id}/members/{member_id}"),
     ("DELETE", "/api/groups/{group_id}/members/{member_id}"),  # el permiso se mira dentro: rol en el grupo
+    ("POST", "/api/groups/{group_id}/invitations"), ("DELETE", "/api/groups/{group_id}/invitations/{invitation_id}"),
+    ("POST", "/api/invitations/accept"),
     ("POST", "/api/parcels/{parcel_id}/irrigation/simulate"), ("POST", "/api/auth/google/link"),
     ("DELETE", "/api/auth/google/link"), ("PATCH", "/api/users/me"), ("POST", "/api/users/me/password"),
     ("DELETE", "/api/users/me"),
@@ -80,7 +83,7 @@ def all_routes():
 def concrete(path):
     """Rellena los parámetros de la ruta con valores que existen en el seed."""
     for name, value in {"parcel_id": "1", "sensor_id": "t001", "user_id": "1", "alert_id": "1",
-                        "element_id": "1", "zone_id": "1", "irrigation_id": "1", "planting_id": "1", "crop_id": "1", "group_id": "1", "member_id": "1"}.items():
+                        "element_id": "1", "zone_id": "1", "irrigation_id": "1", "planting_id": "1", "crop_id": "1", "group_id": "1", "member_id": "1", "invitation_id": "1"}.items():
         path = path.replace("{" + name + "}", value)
     if path.endswith("/alerts/ack-all"):
         path += "?parcel_id=1"

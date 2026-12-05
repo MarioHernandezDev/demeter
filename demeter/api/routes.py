@@ -764,6 +764,67 @@ def remove_group_member(group_id: int, member_id: int, user: s.User = ANY):
         raise HTTPException(404, "Esa persona no está en el grupo")
 
 
+def _admin_del_grupo(user: s.User, group_id: int) -> None:
+    if _grupo_para(user, group_id) != "admin":
+        raise HTTPException(403, "Solo un administrador del grupo gestiona las invitaciones")
+
+
+def _invitacion_out(inv: repo.Invitation) -> s.Invitation:
+    base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
+    return s.Invitation(id=inv.id, code=inv.code, url=f"{base}/unirse?codigo={inv.code}", role=inv.role,
+                        email=inv.email, created_at=inv.created_at, expires_at=inv.expires_at)
+
+
+@router.post("/groups/{group_id}/invitations", response_model=s.Invitation, status_code=201, tags=["grupos"])
+def create_invitation(group_id: int, body: s.InvitationCreate, user: s.User = ANY):
+    """Invita a alguien al grupo. **Solo un admin del grupo.** Devuelve un código de un solo uso (caduca a los
+    7 días) y el enlace para aceptarlo: se reparte como se quiera. Con ``email`` solo esa cuenta puede aceptarla
+    y, si hay SMTP, se le envía el enlace por correo."""
+    _admin_del_grupo(user, group_id)
+    if body.email is not None and "@" not in body.email:
+        raise HTTPException(422, "El correo no parece válido")
+    inv = repo.create_invitation(group_id, user.id, body.role, body.email)
+    out = _invitacion_out(inv)
+    if inv.email:
+        grupo = repo.get_group(group_id)
+        correo.send(inv.email, f"{user.username} te invita al grupo «{grupo.name}» en Demeter",
+                    f"{user.username} te ha invitado al grupo «{grupo.name}» como {inv.role}.\n\n"
+                    f"Entra con este enlace (con tu cuenta de este correo, ya verificado): {out.url}\n"
+                    f"Caduca el {inv.expires_at:%d/%m/%Y}.")
+    return out
+
+
+@router.get("/groups/{group_id}/invitations", response_model=list[s.Invitation], tags=["grupos"])
+def list_invitations(group_id: int, user: s.User = ANY):
+    """Las invitaciones vigentes del grupo (sin usar, sin anular y sin caducar). Solo un admin del grupo."""
+    _admin_del_grupo(user, group_id)
+    return [_invitacion_out(i) for i in repo.group_invitations(group_id)]
+
+
+@router.delete("/groups/{group_id}/invitations/{invitation_id}", status_code=204, tags=["grupos"])
+def revoke_invitation(group_id: int, invitation_id: int, user: s.User = ANY):
+    """Anula una invitación vigente. Solo un admin del grupo."""
+    _admin_del_grupo(user, group_id)
+    if not repo.revoke_invitation(group_id, invitation_id):
+        raise HTTPException(404, "Invitación no encontrada")
+
+
+@router.post("/invitations/accept", response_model=s.GroupDetail, tags=["grupos"])
+def accept_invitation(body: s.InvitationAccept, user: s.User = ANY):
+    """Acepta una invitación con su código: entras en el grupo con el rol de la invitación. Hace falta el correo
+    verificado (403). 404 si el código no vale (no existe, caducó, se anuló, ya se usó o es de otro correo);
+    409 si ya estás en el grupo."""
+    if not user.email_verified:
+        raise HTTPException(403, "Verifica tu correo antes de aceptar una invitación")
+    try:
+        grupo, rol = repo.accept_invitation(body.code.strip(), user.id)
+    except repo.NotFoundError:
+        raise HTTPException(404, "Invitación no válida o caducada")
+    except repo.AlreadyExistsError as e:
+        raise HTTPException(409, str(e))
+    return _detalle_grupo(grupo.id, rol)
+
+
 @router.get("/parcels/{parcel_id}", response_model=s.ParcelDetail, tags=["parcelas"])
 def get_parcel(parcel_id: int, user: s.User = ANY):
     return _visible_parcel(parcel_id, user)[0]
