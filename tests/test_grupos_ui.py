@@ -31,8 +31,9 @@ def estado(monkeypatch):
         return s.respuesta
 
     async def get(path, token, params=None, **kw):
-        return s.lista
+        return s.vigentes if path.endswith("/invitations") else s.lista
 
+    poner("vigentes", [])
     poner("get_state", get_state)
     monkeypatch.setattr(cliente_api, "send", send)
     monkeypatch.setattr(cliente_api, "get", get)
@@ -264,4 +265,47 @@ def test_el_ultimo_admin_no_puede_irse_ni_ser_sacado(estado, quien, fin):
 def test_quien_no_es_admin_no_saca_a_otros_ni_a_mano(estado):
     _con_miembros(estado, rol="lector")
     correr(S.sacar, estado, "2")
+    assert estado.llamadas == []
+
+
+# ---------------------------------------------------------------- invitaciones vigentes
+VIGENTE = {"id": 4, "code": "C", "url": "u", "role": "lector", "email": None, "expires_at": "2026-12-12T10:00:00"}
+
+
+def test_un_admin_ve_las_invitaciones_vigentes_al_abrir_el_grupo(estado):
+    object.__setattr__(estado, "lista", DETALLE)
+    object.__setattr__(estado, "vigentes", [VIGENTE, {**VIGENTE, "id": 5, "role": "tecnico", "email": "a@x.es"}])
+    correr(S.abrir, estado, "7")
+    assert estado.invitaciones == [{"id": "4", "rol": "Lector", "email": "", "caduca": "12/12"},
+                                   {"id": "5", "rol": "Técnico", "email": "a@x.es", "caduca": "12/12"}]
+
+
+def test_crear_una_invitacion_recarga_la_lista(estado):
+    _abierto(estado)
+    object.__setattr__(estado, "respuesta", {"code": "C", "url": "u"})
+    object.__setattr__(estado, "vigentes", [VIGENTE])
+    correr(S.invitar, estado, {"role": "lector"})
+    assert [i["id"] for i in estado.invitaciones] == ["4"]
+
+
+def test_anular_borra_y_recarga_la_lista(estado):
+    _abierto(estado)
+    estado.invitaciones = [{"id": "4", "rol": "Lector", "email": "", "caduca": "12/12"}]
+    object.__setattr__(estado, "respuesta", None)  # 204
+    correr(S.anular, estado, "4")
+    assert estado.llamadas == [("DELETE", "/api/groups/7/invitations/4", "tok", None)]
+    assert estado.invitaciones == [] and not estado.ocupado
+
+
+def test_anular_una_que_ya_no_vale_lo_dice_y_recarga(estado):
+    _abierto(estado)
+    object.__setattr__(estado, "respuesta", cliente_api.ApiError(404, "x"))
+    object.__setattr__(estado, "vigentes", [VIGENTE])
+    correr(S.anular, estado, "9")
+    assert estado.error_invitacion == "Esa invitación ya no está vigente." and len(estado.invitaciones) == 1
+
+
+def test_quien_no_es_admin_no_anula_ni_a_mano(estado):
+    _abierto(estado, rol="lector")
+    correr(S.anular, estado, "4")
     assert estado.llamadas == []

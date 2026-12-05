@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import reflex as rx
 
 from demeter.state import api
@@ -33,6 +35,7 @@ class GruposState(rx.State):
     invitacion: dict[str, str] = {}
     error_invitacion: str = ""
     copiado: bool = False
+    invitaciones: list[dict[str, str]] = []  # las vigentes (solo las ve un admin): id, rol, email y caducidad dd/mm
 
     @rx.event
     async def cargar(self):
@@ -65,6 +68,23 @@ class GruposState(rx.State):
         self.error_grupo = self.error_invitacion = ""
         self.invitacion, self.copiado = {}, False
         self._poner_detalle(g)
+        return await self._recargar_invitaciones(auth) if g.get("mi_rol") == "admin" else None
+
+    async def _recargar_invitaciones(self, auth: AuthState):
+        """Las invitaciones vigentes del grupo abierto. Devuelve el evento de «sesión caducada» si hace falta."""
+        try:
+            lista = await api.get(f"/api/groups/{self.grupo_id}/invitations", auth.token)
+        except api.ApiError as e:
+            if e.caducada:
+                return AuthState.sesion_caducada
+            self.invitaciones = []
+            self.error_invitacion = mensaje_error(e)
+            return None
+        self.invitaciones = [
+            {"id": str(i["id"]), "rol": ROL_ETIQUETA.get(i.get("role", ""), ""), "email": i.get("email") or "",
+             "caduca": datetime.fromisoformat(i["expires_at"]).strftime("%d/%m")}
+            for i in lista
+        ]
         return None
 
     def _poner_detalle(self, g: dict) -> None:
@@ -163,6 +183,32 @@ class GruposState(rx.State):
         self.ocupado = False
         self.copiado = False
         self.invitacion = {"url": nueva.get("url", ""), "code": nueva.get("code", "")}
+        sesion = await self._recargar_invitaciones(auth)
+        if sesion is not None:
+            yield sesion
+
+    @rx.event
+    async def anular(self, invitacion_id: str):
+        """«Anular» una invitación vigente (solo un admin): ``DELETE …/invitations/{id}`` → 204 y se recarga la lista."""
+        if not invitacion_id.isdigit() or self.grupo.get("es_admin") != "1":
+            return
+        auth = await self.get_state(AuthState)
+        self.error_invitacion = ""
+        self.ocupado = True
+        yield
+        try:
+            await api.send("DELETE", f"/api/groups/{self.grupo_id}/invitations/{invitacion_id}", auth.token)
+        except api.ApiError as e:
+            if e.caducada:
+                self.ocupado = False
+                yield AuthState.sesion_caducada
+                return
+            self.error_invitacion = mensaje_error(
+                e, {404: "Esa invitación ya no está vigente.", 403: "Solo un admin del grupo puede anular invitaciones."})
+        sesion = await self._recargar_invitaciones(auth)
+        self.ocupado = False
+        if sesion is not None:
+            yield sesion
 
     @rx.event
     async def cambiar_rol(self, user_id: str, rol: str):

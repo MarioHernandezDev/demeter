@@ -82,6 +82,25 @@ def _miembro(m) -> rx.Component:
     )
 
 
+def _vigente(i) -> rx.Component:
+    return rx.el.li(
+        rx.el.div(
+            rx.el.div(rx.el.span(i["rol"], class_name="us-chip")),
+            rx.el.div(
+                rx.cond(i["email"] != "", i["email"], "Cualquiera con el enlace"), " · caduca el ", i["caduca"],
+                class_name="us-correo",
+            ),
+            class_name="us-info",
+        ),
+        rx.el.div(
+            rx.el.button("Anular", type="button", on_click=S.anular(i["id"]), disabled=S.ocupado,
+                         class_name="pill pill--s us-eliminar"),
+            class_name="us-acc",
+        ),
+        class_name="us-fila",
+    )
+
+
 def _invitar() -> rx.Component:
     """Solo para un admin del grupo: crea un enlace de invitación de un solo uso."""
     return rx.cond(
@@ -122,6 +141,13 @@ def _invitar() -> rx.Component:
                     rx.el.span(rx.cond(S.copiado, "Enlace copiado", ""), class_name="sr-only", role="status",
                                aria_live="polite"),
                     class_name="us-conf",
+                ),
+            ),
+            rx.cond(
+                S.invitaciones.length() > 0,
+                rx.fragment(
+                    rx.el.p("Invitaciones vigentes", class_name="cu-help"),
+                    rx.el.ul(rx.foreach(S.invitaciones, _vigente), class_name="us-lista"),
                 ),
             ),
             class_name="cu-form",
