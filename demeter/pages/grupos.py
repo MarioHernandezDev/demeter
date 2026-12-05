@@ -155,6 +155,48 @@ def _invitar() -> rx.Component:
     )
 
 
+def _anadir_finca() -> rx.Component:
+    """Solo para admin y técnico del grupo: pasarle una de mis fincas personales (sin vuelta atrás)."""
+    return rx.cond(
+        S.grupo["puede_fincas"] == "1",
+        rx.el.div(
+            rx.el.h3("Añadir una de mis fincas"),
+            rx.cond(
+                S.candidatas.length() > 0,
+                rx.el.div(
+                    rx.el.div(
+                        rx.el.label("Finca", html_for="gr-finca"),
+                        rx.el.select(
+                            rx.foreach(S.candidatas, lambda c: rx.el.option(c["nombre"], value=c["id"])),
+                            id="gr-finca", value=S.finca_elegida, disabled=S.ocupado, on_change=S.elegir_finca,
+                            class_name="us-rol",
+                        ),
+                        class_name="cu-field",
+                    ),
+                    rx.el.p("Pasará a ser del grupo y la verán sus miembros. No se puede deshacer.", class_name="cu-help"),
+                    rx.el.button("Pasar al grupo", type="button", on_click=S.pedir("pasar"), disabled=S.ocupado,
+                                 class_name="pill pill--ink cu-btn"),
+                    rx.cond(
+                        S.confirmar == "pasar",
+                        rx.el.div(
+                            rx.el.span("¿Seguro? La finca dejará de ser solo tuya.", class_name="us-conf__t"),
+                            rx.el.button("Sí, pasar", type="button", on_click=S.pasar_finca, disabled=S.ocupado,
+                                         class_name="pill pill--s cu-btn--peligro"),
+                            rx.el.button("Cancelar", type="button", on_click=S.cancelar, class_name="pill pill--s"),
+                            class_name="us-conf", role="alertdialog",
+                        ),
+                    ),
+                    class_name="cu-form",
+                ),
+                rx.el.p("No tienes fincas personales que pasar a este grupo.", class_name="cu-help"),
+            ),
+            rx.cond(S.error_finca != "", rx.el.p(S.error_finca, class_name="cu-err", role="alert")),
+            rx.el.p(S.aviso_finca, class_name="cu-help", role="status", aria_live="polite"),
+            class_name="cu-form",
+        ),
+    )
+
+
 def _detalle() -> rx.Component:
     return rx.cond(
         S.grupo_id > 0,
@@ -167,6 +209,7 @@ def _detalle() -> rx.Component:
                     rx.el.p("Miembros", class_name="cu-help"),
                     rx.el.ul(rx.foreach(S.miembros, _miembro), class_name="us-lista"),
                     rx.cond(S.error_miembros != "", rx.el.p(S.error_miembros, class_name="cu-err", role="alert")),
+                    _anadir_finca(),
                     _invitar(),
                 ),
             ),

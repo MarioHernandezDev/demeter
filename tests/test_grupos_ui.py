@@ -31,9 +31,12 @@ def estado(monkeypatch):
         return s.respuesta
 
     async def get(path, token, params=None, **kw):
+        if path == "/api/parcels":
+            return s.parcelas
         return s.vigentes if path.endswith("/invitations") else s.lista
 
     poner("vigentes", [])
+    poner("parcelas", [])
     poner("get_state", get_state)
     monkeypatch.setattr(cliente_api, "send", send)
     monkeypatch.setattr(cliente_api, "get", get)
@@ -94,7 +97,7 @@ def test_el_detalle_enseña_los_miembros_y_el_correo_solo_si_viene(estado):
     object.__setattr__(estado, "lista", DETALLE)  # el falso devuelve lo mismo a cualquier GET
     estado.grupo_id = 7
     correr(S.abrir, estado, "7")
-    assert estado.grupo == {"nombre": "Riegos", "rol": "Admin", "es_admin": "1"}
+    assert estado.grupo == {"nombre": "Riegos", "rol": "Admin", "es_admin": "1", "puede_fincas": "1"}
     assert estado.miembros == [
         {"user_id": "1", "username": "ana", "role": "admin", "rol": "Admin", "email": "a@x.es"},
         {"user_id": "2", "username": "beto", "role": "lector", "rol": "Lector", "email": ""}]
@@ -111,7 +114,8 @@ def test_un_404_dice_que_ya_no_estas_en_el_grupo(estado, monkeypatch):
 
 def _abierto(estado, rol="admin"):
     estado.grupo_id = 7
-    estado.grupo = {"nombre": "Riegos", "rol": "Admin", "es_admin": "1" if rol == "admin" else "0"}
+    estado.grupo = {"nombre": "Riegos", "rol": "Admin", "es_admin": "1" if rol == "admin" else "0",
+                    "puede_fincas": "0" if rol == "lector" else "1"}
 
 
 def test_invitar_manda_rol_y_correo_y_enseña_enlace_y_codigo(estado):
@@ -358,3 +362,54 @@ def test_quien_no_es_admin_no_anula_ni_a_mano(estado):
     _abierto(estado, rol="lector")
     correr(S.anular, estado, "4")
     assert estado.llamadas == []
+
+
+# ---------------------------------------------------------------- pasar una finca personal al grupo
+def _finca(id, nombre, **cambios):
+    return {"id": id, "name": nombre, "grupo_id": None, "is_active": True, "puede_editar": True, "es_propietario": True, **cambios}
+
+
+def test_las_candidatas_son_las_personales_activas_editables_y_mias(estado):
+    object.__setattr__(estado, "lista", DETALLE)
+    object.__setattr__(estado, "parcelas", [
+        _finca(1, "Huerta"), _finca(2, "De grupo", grupo_id=3), _finca(3, "De baja", is_active=False),
+        _finca(4, "Solo lectura", puede_editar=False), _finca(5, "Ajena", es_propietario=False),
+        _finca(6, "Mía", es_propietario=True)])
+    correr(S.abrir, estado, "7")
+    assert estado.candidatas == [{"id": "1", "nombre": "Huerta"}, {"id": "6", "nombre": "Mía"}]
+    assert estado.finca_elegida == "1"
+
+
+def test_pasar_la_finca_manda_el_grupo_y_recarga_las_candidatas(estado):
+    _abierto(estado)
+    estado.candidatas, estado.finca_elegida = [{"id": "1", "nombre": "Huerta"}], "1"
+    object.__setattr__(estado, "respuesta", {"id": 1})
+    correr(S.pasar_finca, estado)
+    assert estado.llamadas == [("PUT", "/api/parcels/1/group", "tok", {"group_id": 7})]
+    assert estado.aviso_finca == "«Huerta» ya es del grupo." and estado.candidatas == [] and not estado.ocupado
+
+
+@pytest.mark.parametrize("error,texto", [
+    (cliente_api.ApiError(409, "Ya hay una finca con ese nombre: cámbiale el nombre"),
+     "Ya hay una finca con ese nombre: cámbiale el nombre"),
+    (cliente_api.ApiError(409), "Esa finca ya no se puede pasar a este grupo."),
+    (cliente_api.ApiError(404, "x"), "Ese grupo no existe o ya no estás en él."),
+    (cliente_api.ApiError(403, "x"),
+     "Solo el dueño de la finca puede pasarla a un grupo, y no siendo lector en él.")])
+def test_los_errores_al_pasar_una_finca_se_explican(estado, error, texto):
+    _abierto(estado)
+    estado.candidatas, estado.finca_elegida = [{"id": "1", "nombre": "Huerta"}], "1"
+    object.__setattr__(estado, "respuesta", error)
+    correr(S.pasar_finca, estado)
+    assert estado.error_finca == texto and estado.aviso_finca == "" and not estado.ocupado
+
+
+def test_un_lector_no_ve_el_apartado_ni_pasa_fincas_a_mano(estado):
+    _abierto(estado, rol="lector")
+    estado.candidatas, estado.finca_elegida = [{"id": "1", "nombre": "Huerta"}], "1"
+    correr(S.pasar_finca, estado)
+    assert estado.llamadas == []
+    object.__setattr__(estado, "lista", {**DETALLE, "mi_rol": "lector", "puede_crear_fincas": False})
+    object.__setattr__(estado, "parcelas", [_finca(1, "Huerta")])
+    correr(S.abrir, estado, "7")
+    assert estado.grupo["puede_fincas"] == "0" and estado.candidatas == []
