@@ -82,3 +82,26 @@ def test_la_pagina_tiene_lo_esencial():
     html = str(pagina.grupos()).encode("ascii", "backslashreplace").decode("unicode_escape")
     for texto in ("Mis grupos", "Crear grupo", "Aún no estás en ningún grupo"):
         assert texto in html
+
+
+DETALLE = {"id": 7, "name": "Riegos", "mi_rol": "admin", "puede_crear_fincas": True,
+           "members": [{"user_id": 1, "username": "ana", "role": "admin", "email": "a@x.es"},
+                       {"user_id": 2, "username": "beto", "role": "lector"}]}
+
+
+def test_el_detalle_enseña_los_miembros_y_el_correo_solo_si_viene(estado):
+    object.__setattr__(estado, "lista", DETALLE)  # el falso devuelve lo mismo a cualquier GET
+    estado.grupo_id = 7
+    correr(S.abrir, estado, "7")
+    assert estado.grupo == {"nombre": "Riegos", "rol": "Admin"}
+    assert estado.miembros == [{"username": "ana", "rol": "Admin", "email": "a@x.es"},
+                               {"username": "beto", "rol": "Lector", "email": ""}]
+
+
+def test_un_404_dice_que_ya_no_estas_en_el_grupo(estado, monkeypatch):
+    async def get(path, token, params=None, **kw):
+        raise cliente_api.ApiError(404, "no")
+
+    monkeypatch.setattr(cliente_api, "get", get)
+    correr(S.abrir, estado, "9")
+    assert estado.error_grupo == "Ese grupo no existe o ya no estás en él." and estado.miembros == []

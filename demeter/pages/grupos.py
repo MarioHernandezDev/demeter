@@ -16,8 +16,43 @@ def _fila(g) -> rx.Component:
     return rx.el.li(
         rx.el.div(rx.el.strong(g["nombre"]), class_name="us-nombre"),
         rx.el.span(g["rol"], class_name="us-chip"),
+        rx.el.div(
+            rx.el.button("Abrir", type="button", on_click=S.abrir(g["id"]), class_name="pill pill--s"),
+            class_name="us-acc",
+        ),
+        class_name="us-fila",
+    )
+
+
+def _miembro(m) -> rx.Component:
+    return rx.el.li(
+        rx.el.div(
+            rx.el.strong(m["username"]),
+            rx.cond(m["email"] != "", rx.el.div(rx.el.span(m["email"]), class_name="us-correo")),
+            class_name="us-info",
+        ),
+        rx.el.span(m["rol"], class_name="us-chip"),
         rx.el.div(class_name="us-acc"),
         class_name="us-fila",
+    )
+
+
+def _detalle() -> rx.Component:
+    return rx.cond(
+        S.grupo_id > 0,
+        rx.el.section(
+            rx.cond(
+                S.error_grupo != "",
+                rx.el.p(S.error_grupo, class_name="cu-err", role="alert"),
+                rx.fragment(
+                    rx.el.h2(S.grupo["nombre"], rx.el.span(S.grupo["rol"], class_name="us-chip")),
+                    rx.el.p("Miembros", class_name="cu-help"),
+                    rx.el.ul(rx.foreach(S.miembros, _miembro), class_name="us-lista"),
+                ),
+            ),
+            rx.el.button("Cerrar", type="button", on_click=S.cerrar, class_name="pill pill--s"),
+            class_name="cu-card",
+        ),
     )
 
 
@@ -61,6 +96,7 @@ def _contenido() -> rx.Component:
             ),
             class_name="cu-card",
         ),
+        _detalle(),
         _crear(),
     )
 
