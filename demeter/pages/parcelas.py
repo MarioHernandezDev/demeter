@@ -279,25 +279,12 @@ def _barra_mando() -> rx.Component:
         _buscador(),
         rx.el.a("Cultivos", href="/parcelas/cultivos", class_name="parc-btn parc-btn--linea"),
         # «Añadir parcela»: lleva al asistente con el mapa para dibujar el contorno (gemelo digital).
-        # Solo admin y técnico pueden dar de alta parcelas; el lector ve el botón apagado.
-        rx.cond(
-            (AuthState.role == "admin") | (AuthState.role == "tecnico"),
-            rx.el.a(
-                _ic("mas"),
-                rx.el.span("Añadir parcela", class_name="parc-btn__t"),
-                href="/parcelas/nueva",
-                aria_label="Añadir parcela",
-                class_name="parc-btn parc-btn--acento parc-btn--anadir",
-            ),
-            rx.el.button(
-                _ic("mas"),
-                rx.el.span("Añadir parcela", class_name="parc-btn__t"),
-                type="button",
-                disabled=True,
-                aria_label="Añadir parcela",
-                title="Solo un técnico o un admin puede añadir parcelas",
-                class_name="parc-btn parc-btn--acento parc-btn--anadir",
-            ),
+        rx.el.a(
+            _ic("mas"),
+            rx.el.span("Añadir parcela", class_name="parc-btn__t"),
+            href="/parcelas/nueva",
+            aria_label="Añadir parcela",
+            class_name="parc-btn parc-btn--acento parc-btn--anadir",
         ),
         class_name=rx.cond(S.busca_movil, "parc-cmd parc-surf is-buscando", "parc-cmd parc-surf"),
     )
@@ -422,6 +409,19 @@ def _riego(f) -> rx.Component:
     )
 
 
+def _etiqueta_grupo(f) -> rx.Component:
+    """Etiqueta con el nombre del grupo de la finca; nada si la finca es personal."""
+    return rx.cond(
+        f["grupo_nombre"].to(str) != "",
+        rx.el.span(
+            f["grupo_nombre"],
+            class_name="parc-chip parc-chip--grupo",
+            title=f"Grupo: {f['grupo_nombre']}",
+            aria_label=f"Grupo: {f['grupo_nombre']}",
+        ),
+    )
+
+
 def _tarjeta(f) -> rx.Component:
     icono_accion = rx.match(
         f["accion_tono"], ("alerta", _ic("gota")), ("sin_senal", _ic("sinwifi")), ("sin_datos", _ic("sinwifi")), _ic("check")
@@ -432,6 +432,7 @@ def _tarjeta(f) -> rx.Component:
             rx.el.div(
                 rx.el.h3(f["nombre"]),
                 rx.el.small(f["municipio"], " · ", f["cultivo_txt"]),
+                _etiqueta_grupo(f),
                 rx.el.div(
                     rx.foreach(
                         f["puntos"].to(list[dict]),
@@ -538,7 +539,7 @@ def _fila(f) -> rx.Component:
         rx.el.button(
             rx.el.i(class_name=f"parc-punto parc-punto--{f['estado']}", aria_hidden="true"),
             rx.el.span(
-                rx.el.span(rx.el.b(f["nombre"]), rx.el.small(f["cultivo_txt"]), class_name="parc-fila__l1"),
+                rx.el.span(rx.el.b(f["nombre"]), rx.el.small(f["cultivo_txt"]), _etiqueta_grupo(f), class_name="parc-fila__l1"),
                 rx.el.span(
                     rx.cond(f["en_aviso"].to(bool) & (f["estado"] == "sin_senal"), f["sin_senal_txt"], f["accion_titulo"]),
                     class_name=f"parc-fila__act parc-fila__act--{f['accion_tono']}",
@@ -854,7 +855,7 @@ def _tarea(t) -> rx.Component:
                 type="checkbox",
                 name="tarea",
                 checked=t["hecha"].to(bool),
-                disabled=~S.puede_marcar | (S.marcando == t["alerta_id"].to(int)),
+                disabled=~t["puede"].to(bool) | (S.marcando == t["alerta_id"].to(int)),
                 on_change=lambda v: S.marcar_grupo(t["clave"].to(str), v),
             ),
             _cb(),
@@ -869,7 +870,7 @@ def _tarea(t) -> rx.Component:
 
 
 def _tareas() -> rx.Component:
-    """Las tareas de «Hoy toca», su enlace a Alertas y la nota según el rol (cajón y hoja del móvil)."""
+    """Las tareas de «Hoy toca», su enlace a Alertas y la nota de permisos (cajón y hoja del móvil)."""
     return rx.fragment(
         rx.cond(
             S.tareas.length() > 0,
@@ -880,9 +881,9 @@ def _tareas() -> rx.Component:
             _ic("campana"),
             rx.el.span(
                 rx.cond(
-                    S.puede_marcar,
+                    S.tareas_sin_permiso,
+                    "No puedes editar alguna de estas fincas: sus tareas no se pueden tachar.",
                     "Al tachar una tarea, todas sus alertas quedan marcadas como leídas para todo el equipo.",
-                    "Solo un técnico o un admin puede tachar tareas.",
                 ),
             ),
             class_name="parc-agenda__nota",
@@ -1182,7 +1183,17 @@ def _panel_urgencia() -> rx.Component:
                 rx.cond(
                     S.visibles.length() > 0,
                     rx.cond(S.modo_lista, rx.foreach(S.visibles, _fila), rx.foreach(S.visibles, _tarjeta)),
-                    rx.el.p(rx.cond(S.hay_fincas, "No hay fincas con estos filtros.", "Aún no tienes parcelas."), class_name="parc-vacio"),
+                    rx.cond(
+                        S.hay_fincas,
+                        rx.el.p("No hay fincas con estos filtros.", class_name="parc-vacio"),
+                        rx.el.div(
+                            rx.el.img(src=ruta("/proto/img/carga/aguacate-frente.svg"), alt="", width=72, height=72),
+                            rx.el.h3("Aún no tienes fincas"),
+                            rx.el.p("Crea la primera o pide a tu equipo que te invite a su grupo."),
+                            rx.el.a("Añadir parcela", href="/parcelas/nueva", class_name="parc-btn parc-btn--acento"),
+                            class_name="parc-vacio parc-vacio--demetreo",
+                        ),
+                    ),
                 ),
             ),
             # Solo en el móvil: la agenda del día va al final de la hoja.

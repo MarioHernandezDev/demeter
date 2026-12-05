@@ -38,7 +38,6 @@ class AlertasState(rx.State):
     cargando: bool = True
     error: str = ""
     anuncio: str = ""  # lo que se le dice al lector de pantalla tras una acción
-    puede_marcar: bool = False
     ocupado: bool = False
 
     estado: str = "sin_ver"  # sin_ver | activas | resueltas | todas
@@ -52,6 +51,7 @@ class AlertasState(rx.State):
     _sensores: dict[str, dict[str, Any]] = {}
     _fincas_por_id: dict[str, dict[str, Any]] = {}
     _finca_de_sensor: dict[str, str] = {}
+    editables: list[str] = []  # ids de las fincas donde el usuario puede marcar (su puede_editar)
     _vigilando: bool = False
 
     # ------------------------------------------------------------------ lo que ve la pantalla
@@ -64,6 +64,11 @@ class AlertasState(rx.State):
                        self._fincas_por_id.get(self._finca_de_sensor.get(a.get("sensor_id", ""), "")), ahora)
             for a in self._alertas
         ]
+
+    @rx.var
+    def puede_marcar(self) -> bool:
+        """¿Puede marcar en lo que se ve? En la finca filtrada, o en alguna si se ven todas."""
+        return self.finca in self.editables if self.finca else bool(self.editables)
 
     @rx.var
     def cuentas(self) -> dict[str, int]:
@@ -104,7 +109,6 @@ class AlertasState(rx.State):
         auth = await self.get_state(AuthState)
         if not auth.is_authenticated:
             return
-        self.puede_marcar = vista.puede_marcar(auth.role)
         pedida = self.router.url.query_parameters.get("finca", "")
         if pedida.isdigit():
             self.finca, self.estado = pedida, "todas"
@@ -135,6 +139,7 @@ class AlertasState(rx.State):
             return self._fallo(alertas)
         self.fincas = [{"id": str(p["id"]), "nombre": p.get("name", "")} for p in activas]
         self._fincas_por_id = {str(p["id"]): p for p in activas}
+        self.editables = [str(p["id"]) for p in activas if p.get("puede_editar")]
         self._sensores, self._finca_de_sensor = {}, {}
         for p, lista in zip(activas, sensores):
             for x in lista if isinstance(lista, list) else []:
@@ -215,7 +220,8 @@ class AlertasState(rx.State):
     @rx.event
     async def marcar(self, alerta_id: str, vista_: bool):
         """«Marcar como vista» (o «Marcar como no vista»)."""
-        if not self.puede_marcar or self.ocupado:
+        sensor = next((a.get("sensor_id", "") for a in self._alertas if str(a["id"]) == alerta_id), "")
+        if self._finca_de_sensor.get(sensor) not in self.editables or self.ocupado:
             return
         token = (await self.get_state(AuthState)).token
         self.ocupado = True
@@ -243,7 +249,7 @@ class AlertasState(rx.State):
         token = (await self.get_state(AuthState)).token
         ids = [self.finca] if self.finca else sorted({
             self._finca_de_sensor.get(a.get("sensor_id", ""), "") for a in self._alertas if not a.get("acknowledged")
-        } - {""})
+        } & set(self.editables))  # solo las fincas donde se puede editar
         if not ids:
             return
         self.ocupado = True

@@ -55,9 +55,9 @@ def test_los_botones_de_opcion_dicen_cual_esta_pulsado(html):
     assert 'role:"group"' in html
 
 
-def test_anadir_parcela_lleva_al_asistente_y_el_lector_lo_ve_apagado(html):
+def test_anadir_parcela_lleva_al_asistente_para_cualquier_cuenta(html):
     assert "Añadir parcela" in html and "/parcelas/nueva" in html
-    assert "Solo un técnico o un admin" in html
+    assert "Solo un técnico o un admin" not in html
 
 
 def test_existen_sus_archivos():

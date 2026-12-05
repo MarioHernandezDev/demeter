@@ -112,7 +112,7 @@ class CultivosState(rx.State):
     finca_ok: bool = True
     plantaciones: list[dict[str, str]] = []
     zonas: list[dict[str, str]] = []
-    puede: bool = False  # admin o técnico
+    puede: bool = False  # el usuario puede editar ESTA finca (``puede_editar`` de la parcela, no su rol de cuenta)
     fecha: str = ""
     zona: str = ""  # "" = toda la finca
     terminando: str = ""  # id de la plantación a la que se pide la fecha de fin
@@ -158,7 +158,7 @@ class CultivosState(rx.State):
         if not auth.is_authenticated:
             return
         consulta = self.router.url.query_parameters
-        self.puede = auth.role in ("admin", "tecnico")
+        self.puede = False  # lo decide la finca al cargarla (``_recargar_finca``)
         self.error = self.aviso = ""
         self.terminando = ""
         self.fecha = date.today().isoformat()
@@ -204,10 +204,11 @@ class CultivosState(rx.State):
             finca = await api.get(f"/api/parcels/{self.finca}", token)
         except api.ApiError as e:
             if e.status in (403, 404):
-                self.finca_ok = False
+                self.finca_ok, self.puede = False, False
                 return
             raise
         self.finca_ok = True
+        self.puede = bool(finca.get("puede_editar"))
         self.finca_nombre = finca.get("name", "")
         zonas, plantadas = await api.get_many(
             token, (f"/api/parcels/{self.finca}/zonas", None), (f"/api/parcels/{self.finca}/plantings", None))
