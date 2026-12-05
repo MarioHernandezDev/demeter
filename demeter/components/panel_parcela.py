@@ -39,7 +39,6 @@ from demeter.components import prototipo
 from demeter.components.clima_panel import tarjeta_7_dias
 from demeter.components.datos_finca import datos_finca
 from demeter.components.gemelo3d import gemelo3d
-from demeter.components.layout import volver
 from demeter.state import panel_vista as cm
 from demeter.state.auth import AuthState
 from demeter.state.parcela import ParcelaState
@@ -532,7 +531,6 @@ def _lectura() -> rx.Component:
     """``.ro``: la columna de la izquierda."""
     sel = S.sel
     return rx.el.aside(
-        volver(cta=True),
         rx.el.p(
             S.nombre,
             " · ",
@@ -797,8 +795,15 @@ def _riego() -> rx.Component:
     )
 
 
+def _volver() -> rx.Component:
+    """Vuelta al mapa: botón de cristal sobre el gemelo; al pasar el ratón asoma «Mapa»."""
+    return rx.el.a(rx.icon("arrow-left", size=18, aria_hidden="true"), rx.el.span("Mapa", class_name="cm-volver__t"),
+                   href="/parcelas", view_transition=True, data_dm_vt="", aria_label="Volver al mapa",
+                   title="Volver al mapa", class_name="glass cm-volver")
+
+
 def _mando() -> rx.Component:
-    return rx.el.section(_centro(), _lectura(), rx.cond(S.gemelo_modo != "", _capas()), _riego(), _clima(), class_name="cmd cm")
+    return rx.el.section(_centro(), _volver(), _lectura(), rx.cond(S.gemelo_modo != "", _capas()), _riego(), _clima(), class_name="cmd cm")
 
 
 # ---------------------------------------------------------------- página

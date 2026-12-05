@@ -274,7 +274,8 @@ def test_la_barra_de_la_app_lleva_su_estilo_en_el_html_y_se_lee_antes_de_que_arr
 
 
 def test_volver_al_mapa_en_cada_vista_salvo_el_mapa(paginas):
-    for nombre in ("dashboard", "alertas", "ajustes"):
+    for nombre in ("alertas", "ajustes"):
         assert "dm-volver" in paginas[nombre], nombre
+    assert "cm-volver" in paginas["dashboard"]  # en el panel, botón flotante sobre el gemelo
     assert "dm-volver" not in paginas["parcelas"]
     assert "dm-volver" not in str(layout(rx.el.p("x")))  # la barra no lo lleva

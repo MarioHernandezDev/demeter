@@ -493,7 +493,7 @@ html.dark .cm .layers .cm-capas__lista button[aria-pressed="true"] { color: #121
 .cm .ro__spark, .dt-sen__spark { animation: cm-traza 900ms var(--ease-out) 520ms backwards; }
 
 /* mientras está la pantalla de carga, todo espera en su primer fotograma (como html:not(.parc-go)) */
-html:not(.dm-listo) :is(.cm .ro, .cm .layers, .cm .g3__vistas, .cm .fc, .cm .irr, .cm-tw, .cm .tw__hint, .cm .ro__chips > .chip,
+html:not(.dm-listo) :is(.cm .ro, .cm .layers, .cm .cm-volver, .cm .g3__vistas, .cm .fc, .cm .irr, .cm-tw, .cm .tw__hint, .cm .ro__chips > .chip,
   .cm .fc li, .cm .ro__read, .cm .fc__bar i, .cm .ro__spark) { animation-play-state: paused; }
 
 /* ---- detalle: cada bloque entra al aparecer en pantalla (animación ligada al scroll; sin soporte, sale tal cual) */
@@ -509,7 +509,22 @@ html:not(.dm-listo) :is(.cm .ro, .cm .layers, .cm .g3__vistas, .cm .fc, .cm .irr
 
 /* ---- movimiento reducido: sin desplazamientos ni blur; solo un fundido corto */
 @media (prefers-reduced-motion: reduce) {
-  .cm .ro, .cm .layers, .cm .g3__vistas, .cm .fc, .cm .irr, .cm .ro__chips > .chip, .cm .fc li, .cm .ro__read,
+  .cm .ro, .cm .layers, .cm .cm-volver, .cm .g3__vistas, .cm .fc, .cm .irr, .cm .ro__chips > .chip, .cm .fc li, .cm .ro__read,
   .dt > .sec, .dt-sen, .dt-hoy > *, .dt-agua > *, .dt-stat { animation: cm-fundido 160ms linear 0ms backwards; animation-timeline: auto; }
   .cm .ro__spark, .dt-sen__spark, .cm .fc__bar i, .dt-dep__bar i, .cm .liveDot::after { animation: none; }
 }
+
+/* ---- «Volver al mapa»: botón de cristal sobre el gemelo, a la derecha de la tarjeta; al pasar el ratón asoma «Mapa» */
+.cm .cm-volver { position: absolute; z-index: 6; --ent-y: -14px; animation: cm-entra 520ms var(--ease-out) 60ms backwards; left: 412px; top: 92px; height: 44px; min-width: 44px; padding: 0 13px; display: inline-flex; align-items: center;
+  border-radius: 99px; color: var(--ink); text-decoration: none; font: 500 13px "Mona Sans"; transition: background-color .2s, box-shadow .2s; }
+.cm .cm-volver svg { flex: none; transition: transform .25s cubic-bezier(.3,.7,.4,1); }
+.cm-volver__t { max-width: 0; overflow: hidden; opacity: 0; white-space: nowrap; transition: max-width .3s cubic-bezier(.3,.7,.4,1), opacity .2s, margin .3s; }
+.cm .cm-volver:hover .cm-volver__t, .cm .cm-volver:focus-visible .cm-volver__t { max-width: 60px; opacity: 1; margin-left: 8px; }
+.cm .cm-volver:hover svg, .cm .cm-volver:focus-visible svg { transform: translateX(-2px); }
+.cm .cm-volver:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+@media (min-width: 981px) {
+  .cm .layers { left: 466px; transition: translate .3s cubic-bezier(.3,.7,.4,1); }
+  .cm .cm-volver:is(:hover, :focus-visible) ~ .layers { translate: 46px 0; }  /* Capas se aparta para que quepa «Mapa» */
+}
+@media (max-width: 980px) { .cm .cm-volver { position: relative; left: auto; top: auto; order: 0; justify-self: start; } .cm-volver__t { max-width: 60px; opacity: 1; margin-left: 8px; } }
+@media (prefers-reduced-motion: reduce) { .cm .cm-volver svg, .cm-volver__t, .cm .layers { transition: none; } }
