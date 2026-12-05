@@ -141,7 +141,7 @@ html.in-cab3 .bar__nav a { border-color: rgba(255,255,255,.5); background: rgba(
 html.in-cab3 .bar__cta { background: #fff; color: #0b2a22; border-color: #fff; }
 
 
-/* ================================================================ versión WebGL (demeter/components/cabina3d.jsx) */
+/* ================================================================ versión WebGL (assets/cabina3d/cabina3d.jsx) */
 .cab3__gl, .cab3__rotulos { position: absolute; inset: 0; }
 .cab3__gl canvas { display: block; width: 100%; height: 100%; }
 .cab3:not(.cab3--gl) .cab3__gl, .cab3:not(.cab3--gl) .cab3__rotulos { display: none; }

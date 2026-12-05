@@ -211,6 +211,7 @@ if (host404) {
 /* ---------------------------------------------------------------- pie de página */
 // En Reflex la página puede cambiar sin recargar: quita el pie y el aviso de la anterior.
 document.querySelectorAll("footer.mf, .mpeek").forEach((n) => n.remove());
+// La URL de la API la pone tema.cabeza() en un <meta>; «/docs» si no está (API en el mismo puerto).
 const foot = document.createElement("footer");
 foot.className = "mf";
 // Documentación de la API: en el servidor cuelga del mismo prefijo que los scripts (/sites/demeter/proto/…);

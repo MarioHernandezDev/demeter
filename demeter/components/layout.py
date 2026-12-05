@@ -48,16 +48,14 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion("/ajustes", "Ajustes"),
 )
 
-# Enlaces de la barra de la portada. «Panel» baja a su sección de la portada; el resto
-# lleva a la app (sin sesión, require_login manda antes al login y luego vuelve) o fuera.
-# Documentación de la API: junto a la API, donde esté (en local :8000; en el servidor /sites/demeter/docs).
-API_DOCS = f"{rx.config.get_config().api_url.rstrip('/')}/docs"
+# Enlaces de la barra de la portada. «Gemelo» y «API» bajan a su sección; Panel y Cultivos llevan a la app
+# (sin sesión, require_login manda antes al login y luego vuelve) y «Código» sale a GitHub.
 REPO = "https://github.com/MarioHernandezDev/demeter"
 ANCLAS_PORTADA: tuple[tuple[str, str], ...] = (
-    ("#panel", "Panel"),
+    ("/dashboard", "Panel"),
     ("/parcelas", "Cultivos"),
-    ("/dashboard", "Gemelo"),
-    (API_DOCS, "API"),
+    ("#gemelo", "Gemelo"),
+    ("#api", "API"),
     (REPO, "Código"),
 )
 
@@ -109,9 +107,21 @@ def _barra_app(activa: str) -> list[rx.Component]:
 def _barra_portada() -> list[rx.Component]:
     return [
         _marca("#top"),
-        rx.el.nav(*[_enlace_portada(h, t) for h, t in ANCLAS_PORTADA], class_name="bar__nav", aria_label="Principal"),
+        rx.el.nav(*[_enlace_portada(h, t) for h, t in ANCLAS_PORTADA], class_name="bar__nav bar__nav--portada", aria_label="Principal"),
+        # Menú para móvil y tableta estrecha (el CSS lo muestra solo por debajo de 900 px). Sin JS de estado:
+        # un <details>; el on_click (script de cliente, sin ir al servidor) lo cierra al pulsar un enlace (los anclas no recargan la página).
+        rx.el.details(
+            rx.el.summary(rx.el.span(class_name="bar__burger", aria_hidden="true"), aria_label="Menú", class_name="bar__menu-btn"),
+            rx.el.nav(*[_enlace_portada(h, t) for h, t in ANCLAS_PORTADA], class_name="bar__menu-lista", aria_label="Menú",
+                      on_click=rx.call_script("document.querySelector('.bar__menu')?.removeAttribute('open')")),
+            class_name="bar__menu",
+        ),
         boton_tema(),
-        rx.el.button("Ver el panel en vivo", type="button", on_click=AuthState.ir_al_panel, class_name="bar__cta"),
+        # Dos textos y el CSS enseña uno: «Ver el panel» en móvil, «Ver el panel en vivo» en el resto.
+        rx.el.button(
+            "Ver el panel", rx.el.span(" en vivo", class_name="bar__cta-extra"),  # espacio duro: el botón es flex y se come el normal
+            type="button", on_click=AuthState.ir_al_panel, class_name="bar__cta",
+        ),
     ]
 
 

@@ -73,6 +73,15 @@ def test_la_barra_de_la_portada_no_tiene_anclas_rotas():
             assert f'id="{href[1:]}"' in portada, href
 
 
+def test_la_portada_tiene_las_secciones_finales_y_la_barra_no_apunta_a_localhost():
+    from demeter.components.layout import ANCLAS_PORTADA
+
+    portada = (pagina.SVG_DEMETREO.parent.parent / "pages" / "plantillas" / "inicio.html").read_text(encoding="utf-8")
+    assert "Aquí sigue la landing" not in portada
+    assert 'id="api"' in portada and 'id="preguntas"' in portada
+    assert not any("localhost:8000" in href for href, _ in ANCLAS_PORTADA)
+
+
 def test_el_aguacate_y_su_carrera_escalan_con_la_altura_de_la_ventana():
     """La carrera del aguacate salta por encima de su sitio: si la caja crece (botones nuevos) o la ventana es baja,
     subía por detrás de la barra fija y salía cortada. Todo sale de --av y deja hueco arriba para la barra."""
@@ -132,3 +141,22 @@ def test_el_usuario_de_prueba_solo_viene_escrito_en_modo_demo(monkeypatch):
     assert 'defaultValue:"tecnico"' not in str(pagina.login())
     monkeypatch.setenv("DEMETER_DEMO", "1")
     assert 'defaultValue:"tecnico"' in str(pagina.login())
+
+
+def test_la_seccion_api_de_la_portada_tiene_pestanas_y_sustituye_la_base():
+    from demeter.components import prototipo
+
+    portada = prototipo.plantilla("inicio")
+    assert portada.count('role="tab"') == 3 and 'role="tabpanel"' in portada
+    html = str(prototipo.contenido_con_centro("inicio", "<!-- @mundos: aquí va el componente Cabina3D (demeter/components/cabina3d.py) -->", pagina.rx.fragment(), ""))
+    assert "@API@" not in html and "/api/health" in html
+    assert (ASSETS / "proto" / "fin.js").is_file()
+    inicio = (pagina.SVG_DEMETREO.parent.parent / "pages" / "inicio.py").read_text(encoding="utf-8")
+    assert '"fin.js"' in inicio
+
+
+def test_las_preguntas_de_la_portada_se_abren_de_una_en_una():
+    from demeter.components import prototipo
+
+    portada = prototipo.plantilla("inicio")
+    assert portada.count('<details name="faq">') == 6 and "<details>" not in portada

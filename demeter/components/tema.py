@@ -49,6 +49,16 @@ def _hoja_global(href: str) -> rx.Component:
     return rx.el.link(rel="stylesheet", href=ruta(href))
 
 
+def url_api() -> str:
+    """Dirección base de la API; en Docker va en el mismo puerto."""
+    return rx.config.get_config().api_url.rstrip("/")
+
+
+def url_docs() -> str:
+    """Documentación de la API (OpenAPI)."""
+    return f"{url_api()}/docs"
+
+
 def cabeza() -> list[rx.Component]:
     """Para ``head_components`` de la app (en todas las páginas): tema y pantalla de carga.
 
@@ -60,6 +70,7 @@ def cabeza() -> list[rx.Component]:
         # otros dominios y OpenStreetMap bloquea (403) los mosaicos sin él. Con esto se envía solo el
         # origen (https://demeter...), que es lo que pide su política de uso.
         rx.el.meta(name="referrer", content="strict-origin-when-cross-origin"),
+        rx.el.meta(name="demeter-api", content=url_docs()),  # lo lee fin.js (sección API de la portada)
         rx.el.link(rel="stylesheet", href=ruta(HOJA)),
         rx.el.link(rel="stylesheet", href=ruta("/proto/carga.css")),
         *[_hoja_global(h) for h in HOJAS_PANTALLAS],
