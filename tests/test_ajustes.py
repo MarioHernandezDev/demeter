@@ -17,9 +17,13 @@ AHORA = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
 
 
 # ---------------------------------------------------------------------------------------- permiso
-@pytest.mark.parametrize("rol,puede", [("admin", True), ("tecnico", True), ("lector", False), ("", False)])
-def test_permiso_por_rol(rol, puede):
-    assert v.puede_editar_umbrales(rol) is puede
+def test_el_permiso_es_el_de_la_finca_elegida_y_no_el_rol_de_la_cuenta():
+    s = S(_reflex_internal_init=True)
+    object.__setattr__(s, "_editables", ["1"])  # cuenta «lector», pero técnico en la finca 1
+    for pid, puede in ((1, True), (2, False)):
+        s.parcela_id = pid
+        s._poner_permiso()
+        assert s.puede_editar is puede
 
 
 # ---------------------------------------------------------------------------------------- campos
@@ -253,12 +257,12 @@ def test_sin_cambios_no_se_llama_a_la_api(estado):
 
 
 def test_el_lector_no_puede_editar_ni_guardando_a_mano(estado):
-    object.__setattr__(estado, "falso", Falso(role="lector"))
     estado.puede_editar = False
     correr(S.poner_campo, estado, "t001", "min", "10")
     assert estado.borradores == {}  # los campos no cambian el borrador
     estado.puede_editar = True
     correr(S.poner_campo, estado, "t001", "min", "10")
+    estado.puede_editar = False  # el permiso se pierde (otra finca) con el borrador ya escrito
     correr(S.guardar, estado, "t001")
     assert estado.llamadas == [] and estado.estados["t001"]["texto"] == "No tienes permiso para cambiar márgenes."
 
@@ -297,7 +301,7 @@ def html() -> str:
 
 def test_la_pagina_tiene_los_textos_y_roles_clave(html):
     for texto in ("Márgenes de ", "los sensores", "Mínimo", "Máximo", "Guardar", "Restablecer", "Guardando…",
-                  "Solo un técnico o un admin puede cambiar los márgenes", "No hay sensores en esta parcela",
+                  "solo un técnico o un admin de ella puede cambiar los márgenes", "No hay sensores en esta parcela",
                   "Reintentar", "Mi cuenta", "desde la siguiente lectura"):
         assert texto in html, texto
     assert "status" in html  # la región viva de «Guardado»

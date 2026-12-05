@@ -6,7 +6,6 @@ siempre «margen».
 
 Qué hay aquí:
 
-- el permiso (:func:`puede_editar_umbrales`),
 - leer lo que se escribe en los campos (coma decimal, vacío = sin límite) y validarlo (:func:`validar`),
 - qué mandar a la API (:func:`cambios`) y cómo explicar sus errores (:func:`mensaje_error`),
 - cuántas lecturas de la semana habrían quedado fuera de un margen (:func:`pct_fuera`),
@@ -22,20 +21,6 @@ from datetime import datetime, timezone
 from typing import Any, NamedTuple
 
 from demeter.state.parcelas_vista import NOMBRES_TIPO, ZONA
-
-# --------------------------------------------------------------------------------------------- permiso
-ROLES_EDITORES = ("admin", "tecnico")
-
-
-def puede_editar_umbrales(role: str) -> bool:
-    """¿Este rol puede cambiar los márgenes de un sensor?
-
-    Es la regla de ``PATCH /api/sensors/{id}`` desde la PR #106: **admin y técnico**; el lector recibe 403.
-    Es el único sitio donde la interfaz lo decide (la API lo vuelve a comprobar). Si la regla cambia, se
-    cambia solo aquí.
-    """
-    return role in ROLES_EDITORES
-
 
 # --------------------------------------------------------------------------------------------- campos
 MAX_ABS = 1_000_000  # un margen mayor que esto es un error de tecleo, no un dato
