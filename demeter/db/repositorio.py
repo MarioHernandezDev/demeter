@@ -598,6 +598,41 @@ def set_boundary(parcel_id: int, boundary: s.Polygon, area_m2: float) -> s.Parce
         return _parcel_detail(row)
 
 
+def parcel_owner(parcel_id: int) -> int | None:
+    """El ``id`` del propietario de la parcela, o ``None`` si no existe."""
+    with conexion.open_session() as session:
+        row = session.get(Parcel, parcel_id)
+        return row.owner_id if row else None
+
+
+def set_parcel_group(parcel_id: int, group_id: int) -> s.ParcelDetail | None:
+    """Pasa una finca PERSONAL a un grupo (para que la vean sus miembros). ``None`` si la parcela no existe.
+
+    - Solo va en un sentido: una finca que ya es de un grupo no cambia de grupo ni vuelve a ser personal (sacarla
+      quitaría el acceso a los demás sin avisar): ``ValueError``.
+    - Grupo inexistente: ``NotFoundError``.
+    - Si la parcela está activa, su nombre no puede coincidir con el de otra activa del grupo
+      (``AlreadyExistsError``, ver ``_check_parcel_name_free``). Una parcela de baja no ocupa nombre.
+
+    Quién puede hacerlo (el dueño, siendo admin o técnico en el grupo) lo decide la API. El propietario no cambia.
+    """
+    with conexion.open_session() as session:
+        row = session.get(Parcel, parcel_id)
+        if row is None:
+            return None
+        if session.get(Group, group_id) is None:
+            raise NotFoundError(f"No existe el grupo {group_id}")
+        if row.group_id is not None:
+            raise ValueError("La parcela ya es de un grupo")
+        if row.is_active:
+            _check_parcel_name_free(session, row.owner_id, row.name, exclude_id=parcel_id, group_id=group_id)
+        row.group_id = group_id
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        return _parcel_detail(row)
+
+
 def set_parcel_active(parcel_id: int, active: bool) -> s.Parcel | None:
     """Da de baja (``False``) o reactiva (``True``) una parcela Y TODOS sus sensores.
 
