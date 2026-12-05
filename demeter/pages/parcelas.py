@@ -854,7 +854,7 @@ def _tarea(t) -> rx.Component:
                 type="checkbox",
                 name="tarea",
                 checked=t["hecha"].to(bool),
-                disabled=~S.puede_marcar | (S.marcando == t["alerta_id"].to(int)),
+                disabled=~t["puede"].to(bool) | (S.marcando == t["alerta_id"].to(int)),
                 on_change=lambda v: S.marcar_grupo(t["clave"].to(str), v),
             ),
             _cb(),
@@ -869,7 +869,7 @@ def _tarea(t) -> rx.Component:
 
 
 def _tareas() -> rx.Component:
-    """Las tareas de «Hoy toca», su enlace a Alertas y la nota según el rol (cajón y hoja del móvil)."""
+    """Las tareas de «Hoy toca», su enlace a Alertas y la nota de permisos (cajón y hoja del móvil)."""
     return rx.fragment(
         rx.cond(
             S.tareas.length() > 0,
@@ -880,9 +880,9 @@ def _tareas() -> rx.Component:
             _ic("campana"),
             rx.el.span(
                 rx.cond(
-                    S.puede_marcar,
+                    S.tareas_sin_permiso,
+                    "No puedes editar alguna de estas fincas: sus tareas no se pueden tachar.",
                     "Al tachar una tarea, todas sus alertas quedan marcadas como leídas para todo el equipo.",
-                    "Solo un técnico o un admin puede tachar tareas.",
                 ),
             ),
             class_name="parc-agenda__nota",

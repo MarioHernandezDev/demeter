@@ -602,7 +602,11 @@ def finca(
         "riego_marca": hoy_riego["estado"],
         "riego_marca_litros": hoy_riego["litros"],
         "riego_marca_txt": hoy_riego["txt"],
-        "tareas": tareas(parcela.get("name", ""), int(parcela["id"]), panel, riego),
+        # permiso del usuario en ESTA finca (lo calcula la API según su rol en el grupo de la finca)
+        "puede_editar": bool(parcela.get("puede_editar", False)),
+        "mi_rol": parcela.get("mi_rol", ""),
+        "grupo_nombre": parcela.get("grupo_nombre") or "",
+        "tareas": tareas(parcela.get("name", ""), int(parcela["id"]), panel, riego, bool(parcela.get("puede_editar", False))),
     }
 
 
@@ -857,7 +861,7 @@ def armar_tarea(t: dict) -> dict:
     return t
 
 
-def tareas(nombre_finca: str, finca_id: int, panel: dict | None, riego: dict | None) -> list[dict]:
+def tareas(nombre_finca: str, finca_id: int, panel: dict | None, riego: dict | None, puede_editar: bool = False) -> list[dict]:
     """«Hoy toca»: las alertas activas de la finca, agrupadas por tipo (una tarea por grupo).
 
     Una tarea agrupada se tacha de golpe: marca como leídas todas sus alertas (``alertas``: id, hecha…).
@@ -874,6 +878,7 @@ def tareas(nombre_finca: str, finca_id: int, panel: dict | None, riego: dict | N
             "clave": f"{finca_id}:{cat}",
             "finca_id": finca_id,
             "finca": nombre_finca,
+            "puede": puede_editar,  # ¿puede el usuario tacharla? Lo decide su finca, no el rol de la cuenta
             "tono": "sin_senal" if a.get("type") == "OFFLINE" else "alerta",
             "nombre_tipo": NOMBRES_TIPO.get(sensor.get("type", ""), sensor.get("type", "sensor")).lower(),
             "alertas": [],
@@ -1075,7 +1080,7 @@ def _ademas(f: dict) -> str:
 
 
 def paso_guia(
-    fincas: list[dict], ids: list[int], paso: int, hechas: list[int] | None = None, puede_marcar: bool = False,
+    fincas: list[dict], ids: list[int], paso: int, hechas: list[int] | None = None,
 ) -> dict[str, Any]:
     """Lo que dice Demetreo en el paso ``paso`` de la guía (``ids``: las fincas de :func:`fincas_guia`).
 
@@ -1084,7 +1089,7 @@ def paso_guia(
     se dieron por hechas en esta guía. Claves: ``id`` (0 en el cierre), ``animo``, ``etiqueta`` («Aviso 1 de 3 ·
     Fuera de margen»), ``nombre``, ``titulo``, ``texto``, ``porque``, ``pasos``, ``riego``, ``ademas``, ``puntos``
     (uno por paso, con ``activo`` y ``hecha``), ``primero``, ``cierre``, ``total``, ``puede_hecho`` (hay tareas que
-    tachar y el usuario puede) y ``hecha`` (esta finca ya se dio por hecha).
+    tachar y el usuario puede editar la finca del paso) y ``hecha`` (esta finca ya se dio por hecha).
     """
     hechas = hechas or []
     total = len(ids)
@@ -1128,7 +1133,7 @@ def paso_guia(
         "riego": f["riego_txt"] if f.get("riego_tipo") == "regar" and f.get("aviso_tipo") != "humedad_suelo" else "",
         "ademas": _ademas(f),
         **consejo(f),
-        "puede_hecho": puede_marcar and bool(pendientes(f)) and f["id"] not in hechas,
+        "puede_hecho": f.get("puede_editar", False) and bool(pendientes(f)) and f["id"] not in hechas,
         "hecha": f["id"] in hechas,
         "cierre": False,
     }
