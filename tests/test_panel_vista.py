@@ -16,7 +16,8 @@ def _tarjeta(id_, valor="19", unidad="%", clase="warn"):
 def test_pines_juntan_sitio_y_valor():
     snaps = [{"sensor": {"id": "h001", "longitude": -3.53, "latitude": 36.759}}]
     out = cm.pines(snaps, [_tarjeta("h001"), _tarjeta("t001", valor="—")])
-    assert out[0] == {"id": "h001", "nombre": "Humedad del suelo", "valor": "19 %", "clase": "warn", "lon": -3.53, "lat": 36.759}
+    assert out[0] == {"id": "h001", "nombre": "Humedad del suelo", "valor": "19 %", "clase": "warn", "lon": -3.53, "lat": 36.759,
+                      "bateria": "", "bateria_baja": False}
     assert out[1]["lon"] is None and out[1]["valor"] == "—"
 
 

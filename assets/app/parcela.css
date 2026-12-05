@@ -150,6 +150,13 @@
 .cm .fc__water.warn b { color: var(--warn); } .cm .fc__water.warn .fc__bar i { background: var(--warn); }
 .fc__aut { color: var(--muted); font-size: 11px; }
 .tw__pin.is-off b { color: var(--muted); } .tw__pin.is-off i { background: var(--off); }
+/* batería baja (#179): icono + texto, no solo color */
+.tw__bat { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font: 700 10px "Geist Mono", monospace; font-style: normal; color: var(--warn); }
+.tw__bat svg, .dt-bat__ico { width: 14px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.tw__bat svg rect + path + rect, .dt-bat__nivel { fill: currentColor; stroke: none; }
+.tw__pin.is-bat { box-shadow: 0 0 0 1.5px var(--warn); }
+.dt-bat { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; color: var(--muted); }
+.dt-bat.is-baja { color: var(--warn); font-weight: 700; }
 
 /* ---- riego */
 .cm .irr { grid-template-columns: 300px minmax(0, 1fr) auto; }

@@ -318,7 +318,7 @@ def sensores_vivos(dash: dict) -> dict[str, dict]:
     for snap in d.sensors:
         t, sen = tarjeta(snap), snap.sensor
         out[sen.id] = {"nombre": t.nombre, "valor": t.valor if t.valor == "—" else f"{t.valor} {t.unidad}".strip(),
-                       "clase": t.clase, "etiqueta": t.etiqueta,
+                       "clase": t.clase, "etiqueta": t.etiqueta, "bateria": t.bateria, "bateria_baja": t.bateria_baja,
                        "bajo": "" if sen.threshold_low is None else num(sen.threshold_low, 1),
                        "alto": "" if sen.threshold_high is None else num(sen.threshold_high, 1)}
     return out
@@ -333,7 +333,8 @@ def etiquetas(elementos: list[dict], vivos: dict[str, dict]) -> list[dict]:
         lon, lat = e["geometry"]["coordinates"][:2]
         v = vivos.get(e.get("id") or "")
         if v:
-            out.append({"id": e["id"], "nombre": v["nombre"], "valor": v["valor"], "clase": v["clase"], "lon": lon, "lat": lat})
+            out.append({"id": e["id"], "nombre": v["nombre"], "valor": v["valor"], "clase": v["clase"], "lon": lon, "lat": lat,
+                        "bateria": v["bateria"], "bateria_baja": v["bateria_baja"]})
         else:
             out.append({"id": e.get("id") or f"nuevo-{i}", "nombre": nombre_tipo(e.get("subtype") or ""),
                         "valor": "Sin guardar" if not e.get("id") else "—", "clase": "wait", "lon": lon, "lat": lat})
@@ -436,6 +437,8 @@ class EditarFincaState(rx.State):
         if tipo == "sensor":
             v = self.vivos.get(e.get("id") or "")
             estado = f" · {v['etiqueta']} ({v['valor']})" if v else ""
+            if v and v["bateria"]:
+                estado += f" · {'batería baja' if v['bateria_baja'] else 'batería'} {v['bateria']}"
             return f"Sensor · {nombre_tipo(e.get('subtype') or '')} · {e.get('id') or 'sin guardar'}{estado}"
         if tipo == "tank":
             return f"{e.get('name') or 'Depósito'} · {int(e.get('capacity_l') or 0):,} L".replace(",", ".")

@@ -37,7 +37,8 @@ def pines(snaps_raw: list[dict[str, Any]], tarjetas: list[vista.TarjetaSensor]) 
     for t in tarjetas:
         lon, lat = sitio.get(t.id, (None, None))
         valor = t.valor if t.valor == "—" else f"{t.valor} {t.unidad}".strip()
-        out.append({"id": t.id, "nombre": t.nombre, "valor": valor, "clase": t.clase, "lon": lon, "lat": lat})
+        out.append({"id": t.id, "nombre": t.nombre, "valor": valor, "clase": t.clase, "lon": lon, "lat": lat,
+                    "bateria": t.bateria, "bateria_baja": t.bateria_baja})
     return out
 
 

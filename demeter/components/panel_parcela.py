@@ -228,6 +228,7 @@ def _tarjeta(t: TarjetaSensor) -> rx.Component:
             title="Margen " + t.margen,
         ),
         rx.el.div(rx.el.span("margen ", t.margen), rx.cond(t.hora != "", rx.el.span(t.hora)), class_name="dt-sen__pie mono"),
+        rx.cond(t.bateria != "", _bateria(t)),
         rx.cond(
             t.sparkline != "",
             rx.el.svg(
@@ -251,6 +252,21 @@ def _tarjeta(t: TarjetaSensor) -> rx.Component:
         on_click=S.elegir_sensor(t.id),
         aria_pressed=rx.cond(S.sensor_sel == t.id, "true", "false"),
         class_name="dt-sen glass " + t.clase,
+    )
+
+
+def _bateria(t: TarjetaSensor) -> rx.Component:
+    """«Batería 64 %» o «Batería baja · 15 %» con su icono: el aviso va en texto, no solo en color."""
+    return rx.el.p(
+        rx.el.svg(
+            rx.el.svg.rect(x="1", y="3", width="11", height="8", rx="1.5"),
+            rx.el.svg.path(d="M14 6v2"),
+            rx.el.svg.rect(x="3", y="5", width=rx.cond(t.bateria_baja, "2", "7"), height="4", class_name="dt-bat__nivel"),
+            view_box="0 0 16 14", aria_hidden="true", class_name="dt-bat__ico",
+        ),
+        rx.cond(t.bateria_baja, "Batería baja · ", "Batería "),
+        t.bateria,
+        class_name=rx.cond(t.bateria_baja, "dt-bat is-baja mono", "dt-bat mono"),
     )
 
 
@@ -542,6 +558,7 @@ def _lectura() -> rx.Component:
                     class_name="ro__range",
                 ),
                 rx.el.div(rx.el.span("margen"), rx.el.span(sel.margen), rx.el.span(sel.hora), class_name="ro__ends mono"),
+                rx.cond(sel.bateria != "", _bateria(sel)),
                 rx.cond(
                     sel.sparkline != "",
                     rx.el.svg(
