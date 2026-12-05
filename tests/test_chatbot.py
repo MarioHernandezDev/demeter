@@ -110,7 +110,7 @@ def test_burbujas_y_opciones_para_la_interfaz():
 
     b = burbuja_demetreo(ARBOL["riego"], "Regar 2.000 L.")
     assert b["quien"] == "demetreo" and b["texto"].endswith("Regar 2.000 L.")
-    assert (b["enlace_texto"], b["enlace_ruta"]) == ("Programar el riego en el panel", "/dashboard")
+    assert (b["enlace_texto"], b["enlace_ruta"]) == ("Programar el riego en el panel", "/parcelas")  # sin finca, a elegirla
     assert burbuja_usuario("¿Riego hoy?") == {"quien": "tu", "texto": "¿Riego hoy?", "pasos": [], "animo": "",
                                               "enlace_texto": "", "enlace_ruta": ""}
     assert opciones(ARBOL[INICIO])[0] == {"texto": "¿Riego hoy?", "destino": "riego"}
@@ -138,7 +138,7 @@ def test_los_enlaces_al_panel_van_a_la_finca_del_chat():
 
     assert ruta_enlace("/dashboard#datos", 7) == "/dashboard?parcela=7#datos"
     assert ruta_enlace("/dashboard", 7) == "/dashboard?parcela=7"
-    assert ruta_enlace("/dashboard#datos", 0) == "/dashboard#datos"
+    assert ruta_enlace("/dashboard#datos", 0) == "/parcelas"  # sin finca, a elegirla
     assert ruta_enlace("/alertas", 7) == "/alertas"
     assert burbuja_demetreo(ARBOL["ayuda_gasto"], pid=7)["enlace_ruta"] == "/dashboard?parcela=7#datos"
     for nodo in ARBOL.values():

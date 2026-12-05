@@ -15,7 +15,10 @@ a { color: inherit; text-decoration: none; }
 /* ---------------------------------------------------------------- barra superior (píldoras, como HOO) */
 .bar { position: fixed; z-index: 20; inset: 0 0 auto 0; height: 76px; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
 .bar__logo { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 500; letter-spacing: -.02em; margin-right: auto; }
-.ring { width: 18px; height: 18px; border-radius: 50%; border: 5px solid currentColor; }
+.bar__marca { height: 34px; width: auto; display: block; }
+/* El logo negro en claro y el blanco en oscuro (y sobre la foto del login). */
+.bar__marca--blanco, html.dark .bar__marca--negro, body.p-login .bar__marca--negro { display: none; }
+html.dark .bar__marca--blanco, body.p-login .bar__marca--blanco { display: block; }
 .bar__nav { display: flex; gap: 6px; }
 /* velo oscuro tras la barra de la portada mientras sigue sobre el cielo claro (blanco sobre costa.webp ~2,2:1 → ~5,5:1) */
 .bar:not(.bar--app)::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 110px; z-index: -1; pointer-events: none;

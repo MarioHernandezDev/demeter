@@ -6,7 +6,7 @@ Reutiliza las hojas de «Usuarios» (lista y chips) y de «Mi cuenta» (tarjetas
 import reflex as rx
 
 from demeter.components import prototipo
-from demeter.components.layout import layout
+from demeter.components.layout import layout, volver
 from demeter.despliegue import ruta
 from demeter.state.auth import AuthState
 from demeter.state.grupos import GruposState as S
@@ -195,6 +195,7 @@ def _crear() -> rx.Component:
 
 def _contenido() -> rx.Component:
     return rx.fragment(
+        volver(),
         rx.el.header(
             rx.el.div(
                 rx.el.h1("Grupos"),

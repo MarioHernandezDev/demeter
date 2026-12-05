@@ -233,6 +233,9 @@ class ParcelaState(rx.State):
         token = (await self.get_state(AuthState)).token
         if not token:
             return  # require_login ya manda al login
+        if not self.router.url.query_parameters.get("parcela"):
+            yield rx.redirect("/parcelas")  # al panel solo se entra eligiendo una parcela
+            return
         self._reiniciar(0)
         yield
 
