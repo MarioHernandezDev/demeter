@@ -25,7 +25,7 @@ El proyecto de Android que genera Capacitor (`apk/android/`) y los `.apk` no se 
 
 1. Pasa `demeter-sensores.apk` al móvil (cable, Telegram, Drive…).
 2. Ábrelo y permite «instalar apps de origen desconocido» para ese programa cuando Android lo pida.
-3. Abre «Demeter Sensores», pulsa el engranaje, pega la clave de ingesta y pulsa «Guardar».
+3. Abre «Demeter Sensores», pulsa el engranaje, pega la clave de ingesta y pulsa «Guardar». Después, en «Cuenta», entra con tu usuario y contraseña de Demeter: la app solo enseña las fincas de esa cuenta que puede editar. La sesión caduca a los 60 min; la contraseña no se guarda.
 
 Con el cable y la depuración USB activada también vale `adb install -r apk/demeter-sensores.apk`.
 

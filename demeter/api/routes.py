@@ -1124,16 +1124,22 @@ def _known_sensor(sensor_id: str) -> s.Sensor:
 
 
 @router.get("/ingest/sensors", response_model=s.IngestCatalog, tags=["ingesta"])
-def ingest_catalog(x_api_key: Optional[str] = Header(default=None)):
-    """A qué se puede mandar lecturas: las fincas activas y los sensores activos de cada una (cabecera ``X-API-Key``).
+def ingest_catalog(x_api_key: Optional[str] = Header(default=None), user: s.User = ANY):
+    """A qué se puede mandar lecturas: las fincas activas de la cuenta y los sensores activos de cada una.
 
     Es para una app que emite lecturas (la del móvil): en vez de llevar escritos los códigos, pregunta qué fincas
-    hay y manda solo a los sensores que tiene cada una. Con la misma clave que la ingesta, **no** con un token de
-    usuario. Solo devuelve lo que hace falta para emitir (código, tipo, unidad, umbrales); no hay coordenadas,
-    superficies ni contornos. Las fincas y los sensores dados de baja no salen."""
+    tiene la cuenta y manda solo a los sensores de cada una. Pide **las dos cosas**: la clave de ingesta
+    (``X-API-Key``) y la sesión de quien la usa (``Authorization: Bearer``, de ``POST /api/auth/login``). Salen las
+    fincas que esa cuenta puede editar (las suyas y las de sus grupos donde es admin o técnico; el admin de la
+    plataforma, todas); un lector no puede emitir por ellas. Solo devuelve lo que hace falta para emitir (código,
+    tipo, unidad, umbrales); no hay coordenadas, superficies ni contornos. Las fincas y los sensores dados de
+    baja no salen."""
     _check_ingest_key(x_api_key)
+    editables = {a.parcel_id for a in repo.visible_parcels(user.id) if a.role in acceso.ROLES_QUE_EDITAN}
     fincas = []
     for p in repo.list_parcels():  # solo las activas
+        if p.id not in editables:
+            continue
         sensores = [
             s.IngestSensor(id=x.id, type=x.type, unit=x.unit, description=x.description,
                            threshold_low=x.threshold_low, threshold_high=x.threshold_high)

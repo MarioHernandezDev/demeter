@@ -119,7 +119,7 @@ def test_no_abre_alertas_ni_toca_las_otras_fincas():
 
 def test_la_app_del_movil_la_ve_con_sus_sensores():
     crear()
-    fincas = {p["name"]: p for p in client.get("/api/ingest/sensors", headers={"X-API-Key": CLAVE}).json()["parcels"]}
+    fincas = {p["name"]: p for p in client.get("/api/ingest/sensors", headers={"X-API-Key": CLAVE, **admin()}).json()["parcels"]}
     assert sorted(s["id"] for s in fincas["Finca Los Cerros"]["sensors"]) == ["a004", "d004", "h004", "h005", "t004"]
     assert "Finca La Costa" in fincas  # y las del seed siguen ahí
 

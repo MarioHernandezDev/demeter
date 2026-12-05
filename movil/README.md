@@ -51,6 +51,13 @@ Es un error de red del navegador, y casi siempre es una de estas tres:
 «Probar conexión» en los ajustes distingue si llega o no. Una clave mal puesta no da este error: da «La clave de
 ingesta no es correcta».
 
+## Iniciar sesión
+
+Además de la clave de ingesta, la app pide **entrar con una cuenta de Demeter** (ajustes ⚙ → «Cuenta»). Solo así el
+servidor enseña **las fincas de esa cuenta** (las suyas y las de sus grupos donde es admin o técnico; el admin de la
+plataforma, todas). Se guarda en el móvil el token, no la contraseña; caduca a los 60 min y la app avisa para volver a
+entrar (lo que ya está cargado sigue mandando lecturas, porque eso solo usa la clave).
+
 ## Fincas y sensores: los descubre la app
 
 La app **no lleva los sensores escritos**. Al abrirla (y con el botón ⟳) le pregunta al servidor qué fincas hay y qué

@@ -1,6 +1,7 @@
 """``GET /api/ingest/sensors``: a qué fincas y sensores puede mandar lecturas una app emisora (la del móvil).
 
-Se pide con la clave de ingesta, no con un token de usuario, y solo devuelve lo que hace falta para emitir.
+Se pide con la clave de ingesta Y con la sesión de una cuenta, y solo devuelve las fincas que esa cuenta puede editar
+y lo que hace falta para emitir.
 """
 
 import pytest
@@ -19,8 +20,8 @@ def auth(role="admin"):
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
-def catalogo():
-    r = client.get("/api/ingest/sensors", headers=KEY)
+def catalogo(rol="admin"):
+    r = client.get("/api/ingest/sensors", headers={**KEY, **auth(rol)})
     assert r.status_code == 200
     return {p["id"]: p for p in r.json()["parcels"]}
 
@@ -29,13 +30,43 @@ def catalogo():
 
 
 def test_sin_clave_o_con_clave_mala_da_401():
-    assert client.get("/api/ingest/sensors").status_code == 401
-    assert client.get("/api/ingest/sensors", headers={"X-API-Key": "otra"}).status_code == 401
+    assert client.get("/api/ingest/sensors", headers=auth()).status_code == 401
+    assert client.get("/api/ingest/sensors", headers={"X-API-Key": "otra", **auth()}).status_code == 401
 
 
 @pytest.mark.parametrize("rol", ["admin", "tecnico", "lector"])
-def test_un_token_de_usuario_no_vale_ni_siquiera_el_del_admin(rol):
+def test_un_token_de_usuario_solo_no_vale(rol):
     assert client.get("/api/ingest/sensors", headers=auth(rol)).status_code == 401
+
+
+def test_la_clave_sola_ya_no_vale_hace_falta_iniciar_sesion():
+    assert client.get("/api/ingest/sensors", headers=KEY).status_code == 401
+    assert client.get("/api/ingest/sensors", headers={**KEY, "Authorization": "Bearer falso"}).status_code == 401
+
+
+def test_cada_cuenta_solo_ve_las_fincas_que_puede_editar():
+    import bcrypt
+
+    from demeter.db import repositorio as repo
+
+    h = bcrypt.hashpw(b"demo1234", bcrypt.gensalt(rounds=4)).decode("ascii")
+    ana = repo.create_user("ana", "ana@example.com", "tecnico", password_hash=h, email_verified=True)
+    beto = repo.create_user("beto", "beto@example.com", "tecnico", password_hash=h, email_verified=True)
+    propia = repo.create_parcel(ana.id, "Finca de Ana", "Motril", "aguacate", 36.7, -3.5)
+    grupo = repo.create_group("Cooperativa", beto.id)
+    repo.add_member(grupo.id, ana.id, "lector")
+    repo.create_parcel(beto.id, "Finca común", "Salobreña", "mango", 36.7, -3.6, group_id=grupo.id)
+
+    def ve(nombre):
+        r = client.get("/api/ingest/sensors", headers={**KEY, **auth(nombre)})
+        assert r.status_code == 200
+        return {p["name"] for p in r.json()["parcels"]}
+
+    assert ve("ana") == {"Finca de Ana"}  # la del grupo, donde es lector, no: un lector no emite
+    assert ve("beto") == {"Finca común"}
+    repo.set_member_role(grupo.id, ana.id, "tecnico")
+    assert ve("ana") == {"Finca de Ana", "Finca común"}  # ya puede editar la del grupo
+    assert "Finca La Costa" in ve("admin")  # el admin de plataforma ve todas
 
 
 # ---------------------------------------------------------------- qué devuelve
