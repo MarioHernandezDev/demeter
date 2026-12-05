@@ -203,3 +203,44 @@ def test_sacar_a_alguien_o_salirse(mundo):
     assert client.delete(f"/api/groups/{g}/members/{ana}", headers=_auth("ana")).status_code == 204  # se sale ella
     assert client.get(f"/api/parcels/{mundo['comun']}", headers=_auth("ana")).status_code == 404  # ya no ve sus fincas
     assert client.delete(f"/api/groups/{g}/members/{ana}", headers=_auth("beto")).status_code == 404
+
+
+# ---------------------------------------------------------------- pasar una finca personal a un grupo
+
+
+def _mover(h, pid, gid):
+    return client.put(f"/api/parcels/{pid}/group", json={"group_id": gid}, headers=h)
+
+
+def test_el_dueno_pasa_su_finca_personal_a_un_grupo_y_los_miembros_la_ven(mundo):
+    # Beto (admin de «Cooperativa») tiene una finca personal; Ana es lectora del grupo y no la ve
+    assert client.get(f"/api/parcels/{mundo['ajena']}", headers=_auth("ana")).status_code == 404
+    r = _mover(_auth("beto"), mundo["ajena"], mundo["grupo"])
+    assert r.status_code == 200 and r.json()["grupo_id"] == mundo["grupo"] and r.json()["mi_rol"] == "admin"
+    f = client.get(f"/api/parcels/{mundo['ajena']}", headers=_auth("ana")).json()
+    assert f["mi_rol"] == "lector" and f["puede_editar"] is False and f["grupo_nombre"] == "Cooperativa"
+
+
+def test_solo_el_dueno_y_siendo_admin_o_tecnico_del_grupo(mundo):
+    # Ana es lectora del grupo: no puede aunque la finca sea suya
+    assert _mover(_auth("ana"), mundo["propia"], mundo["grupo"]).status_code == 403
+    # una finca ajena (personal de Beto) no la ve nadie más: 404
+    assert _mover(_auth("ana"), mundo["ajena"], mundo["grupo"]).status_code == 404
+    # el admin de la plataforma la ve pero no es su dueño
+    assert _mover(_auth("admin"), mundo["ajena"], mundo["grupo"]).status_code == 403
+    # un grupo que no es suyo o no existe
+    _cuenta("curioso")
+    f = client.post("/api/parcels", json={"name": "De curioso", "location": "Motril", "crop": "mango",
+                                          "boundary": rectangle(36.7, -3.5, 50, 50).model_dump()}, headers=_auth("curioso")).json()
+    assert _mover(_auth("curioso"), f["id"], mundo["grupo"]).status_code == 404
+    assert _mover(_auth("curioso"), f["id"], 99999).status_code == 404
+
+
+def test_es_de_un_solo_sentido_y_respeta_el_nombre_unico_del_grupo(mundo):
+    h = _auth("beto")
+    assert _mover(h, mundo["comun"], mundo["grupo"]).status_code == 409  # ya es del grupo
+    repo.create_parcel(repo.get_user_by_username("beto").id, "Finca común", "Motril", "mango", 36.7, -3.5)  # mismo nombre que la del grupo
+    otra = [f for f in client.get("/api/parcels", headers=h).json() if f["grupo_id"] is None and f["name"] == "Finca común"][0]
+    r = _mover(h, otra["id"], mundo["grupo"])
+    assert r.status_code == 409 and "Finca común" in r.json()["detail"]
+    assert client.get(f"/api/parcels/{otra['id']}", headers=h).json()["grupo_id"] is None  # no se movió

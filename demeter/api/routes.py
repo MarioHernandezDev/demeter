@@ -825,6 +825,35 @@ def accept_invitation(body: s.InvitationAccept, user: s.User = ANY):
     return _detalle_grupo(grupo.id, rol)
 
 
+@router.put("/parcels/{parcel_id}/group", response_model=s.ParcelDetail, tags=["parcelas"])
+def move_parcel_to_group(parcel_id: int, body: s.ParcelGroupUpdate, user: s.User = ANY):
+    """**Pasa una finca personal a un grupo**: desde ese momento la ven sus miembros, cada uno con su rol.
+
+    - Solo el **propietario** de la finca (403 si no lo eres) y siendo **admin o técnico del grupo** (404 si no eres
+      miembro o no existe, 403 si eres lector en él).
+    - Solo en un sentido: una finca que ya es de un grupo da **409**, y no se puede volver a hacerla personal.
+    - 409 también si ya hay una finca activa con ese nombre en el grupo (cámbiale el nombre antes) o si la finca
+      está de baja. El propietario no cambia.
+    """
+    parcel = _editable_parcel(parcel_id, user)  # 404 si no la ve, 403 si no puede editarla, 409 si está de baja
+    if repo.parcel_owner(parcel_id) != user.id:
+        raise HTTPException(403, "Solo el propietario de la finca puede pasarla a un grupo")
+    if parcel.grupo_id is not None:
+        raise HTTPException(409, "La finca ya es de un grupo")
+    rol = repo.group_role(user.id, body.group_id)
+    if rol is None:
+        raise HTTPException(404, "Grupo no encontrado")
+    if rol == "lector":
+        raise HTTPException(403, "Un lector no puede añadir fincas al grupo")
+    try:
+        movida = repo.set_parcel_group(parcel_id, body.group_id)
+    except repo.AlreadyExistsError as e:
+        raise HTTPException(409, str(e))
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return _con_acceso(movida.model_copy(update={"is_active": True}), user)
+
+
 @router.get("/parcels/{parcel_id}", response_model=s.ParcelDetail, tags=["parcelas"])
 def get_parcel(parcel_id: int, user: s.User = ANY):
     return _visible_parcel(parcel_id, user)[0]

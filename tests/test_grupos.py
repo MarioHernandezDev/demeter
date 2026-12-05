@@ -624,3 +624,37 @@ def test_no_se_borra_un_grupo_con_invitaciones_y_borrar_a_quien_invito_borra_sus
             s.commit()
     repo.delete_user(uid("beto"))  # created_by es CASCADE: sus invitaciones se van con él
     assert repo.group_invitations(g) == []
+
+
+# ---------------------------------------------------------------------------------------
+# Pasar una finca personal a un grupo: set_parcel_group
+# ---------------------------------------------------------------------------------------
+
+
+def test_set_parcel_group_pasa_la_finca_al_grupo_sin_cambiar_el_dueno(db):
+    g = grupo_con("ana", cris="lector")
+    f = finca("ana", "Mía")
+    assert repo.parcel_role(uid("cris"), f) is None  # personal: solo la ve su dueña
+    movida = repo.set_parcel_group(f, g)
+    assert movida.name == "Mía" and repo.parcel_group(f).id == g and repo.parcel_owner(f) == uid("ana")
+    assert repo.parcel_role(uid("cris"), f) == "lector" and repo.parcel_role(uid("ana"), f) == "admin"
+
+
+def test_set_parcel_group_solo_va_en_un_sentido_y_valida(db):
+    g, g2 = grupo_con("ana"), repo.create_group("Otra", uid("ana")).id
+    en_grupo = finca("ana", "Del grupo", grupo=g)
+    with pytest.raises(ValueError):
+        repo.set_parcel_group(en_grupo, g2)  # ya es de un grupo
+    assert repo.set_parcel_group(9999, g) is None  # finca inexistente
+    with pytest.raises(repo.NotFoundError):
+        repo.set_parcel_group(finca("ana", "Suelta"), 9999)  # grupo inexistente
+
+
+def test_set_parcel_group_respeta_el_nombre_unico_del_grupo_y_las_de_baja_no_lo_ocupan(db):
+    g = grupo_con("ana")
+    finca("ana", "Huerta", grupo=g)
+    repetida = finca("ana", "  huerta ")
+    with pytest.raises(repo.AlreadyExistsError):
+        repo.set_parcel_group(repetida, g)
+    repo.set_parcel_active(repetida, False)  # de baja no ocupa nombre
+    assert repo.set_parcel_group(repetida, g).name == "huerta"

@@ -61,6 +61,7 @@ EDITOR = {
 CALCULATE = {
     ("POST", "/api/parcels"), ("POST", "/api/gemelo/detectar"), ("POST", "/api/gemelo/ajustar"),
     ("POST", "/api/gemelo/arboles"), ("POST", "/api/gemelo/sensores-recomendados"),
+    ("PUT", "/api/parcels/{parcel_id}/group"),  # solo el dueño y admin/técnico del grupo; se mira dentro
     ("POST", "/api/groups"), ("PATCH", "/api/groups/{group_id}/members/{member_id}"),
     ("DELETE", "/api/groups/{group_id}/members/{member_id}"),  # el permiso se mira dentro: rol en el grupo
     ("POST", "/api/groups/{group_id}/invitations"), ("DELETE", "/api/groups/{group_id}/invitations/{invitation_id}"),

@@ -259,6 +259,12 @@ class GroupDetail(Group):
     members: list[GroupMemberOut]
 
 
+class ParcelGroupUpdate(BaseModel):
+    """Cuerpo de ``PUT /api/parcels/{id}/group``: a qué grupo pasa una finca personal."""
+
+    group_id: int = Field(ge=1)
+
+
 class GroupMemberUpdate(BaseModel):
     """Cuerpo de ``PATCH /api/groups/{id}/members/{user_id}``."""
 
