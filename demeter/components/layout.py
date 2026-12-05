@@ -73,7 +73,7 @@ def _marca(href: str = "/") -> rx.Component:
 
 
 def _enlace(s: Seccion, activa: str) -> rx.Component:
-    hijos: list = [rx.icon(s.icono, size=19, aria_hidden="true")]
+    hijos: list = [rx.icon(s.icono, size=22, aria_hidden="true")]
     if s.ruta == "/alertas":
         # Los scripts del prototipo leen y actualizan [data-unread]; por eso se pinta
         # siempre, vacío cuando no hay alertas.

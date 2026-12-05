@@ -13,7 +13,8 @@ html.is-fog .bar__nav a[aria-current="page"] { background: var(--ink); color: #f
   background: var(--warn); color: #fff; font: 600 11.5px/1 "Geist Mono", monospace; font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .bar__nav b:empty, .tabs b:empty { display: none; }
 /* Alertas y Ajustes son iconos (campana y engranaje); el contador va sobre el hombro de la campana. */
-.bar__nav a.nav__icono { position: relative; width: 36px; padding: 0; justify-content: center; }
+.bar__nav a.nav__icono { position: relative; width: 42px; height: 42px; padding: 0; justify-content: center; }
+.bar__nav a.nav__icono + a.nav__icono { margin-left: 10px; }
 .nav__icono b { position: absolute; top: -4px; left: calc(50% + 4px); }
 html.dark .bar__nav b, html.dark .tabs b { color: #12181a; }
 .bar__cta--ghost { background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.55); }
