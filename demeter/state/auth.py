@@ -56,6 +56,12 @@ def destino_panel(con_sesion: bool) -> str:
     return HOME_AFTER_LOGIN if con_sesion else f"{LOGIN_ROUTE}?next={HOME_AFTER_LOGIN}"
 
 
+def ir_al_login(aqui: str, consulta: dict) -> str:
+    """``/login?next=`` con la página pedida **y su consulta** (``?codigo=X``), codificada para que quepa en ``next``."""
+    q = urlencode(consulta)
+    return f"{LOGIN_ROUTE}?next={quote(aqui + ('?' + q if q else ''), safe='/')}"
+
+
 class AuthState(rx.State):
     """Estado de la sesión, compartido por todas las páginas."""
 
@@ -100,7 +106,7 @@ class AuthState(rx.State):
         here = pagina(self.router.url.path) or HOME_AFTER_LOGIN
         if here in PUBLIC_ROUTES:
             return None
-        return rx.redirect(f"{LOGIN_ROUTE}?next={here}")
+        return rx.redirect(ir_al_login(here, self.router.url.query_parameters))
 
     @rx.event
     def ir_al_panel(self):
@@ -186,9 +192,7 @@ class AuthState(rx.State):
         self.error = "Tu sesión ha caducado. Vuelve a entrar."
         if here in PUBLIC_ROUTES:
             return rx.redirect(LOGIN_ROUTE)
-        # Con la consulta (?parcela=2&sensor=h001), codificada para que quepa en ?next=.
-        consulta = urlencode(self.router.url.query_parameters)
-        return rx.redirect(f"{LOGIN_ROUTE}?next={quote(here + ('?' + consulta if consulta else ''), safe='/')}")
+        return rx.redirect(ir_al_login(here, self.router.url.query_parameters))  # con su ?parcela=2&sensor=h001
 
     def _open_session(self, token: str, username: str, role: str) -> None:
         """Guarda la sesión tras un login correcto (lo usará C3)."""
