@@ -26,6 +26,7 @@ import reflex as rx
 
 from demeter.components.chatbot import RUTAS_CHAT, chat_flotante
 from demeter.components.tema import boton_tema
+from demeter.despliegue import ruta
 from demeter.state.auth import AuthState
 from demeter.state.avisos import AvisosState
 from demeter.state.ui import UIState
@@ -69,7 +70,8 @@ def _enlace_portada(href: str, texto: str) -> rx.Component:
 
 
 def _marca(href: str = "/") -> rx.Component:
-    return rx.el.a(rx.el.span(class_name="ring", aria_hidden="true"), "Demeter", href=href, class_name="bar__logo")
+    logos = [rx.el.img(src=ruta(f"/marca/logo-{c}.png"), alt="", class_name=f"bar__marca bar__marca--{c}") for c in ("negro", "blanco")]
+    return rx.el.a(*logos, "Demeter", href=href, class_name="bar__logo")
 
 
 def _enlace(s: Seccion, activa: str) -> rx.Component:
