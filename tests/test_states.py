@@ -79,7 +79,7 @@ def test_mientras_carga_hay_esqueletos_y_el_estado_empieza_cargando(html):
 
 
 def test_vacio_con_y_sin_filtros_dice_que_hacer(html):
-    assert "Aún no tienes parcelas." in html
+    assert "Aún no tienes fincas" in html
     assert "No hay fincas con estos filtros." in html
     assert "Ninguna finca coincide con la búsqueda." in html  # paleta de búsqueda
     assert "Nada pendiente: todas las fincas están en margen." in html  # «Hoy toca» vacío

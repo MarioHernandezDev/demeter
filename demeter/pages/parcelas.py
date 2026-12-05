@@ -1183,7 +1183,17 @@ def _panel_urgencia() -> rx.Component:
                 rx.cond(
                     S.visibles.length() > 0,
                     rx.cond(S.modo_lista, rx.foreach(S.visibles, _fila), rx.foreach(S.visibles, _tarjeta)),
-                    rx.el.p(rx.cond(S.hay_fincas, "No hay fincas con estos filtros.", "Aún no tienes parcelas."), class_name="parc-vacio"),
+                    rx.cond(
+                        S.hay_fincas,
+                        rx.el.p("No hay fincas con estos filtros.", class_name="parc-vacio"),
+                        rx.el.div(
+                            rx.el.img(src=ruta("/proto/img/carga/aguacate-frente.svg"), alt="", width=72, height=72),
+                            rx.el.h3("Aún no tienes fincas"),
+                            rx.el.p("Crea la primera o pide a tu equipo que te invite a su grupo."),
+                            rx.el.a("Añadir parcela", href="/parcelas/nueva", class_name="parc-btn parc-btn--acento"),
+                            class_name="parc-vacio parc-vacio--demetreo",
+                        ),
+                    ),
                 ),
             ),
             # Solo en el móvil: la agenda del día va al final de la hoja.
