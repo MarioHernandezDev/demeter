@@ -168,6 +168,7 @@ class Reading:
     value: float
     type: str = ""
     unit: str = ""
+    battery: float | None = None  # % de batería del sensor; None si no la manda (#178)
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> Reading:

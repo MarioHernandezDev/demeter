@@ -8,12 +8,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from demeter.api import routes
+from demeter.api import schemas as s
 from demeter.api.app import api
 from demeter.db import conexion, repositorio as repo
 from demeter.models import User
 from demeter.services import avisos_correo, correo, correo_html
 from demeter.services.avisos_correo import AlertaNueva
 from demeter.services.correo_html import AlertaCorreo
+from tests.conftest import al_grupo_demo
 
 client = TestClient(api)
 pytestmark = pytest.mark.usefixtures("api_db")
@@ -137,20 +139,49 @@ def test_los_correos_de_cuenta_salen_con_html():
 
 # ---------------------------------------------------------------- destinatarios
 
-def test_destinatarios_son_admin_y_tecnico_verificados_y_no_los_de_ejemplo():
-    _usuario("tec2", "tec2@granja.es", "tecnico")
-    _usuario("adm2", "Adm2@Granja.es", "admin")
-    _usuario("lec2", "lec2@granja.es", "lector")
-    _usuario("sinver", "sinver@granja.es", "tecnico", verificado=False)
-    _usuario("baja", "baja@granja.es", "tecnico", activo=False)
-    _usuario("loc", "loc@mi.localhost", "tecnico")
-    assert avisos_correo.destinatarios() == ["tec2@granja.es", "adm2@granja.es"]  # los demeter.example se saltan
+def _en_demo(username, rol):
+    al_grupo_demo(username=username, rol=rol)
+
+
+def test_destinatarios_son_admin_y_tecnico_del_grupo_verificados_y_no_los_de_ejemplo():
+    for nombre, correo_, rol_plataforma, kw in [
+        ("tec2", "tec2@granja.es", "tecnico", {}), ("adm2", "Adm2@Granja.es", "admin", {}),
+        ("lec2", "lec2@granja.es", "lector", {}), ("sinver", "sinver@granja.es", "tecnico", {"verificado": False}),
+        ("baja", "baja@granja.es", "tecnico", {"activo": False}), ("loc", "loc@mi.localhost", "tecnico", {}),
+        ("fuera", "fuera@granja.es", "tecnico", {}),  # técnico, pero no está en el grupo Demo
+    ]:
+        _usuario(nombre, correo_, rol_plataforma, **kw)
+        if nombre != "fuera":
+            _en_demo(nombre, "lector" if nombre == "lec2" else "tecnico")
+    assert avisos_correo.destinatarios(1) == ["tec2@granja.es", "adm2@granja.es"]  # los demeter.example se saltan
+
+
+def test_una_finca_personal_avisa_solo_a_su_dueno():
+    _usuario("dueno", "dueno@granja.es", "lector")  # lector en la plataforma, pero dueño de su finca
+    _usuario("otro", "otro@granja.es", "tecnico")
+    finca = repo.create_parcel(repo.get_user_by_username("dueno").id, "Mi huerto", "Motril", "mango", 36.7, -3.5)
+    assert avisos_correo.destinatarios(finca.id) == ["dueno@granja.es"]
+
+
+def test_cada_persona_recibe_solo_las_alertas_de_sus_fincas(smtp):
+    _usuario("ana", "ana@granja.es", "tecnico")
+    _usuario("beto", "beto@granja.es", "tecnico")
+    _en_demo("ana", "tecnico")  # Ana: el grupo Demo; Beto: solo su finca personal
+    finca = repo.create_parcel(repo.get_user_by_username("beto").id, "Huerto de Beto", "Motril", "mango", 36.7, -3.5)
+    sensor = repo.create_sensor(finca.id, s.SensorCreate(type="humedad_suelo", description="Bancal B", latitude=36.7, longitude=-3.5), "%",
+                                lambda existentes: "hb01")
+    n = avisos_correo.avisar([_nueva("h001"), _nueva(sensor.id)])
+    assert n == 2
+    por_correo = {e[0]: e for e in smtp}
+    assert set(por_correo) == {"ana@granja.es", "beto@granja.es"}
+    assert "HUERTO DE BETO" not in por_correo["ana@granja.es"][2] and "FINCA LA COSTA" in por_correo["ana@granja.es"][2]
+    assert "HUERTO DE BETO" in por_correo["beto@granja.es"][2] and "FINCA LA COSTA" not in por_correo["beto@granja.es"][2]
 
 
 def test_la_lista_explicita_manda_sobre_los_usuarios(monkeypatch):
     _usuario("tec2", "tec2@granja.es")
     monkeypatch.setenv("DEMETER_ALERT_EMAILS", " Uno@x.es, dos@y.es ,uno@x.es, basura")
-    assert avisos_correo.destinatarios() == ["uno@x.es", "dos@y.es"]
+    assert avisos_correo.destinatarios(1) == ["uno@x.es", "dos@y.es"]
 
 
 # ---------------------------------------------------------------- avisar()

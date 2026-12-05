@@ -15,6 +15,7 @@ panel), borra el ``.html`` y deja de llamar a :func:`contenido`.
 from __future__ import annotations
 
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -22,14 +23,23 @@ import reflex as rx
 
 from demeter import theme
 from demeter.components.tema import url_api, url_docs
+from demeter.despliegue import ruta
 
 PLANTILLAS = Path(__file__).resolve().parent.parent / "pages" / "plantillas"
+
+
+def con_prefijo(html: str, base: str | None = None) -> str:
+    """Pone el prefijo del servidor (``/sites/demeter``) a los ``href="/…"`` y ``src="/…"`` de un HTML escrito a mano.
+
+    Las plantillas son HTML crudo: Reflex no les reescribe las rutas. Sin ruta base no cambia nada.
+    """
+    return re.sub(r'\b(href|src|action)="(/[^/"][^"]*|/)"', lambda m: f'{m.group(1)}="{ruta(m.group(2), base)}"', html)
 
 
 @lru_cache(maxsize=None)
 def plantilla(nombre: str) -> str:
     """HTML de una pantalla del prototipo (se lee una vez al compilar)."""
-    return (PLANTILLAS / f"{nombre}.html").read_text(encoding="utf-8")
+    return con_prefijo((PLANTILLAS / f"{nombre}.html").read_text(encoding="utf-8"))
 
 
 def _arranque(clase_body: str, niebla: bool, scripts: tuple[str, ...]) -> str:
@@ -52,7 +62,7 @@ def _arranque(clase_body: str, niebla: bool, scripts: tuple[str, ...]) -> str:
         f"document.body.className = {json.dumps(clase_body)};"
         f"raiz.classList.toggle('is-fog', {json.dumps(niebla)});"
         "const v = Date.now();"
-        f"for (const s of {json.dumps(list(scripts))}) {{ await import(`/proto/${{s}}?v=${{v}}`); }}"
+        f"for (const s of {json.dumps(list(scripts))}) {{ await import(`{ruta("/proto")}/${{s}}?v=${{v}}`); }}"
         "} finally { raiz.removeAttribute('data-dm-scripts'); }"
         "})();"
     )
@@ -60,7 +70,7 @@ def _arranque(clase_body: str, niebla: bool, scripts: tuple[str, ...]) -> str:
 
 def hojas(app: bool = True) -> list[rx.Component]:
     """``<link>`` a las hojas del prototipo (la portada no usa ``app.css``)."""
-    return [rx.el.link(rel="stylesheet", href=h) for h in (theme.HOJAS_APP if app else theme.HOJAS_PORTADA)]
+    return [rx.el.link(rel="stylesheet", href=ruta(h)) for h in (theme.HOJAS_APP if app else theme.HOJAS_PORTADA)]
 
 
 def preparar(clase_body: str, niebla: bool = True, scripts: tuple[str, ...] = ("mascota.js",)) -> rx.Component:

@@ -233,7 +233,8 @@ Commits:
 ### Fase 9c · Zonas (cultivo, árboles, invernadero) y dónde poner los sensores ✅
 
 **Zonas**: capa nueva «Zonas» en el editor; se dibujan como polígonos (clics + Intro) de tres tipos:
-**cultivo** (hortícola al aire libre), **árboles** (frutales) e **invernadero**. Se guardan en la tabla
+**cultivo** (hortícola al aire libre), **árboles** (frutales) e **invernadero**. Si la parcela entera es de un
+tipo, «Toda la parcela» crea la zona con su contorno sin redibujarlo (ver `plan-zona-parcela-entera.md`). Se guardan en la tabla
 `zones` que ya existía (`type="crop"`) con una columna nueva `kind` (migración; las de antes se leen por su
 cultivo: aguacate, mango… → árboles; hortalizas → cultivo). `GET/PUT /api/parcels/{id}/zonas` guarda la
 lista entera conservando los ids (los riegos apuntan a su zona: una zona con riegos no se puede quitar, 409).

@@ -22,8 +22,9 @@ from demeter.services.catalogo_finca import CATEGORIAS
 from demeter.state.auth import AuthState
 from demeter.state.editar_finca import EditarFincaState as S
 from demeter.state.guia import GuiaState as G
+from demeter.despliegue import ruta
 
-HOJA_FINCA = "/gemelo/finca.css"
+HOJA_FINCA = ruta("/gemelo/finca.css")
 
 
 def _tarjeta(t: rx.Var) -> rx.Component:
@@ -48,6 +49,11 @@ def _grupo(nombre: str) -> rx.Component:
         rx.cond(
             (nombre == "Plantación") & (S.cultivo_tarjeta != "") & (S.n_arboles > 0),
             rx.el.button("Pasar todos los árboles a ", S.cultivo_tarjeta, type="button", on_click=S.cultivo_a_todos,
+                         class_name="pn-btn pn-btn--linea pn-btn--mini ef-todos"),
+        ),
+        rx.cond(
+            (nombre == "Plantación") & (S.zona_tarjeta != ""),
+            rx.el.button("Toda la parcela es de ", S.zona_tarjeta, type="button", on_click=S.zona_entera,
                          class_name="pn-btn pn-btn--linea pn-btn--mini ef-todos"),
         ),
         class_name="ef-grupo", data_foco=nombre,

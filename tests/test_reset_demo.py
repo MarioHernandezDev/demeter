@@ -335,3 +335,47 @@ def test_main_con_historico_de_verdad_deja_la_base_con_lecturas_y_sensores_con_s
     with Session(conexion.get_engine()) as session:
         assert len(session.exec(select(SensorData.id)).all()) == 14 * 1440
         assert all(s.last_seen_at is not None for s in session.exec(select(Sensor)))
+
+
+# --- los pasos siguientes (issue #131)
+
+
+def test_pasos_siguientes_nombran_los_dos_comandos_en_orden():
+    """La app primero (``reflex run``) y después la finca (``finca_demo``): al revés, la finca no encontraría la API."""
+    texto = "\n".join(reset_demo.pasos_siguientes())
+    assert "reflex run" in texto and "python -m demeter.db.finca_demo" in texto
+    assert texto.index("reflex run") < texto.index("python -m demeter.db.finca_demo")
+
+
+def test_pasos_siguientes_avisan_de_docker_y_de_que_tarda():
+    texto = "\n".join(reset_demo.pasos_siguientes())
+    assert "--api http://localhost:3000" in texto and "2 minutos" in texto
+
+
+def test_los_comandos_de_los_pasos_existen_de_verdad():
+    """Si alguien renombra ``finca_demo`` o el simulador, el texto no puede quedarse mintiendo."""
+    import importlib.util
+
+    assert importlib.util.find_spec("demeter.db.finca_demo") is not None
+    assert importlib.util.find_spec("simulator.__main__") is not None
+
+
+def test_main_al_terminar_bien_enseña_los_pasos_siguientes(base, capsys):
+    assert reset_demo.main(["--si"], migrate=_crear_tablas) == 0
+    salida = capsys.readouterr().out
+    assert "reflex run" in salida and "python -m demeter.db.finca_demo" in salida
+    assert salida.index("Listo.") < salida.index("reflex run")  # después del resumen, no antes
+
+
+def test_main_si_falla_no_enseña_los_pasos_siguientes(base, capsys):
+    def migrar():
+        raise reset_demo.ResetError("boom")
+
+    assert reset_demo.main(["--si"], migrate=migrar, seed_fn=_sin_preguntar) == 1
+    assert "finca_demo" not in capsys.readouterr().out
+
+
+def test_main_si_se_cancela_no_enseña_los_pasos_siguientes(base, monkeypatch, capsys):
+    monkeypatch.setattr("builtins.input", lambda _p: "no")
+    assert reset_demo.main([], migrate=_sin_preguntar, seed_fn=_sin_preguntar) == 1
+    assert "finca_demo" not in capsys.readouterr().out

@@ -69,10 +69,13 @@ def test_si_se_manda_un_centro_con_contorno_se_ignora():
 
 def test_la_parcela_creada_sale_en_las_listas_y_su_propietario_es_quien_la_crea():
     pid = crear().json()["id"]
-    assert pid in [x["id"] for x in client.get("/api/parcels", headers=auth("lector")).json()]
-    assert client.get(f"/api/parcels/{pid}", headers=auth("lector")).json()["boundary"] is not None
-    assert client.get(f"/api/parcels/{pid}/sensors", headers=auth("lector")).json() == []  # no crea sensores
-    assert client.get(f"/api/parcels/{pid}/terrain", headers=auth("lector")).json()["tanks"] == []  # ni depósitos
+    assert pid in [x["id"] for x in client.get("/api/parcels", headers=auth("tecnico")).json()]
+    assert client.get(f"/api/parcels/{pid}", headers=auth("tecnico")).json()["boundary"] is not None
+    assert client.get(f"/api/parcels/{pid}/sensors", headers=auth("tecnico")).json() == []  # no crea sensores
+    assert client.get(f"/api/parcels/{pid}/terrain", headers=auth("tecnico")).json()["tanks"] == []  # ni depósitos
+    # es personal: otra cuenta (aunque sea del grupo Demo) no la ve
+    assert pid not in [x["id"] for x in client.get("/api/parcels", headers=auth("lector")).json()]
+    assert client.get(f"/api/parcels/{pid}", headers=auth("lector")).status_code == 404
     # el técnico que la creó es su dueño
     tecnico = client.get("/api/auth/me", headers=auth("tecnico")).json()["id"]
     with Session(conexion.get_engine()) as s:
@@ -156,7 +159,12 @@ def test_los_espacios_de_los_textos_se_recortan():
 # ---------------------------------------------------------------- permisos
 
 
-def test_un_lector_no_crea_parcelas_y_hace_falta_sesion():
-    assert crear("lector").status_code == 403
+def test_hace_falta_sesion_y_un_lector_solo_crea_fincas_personales():
+    # cualquier cuenta con sesión crea fincas suyas (personales y de las que es admin); en un grupo hace falta ser
+    # admin o técnico en él (ver test_api_aislamiento)
     assert client.post("/api/parcels", json=cuerpo()).status_code == 401
+    r = crear("lector", name="De la lectora")
+    assert r.status_code == 201 and r.json()["mi_rol"] == "admin" and r.json()["grupo_id"] is None
+    gid = client.get("/api/groups", headers=auth("lector")).json()[0]["id"]
+    assert client.post("/api/parcels", json={**cuerpo(name="En Demo"), "group_id": gid}, headers=auth("lector")).status_code == 403
     assert crear("admin").status_code == 201 and crear("tecnico", name="Otra").status_code == 201

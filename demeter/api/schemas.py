@@ -221,6 +221,71 @@ class Parcel(BaseModel):
     area_m2: Optional[float] = None
     is_active: bool = True  # False = dada de baja (solo la ve un admin)
     water_source: WaterSource = "deposito"  # de dónde sale el agua de riego
+    # Qué puede hacer quien pregunta sobre esta finca (por finca, no por cuenta: con grupos, una misma persona puede
+    # ser admin en una y lector en otra). Por defecto lo mínimo; la API lo rellena según la cuenta que consulta.
+    mi_rol: Literal["admin", "tecnico", "lector"] = "lector"
+    puede_editar: bool = False  # admin y técnico; el lector solo ve
+    grupo_id: Optional[int] = None  # grupo al que pertenece la finca (None = personal)
+    grupo_nombre: Optional[str] = None
+
+
+class Group(BaseModel):
+    """Un grupo de ``GET /api/groups`` con el rol de quien pregunta en él."""
+
+    id: int
+    name: str
+    mi_rol: Literal["admin", "tecnico", "lector"]
+    puede_crear_fincas: bool  # admin y técnico del grupo pueden crearle fincas
+
+
+class GroupCreate(BaseModel):
+    """Cuerpo de ``POST /api/groups``: quien lo crea queda como admin del grupo."""
+
+    name: str = Field(min_length=1, max_length=100)
+
+
+class GroupMemberOut(BaseModel):
+    """Una persona del grupo con su rol en él. El correo solo lo ve un admin del grupo."""
+
+    user_id: int
+    username: str
+    role: Literal["admin", "tecnico", "lector"]
+    email: Optional[str] = None
+
+
+class GroupDetail(Group):
+    """``GET /api/groups/{id}``: el grupo, mi rol y quién está dentro."""
+
+    members: list[GroupMemberOut]
+
+
+class GroupMemberUpdate(BaseModel):
+    """Cuerpo de ``PATCH /api/groups/{id}/members/{user_id}``."""
+
+    role: Literal["admin", "tecnico", "lector"]
+
+
+class InvitationCreate(BaseModel):
+    """Cuerpo de ``POST /api/groups/{id}/invitations``."""
+
+    role: Literal["admin", "tecnico", "lector"] = "tecnico"
+    email: Optional[str] = Field(default=None, max_length=254, description="Si se da, solo esa cuenta puede aceptarla")
+
+
+class Invitation(BaseModel):
+    """Una invitación vigente: el ``code`` (de un solo uso) y el enlace para aceptarla."""
+
+    id: int
+    code: str
+    url: str
+    role: Literal["admin", "tecnico", "lector"]
+    email: Optional[str] = None
+    created_at: datetime
+    expires_at: datetime
+
+
+class InvitationAccept(BaseModel):
+    code: str = Field(min_length=1, max_length=100)
 
 
 class ParcelCreate(BaseModel):
@@ -228,7 +293,8 @@ class ParcelCreate(BaseModel):
 
     Con ``boundary`` el centro (latitud y longitud) y los m² los calcula el servidor. Sin
     contorno hay que dar el centro. El propietario es quien la crea. El nombre no puede repetirse
-    entre las parcelas activas del mismo propietario (409).
+    entre las parcelas activas del mismo propietario (409). Con ``group_id`` la finca es del grupo (hay que ser
+    admin o técnico en él); sin él es personal.
     """
 
     name: str = Field(min_length=1, max_length=100)
@@ -237,6 +303,7 @@ class ParcelCreate(BaseModel):
     boundary: Optional[Polygon] = None
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    group_id: Optional[int] = Field(default=None, ge=1, description="Grupo al que pertenece la finca (sin él, es personal)")
 
     @model_validator(mode="after")
     def _centre_or_boundary(self):
@@ -822,6 +889,29 @@ class TransactionCreate(BaseModel):
     amount: float = Field(gt=0)
     occurred_on: date
     description: Optional[str] = None
+
+
+class Task(BaseModel):
+    """Tarea propia de una parcela, para un día (``GET /api/parcels/{id}/tasks``)."""
+
+    id: int
+    parcel_id: int
+    title: str
+    due_on: date
+    done: bool = False
+
+
+class TaskCreate(BaseModel):
+    """Cuerpo de ``POST /api/parcels/{id}/tasks``."""
+
+    title: str = Field(min_length=1, max_length=200)
+    due_on: date
+
+
+class TaskUpdate(BaseModel):
+    """Cuerpo de ``PATCH /api/tasks/{id}``: tacharla o destacharla."""
+
+    done: bool
 
 
 class Balance(BaseModel):

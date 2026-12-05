@@ -12,9 +12,12 @@ El contrato (qué funciones hay, qué reciben y qué devuelven) está en
 - Una consulta de algo que no existe devuelve ``None`` (o una lista vacía), no un error.
 """
 
+import json
 import math
+import secrets
 from collections.abc import Iterable
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import and_, delete, func, or_, update
 from sqlalchemy.exc import IntegrityError
@@ -24,8 +27,10 @@ from sqlmodel import Session, select
 from demeter.api import schemas as s
 from demeter.db import conexion
 from demeter.models import (
-    Alert, Irrigation, Parcel, Planting, Sensor, SensorData, Tank, TerrainElement, Transaction, User, Zone,
+    Alert, Group, GroupInvitation, GroupMember, Irrigation, Parcel, Planting, Sensor, SensorData, Tank, Task, TerrainElement,
+    Transaction, User, Zone,
 )
+from demeter.models.grupos import ROLES_DE_GRUPO
 
 # ---------------------------------------------------------------------------------------
 # Errores
@@ -42,6 +47,13 @@ class AlreadyExistsError(Exception):
 
 class InUseError(Exception):
     """No se puede borrar porque otra cosa depende de ello (p. ej. un usuario que tiene parcelas)."""
+
+
+class LastAdminError(InUseError):
+    """Un grupo no puede quedarse sin administrador: no se puede degradar ni sacar al último.
+
+    Es un ``InUseError`` a propósito: quien ya traduce ese error a un 409 traduce este igual.
+    """
 
 
 # ---------------------------------------------------------------------------------------
@@ -465,17 +477,31 @@ def _name_key(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 
-def _check_parcel_name_free(session: Session, owner_id: int, name: str, exclude_id: int | None) -> None:
-    """Lanza ``AlreadyExistsError`` si el propietario ya tiene una parcela ACTIVA con ese nombre.
+def _check_parcel_name_free(
+    session: Session, owner_id: int, name: str, exclude_id: int | None, group_id: int | None = None
+) -> None:
+    """Lanza ``AlreadyExistsError`` si ya hay una parcela ACTIVA con ese nombre en el mismo ÁMBITO.
 
-    Un propietario tiene pocas parcelas, así que se traen sus nombres y se comparan en Python
+    El ámbito es el sitio donde la gente ve las fincas juntas, así que ahí no puede haber dos con el
+    mismo nombre (se confundirían en la lista):
+
+    - Finca de un grupo (``group_id``): vale para todo el grupo, sea quien sea su propietario.
+    - Finca personal (``group_id`` vacío): vale para las personales de ese propietario.
+
+    Dos grupos distintos, o un grupo y un espacio personal, SÍ pueden repetir nombre: nadie los ve
+    a la vez. Un ámbito tiene pocas fincas, así que se traen sus nombres y se comparan en Python
     (ver ``_name_key``). ``exclude_id`` deja fuera a la propia parcela al reactivarla.
     """
-    query = select(Parcel.id, Parcel.name).where(Parcel.owner_id == owner_id, Parcel.is_active)
+    query = select(Parcel.id, Parcel.name).where(Parcel.is_active)
+    if group_id is None:
+        query = query.where(Parcel.owner_id == owner_id, Parcel.group_id.is_(None))
+    else:
+        query = query.where(Parcel.group_id == group_id)
     key = _name_key(name)
     for parcel_id, other in session.exec(query):
         if parcel_id != exclude_id and _name_key(other) == key:
-            raise AlreadyExistsError(f"Ya tienes una parcela activa llamada «{other}»")
+            donde = "en este grupo" if group_id is not None else "en tu espacio"
+            raise AlreadyExistsError(f"Ya hay una parcela activa llamada «{other}» {donde}")
 
 
 def create_parcel(
@@ -487,8 +513,13 @@ def create_parcel(
     longitude: float,
     boundary: s.Polygon | None = None,
     area_m2: float | None = None,
+    group_id: int | None = None,
 ) -> s.ParcelDetail:
     """Crea una parcela ACTIVA de ``owner_id`` y la devuelve con su contorno.
+
+    Sin ``group_id`` es una finca PERSONAL (solo la ve su propietario). Con ``group_id`` es del grupo:
+    la ven sus miembros, cada uno con su rol. El repositorio solo comprueba que el grupo EXISTE
+    (``NotFoundError``); quién puede crear fincas en él lo decide la API con ``group_role``.
 
     El repositorio guarda, no calcula: el centro (``latitude``/``longitude``) y la superficie
     (``area_m2``) los calcula la API a partir del contorno dibujado y llegan ya hechos.
@@ -498,9 +529,9 @@ def create_parcel(
     - Coordenadas finitas y dentro de rango (``ValueError``).
     - ``boundary`` y ``area_m2`` van juntos: los dos o ninguno (``ValueError``). ``area_m2`` no
       puede ser negativa.
-    - Nombre repetido: ``AlreadyExistsError`` si el propietario ya tiene una parcela ACTIVA con
-      el mismo nombre (sin distinguir mayúsculas ni espacios de más). Una parcela dada de baja
-      libera su nombre. Al reactivar una parcela se vuelve a comprobar (ver ``set_parcel_active``).
+    - Nombre repetido: ``AlreadyExistsError`` si en el mismo ámbito (el grupo, o las personales de ese
+      propietario) ya hay una parcela ACTIVA con el mismo nombre (sin distinguir mayúsculas ni
+      espacios de más). Una parcela dada de baja libera su nombre. Al reactivar una parcela se vuelve a comprobar (ver ``set_parcel_active``).
     - No crea sensores ni depósitos: eso es aparte.
     """
     name = name.strip()
@@ -522,9 +553,11 @@ def create_parcel(
     with conexion.open_session() as session:
         if session.get(User, owner_id) is None:
             raise NotFoundError(f"No existe el usuario {owner_id}")
-        _check_parcel_name_free(session, owner_id, name, exclude_id=None)
+        if group_id is not None and session.get(Group, group_id) is None:
+            raise NotFoundError(f"No existe el grupo {group_id}")
+        _check_parcel_name_free(session, owner_id, name, exclude_id=None, group_id=group_id)
         row = Parcel(
-            owner_id=owner_id, name=name, location=location, crop=crop,
+            owner_id=owner_id, group_id=group_id, name=name, location=location, crop=crop,
             latitude=latitude, longitude=longitude,
             boundary=boundary.model_dump_json() if boundary is not None else None,
             area_m2=area_m2, is_active=True,
@@ -532,6 +565,11 @@ def create_parcel(
         session.add(row)
         session.commit()
         return _parcel_detail(row)
+
+
+def _mismo_anillo(a: list, b: list, tol: float = 1e-7) -> bool:
+    """Dos anillos [[lon, lat]...] iguales punto a punto (~1 cm de margen por los decimales)."""
+    return len(a) == len(b) and all(abs(p[0] - q[0]) <= tol and abs(p[1] - q[1]) <= tol for p, q in zip(a, b))
 
 
 def set_boundary(parcel_id: int, boundary: s.Polygon, area_m2: float) -> s.ParcelDetail | None:
@@ -545,6 +583,12 @@ def set_boundary(parcel_id: int, boundary: s.Polygon, area_m2: float) -> s.Parce
         row = session.get(Parcel, parcel_id)
         if row is None:
             return None
+        # Las zonas de cultivo que eran la parcela entera («Toda la parcela») siguen al borde nuevo.
+        viejo = json.loads(row.boundary)["coordinates"][0] if row.boundary else None
+        if viejo:
+            for z in session.exec(select(Zone).where(Zone.parcel_id == parcel_id, Zone.type == "crop")).all():
+                if z.boundary and _mismo_anillo(json.loads(z.boundary)["coordinates"][0], viejo):
+                    z.boundary, z.area_m2 = boundary.model_dump_json(), area_m2
         # SQLite no tiene tipo JSON: el contorno se guarda como texto GeoJSON y ``_parcel_detail``
         # lo convierte de nuevo en ``Polygon`` al leerlo.
         row.boundary = boundary.model_dump_json()
@@ -564,7 +608,8 @@ def set_parcel_active(parcel_id: int, active: bool) -> s.Parcel | None:
     Ojo: reactivar la parcela reactiva TODOS sus sensores, también los que alguien hubiera
     desactivado por separado antes de darla de baja. Así lo fija el contrato. Devuelve ``None``
     si la parcela no existe. Reactivar una parcela cuyo nombre ya usa otra parcela activa del
-    mismo propietario lanza ``AlreadyExistsError`` y no cambia nada.
+    mismo ámbito (su grupo, o las personales de su propietario) lanza ``AlreadyExistsError`` y no
+    cambia nada.
     """
     with conexion.open_session() as session:
         row = session.get(Parcel, parcel_id)
@@ -572,7 +617,7 @@ def set_parcel_active(parcel_id: int, active: bool) -> s.Parcel | None:
             return None
         if active and not row.is_active:
             # Al estar de baja su nombre pudo quedar libre y otra parcela activa usarlo después.
-            _check_parcel_name_free(session, row.owner_id, row.name, exclude_id=row.id)
+            _check_parcel_name_free(session, row.owner_id, row.name, exclude_id=row.id, group_id=row.group_id)
         row.is_active = active
         # Un único UPDATE para todos los sensores de la parcela (no uno por sensor).
         session.exec(update(Sensor).where(Sensor.parcel_id == parcel_id).values(is_active=active))
@@ -598,11 +643,13 @@ def list_alerts(
     limit: int = 20,
     offset: int = 0,
     opened_since: datetime | None = None,
+    parcel_ids: list[int] | None = None,
 ) -> tuple[list[s.Alert], int]:
     """Alertas, las más recientes primero, por páginas. Devuelve ``(página, total)``.
 
     Filtros (todos opcionales y combinables):
     - ``parcel_id``: solo las de los sensores de esa parcela.
+    - ``parcel_ids``: solo las de los sensores de esas parcelas (lista vacía = ninguna).
     - ``unread_only``: solo las no leídas (``acknowledged=False``).
     - ``alert_type``: ``"LOW"``, ``"HIGH"`` u ``"OFFLINE"``.
     - ``sensor_id``: solo las de ese sensor.
@@ -626,6 +673,8 @@ def list_alerts(
         conditions.append(
             Alert.sensor_id.in_(select(Sensor.id).where(Sensor.parcel_id == parcel_id))
         )
+    if parcel_ids is not None:
+        conditions.append(Alert.sensor_id.in_(select(Sensor.id).where(Sensor.parcel_id.in_(parcel_ids))))
     if unread_only:
         conditions.append(Alert.acknowledged.is_(False))
     if alert_type is not None:
@@ -1235,6 +1284,21 @@ def elements_of(parcel_id: int, types: tuple[str, ...]) -> list[s.TerrainElement
         return [_element(row) for row in filas]
 
 
+def alert_parcel(alert_id: int) -> int | None:
+    """La parcela de la alerta (la de su sensor), o ``None`` si no existe."""
+    with conexion.open_session() as session:
+        return session.exec(
+            select(Sensor.parcel_id).join(Alert, Alert.sensor_id == Sensor.id).where(Alert.id == alert_id)
+        ).first()
+
+
+def element_parcel(element_id: int) -> int | None:
+    """La parcela del elemento del terreno, o ``None`` si no existe."""
+    with conexion.open_session() as session:
+        row = session.get(TerrainElement, element_id)
+        return row.parcel_id if row else None
+
+
 def delete_element(element_id: int) -> bool:
     """Borra un elemento del terreno. ``True`` si lo borró, ``False`` si no existía.
 
@@ -1302,6 +1366,58 @@ def create_transaction(parcel_id: int, body: s.TransactionCreate) -> s.Transacti
         session.add(row)
         session.commit()
         return _transaction(row)
+
+
+def _task(row: Task) -> s.Task:
+    return s.Task(id=row.id, parcel_id=row.parcel_id, title=row.title, due_on=row.due_on, done=row.done)
+
+
+def tasks(parcel_id: int, desde: date | None = None) -> list[s.Task]:
+    """Tareas propias de la parcela por día. Con ``desde``: las pendientes (aunque sean de antes, se
+    han quedado atrasadas) y las de ese día en adelante; las hechas de días pasados no."""
+    with conexion.open_session() as session:
+        q = select(Task).where(Task.parcel_id == parcel_id)
+        if desde is not None:
+            q = q.where(or_(Task.done == False, Task.due_on >= desde))  # noqa: E712
+        rows = session.exec(q.order_by(Task.due_on, Task.id)).all()
+        return [_task(row) for row in rows]
+
+
+def create_task(parcel_id: int, body: s.TaskCreate, user_id: int) -> s.Task:
+    """Apunta una tarea para ``due_on``. Parcela inexistente: ``NotFoundError``."""
+    with conexion.open_session() as session:
+        _require_parcel(session, parcel_id)
+        row = Task(parcel_id=parcel_id, title=body.title.strip(), due_on=body.due_on, created_by=user_id)
+        session.add(row)
+        session.commit()
+        return _task(row)
+
+
+def task(task_id: int) -> s.Task | None:
+    with conexion.open_session() as session:
+        row = session.get(Task, task_id)
+        return _task(row) if row else None
+
+
+def update_task(task_id: int, done: bool) -> s.Task | None:
+    with conexion.open_session() as session:
+        row = session.get(Task, task_id)
+        if row is None:
+            return None
+        row.done = done
+        session.add(row)
+        session.commit()
+        return _task(row)
+
+
+def delete_task(task_id: int) -> bool:
+    with conexion.open_session() as session:
+        row = session.get(Task, task_id)
+        if row is None:
+            return False
+        session.delete(row)
+        session.commit()
+        return True
 
 
 def balance(parcel_id: int) -> s.Balance:
@@ -1549,7 +1665,10 @@ def delete_user(user_id: int) -> bool:
     """Borra un usuario **de verdad** (no se puede deshacer; para algo reversible, ``is_active``).
 
     ``True`` si lo borró, ``False`` si no existía. ``InUseError`` si es propietario de alguna parcela:
-    primero hay que pasarla a otro dueño o borrarla, para no dejarla sin propietario. También si ha
+    primero hay que pasarla a otro dueño o borrarla, para no dejarla sin propietario. Si está en grupos,
+    se le saca de ellos al borrarlo (una persona que ya no existe no puede ser miembro), salvo que sea el
+    último administrador de alguno (``LastAdminError``: hay que nombrar a otro antes). También ``InUseError``
+    si ha creado algún grupo (el grupo guarda quién lo creó) o si ha
     programado o cerrado algún riego (``irrigations.created_by`` / ``closed_by``): esos riegos
     apuntan a él y la base de datos no deja borrarlo. En ese caso lo que corresponde es darlo de
     baja (``is_active``), como en el resto del proyecto (decisión 24).
@@ -1561,6 +1680,14 @@ def delete_user(user_id: int) -> bool:
         owned = session.exec(select(func.count()).select_from(Parcel).where(Parcel.owner_id == user_id)).one()
         if owned:
             raise InUseError(f"El usuario es propietario de {owned} parcela(s)")
+        # Primero se comprueba todo y después se borra: si algo falla, no se ha tocado nada.
+        membresias = session.exec(select(GroupMember).where(GroupMember.user_id == user_id)).all()
+        for m in membresias:
+            if m.role == "admin" and _count_group_admins(session, m.group_id) <= 1:
+                raise LastAdminError("Es el último administrador de un grupo: nombra a otro antes")
+        creados = session.exec(select(func.count()).select_from(Group).where(Group.created_by == user_id)).one()
+        if creados:
+            raise InUseError(f"El usuario ha creado {creados} grupo(s)")
         # Los riegos guardan quién los programó y quién los cerró. Con las claves foráneas activas,
         # borrar a ese usuario fallaría con un error genérico de la base de datos; se avisa antes.
         irrigations = session.exec(
@@ -1569,6 +1696,394 @@ def delete_user(user_id: int) -> bool:
         ).one()
         if irrigations:
             raise InUseError(f"El usuario ha programado o cerrado {irrigations} riego(s)")
+        for m in membresias:
+            session.delete(m)
         session.delete(row)
+        session.commit()
+        return True
+
+
+# ---------------------------------------------------------------------------------------
+# Grupos y permisos (decisiones 39 a 43 de docs/modelo-datos.md)
+#
+# Quién puede hacer qué en una finca se CALCULA, no se guarda en ningún sitio:
+#
+# - Administrador de la plataforma (``users.role == 'admin'``): ``admin`` en todas las fincas.
+# - Finca PERSONAL (sin grupo): su propietario es ``admin`` de ella; nadie más la ve.
+# - Finca de un GRUPO: el rol que cada persona tiene en ese grupo; quien no está, no la ve.
+# - Una cuenta dada de baja (``is_active`` falso) no tiene acceso a nada.
+#
+# TODAS las preguntas de permisos pasan por ``parcel_role`` o ``visible_parcels``, para que la regla viva
+# en un solo sitio y no haya dos pantallas que la apliquen distinto. Quien no tiene acceso a una finca y
+# quien pregunta por una finca que no existe reciben lo mismo (``None``): así la API puede contestar 404 en
+# los dos casos y no revela qué fincas hay. El repositorio solo CALCULA; decidir qué hace cada rol (editar,
+# solo mirar...) lo decide la API.
+# ---------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class GroupRef:
+    """Un grupo, lo mínimo para enseñarlo: su ``id`` y su nombre."""
+
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class ParcelAccess:
+    """Qué papel tiene una persona en una finca y a qué grupo pertenece (``None`` = finca personal)."""
+
+    parcel_id: int
+    role: str
+    group: GroupRef | None
+
+
+@dataclass(frozen=True)
+class Membership:
+    """Una persona dentro de un grupo, con su rol en él."""
+
+    user_id: int
+    username: str
+    role: str
+
+
+@dataclass(frozen=True)
+class UserGroup:
+    """Un grupo visto desde una persona: el grupo y el rol que ella tiene en él."""
+
+    group: GroupRef
+    role: str
+
+
+def _active_user(session: Session, user_id: int) -> User | None:
+    row = session.get(User, user_id)
+    return row if row is not None and row.is_active else None
+
+
+def _role_in_parcel(user: User, owner_id: int, group_id: int | None, member_role: str | None) -> str | None:
+    """La regla de permisos, en una sola función (ver la cabecera de la sección)."""
+    if user.role == "admin":
+        return "admin"
+    if group_id is None:
+        return "admin" if owner_id == user.id else None
+    return member_role
+
+
+def _check_group_role(role: str) -> None:
+    if role not in ROLES_DE_GRUPO:
+        raise ValueError(f"Rol de grupo no válido: {role!r} (valen {', '.join(ROLES_DE_GRUPO)})")
+
+
+def parcel_role(user_id: int, parcel_id: int) -> str | None:
+    """El rol de la persona en la finca: ``'admin'``, ``'tecnico'``, ``'lector'`` o ``None`` (sin acceso).
+
+    ``None`` vale igual para «la finca no existe», «no es tuya» y «tu cuenta está de baja»: la API contesta
+    404 en los tres casos. Con la finca dada de baja devuelve el rol igualmente (``get_parcel`` también la
+    devuelve): decidir si se enseña es cosa de quien llama.
+    """
+    with conexion.open_session() as session:
+        user = _active_user(session, user_id)
+        parcel = session.get(Parcel, parcel_id)
+        if user is None or parcel is None:
+            return None
+        member = None
+        if parcel.group_id is not None:
+            member = session.get(GroupMember, (parcel.group_id, user_id))  # clave: (group_id, user_id)
+        return _role_in_parcel(user, parcel.owner_id, parcel.group_id, member.role if member else None)
+
+
+def parcel_group(parcel_id: int) -> GroupRef | None:
+    """El grupo de la finca, o ``None`` si es personal o no existe."""
+    with conexion.open_session() as session:
+        row = session.exec(
+            select(Group).join(Parcel, Parcel.group_id == Group.id).where(Parcel.id == parcel_id)
+        ).first()
+        return GroupRef(row.id, row.name) if row else None
+
+
+def visible_parcels(user_id: int, include_inactive: bool = False) -> list[ParcelAccess]:
+    """Las fincas que la persona puede ver, por orden de ``id``, con su rol y su grupo en una sola consulta.
+
+    Es lo que necesita la lista de fincas: ``mi_rol`` y el grupo de cada una sin preguntar finca a finca.
+    Por defecto solo las activas; con ``include_inactive=True`` también las dadas de baja (de entre las que
+    puede ver: dar de baja no abre el acceso a las de otros). Si la cuenta no existe o está de baja, lista vacía.
+    """
+    with conexion.open_session() as session:
+        user = _active_user(session, user_id)
+        if user is None:
+            return []
+        query = (
+            select(Parcel, Group, GroupMember.role)
+            .select_from(Parcel)
+            .outerjoin(Group, Group.id == Parcel.group_id)
+            .outerjoin(GroupMember, and_(GroupMember.group_id == Parcel.group_id, GroupMember.user_id == user_id))
+            .order_by(Parcel.id)
+        )
+        if not include_inactive:
+            query = query.where(Parcel.is_active)
+        if user.role != "admin":
+            # Las personales mías, o las de un grupo en el que estoy (hay fila de miembro).
+            query = query.where(or_(
+                and_(Parcel.group_id.is_(None), Parcel.owner_id == user_id),
+                GroupMember.user_id.is_not(None),
+            ))
+        return [
+            ParcelAccess(
+                parcel_id=parcel.id,
+                role=_role_in_parcel(user, parcel.owner_id, parcel.group_id, member_role),
+                group=GroupRef(group.id, group.name) if group is not None else None,
+            )
+            for parcel, group, member_role in session.exec(query)
+        ]
+
+
+def visible_parcel_ids(user_id: int, include_inactive: bool = False) -> list[int]:
+    """Los ``id`` de las fincas que la persona puede ver (ver ``visible_parcels``)."""
+    return [a.parcel_id for a in visible_parcels(user_id, include_inactive)]
+
+
+def destinatarios_de_finca(parcel_id: int) -> list[s.User]:
+    """A quién avisar de lo que pasa en la finca (alertas por correo).
+
+    - Finca de un grupo: los miembros con rol ``admin`` o ``tecnico`` en el grupo (el lector mira, no actúa).
+    - Finca personal: su propietario.
+
+    Solo cuentas activas. NO filtra por correo verificado ni descarta direcciones de ejemplo: eso es cosa de
+    ``avisos_correo``, que ya lo hace. Un administrador de la plataforma que no esté en el grupo (ni sea el
+    dueño) NO sale aquí: ver todas las fincas no es lo mismo que querer los avisos de todas. Finca inexistente:
+    lista vacía.
+    """
+    with conexion.open_session() as session:
+        parcel = session.get(Parcel, parcel_id)
+        if parcel is None:
+            return []
+        if parcel.group_id is None:
+            query = select(User).where(User.id == parcel.owner_id)
+        else:
+            query = (
+                select(User)
+                .join(GroupMember, GroupMember.user_id == User.id)
+                .where(GroupMember.group_id == parcel.group_id, GroupMember.role.in_(("admin", "tecnico")))
+            )
+        return [_user(u) for u in session.exec(query.where(User.is_active).order_by(User.id))]
+
+
+def group_role(user_id: int, group_id: int) -> str | None:
+    """El rol de la persona EN EL GRUPO, o ``None`` si no está (o el grupo no existe, o la cuenta está de baja).
+
+    Solo mira la pertenencia: no tiene en cuenta que sea administrador de la plataforma. Es lo que usa la API
+    para decidir quién puede crear fincas en un grupo o gestionar sus miembros.
+    """
+    with conexion.open_session() as session:
+        if _active_user(session, user_id) is None:
+            return None
+        member = session.get(GroupMember, (group_id, user_id))
+        return member.role if member else None
+
+
+def create_group(name: str, created_by: int) -> GroupRef:
+    """Crea un grupo y a su creador como ``admin`` del grupo, en una sola transacción.
+
+    Así no existe nunca un grupo sin administrador. ``name`` entre 1 y 100 caracteres (``ValueError``);
+    creador inexistente: ``NotFoundError``. No hay nombre único: dos grupos pueden llamarse igual.
+    """
+    name = name.strip()
+    if not 1 <= len(name) <= 100:
+        raise ValueError("El nombre del grupo debe tener entre 1 y 100 caracteres")
+    with conexion.open_session() as session:
+        if session.get(User, created_by) is None:
+            raise NotFoundError(f"No existe el usuario {created_by}")
+        group = Group(name=name, created_by=created_by)
+        session.add(group)
+        session.flush()  # para que tenga ``id`` antes de crear la membresía
+        session.add(GroupMember(group_id=group.id, user_id=created_by, role="admin"))
+        session.commit()
+        return GroupRef(group.id, group.name)
+
+
+def get_group(group_id: int) -> GroupRef | None:
+    """Un grupo, o ``None`` si no existe."""
+    with conexion.open_session() as session:
+        row = session.get(Group, group_id)
+        return GroupRef(row.id, row.name) if row else None
+
+
+def user_groups(user_id: int) -> list[UserGroup]:
+    """Los grupos en los que está la persona, por orden de ``id``, con su rol en cada uno."""
+    with conexion.open_session() as session:
+        rows = session.exec(
+            select(Group, GroupMember.role)
+            .join(GroupMember, GroupMember.group_id == Group.id)
+            .where(GroupMember.user_id == user_id)
+            .order_by(Group.id)
+        ).all()
+        return [UserGroup(GroupRef(g.id, g.name), role) for g, role in rows]
+
+
+def group_members(group_id: int) -> list[Membership]:
+    """Quién está en el grupo y con qué rol, por orden de ``id`` de usuario. Grupo inexistente: lista vacía."""
+    with conexion.open_session() as session:
+        rows = session.exec(
+            select(GroupMember.user_id, User.username, GroupMember.role)
+            .join(User, User.id == GroupMember.user_id)
+            .where(GroupMember.group_id == group_id)
+            .order_by(GroupMember.user_id)
+        ).all()
+        return [Membership(uid, username, role) for uid, username, role in rows]
+
+
+def _count_group_admins(session: Session, group_id: int) -> int:
+    return session.exec(
+        select(func.count()).select_from(GroupMember)
+        .where(GroupMember.group_id == group_id, GroupMember.role == "admin")
+    ).one()
+
+
+def add_member(group_id: int, user_id: int, role: str) -> Membership:
+    """Mete a una persona en el grupo con ese rol.
+
+    ``ValueError`` si el rol no es ``admin``, ``tecnico`` o ``lector``; ``NotFoundError`` si el grupo o la
+    persona no existen; ``AlreadyExistsError`` si ya está (para cambiarle el rol, ``set_member_role``).
+    """
+    _check_group_role(role)
+    with conexion.open_session() as session:
+        if session.get(Group, group_id) is None:
+            raise NotFoundError(f"No existe el grupo {group_id}")
+        user = session.get(User, user_id)
+        if user is None:
+            raise NotFoundError(f"No existe el usuario {user_id}")
+        if session.get(GroupMember, (group_id, user_id)) is not None:
+            raise AlreadyExistsError(f"{user.username} ya está en el grupo")
+        session.add(GroupMember(group_id=group_id, user_id=user_id, role=role))
+        session.commit()
+        return Membership(user_id, user.username, role)
+
+
+def set_member_role(group_id: int, user_id: int, role: str) -> Membership | None:
+    """Cambia el rol de una persona DENTRO del grupo. ``None`` si no está en él.
+
+    ``ValueError`` si el rol no vale. ``LastAdminError`` si es el último ``admin`` y se le baja de rol: antes
+    hay que nombrar a otro. Dejarle el mismo rol no es un cambio y no da error.
+    """
+    _check_group_role(role)
+    with conexion.open_session() as session:
+        member = session.get(GroupMember, (group_id, user_id))
+        if member is None:
+            return None
+        if member.role == "admin" and role != "admin" and _count_group_admins(session, group_id) <= 1:
+            raise LastAdminError("El grupo debe conservar al menos un administrador")
+        member.role = role
+        session.commit()
+        username = session.get(User, user_id).username
+        return Membership(user_id, username, member.role)
+
+
+@dataclass(frozen=True)
+class Invitation:
+    """Una invitación vigente a un grupo (lo que ve un admin del grupo)."""
+
+    id: int
+    group_id: int
+    code: str
+    role: str
+    email: str | None
+    created_at: datetime
+    expires_at: datetime
+
+
+INVITATION_DAYS = 7
+
+
+def _invitation(row: GroupInvitation) -> Invitation:
+    return Invitation(row.id, row.group_id, row.code, row.role, row.email, _as_utc(row.created_at), _as_utc(row.expires_at))
+
+
+def _usable(row: GroupInvitation | None, now: datetime) -> bool:
+    """Vigente: existe, no se ha usado, no se ha anulado y no ha caducado."""
+    # Se mira ``accepted_at`` y no ``accepted_by``: este se queda vacío (SET NULL) si se borra la cuenta de quien
+    # la aceptó, y una invitación ya gastada no puede volver a valer.
+    return (row is not None and row.accepted_at is None and row.revoked_at is None
+            and _as_utc(row.expires_at) > now)
+
+
+def create_invitation(group_id: int, created_by: int, role: str, email: str | None = None,
+                      days: int = INVITATION_DAYS) -> Invitation:
+    """Crea una invitación de un solo uso al grupo con ese rol y un código imposible de adivinar.
+
+    ``email`` (opcional) la ata a esa cuenta: solo quien tenga ese correo podrá aceptarla. ``ValueError`` si el
+    rol no vale; ``NotFoundError`` si el grupo no existe. Quién puede invitar (admin del grupo) lo decide la API.
+    """
+    _check_group_role(role)
+    email = email.strip().lower() if email and email.strip() else None
+    with conexion.open_session() as session:
+        if session.get(Group, group_id) is None:
+            raise NotFoundError(f"No existe el grupo {group_id}")
+        now = datetime.now(timezone.utc)
+        row = GroupInvitation(group_id=group_id, code=secrets.token_urlsafe(16), role=role, email=email,
+                              created_by=created_by, created_at=now, expires_at=now + timedelta(days=days))
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        return _invitation(row)
+
+
+def group_invitations(group_id: int) -> list[Invitation]:
+    """Las invitaciones vigentes del grupo (sin usar, sin anular y sin caducar), las más nuevas primero."""
+    now = datetime.now(timezone.utc)
+    with conexion.open_session() as session:
+        rows = session.exec(select(GroupInvitation).where(GroupInvitation.group_id == group_id)
+                            .order_by(GroupInvitation.id.desc())).all()
+        return [_invitation(r) for r in rows if _usable(r, now)]
+
+
+def revoke_invitation(group_id: int, invitation_id: int) -> bool:
+    """Anula una invitación vigente del grupo. ``False`` si no existe, es de otro grupo o ya no estaba vigente."""
+    now = datetime.now(timezone.utc)
+    with conexion.open_session() as session:
+        row = session.get(GroupInvitation, invitation_id)
+        if row is None or row.group_id != group_id or not _usable(row, now):
+            return False
+        row.revoked_at = now
+        session.add(row)
+        session.commit()
+        return True
+
+
+def accept_invitation(code: str, user_id: int) -> tuple[GroupRef, str]:
+    """La persona entra en el grupo de la invitación con su rol. Devuelve ``(grupo, rol)``.
+
+    Todo en una transacción: el código se gasta y la persona entra a la vez (dos intentos a la vez no la usan dos
+    veces). ``NotFoundError`` si el código no existe, caducó, se anuló, ya se usó, o está atado a otro correo (un
+    mismo mensaje para todo: no se le dice a nadie por qué). ``AlreadyExistsError`` si ya está en el grupo (la
+    invitación no se gasta). La verificación del correo de quien acepta la comprueba la API.
+    """
+    now = datetime.now(timezone.utc)
+    with conexion.open_session() as session:
+        user = _active_user(session, user_id)
+        row = session.exec(select(GroupInvitation).where(GroupInvitation.code == code)).first()
+        if user is None or not _usable(row, now) or (row.email and row.email != (user.email or "").lower()):
+            raise NotFoundError("Invitación no válida")
+        if session.get(GroupMember, (row.group_id, user_id)) is not None:
+            raise AlreadyExistsError("Ya estás en ese grupo")
+        row.accepted_by, row.accepted_at = user_id, now
+        session.add(row)
+        session.add(GroupMember(group_id=row.group_id, user_id=user_id, role=row.role))
+        group = session.get(Group, row.group_id)
+        session.commit()
+        return GroupRef(group.id, group.name), row.role
+
+
+def remove_member(group_id: int, user_id: int) -> bool:
+    """Saca a una persona del grupo. ``False`` si no estaba. ``LastAdminError`` si es el último ``admin``.
+
+    No toca las fincas: siguen siendo del grupo (y la persona deja de verlas), también las que ella creó.
+    """
+    with conexion.open_session() as session:
+        member = session.get(GroupMember, (group_id, user_id))
+        if member is None:
+            return False
+        if member.role == "admin" and _count_group_admins(session, group_id) <= 1:
+            raise LastAdminError("El grupo debe conservar al menos un administrador")
+        session.delete(member)
         session.commit()
         return True

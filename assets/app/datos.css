@@ -1,46 +1,50 @@
 /* «Datos de la finca» en el panel (/dashboard, bajo el gemelo; #122, antes /insights).
    Va tras parcela.css y vive dentro de .dt, así que usa sus tokens (--p-card, --p-panel, --p-r*, --p-sh-*,
    --ease-out, --d2/--d3) y su @keyframes cm-entra (fundido + subir + blur 6 → 0) y cm-traza.
-   Riel lateral oscuro con una pastilla clara que se desliza a la sección activa (--i, del estado) y
-   etiqueta al lado al pasar el ratón o enfocar. Prefijo .df- para no tocar otras pantallas. */
+   Riel lateral con icono y nombre de cada sección y una pastilla de tinta que se desliza a la activa
+   (--i, del estado). Prefijo .df- para no tocar otras pantallas. */
 
-.df { --df-paso: 52px; }
+.df { --df-paso: 48px; }   /* alto de un botón del riel (44) + su hueco (4) */
 /* el bloque va pegado al centro de mando: sin el aire de 132 px que .page deja para la barra */
-#contenido.page--below { padding-top: 40px; min-height: 0; }                                  /* alto de un botón del riel + su hueco */
+#contenido.page--below { padding-top: 40px; min-height: 0; }
+/* ancho: a medio camino entre 1320 px y todo el ancho (16 px de margen, como el centro de mando) */
+@media (min-width: 761px) {
+  #contenido.page--below:has(.dt) { padding-left: 16px; padding-right: 16px; }
+  .page__in.dt { max-width: calc((100% + 1320px) / 2); }
+}
+
+/* ---- cabecera: título grande con su frase, acciones a la derecha */
+.df__cab { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 20px; margin-bottom: 18px; }
+.df__titulo { margin: 0; font: 600 clamp(26px, 2.4vw, 34px)/1.05 var(--dm-fuente-sans); letter-spacing: -.03em; color: var(--dm-tinta); }
+.df__sub { margin: 6px 0 0; font-size: 14px; color: var(--dm-tinta-suave); }
 .df .sec__h { flex-wrap: wrap; gap: 8px 10px; align-items: center; }
 .df__acciones { display: flex; gap: 8px; flex-wrap: wrap; }
-/* .sec__h button (app.css) deja los botones como texto: aquí son pastillas de verdad */
-.df .sec__h .pill { height: 32px; padding: 0 14px; border: 1px solid var(--dm-linea); color: var(--dm-tinta); }
-.df .sec__h .pill--ink { background: var(--ink); color: #fff; border-color: var(--ink); }
-html.dark .df .sec__h .pill--ink { background: #eef1f0; color: #12181a; border-color: #eef1f0; }
+.df__cab .pill { height: 34px; padding: 0 14px; border: 1px solid var(--dm-linea); color: var(--dm-tinta); }
+.df__cab .pill--ink { background: var(--ink); color: #fff; border-color: var(--ink); }
+html.dark .df__cab .pill--ink { background: #eef1f0; color: #12181a; border-color: #eef1f0; }
 
 /* ---------------------------------------------------------------- caja: riel + vista */
-.df__caja.glass { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; padding: 14px; min-height: 300px;
+.df__caja.glass { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 22px; padding: 14px; min-height: 300px;
   background: var(--p-panel); box-shadow: var(--p-sh-1); border-radius: var(--p-r3);
   -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); }
 
-/* ---- riel */
+/* ---- riel: icono + nombre, la pastilla de tinta se desliza a la sección activa */
 .df__riel { position: sticky; top: 88px; z-index: 2; align-self: start;   /* acompaña al bajar por una sección larga */
-  display: grid; gap: calc(var(--df-paso) - 44px); padding: 6px; border-radius: 99px;
-  background: var(--ink); box-shadow: 0 12px 28px -14px rgba(18, 24, 26, .55); }
-.df__marca { position: absolute; top: 6px; left: 6px; width: 44px; height: 44px; border-radius: 50%; background: #fff;
-  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, .45); pointer-events: none;
+  display: grid; gap: calc(var(--df-paso) - 44px); padding: 6px; border-radius: var(--p-r2);
+  background: var(--p-card); box-shadow: 0 0 0 1px var(--p-linea-2), 0 1px 2px rgba(18, 24, 26, .05); }
+.df__marca { position: absolute; top: 6px; left: 6px; right: 6px; height: 44px; border-radius: var(--p-r1); background: var(--ink);
+  box-shadow: 0 6px 16px -8px rgba(18, 24, 26, .5); pointer-events: none;
   transform: translateY(calc(var(--i, 0) * var(--df-paso))); transition: transform 460ms var(--ease-out); }
-.df__b { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
-  background: transparent; color: rgba(255, 255, 255, .62); cursor: pointer;
+.df__b { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 44px; padding: 0 14px; border: 0;
+  border-radius: var(--p-r1); background: transparent; color: var(--dm-tinta-suave); cursor: pointer; text-align: left;
+  font: 500 14px/1 var(--dm-fuente-sans);
   transition: color var(--d3) var(--ease-out), background-color var(--d2) var(--ease-out), transform var(--d2) var(--ease-out); }
-.df__b:hover { color: #fff; background: rgba(255, 255, 255, .08); }
-.df__b:active { transform: scale(.92); }
-.df__b[aria-selected="true"] { color: var(--ink); background: transparent; }
+.df__b:hover { color: var(--dm-tinta); background: var(--p-hover); }
+.df__b:active { transform: scale(.97); }
+.df__b[aria-selected="true"] { color: #fff; background: transparent; }
 .df__b:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
-.df__ic { position: relative; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-
-/* etiqueta al lado del icono (como en el vídeo: pastilla oscura que asoma a la derecha) */
-.df__tip { position: absolute; left: calc(100% + 14px); top: 50%; z-index: 3; padding: 5px 10px; border-radius: 8px; white-space: nowrap;
-  background: var(--ink); color: #fff; font: 500 11px/1 var(--dm-fuente-mono); letter-spacing: .05em; text-transform: uppercase;
-  opacity: 0; transform: translate(-6px, -50%); pointer-events: none;
-  transition: opacity var(--d2) var(--ease-out), transform var(--d3) var(--ease-out); }
-.df__b:hover .df__tip, .df__b:focus-visible .df__tip { opacity: 1; transform: translate(0, -50%); }
+.df__ic { position: relative; flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.df__lbl { position: relative; white-space: nowrap; }
 
 /* ---- vista */
 .df__vista { min-width: 0; padding: 6px 6px 6px 0; }
@@ -128,21 +132,17 @@ html.dark .df .sec__h .pill--ink { background: #eef1f0; color: #12181a; border-c
 :is(.df-sec, .df-tiles, .df-graficas) > :nth-child(n+6) { --k: 5; }
 .df-g__svg, .df-barra i { animation: cm-traza 900ms var(--ease-out) 260ms backwards; }
 
-/* ---------------------------------------------------------------- oscuro: el riel se invierte */
-html.dark .df__riel { background: #eef1f0; box-shadow: 0 12px 28px -14px rgba(0, 0, 0, .7); }
-html.dark .df__marca { background: #12181a; }
-html.dark .df__b { color: rgba(18, 24, 26, .6); }
-html.dark .df__b:hover { color: #12181a; background: rgba(18, 24, 26, .07); }
-html.dark .df__b[aria-selected="true"] { color: #eef1f0; }
+/* ---------------------------------------------------------------- oscuro: la pastilla se aclara */
+html.dark .df__marca { background: #eef1f0; box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .7); }
+html.dark .df__b[aria-selected="true"] { color: #12181a; }
 html.dark .df-seg__b[aria-pressed="true"] { background: #eef1f0; color: #12181a; }
 
-/* ---------------------------------------------------------------- móvil: el riel pasa arriba, con etiquetas */
+/* ---------------------------------------------------------------- móvil: el riel pasa arriba, nombre bajo el icono */
 @media (max-width: 760px) {
   .df__caja.glass { grid-template-columns: 1fr; gap: 16px; padding: 10px; }
   .df__riel { grid-template-columns: repeat(5, 1fr); gap: 0; width: 100%; }
-  .df__marca { width: calc((100% - 12px) / 5); height: 52px; border-radius: 26px; transform: translateX(calc(var(--i, 0) * 100%)); }
-  .df__b { width: auto; height: 52px; border-radius: 26px; gap: 3px; align-content: center; }
-  .df__tip { position: static; opacity: 1; transform: none; background: none; color: inherit; padding: 0; font-size: 8.5px; letter-spacing: .02em; }
+  .df__marca { right: auto; width: calc((100% - 12px) / 5); height: 56px; transform: translateX(calc(var(--i, 0) * 100%)); }
+  .df__b { flex-direction: column; justify-content: center; gap: 4px; height: 56px; padding: 0 2px; font-size: 10.5px; }
   .df__vista { padding: 0; }
   .df-tiles, .df-tiles--3 { grid-template-columns: 1fr 1fr; }
   .df-tiles--3 > :last-child { grid-column: 1 / -1; }   /* el saldo, a lo ancho */
@@ -153,5 +153,5 @@ html.dark .df-seg__b[aria-pressed="true"] { background: #eef1f0; color: #12181a;
 @media (prefers-reduced-motion: reduce) {
   .df-sec > *, .df-tiles > *, .df-graficas > * { animation: cm-fundido 160ms linear 0ms backwards; }
   .df-g__svg, .df-barra i { animation: none; }
-  .df__marca, .df__b, .df__tip, .df-tile, .df-card { transition: none; }
+  .df__marca, .df__b, .df-tile, .df-card { transition: none; }
 }

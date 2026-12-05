@@ -65,6 +65,7 @@ const I = {
   borrar: ["M3 6h18", "M8 6V4h8v2", "M19 6l-1 14H6L5 6"],
   fila: ["M4 12h16", "M6 9v6", "M12 9v6", "M18 9v6"],
   rellenar: ["M4 4h16v16H4z", "M8 8h.01", "M12 8h.01", "M16 8h.01", "M8 12h.01", "M12 12h.01", "M16 12h.01", "M8 16h.01", "M12 16h.01", "M16 16h.01"],
+  entera: ["M4 4h16v16H4z"],
   deshacer: ["M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"],
   rehacer: ["m15 14 5-5-5-5", "M20 9H9.5a5.5 5.5 0 0 0 0 11H13"],
 };
@@ -265,6 +266,14 @@ export function CapaElementos({
     if (c?.geom === "Polygon" && p.length >= 3) crear({ type: "Polygon", coordinates: [[...p, p[0]]] });
     setNuevo([]); setCursor(null);
   }, [crear, crearVarios]);
+  // «Toda la parcela»: la zona con el contorno de la finca, sin redibujarlo (no se duplica)
+  const zonaEntera = useCallback(() => {
+    const { contorno: cont, lista: l } = est.current;
+    if (!cont || cont.length < 3) return;
+    const anillo = JSON.stringify(cont[0]) === JSON.stringify(cont[cont.length - 1]) ? cont : [...cont, cont[0]];
+    if (l.some((e) => e.type === "zone" && JSON.stringify(e.geometry?.coordinates?.[0]) === JSON.stringify(anillo))) return;
+    crear({ type: "Polygon", coordinates: [anillo] });
+  }, [crear]);
   const borrar = useCallback((i) => {
     if (i < 0) return;
     fijar(est.current.lista.filter((_, k) => k !== i));
@@ -402,6 +411,11 @@ export function CapaElementos({
             <Icono d={I[h]} /><span>{txt}</span>
           </button>
         ))}
+        {conf.tipo === "zone" ? (
+          <button type="button" className="em-dock__btn" onClick={zonaEntera} disabled={ocupado || contorno.length < 3} title="Toda la parcela es esta zona">
+            <Icono d={I.entera} /><span>Toda la parcela</span>
+          </button>
+        ) : null}
         <span className="em-dock__sep" aria-hidden="true" />
         <button type="button" className="em-dock__btn" onClick={deshacer} disabled={ocupado || !pasado.current.length} title="Deshacer (Ctrl+Z)"><Icono d={I.deshacer} /><span>Deshacer</span></button>
         <button type="button" className="em-dock__btn" onClick={rehacer} disabled={ocupado || !futuro.current.length} title="Rehacer (Ctrl+Y)"><Icono d={I.rehacer} /><span>Rehacer</span></button>

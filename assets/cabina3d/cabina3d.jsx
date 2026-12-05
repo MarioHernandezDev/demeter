@@ -755,7 +755,7 @@ export function Cabina3D({ mundos = [] }) {
           <div className="cab3__card-body">
             <h3 data-d-pregunta=""></h3>
             <p data-d-texto=""></p>
-            <a className="cab3__ver" data-d-ver="" href="/dashboard">Ver proyecto</a>
+            <a className="cab3__ver" data-d-ver="" href={mundos[0]?.href || "/dashboard"}>Ver proyecto</a>
           </div>
         </article>
         <button type="button" className="cab3__volver" data-d-volver="">Explorar otros proyectos</button>

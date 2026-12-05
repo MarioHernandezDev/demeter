@@ -10,8 +10,8 @@
 //    «Volver a la automática». Los cambios se ven al momento y se avisan con onAlturas para guardarlos.
 //  · «Relieve ×2» exagera la altura para leer mejor las fincas suaves. Respeta «reducir movimiento».
 //  · modo="panel" (el centro de /dashboard): solo mirar. Maqueta de líneas sobre fondo transparente
-//    (solo la finca, con los cantos de muros y bancales). `capa`: "color" (ortofoto, color real) o "bn"
-//    (blanco y negro, maqueta de líneas). Los sensores
+//    (solo la finca, con los cantos de muros y bancales). `capa`: "color" (ortofoto, color real), "colores"
+//    (suelo verde liso y muros de piedra) o "bn" (blanco y negro, maqueta de líneas). Los sensores
 //    (`sensores`: [{id, nombre, valor, clase, lon, lat}]) flotan como etiquetas; pulsar una avisa con
 //    onSensor(id). No se tocan cotas.
 //  · Objetos de la finca (fase 6, modelos3d.js): árboles, invernaderos, tuberías y postes de sensores sobre
@@ -27,6 +27,11 @@ import * as modelos from "./modelos3d.js";
 const PASO_CM = 0.1;
 const PIEDRA = [0.86, 0.82, 0.74];
 const ELEGIDO = [1.0, 0.86, 0.42];
+
+// icono de pila casi vacía para la etiqueta del sensor con batería baja (acompaña al texto, no lo sustituye)
+const Pila = () => (
+  <svg viewBox="0 0 16 14" aria-hidden="true"><rect x="1" y="3" width="11" height="8" rx="1.5" /><path d="M14 6v2" /><rect x="3" y="5" width="2" height="4" /></svg>
+);
 
 function b64(s, Tipo) {
   const bin = atob(s);
@@ -83,7 +88,8 @@ export function Gemelo3D({
   const [sel, setSel] = useState(-1);
   const [, repintar] = useState(0);
   const [exag, setExag] = useState(1);
-  const foto = panel && capa !== "bn"; // color real (ortofoto) en el panel
+  const foto = panel && capa === "color"; // color real (ortofoto) en el panel
+  const liso = panel && capa === "colores"; // suelo verde liso, sin ortofoto
   const pines = useRef({}); // id del sensor → <button> de su etiqueta
   const sens = useRef([]);
   sens.current = sensores || [];
@@ -186,7 +192,7 @@ export function Gemelo3D({
     for (let i = 0; i < nx * ny; i++) {
       pos.array[i * 3 + 1] = z[i] * exag;
       let k = [1, 1, 1];
-      if (panel && foto) k = d.textura ? [1, 1, 1] : et[i] < 0 ? PIEDRA : [0.62, 0.74, 0.46]; // sin ortofoto, verde liso
+      if (panel && (foto || liso)) k = foto && d.textura ? [1, 1, 1] : et[i] < 0 ? PIEDRA : [0.62, 0.74, 0.46]; // verde liso
       else if (panel) k = et[i] < 0 ? [0.8, 0.82, 0.83] : [0.9, 0.92, 0.925];
       else if (!dentro[i]) k = [0.55, 0.57, 0.6];
       else if (et[i] < 0) k = PIEDRA;
@@ -202,11 +208,11 @@ export function Gemelo3D({
       const oscuro = document.documentElement.classList.contains("dark");
       t.bordes = new THREE.LineSegments(
         new THREE.EdgesGeometry(t.mesh.geometry, 28),
-        new THREE.LineBasicMaterial({ color: oscuro ? 0xdfe6e8 : 0x12181a, transparent: true, opacity: foto ? 0.28 : 0.6 }),
+        new THREE.LineBasicMaterial({ color: oscuro ? 0xdfe6e8 : 0x12181a, transparent: true, opacity: foto || liso ? 0.28 : 0.6 }),
       );
       t.scene.add(t.bordes);
     }
-  }, [sel, exag, foto]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sel, exag, foto, liso]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { pintar(); }, [pintar]);
 
@@ -425,10 +431,10 @@ export function Gemelo3D({
     t.mesh.material.map = foto ? d.textura || null : null;
     t.mesh.material.needsUpdate = true;
     // la ortofoto ya trae su luz: menos cielo para que no se queme; la maqueta gris, más
-    t.cielo.intensity = foto ? 1.25 : 2.2;
-    t.sol.intensity = foto ? 1.1 : 0.9;
+    t.cielo.intensity = foto || liso ? 1.25 : 2.2;
+    t.sol.intensity = foto || liso ? 1.1 : 0.9;
     pintar();
-  }, [foto, estado]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [foto, liso, estado]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- elegir un bancal
   useEffect(() => {
@@ -525,12 +531,14 @@ export function Gemelo3D({
           key={s.id}
           type="button"
           ref={(n) => { pines.current[s.id] = n; }}
-          className={`tw__pin${s.clase ? ` is-${s.clase}` : ""}${s.id === sensorSel ? " is-sel" : ""}`}
+          className={`tw__pin${s.clase ? ` is-${s.clase}` : ""}${s.bateria_baja ? " is-bat" : ""}${s.id === sensorSel ? " is-sel" : ""}`}
           style={{ visibility: "hidden" }}
           onClick={() => cb.current.onSensor?.(s.id)}
-          title={`${s.nombre} · ${s.id}`}
+          title={`${s.nombre} · ${s.id}${s.bateria ? ` · batería ${s.bateria}` : ""}`}
         >
-          <b>{s.valor}</b><span>{s.nombre}</span><i />
+          <b>{s.valor}</b><span>{s.nombre}</span>
+          {s.bateria_baja ? <em className="tw__bat"><Pila />Batería baja {s.bateria}</em> : null}
+          <i />
         </button>
       )) : null}
     </div>

@@ -23,9 +23,10 @@ from demeter.state.auth import AuthState
 from demeter.state.parcela_nueva import CULTIVOS, PASOS, TITULOS
 from demeter.state.guia import GuiaState as G
 from demeter.state.parcela_nueva import ParcelaNuevaState as S
+from demeter.despliegue import ruta
 
-HOJA = "/gemelo/nueva.css"
-DEMETREO = "/login/img/demetreo-1.webp"  # la mascota, como en /parcelas
+HOJA = ruta("/gemelo/nueva.css")
+DEMETREO = ruta("/login/img/demetreo-1.webp")  # la mascota, como en /parcelas
 
 
 def _icono(d: str, tam: int = 18) -> rx.Component:
@@ -424,7 +425,8 @@ def _cuerpo_zonas() -> rx.Component:
         rx.el.h2("Dibuja las zonas"),
         rx.el.p(
             "Elige qué hay y rodea la zona en el mapa tocando punto a punto; pulsa Intro (o doble clic) para "
-            "cerrarla. Con «Revisar» la seleccionas y con «Borrar» la quitas.",
+            "cerrarla. Si toda la parcela es lo mismo, pulsa «Toda la parcela». Con «Revisar» la seleccionas y con "
+            "«Borrar» la quitas.",
             class_name="pn-texto",
         ),
         rx.el.div(rx.foreach(S.tipos_zona, _tarjeta_zona), class_name="pn-sensores", role="group",

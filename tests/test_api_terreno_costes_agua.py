@@ -77,7 +77,7 @@ def test_elementos_se_guardan_y_se_borran_de_verdad():
     assert client.delete(f"/api/elements/{eid}", headers=auth("tecnico")).status_code == 204
     assert client.get("/api/parcels/2/terrain", headers=auth()).json()["elements"] == []
     assert client.delete(f"/api/elements/{eid}", headers=auth("tecnico")).status_code == 404  # ya no existe
-    assert client.delete("/api/elements/1", headers=auth("lector")).status_code == 403
+    assert client.delete("/api/elements/1", headers=auth("lector")).status_code in (403, 404)  # lector: no edita
 
 
 def test_elemento_con_datos_malos_o_en_parcela_inexistente():

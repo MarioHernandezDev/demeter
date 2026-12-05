@@ -9,10 +9,11 @@ Estilos en ``assets/app/chatbot.css`` (prefijo ``.dm-chat``). Estado: ``ChatbotS
 import reflex as rx
 
 from demeter.state.chatbot_state import ChatbotState as C
+from demeter.despliegue import ruta
 
 # Rutas donde ``layout()`` monta el chat flotante.
 RUTAS_CHAT = ("/dashboard", "/parcelas", "/alertas")
-DEMETREO = "/proto/img/carga/aguacate-frente.svg"
+DEMETREO = ruta("/proto/img/carga/aguacate-frente.svg")
 
 
 def _burbuja(m) -> rx.Component:

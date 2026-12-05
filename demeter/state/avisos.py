@@ -19,6 +19,8 @@ from typing import Any
 
 import reflex as rx
 
+from demeter.despliegue import pagina
+
 from demeter.state import api
 from demeter.state import parcelas_vista as vista
 from demeter.state.auth import AuthState
@@ -102,7 +104,7 @@ class AvisosState(rx.State):
         try:
             while True:
                 async with self:
-                    if self.router.url.path.rstrip("/") in PUBLICAS:
+                    if pagina(self.router.url.path) in PUBLICAS:
                         return
                     token = (await self.get_state(AuthState)).token
                     ultimo, sensores = self._ultimo, self._sensores

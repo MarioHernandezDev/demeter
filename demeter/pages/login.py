@@ -21,6 +21,7 @@ import reflex as rx
 from demeter.components import prototipo
 from demeter.components.layout import layout
 from demeter.state.auth import AuthState
+from demeter.despliegue import ruta
 
 SVG_DEMETREO = Path(__file__).resolve().parent.parent / "components" / "demetreo_login.svg"
 FOTOGRAMAS = 6  # assets/login/img/demetreo-1..6.webp: la llegada corriendo
@@ -39,7 +40,7 @@ def _demetreo(saludo: str = "¡Hola! Listo para entrar") -> list[rx.Component]:
         rx.el.div(
             *[
                 rx.el.img(
-                    src=f"/login/img/demetreo-{n}.webp",
+                    src=ruta(f"/login/img/demetreo-{n}.webp"),
                     alt="",
                     width="280",
                     height="330",
@@ -146,8 +147,8 @@ def acceso(kicker: str, titulo: rx.Component, *cuerpo: rx.Component, saludo: str
     añade el valor a la lista de ``pl-caja-N`` de ``assets/login/login.css``.
     """
     return layout(
-        rx.el.link(rel="stylesheet", href="/proto/proto.css"),
-        rx.el.link(rel="stylesheet", href="/login/login.css"),
+        rx.el.link(rel="stylesheet", href=ruta("/proto/proto.css")),
+        rx.el.link(rel="stylesheet", href=ruta("/login/login.css")),
         rx.el.main(
             rx.el.section(
                 rx.el.div(rx.el.span("Demeter", class_name="pl4__big"), class_name="pl4__deco", aria_hidden="true"),
@@ -179,7 +180,7 @@ def acceso(kicker: str, titulo: rx.Component, *cuerpo: rx.Component, saludo: str
             hidden=True,
             on_mount=rx.call_script(
                 "(() => { const v = Date.now();"
-                " import('/login/fondo.js?v=' + v); import('/login/demetreo.js?v=' + v); })()"
+                f" import('{ruta('/login/fondo.js')}?v=' + v); import('{ruta('/login/demetreo.js')}?v=' + v); }})()"
             ),
         ),
         barra="acceso",

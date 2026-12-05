@@ -88,6 +88,26 @@ def test_pasar_todos_los_arboles_al_cultivo_de_la_tarjeta(ed):
     assert ed.cultivo_tarjeta == ""
 
 
+def test_toda_la_parcela_es_una_zona_sin_redibujar(ed):
+    from demeter.api.geo import forma_medidas
+
+    E = EditarFincaState
+    ed.boundary = forma_medidas(LAT, LON, 40, 30).model_dump()
+    E.zona_entera.fn(ed)  # sin tarjeta de zona no hace nada
+    assert ed.elementos == [] and ed.zona_tarjeta == ""
+    E.elegir_tarjeta.fn(ed, "zone:invernadero")
+    assert ed.zona_tarjeta == "invernadero"
+    E.zona_entera.fn(ed)
+    z = ed.elementos[0]
+    assert z["type"] == "zone" and z["subtype"] == "invernadero" and ed.cambios
+    assert z["geometry"]["coordinates"] == ed.boundary["coordinates"]
+    assert polygon_area_m2(s.Polygon(**z["geometry"])) == pytest.approx(1200, rel=0.02)
+    E.zona_entera.fn(ed)  # otra vez: no se duplica
+    assert len(ed.elementos) == 1
+    E.deshacer.fn(ed)
+    assert ed.elementos == []
+
+
 # ---------------------------------------------------------------- riego y depósitos (fase 5)
 from demeter.state.editar_finca import conexion, plan_depositos  # noqa: E402
 
@@ -190,6 +210,11 @@ def test_el_sensor_guardado_enseña_su_valor_estado_y_como_conectarlo(ed):
     ed.elementos = [{"type": "sensor", "subtype": "humedad_suelo", "id": "h004", "height_m": None,
                      "geometry": {"type": "Point", "coordinates": [LON, LAT]}}]
     assert etiquetas(ed.elementos, vivos)[0]["clase"] == "warn"
+    assert etiquetas(ed.elementos, vivos)[0]["bateria_baja"] is False  # sin batería en la lectura, nada (#179)
+    con_pila = _dash(12.0, "LOW")
+    con_pila["sensors"][0]["last"]["battery"] = 9
+    pin = etiquetas(ed.elementos, sensores_vivos(con_pila))[0]
+    assert (pin["bateria"], pin["bateria_baja"]) == ("9 %", True)
     EditarFincaState.elegir_sensor.fn(ed, "h004")
     assert ed.elegido_codigo == "h004" and ed.umbral_bajo == "20,0" and "sensor=h004" in ed.panel_href
     assert "/api/sensors/h004/data" in ed.ejemplo and "TU_CLAVE_DE_INGESTA" in ed.ejemplo

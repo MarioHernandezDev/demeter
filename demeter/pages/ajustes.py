@@ -27,9 +27,10 @@ from demeter.components.layout import layout
 from demeter.state.ajustes import AjustesState as S
 from demeter.state.ajustes_vista import FILTROS
 from demeter.state.auth import AuthState
+from demeter.despliegue import ruta
 
-HOJA = "/ajustes/ajustes.css"
-SCRIPT = "/ajustes/ajustes.js"
+HOJA = ruta("/ajustes/ajustes.css")
+SCRIPT = ruta("/ajustes/ajustes.js")
 DOCS_API = f"{rx.config.get_config().api_url}/docs"  # la documentación de la API vive en el backend
 
 AYUDA = (
