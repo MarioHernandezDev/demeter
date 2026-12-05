@@ -148,7 +148,7 @@ def test_quien_no_es_admin_no_invita_ni_a_mano(estado):
 # ---------------------------------------------------------------- /unirse
 from types import SimpleNamespace  # noqa: E402
 
-from demeter.state.auth import AuthState  # noqa: E402
+from demeter.state.auth import HOME_AFTER_LOGIN, AuthState  # noqa: E402
 from demeter.state.grupos import UnirseState as U  # noqa: E402
 
 
@@ -195,6 +195,55 @@ def test_sin_sesion_el_login_conserva_el_codigo(monkeypatch):
     a = AuthState(_reflex_internal_init=True)
     _con_url(monkeypatch, AuthState, "/unirse", {"codigo": "X"})
     assert "/login?next=/unirse%3Fcodigo%3DX" in repr(AuthState.require_login.fn(a))
+
+
+def _con_auth(u, **atributos):
+    """Un ``AuthState`` falso único (el de ``estado`` crea uno nuevo en cada llamada)."""
+    auth = Falso()
+    auth.invitacion = ""
+    for k, v in atributos.items():
+        setattr(auth, k, v)
+
+    async def get_state(_clase):
+        return auth
+
+    object.__setattr__(u, "get_state", get_state)
+    return auth
+
+
+def test_unirse_sin_sesion_guarda_el_codigo_para_despues(estado, monkeypatch):
+    u = _unirse(estado, monkeypatch, {"codigo": "ABC"})
+    auth = _con_auth(u, is_authenticated=False)
+    correr(U.aceptar, u)
+    assert auth.invitacion == "ABC" and estado.llamadas == []
+
+
+def test_unirse_con_exito_limpia_la_invitacion_pendiente(estado, monkeypatch):
+    u = _unirse(estado, monkeypatch, {"codigo": "ABC"})
+    auth = _con_auth(u, invitacion="ABC")
+    correr(U.aceptar, u)
+    assert auth.invitacion == ""
+
+
+@pytest.mark.parametrize("status,queda", [(403, "ABC"), (404, ""), (409, "")])
+def test_unirse_con_error_solo_conserva_la_invitacion_si_falta_verificar(estado, monkeypatch, status, queda):
+    object.__setattr__(estado, "respuesta", cliente_api.ApiError(status, "x"))
+    u = _unirse(estado, monkeypatch, {"codigo": "ABC"})
+    auth = _con_auth(u, invitacion="ABC")
+    correr(U.aceptar, u)
+    assert auth.invitacion == queda
+
+
+def test_tras_entrar_va_a_la_invitacion_pendiente_salvo_que_haya_next(monkeypatch):
+    a = AuthState(_reflex_internal_init=True)
+    object.__setattr__(a, "invitacion", "X Y")
+    _con_url(monkeypatch, AuthState, "/verificar", {})
+    assert a._next_route() == "/unirse?codigo=X%20Y"
+    _con_url(monkeypatch, AuthState, "/login", {"next": "/grupos"})
+    assert a._next_route() == "/grupos"
+    object.__setattr__(a, "invitacion", "")
+    _con_url(monkeypatch, AuthState, "/verificar", {})
+    assert a._next_route() == HOME_AFTER_LOGIN
 
 
 # ---------------------------------------------------------------- cambiar el rol de un miembro

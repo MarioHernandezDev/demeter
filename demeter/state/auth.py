@@ -70,6 +70,8 @@ class AuthState(rx.State):
     token: str = rx.LocalStorage("", name="demeter_token", sync=True)
     username: str = rx.LocalStorage("", name="demeter_user", sync=True)
     role: str = rx.LocalStorage("", name="demeter_role", sync=True)
+    # Código de una invitación pendiente de aceptar (abierta sin sesión).
+    invitacion: str = rx.LocalStorage("", name="demeter_invitacion", sync=True)
 
     # Estado del formulario de login (no se guarda).
     error: str = ""
@@ -178,6 +180,7 @@ class AuthState(rx.State):
         self.token = ""
         self.username = ""
         self.role = ""
+        self.invitacion = ""  # ordenador compartido
         self.error = ""
         return rx.redirect(LOGIN_ROUTE)
 
@@ -207,4 +210,6 @@ class AuthState(rx.State):
         nxt = self.router.url.query_parameters.get("next", "")
         if nxt.startswith("/") and not nxt.startswith("//") and nxt not in PUBLIC_ROUTES:
             return nxt
+        if self.invitacion:  # invitación abierta sin cuenta: sigue esperando tras registrarse
+            return f"/unirse?codigo={quote(self.invitacion)}"
         return HOME_AFTER_LOGIN

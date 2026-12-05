@@ -292,10 +292,12 @@ class UnirseState(rx.State):
     async def aceptar(self):
         """``on_load``: ``POST /api/invitations/accept`` con el código de la dirección."""
         auth = await self.get_state(AuthState)
-        if not auth.is_authenticated:  # require_login ya redirige
+        codigo = str(self.router.url.query_parameters.get("codigo", "")).strip()
+        if not auth.is_authenticated:  # require_login ya redirige; se guarda el código para tras registrarse
+            if codigo:
+                auth.invitacion = codigo
             return
         self.mensaje = self.enlace = self.texto_enlace = ""
-        codigo = str(self.router.url.query_parameters.get("codigo", "")).strip()
         if not codigo:
             self.mensaje = "Este enlace no tiene código de invitación."
             return
@@ -304,6 +306,8 @@ class UnirseState(rx.State):
         except api.ApiError as e:
             if e.caducada:
                 return AuthState.sesion_caducada
+            if e.status != 403:  # con 403 (correo sin verificar) la invitación sigue pendiente
+                auth.invitacion = ""
             if e.status == 403:
                 self.mensaje, self.enlace, self.texto_enlace = "Antes de unirte, verifica tu correo.", "/cuenta", "Ir a Mi cuenta"
             elif e.status == 409:
@@ -312,4 +316,5 @@ class UnirseState(rx.State):
                 self.mensaje = "El código no vale o ha caducado. Pide una invitación nueva."
                 self.enlace, self.texto_enlace = "/grupos", "Ir a Grupos"
             return
+        auth.invitacion = ""
         return rx.redirect(f"/grupos?grupo={detalle['id']}")
