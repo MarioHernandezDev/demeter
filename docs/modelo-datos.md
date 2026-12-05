@@ -1,11 +1,11 @@
 # Modelo de datos — Demeter
 
-> **Versión:** 1.4
-> **Estado:** definitivo. Diseño cerrado con Alex (API), Nieto (interfaz), Mario L. (alertas) y Mario H. (datos). Cualquier cambio posterior se hace con una versión nueva y aviso al equipo. La 1.1 cambia solo `users` (acceso con Google y registro con verificación de correo, acordado con Alex). La 1.2 añade solo la tabla `irrigations` (riego programado, acordada con Alex). La 1.3 añade solo la columna `users.requested_role` (solicitud de rol al registrarse, acordada con Alex el 01/12/2026). La 1.4 añade el catálogo de cultivos (`crops`, `crop_ranges`, `plantings`) y la columna `sensors.custom_thresholds` (umbrales por cultivo, acordado con Alex el 03/12/2026)
+> **Versión:** 1.5
+> **Estado:** definitivo. Diseño cerrado con Alex (API), Nieto (interfaz), Mario L. (alertas) y Mario H. (datos). Cualquier cambio posterior se hace con una versión nueva y aviso al equipo. La 1.1 cambia solo `users` (acceso con Google y registro con verificación de correo, acordado con Alex). La 1.2 añade solo la tabla `irrigations` (riego programado, acordada con Alex). La 1.3 añade solo la columna `users.requested_role` (solicitud de rol al registrarse, acordada con Alex el 01/12/2026). La 1.4 añade el catálogo de cultivos (`crops`, `crop_ranges`, `plantings`) y la columna `sensors.custom_thresholds` (umbrales por cultivo, acordado con Alex el 03/12/2026). La 1.5 añade los grupos de personas que comparten fincas (`groups`, `group_members` y `parcels.group_id`, acordado con Alex el 04/12/2026) y documenta `tasks` y `parcels.water_source`, que ya existían en el código
 > **Tarjetas:** #11 [B1] y la idea "Modelo de datos del terreno 3D"
 > **Rama:** `feature/db-users-v1-1` · **Autor:** David · **Fecha:** 23/11/2026
 
-Este documento describe las trece tablas de la aplicación, cómo se relacionan y
+Este documento describe las dieciséis tablas de la aplicación, cómo se relacionan y
 por qué se han diseñado así. Las tablas son el contrato que comparte todo el
 equipo: cualquier cambio de nombre o de columna debe avisarse antes de hacerse.
 
@@ -13,6 +13,18 @@ Está alineado con el contrato de la API (`docs/api-contrato.md` y
 `demeter/api/schemas.py`) y con el contrato de alertas
 (`docs/alertas-contrato.md`). Donde la base de datos y la API usan nombres
 distintos, se indica en la sección 6.
+
+**Cambios respecto a la versión 1.4**
+
+- Tres piezas nuevas para compartir fincas (sección 3.6): `groups` (el grupo),
+  `group_members` (quién está en él y con qué rol) y `parcels.group_id` (a qué grupo
+  pertenece una finca; vacío = finca personal).
+- `users` **no cambia**: `users.role` pasa a ser el rol en la plataforma entera y los
+  permisos sobre cada finca se calculan (decisión 40). Se retira de la decisión 30 la
+  frase que dejaba «cada usuario con sus propias parcelas» para más adelante.
+- Se documentan dos cosas que ya estaban en el código y faltaban aquí: la tabla `tasks`
+  (sección 4.7) y la columna `parcels.water_source`.
+- Decisiones 39 a 43.
 
 **Cambios respecto a la versión 1.3**
 
@@ -103,6 +115,9 @@ distintos, se indica en la sección 6.
 | `crops` | Catálogo de cultivos | Cultivos | Alta (umbrales por cultivo) |
 | `crop_ranges` | Rango óptimo de cada cultivo por tipo de sensor | Cultivos | Alta (umbrales por cultivo) |
 | `plantings` | Qué hay plantado, dónde y desde cuándo | Cultivos | Media |
+| `groups` | Grupos de personas que comparten fincas | Grupos | Alta (varias personas, cada una con lo suyo) |
+| `group_members` | Quién está en cada grupo y con qué rol | Grupos | Alta (varias personas, cada una con lo suyo) |
+| `tasks` | Tareas que una persona apunta en el panel de una finca | Panel | Media |
 
 ## 2. Diagrama entidad-relación
 
@@ -124,6 +139,12 @@ erDiagram
     crops ||--o{ plantings : "se planta en"
     parcels ||--o{ plantings : "tiene plantado"
     zones |o--o{ plantings : "tiene plantado"
+    users ||--o{ groups : "crea"
+    groups ||--o{ group_members : "tiene"
+    users ||--o{ group_members : "es miembro de"
+    groups |o--o{ parcels : "agrupa"
+    parcels ||--o{ tasks : "tiene apuntadas"
+    users ||--o{ tasks : "las crea"
 
     users {
         int id PK
@@ -141,6 +162,7 @@ erDiagram
     parcels {
         int id PK
         int owner_id FK
+        int group_id FK "opcional"
         string name
         string location
         string crop
@@ -149,6 +171,7 @@ erDiagram
         text boundary "opcional"
         float area_m2 "opcional"
         boolean is_active
+        string water_source
         datetime created_at
     }
 
@@ -263,11 +286,35 @@ erDiagram
         date planted_at
         date ended_at "opcional"
     }
+
+    groups {
+        int id PK
+        string name
+        int created_by FK
+        datetime created_at
+    }
+
+    group_members {
+        int group_id PK, FK
+        int user_id PK, FK
+        string role
+        datetime created_at
+    }
+
+    tasks {
+        int id PK
+        int parcel_id FK
+        string title
+        date due_on
+        boolean done
+        int created_by FK
+    }
 ```
 
 Lectura del diagrama: un usuario tiene muchas parcelas. De cada parcela cuelgan
-sus sensores, zonas, elementos de terreno, depósitos, movimientos económicos y
-riegos programados.
+sus sensores, zonas, elementos de terreno, depósitos, movimientos económicos,
+riegos programados y tareas. Una parcela puede pertenecer a un grupo; las personas
+entran en los grupos mediante `group_members`, que lleva el rol de cada una.
 Cada sensor genera muchas lecturas y muchas alertas. Un depósito puede tener
 asociado un sensor que mide su nivel.
 
@@ -330,7 +377,14 @@ Fincas monitorizadas.
 | `boundary` | texto | No | Contorno de la parcela: polígono en GeoJSON |
 | `area_m2` | decimal | No | Superficie en metros cuadrados, calculada en el servidor |
 | `is_active` | booleano | Sí | Si la parcela está en servicio. Darla de baja es desactivarla, no borrarla |
+| `water_source` | texto | Sí | De dónde sale el agua de riego: `deposito` (depósito o balsa propios, por defecto) o `red` (agua pública o comunidad de regantes: no se limita el riego por agua guardada) |
+| `group_id` | entero | No | `id` del grupo al que pertenece (clave foránea a `groups`, `RESTRICT`). **Vacío = finca personal**: solo la ve su propietario. Con índice |
 | `created_at` | fecha y hora | Sí | Fecha de alta (UTC) |
+
+Con grupo, `owner_id` sigue siendo quien creó la finca, pero deja de mandar: lo que cada
+persona puede hacer en ella lo dice su rol en el grupo (decisión 40). **El nombre de una
+finca activa es único dentro de su ámbito**: el grupo, o las fincas personales de ese
+propietario (decisión 42). Lo comprueba el repositorio, no la base de datos.
 
 ### 3.3 `sensors`
 
@@ -396,6 +450,65 @@ se resuelve. Las reglas exactas están en `docs/alertas-contrato.md`.
 `resolved_at` vacío. Garantiza en la propia base de datos que un sensor tiene,
 como mucho, una alerta activa de cada tipo. Sirve también para localizar rápido
 la alerta activa de un sensor.
+
+### 3.6 `groups` y `group_members`
+
+Un **grupo** junta a personas que comparten fincas (una cooperativa, una familia, el
+equipo de la demo). Cada persona tiene su propio rol **dentro del grupo**, que no tiene
+por qué coincidir con el que tiene en la plataforma.
+
+**`groups`**
+
+| Columna | Tipo | Oblig. | Qué guarda |
+|---|---|---|---|
+| `id` | entero | Sí | Identificador único (clave primaria) |
+| `name` | texto | Sí | Nombre del grupo. **No es único**: dos grupos pueden llamarse igual |
+| `created_by` | entero | Sí | `id` de quien lo creó (clave foránea a `users`, `RESTRICT`) |
+| `created_at` | fecha y hora | Sí | Fecha de alta (UTC) |
+
+**`group_members`**
+
+| Columna | Tipo | Oblig. | Qué guarda |
+|---|---|---|---|
+| `group_id` | entero | Sí | El grupo (clave foránea a `groups`, `RESTRICT`). Con `user_id`, clave primaria |
+| `user_id` | entero | Sí | La persona (clave foránea a `users`, `RESTRICT`). Con índice propio |
+| `role` | texto | Sí | `admin`, `tecnico` o `lector`, **dentro del grupo** |
+| `created_at` | fecha y hora | Sí | Cuándo entró (UTC) |
+
+**Restricciones** (las impone la propia base de datos):
+
+- `role` solo puede valer `admin`, `tecnico` o `lector` (`ck_group_members_rol`).
+- La clave primaria (`group_id`, `user_id`) impide meter dos veces a la misma persona en un grupo.
+- Con `RESTRICT` no se puede borrar un grupo que tenga miembros o fincas, ni a una persona que haya
+  creado un grupo. El borrado de un usuario (`delete_user`) lo saca antes de sus grupos si no
+  es el último administrador de alguno.
+
+**Quién puede hacer qué en una finca no se guarda: se calcula** (decisión 40), en este orden:
+
+| Quién | Rol en la finca |
+|---|---|
+| Administrador de la plataforma (`users.role = admin`) | `admin`, en todas |
+| Finca personal (`parcels.group_id` vacío) | su propietario es `admin`; nadie más la ve |
+| Finca de un grupo | el `role` que la persona tiene en `group_members`; quien no está, no la ve |
+| Cuenta dada de baja (`is_active` falso) | ninguno |
+
+Esa regla vive en una función del repositorio (`parcel_role`, y `visible_parcels` para listar) y
+**todas** las demás consultas de permisos pasan por ella. Quien no tiene acceso a una finca y quien
+pregunta por una que no existe reciben lo mismo, para que la API conteste 404 en los dos casos y no
+revele qué fincas hay. Decidir qué puede hacer cada rol (editar, solo mirar…) es cosa de la API.
+
+**Reglas que cumple el repositorio** (la base de datos no las comprueba):
+
+- Un grupo conserva siempre al menos un `admin`: no se puede bajar de rol ni sacar al último
+  (`LastAdminError`) ni borrar a la persona que lo es. Crear el grupo y su primer administrador es
+  una sola transacción, así que nunca existe un grupo sin administrador.
+- Los nombres de finca son únicos por ámbito (ver `parcels`).
+
+**El grupo «Demo».** Lo crea el seed con los tres usuarios de prueba (cada uno con su rol) y sus tres
+fincas. En una base de datos que ya tiene usuarios, la migración `d6a2f8c4e175` hace lo mismo con
+las cuentas `admin`, `tecnico` y `lector` y con las fincas de esas tres cuentas; el resto de personas
+registradas empiezan con su espacio personal vacío, y sus fincas, si las tienen, siguen siendo suyas.
+Si ninguna de las tres cuentas es administradora no se crea el grupo.
 
 ## 4. Tablas del terreno 3D
 
@@ -553,12 +666,28 @@ cultivo. Los valores son **orientativos**, sin validar por un agrónomo, y un ra
 de aviso, no el óptimo agronómico. La lista completa, de dónde salen los datos y cómo
 añadir un cultivo están en `docs/catalogo-cultivos.md`.
 
+### 4.7 `tasks`
+
+Tareas que una persona apunta en el panel de una finca para el día que elija («Podar el bancal 3», el
+martes). Las tareas que salen de las alertas **no se guardan**: se calculan al vuelo.
+
+| Columna | Tipo | Oblig. | Qué guarda |
+|---|---|---|---|
+| `id` | entero | Sí | Identificador único (clave primaria) |
+| `parcel_id` | entero | Sí | `id` de la parcela (clave foránea a `parcels`). Con índice |
+| `title` | texto | Sí | Qué hay que hacer |
+| `due_on` | fecha | Sí | El día, sin hora |
+| `done` | booleano | Sí | Si ya está hecha. Falso por defecto |
+| `created_by` | entero | Sí | `id` de quien la apuntó (clave foránea a `users`) |
+
 ## 5. Valores de las listas cerradas
 
 | Campo | Valores |
 |---|---|
 | `users.role` | `admin`, `tecnico`, `lector` |
 | `users.requested_role` | `tecnico` (o vacío) |
+| `group_members.role` | `admin`, `tecnico`, `lector` |
+| `parcels.water_source` | `deposito`, `red` |
 | `sensors.type` (unidad) | `temperatura` (ºC), `humedad_suelo` (%), `luminosidad` (klx), `humedad_ambiente` (%), `nivel_deposito` (%) |
 | `alerts.type` | `LOW`, `HIGH`, `OFFLINE` |
 | `zones.type` | `crop`, `no_crop` |
@@ -671,9 +800,11 @@ y en la API.
 29. **Google se enlaza solo por `google_sub`.** Nunca por correo, para que nadie
     pueda quedarse con la cuenta de otra persona registrándose con su correo.
 30. **Registro abierto: siempre `lector`.** Un usuario nuevo no puede ser
-    `tecnico` ni `admin`; el rol lo sube un administrador. Que cada usuario
-    tenga sus propias parcelas queda fuera de esta versión (de momento ven las
-    de ejemplo, en solo lectura).
+    `tecnico` ni `admin` EN LA PLATAFORMA; ese rol lo sube un administrador. Eso no
+    le deja sin poder en lo suyo: en su espacio personal es administrador de sus
+    propias fincas, porque los permisos por finca se calculan aparte (decisión 40).
+    (Hasta la versión 1.4 esto quedaba fuera y todos veían las fincas de ejemplo en
+    solo lectura.)
 
 **Riego programado**
 
@@ -722,3 +853,28 @@ y en la API.
     texto de la zona o la finca (`zones.crop`, `parcels.crop`) y lo busca por nombre en el
     catálogo. Mantener `plantings` al día al crear fincas y zonas tocaría el editor, y nadie
     decide nada con ella todavía. Se rellena al migrar y con `reset_demo`.
+
+**Grupos y permisos**
+
+39. **Los grupos son aparte de las fincas y de los usuarios.** Una finca sin grupo es
+    **personal**: solo la ve su propietario. Con grupo, la ven sus miembros. Se hace así y no
+    «una finca con una lista de usuarios» porque una persona entra o sale de un grupo y gana o
+    pierde de golpe todas sus fincas. Acordado con Alex (04/12/2026).
+40. **Los permisos se calculan, no se guardan.** `users.role` sigue siendo el rol en la
+    plataforma (solo importa `admin`) y no se toca: cambiarlo habría obligado a reescribir la
+    solicitud de rol (decisión 32, con su restricción en la base de datos) y a todas las
+    pruebas que entran como técnico o lector. El rol en cada finca sale de `users.role`, de
+    `owner_id`, de `group_id` y de `group_members.role`, en una sola función del repositorio.
+    Tabla de reglas en la sección 3.6.
+41. **Un grupo no se queda sin administrador.** Nadie podría gestionarlo. No se puede
+    expresar como restricción de la base de datos (depende de contar filas), así que lo
+    impide el repositorio y, junto a él, lo hace crear el grupo y su primer administrador
+    en una sola transacción. Queda sin cubrir que se dé de baja (`is_active`) a su único
+    administrador: no forma parte de esta versión.
+42. **El nombre de una finca es único por ámbito, no por propietario.** Dentro de un grupo
+    hay una lista común donde dos fincas con el mismo nombre se confundirían, sea quien sea
+    su dueño; en lo personal sigue valiendo «mis fincas». Grupos distintos, o un grupo y un
+    espacio personal, pueden repetir nombre. Lo comprueba el repositorio, como hasta ahora.
+43. **404 y no 403.** Si la finca existe pero no es tuya, la API contesta como si no
+    existiera, para que nadie pueda averiguar qué fincas hay. Por eso `parcel_role` da
+    `None` en los dos casos.

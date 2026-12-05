@@ -1,7 +1,9 @@
 """Datos de ejemplo de la Costa Tropical (B3, issue #14).
 
 Rellena la base de datos con lo mínimo para que la aplicación tenga algo que enseñar:
-3 usuarios, 3 fincas, 14 sensores y un depósito de agua por finca. NO crea lecturas (de eso
+3 usuarios, 3 fincas, 14 sensores y un depósito de agua por finca, y el grupo «Demo» que junta a los
+tres usuarios (cada uno con su rol) y al que pertenecen las tres fincas: sin él, el técnico y el lector
+no verían ninguna (cada finca la ve su dueño o los miembros de su grupo). NO crea lecturas (de eso
 se encarga el simulador, #15) ni el terreno 3D (zonas, elementos y movimientos).
 
 Uso, con la base de datos ya migrada (``reflex db migrate``):
@@ -19,7 +21,7 @@ from sqlmodel import Session, select
 
 from demeter.api.security import hash_password
 from demeter.db.conexion import open_session
-from demeter.models import Parcel, Sensor, Tank, User
+from demeter.models import Group, GroupMember, Parcel, Sensor, Tank, User
 from demeter.models.sensores import UNIDAD_POR_TIPO
 
 # ---------------------------------------------------------------------------------------
@@ -40,8 +42,12 @@ USERS = [
     ("lector", "lector@demeter.example", "lector"),
 ]
 
+# Nombre del grupo de la demo. El seed lo busca por este nombre Y por su creador (``admin``), para no
+# meter a los usuarios de prueba en un grupo ajeno que alguien haya llamado igual.
+GRUPO_DEMO = "Demo"
+
 # (nombre, municipio, cultivo, latitud, longitud). Las coordenadas son el CENTRO de la finca.
-# Todas pertenecen al usuario ``admin``.
+# Todas pertenecen al usuario ``admin`` y al grupo «Demo».
 PARCELS = [
     # Carchuna (Motril), zona de invernaderos: el Panel y `sample_data.py` usan este nombre y estas
     # coordenadas, y el clima real de la API sale de ellas.
@@ -126,13 +132,30 @@ def seed(session: Session) -> dict[str, int]:
     # su ``id``, que las fincas necesitan como ``owner_id``.
     session.flush()
 
-    # 2. Fincas. Se buscan por nombre; todas son del administrador.
+    # 2. El grupo «Demo»: cada usuario de prueba entra con el rol que tiene. El administrador lo crea y es su
+    # administrador. Solo se añade lo que falta (el grupo, o quien no esté ya dentro).
+    # No se cuenta en ``created``: forma parte de dar de alta las fincas de la demo, y ese diccionario lo
+    # comparan pruebas de otras personas.
+    grupo = session.exec(
+        select(Group).where(Group.name == GRUPO_DEMO, Group.created_by == users["admin"].id)
+    ).first()
+    if grupo is None:
+        grupo = Group(name=GRUPO_DEMO, created_by=users["admin"].id)
+        session.add(grupo)
+        session.flush()  # las membresías y las fincas necesitan su ``id``
+    for username, _email, role in USERS:
+        if session.get(GroupMember, (grupo.id, users[username].id)) is None:
+            session.add(GroupMember(group_id=grupo.id, user_id=users[username].id, role=role))
+
+    # 3. Fincas. Se buscan por nombre; todas son del administrador y del grupo Demo. Una finca que ya
+    # existía NO se toca (tampoco su grupo): el seed solo crea lo que falta.
     parcels: dict[str, Parcel] = {}
     for name, location, crop, lat, lon in PARCELS:
         parcel = session.exec(select(Parcel).where(Parcel.name == name)).first()
         if parcel is None:
             parcel = Parcel(
                 owner_id=users["admin"].id,
+                group_id=grupo.id,
                 name=name,
                 location=location,
                 crop=crop,
@@ -144,7 +167,7 @@ def seed(session: Session) -> dict[str, int]:
         parcels[name] = parcel
     session.flush()  # lo mismo: los sensores necesitan el ``id`` de su finca
 
-    # 3. Sensores. La clave es el propio código ("t001"), así que ``get`` basta.
+    # 4. Sensores. La clave es el propio código ("t001"), así que ``get`` basta.
     for code, parcel_name, sensor_type, description in SENSORS:
         if session.get(Sensor, code) is None:
             low, high = THRESHOLDS[sensor_type]
@@ -164,7 +187,7 @@ def seed(session: Session) -> dict[str, int]:
             created["sensors"] += 1
     session.flush()  # los depósitos apuntan a su sensor de nivel: tiene que existir antes
 
-    # 4. Depósitos. No tienen nombre único en toda la base de datos (dos fincas podrían tener
+    # 5. Depósitos. No tienen nombre único en toda la base de datos (dos fincas podrían tener
     # una "Balsa"), así que se buscan por finca y nombre.
     for name, parcel_name, capacity_l, sensor_id in TANKS:
         parcel_id = parcels[parcel_name].id

@@ -7,6 +7,8 @@ las migraciones de verdad sobre un fichero SQLite temporal, como hace ``reflex d
 Se apunta la base de datos con ``DEMETER_DATABASE_URL``, que es la que leen ``rxconfig.py`` y ``alembic/env.py``.
 """
 
+from pathlib import Path
+
 import pytest
 import sqlalchemy as sa
 from alembic import command
@@ -24,6 +26,11 @@ CATALOGO = "f3b8c1d27a64"
 ANTERIOR = "8d2f4a6c1b37"
 DATOS = "b91e5d3a7c42"
 TABLAS_CATALOGO = {"crops", "crop_ranges", "plantings"}
+
+# La migración de los grupos (decisión 39): la que había justo antes (las tareas) y ella misma.
+ANTES_DE_GRUPOS = "a7c3e5f9b210"
+GRUPOS = "d6a2f8c4e175"
+TABLAS_GRUPOS = {"groups", "group_members"}
 
 
 @pytest.fixture
@@ -293,7 +300,7 @@ def test_los_datos_se_pueden_repetir(alembic_cfg):
 
 def test_la_migracion_coincide_con_los_modelos(alembic_cfg):
     """Tras migrar, Alembic no ve ninguna diferencia entre la base de datos y los modelos de las tablas del
-    catálogo y de ``sensors``. Si alguien cambia un modelo sin migración (o al revés), esto falla."""
+    catálogo, las de los grupos, ``parcels`` y ``sensors``. Si alguien cambia un modelo sin migración (o al revés), esto falla."""
     command.upgrade(alembic_cfg, "head")
     with _engine(alembic_cfg).connect() as con:
         diferencias = compare_metadata(MigrationContext.configure(con), SQLModel.metadata)
@@ -304,12 +311,136 @@ def test_la_migracion_coincide_con_los_modelos(alembic_cfg):
         partes = d[0] if isinstance(d, list) else d
         for p in partes:
             nombre = getattr(p, "name", None) if not isinstance(p, str) else p
-            if nombre in TABLAS_CATALOGO | {"sensors"}:
+            if nombre in TABLAS_CATALOGO | TABLAS_GRUPOS | {"sensors", "parcels"}:
                 return nombre
             tabla = getattr(p, "table", None)
-            if tabla is not None and tabla.name in TABLAS_CATALOGO | {"sensors"}:
+            if tabla is not None and tabla.name in TABLAS_CATALOGO | TABLAS_GRUPOS | {"sensors", "parcels"}:
                 return tabla.name
         return None
 
     nuestras = [d for d in diferencias if tabla_de(d)]
     assert nuestras == []
+
+
+# ---------------------------------------------------------------------------------------
+# Grupos (decisión 39)
+# ---------------------------------------------------------------------------------------
+
+
+def test_grupos_cuelga_de_la_ultima_migracion_anterior():
+    script = ScriptDirectory.from_config(Config("alembic.ini")).get_revision(GRUPOS)
+    assert script.down_revision == ANTES_DE_GRUPOS
+
+
+def test_la_migracion_de_grupos_no_importa_nada_de_demeter():
+    """Igual que la de los datos del catálogo: es una foto fija y no lee el modelo ni el seed de hoy."""
+    import re
+    ruta = next(Path("alembic/versions").glob(f"{GRUPOS}_*.py"))
+    importa = re.findall(r"^\s*(?:from|import)\s+demeter\b.*$", ruta.read_text(encoding="utf-8"), flags=re.M)
+    assert importa == []
+
+
+def test_grupos_baja_y_vuelve_a_subir(alembic_cfg):
+    command.upgrade(alembic_cfg, "head")
+    assert TABLAS_GRUPOS <= _tablas(alembic_cfg) and "group_id" in _columnas(alembic_cfg, "parcels")
+
+    command.downgrade(alembic_cfg, ANTES_DE_GRUPOS)
+    assert not TABLAS_GRUPOS & _tablas(alembic_cfg)
+    assert "group_id" not in _columnas(alembic_cfg, "parcels")
+
+    command.upgrade(alembic_cfg, "head")
+    assert TABLAS_GRUPOS <= _tablas(alembic_cfg) and "group_id" in _columnas(alembic_cfg, "parcels")
+
+
+def test_la_migracion_crea_las_restricciones_de_los_grupos(alembic_cfg):
+    command.upgrade(alembic_cfg, "head")
+    with _engine(alembic_cfg).begin() as con:
+        _usuario_y_finca(con)
+        con.execute(sa.text("INSERT INTO groups (id, name, created_by, created_at) VALUES (1, 'G', 1, '2026-01-01')"))
+        con.execute(sa.text(
+            "INSERT INTO group_members (group_id, user_id, role, created_at) VALUES (1, 1, 'admin', '2026-01-01')"))
+    for sql in [
+        # un rol que no existe
+        "INSERT INTO group_members (group_id, user_id, role, created_at) VALUES (1, 2, 'jefe', '2026-01-01')",
+        # la misma persona dos veces en el mismo grupo
+        "INSERT INTO group_members (group_id, user_id, role, created_at) VALUES (1, 1, 'lector', '2026-01-01')",
+    ]:
+        with pytest.raises(sa.exc.IntegrityError), _engine(alembic_cfg).begin() as con:
+            con.execute(sa.text(sql))
+
+
+def _base_con_los_usuarios_de_la_demo(cfg, usuarios=(("admin", "admin"), ("tecnico", "tecnico"), ("lector", "lector"))):
+    """Una base de datos justo ANTES de los grupos, con esos usuarios (ids 1, 2, 3...) más ``pepe`` (otra persona real),
+    y fincas, un sensor y una zona de cada una para comprobar que migrar no estropea lo que cuelga de ellas."""
+    command.upgrade(cfg, ANTES_DE_GRUPOS)
+    nombres = [*usuarios, ("pepe", "tecnico")]
+    with _engine(cfg).begin() as con:
+        for i, (nombre, rol) in enumerate(nombres, start=1):
+            con.execute(sa.text(
+                "INSERT INTO users (id, username, email, email_verified, password_hash, role, is_active, created_at) "
+                "VALUES (:id, :n, :e, 1, 'x', :r, 1, '2026-01-01')"), {"id": i, "n": nombre, "e": f"{nombre}@x.es", "r": rol})
+        # (id, propietario, activa): dos del admin (una de baja), una del técnico y una de pepe
+        for pid, owner, activa in [(1, 1, 1), (2, 1, 0), (3, 2, 1), (4, len(nombres), 1)]:
+            con.execute(sa.text(
+                "INSERT INTO parcels (id, owner_id, name, location, crop, latitude, longitude, is_active, created_at) "
+                "VALUES (:p, :o, :n, 'Motril', 'Tomate', 36.7, -3.5, :a, '2026-01-01')"),
+                {"p": pid, "o": owner, "n": f"F{pid}", "a": activa})
+            con.execute(sa.text(
+                "INSERT INTO sensors (id, parcel_id, type, unit, description, custom_thresholds, is_active) "
+                "VALUES (:s, :p, 'temperatura', 'ºC', '', 0, 1)"), {"s": f"t00{pid}", "p": pid})
+            con.execute(sa.text(
+                "INSERT INTO zones (parcel_id, name, type, boundary) VALUES (:p, 'Z', 'crop', '{}')"), {"p": pid})
+
+
+def test_una_base_con_los_usuarios_de_la_demo_recibe_el_grupo_demo_con_sus_fincas(alembic_cfg):
+    _base_con_los_usuarios_de_la_demo(alembic_cfg)
+    command.upgrade(alembic_cfg, "head")
+
+    assert _filas(alembic_cfg, "SELECT id, name, created_by FROM groups") == [(1, "Demo", 1)]
+    assert _filas(alembic_cfg, "SELECT user_id, role FROM group_members ORDER BY user_id") == [
+        (1, "admin"), (2, "tecnico"), (3, "lector")]  # cada uno con el rol que ya tenía; pepe NO entra
+    # Las fincas del admin (también la de baja) y del técnico pasan al grupo; la de pepe sigue siendo suya y personal.
+    assert _filas(alembic_cfg, "SELECT id, group_id FROM parcels ORDER BY id") == [(1, 1), (2, 1), (3, 1), (4, None)]
+
+
+def test_migrar_con_grupos_no_estropea_lo_que_cuelga_de_las_fincas(alembic_cfg):
+    """SQLite recrea la tabla ``parcels`` para añadir la clave foránea: sensores y zonas tienen que seguir ahí
+    y apuntando a su finca, y ninguna clave foránea puede quedar rota."""
+    _base_con_los_usuarios_de_la_demo(alembic_cfg)
+    antes = (_filas(alembic_cfg, "SELECT id, parcel_id FROM sensors ORDER BY id"),
+             _filas(alembic_cfg, "SELECT parcel_id FROM zones ORDER BY id"))
+    command.upgrade(alembic_cfg, "head")
+    assert (_filas(alembic_cfg, "SELECT id, parcel_id FROM sensors ORDER BY id"),
+            _filas(alembic_cfg, "SELECT parcel_id FROM zones ORDER BY id")) == antes
+    assert _filas(alembic_cfg, "PRAGMA foreign_key_check") == []
+
+
+def test_si_ninguna_de_las_cuentas_de_la_demo_es_admin_no_se_crea_grupo(alembic_cfg):
+    """Un grupo sin administrador no tendría quien lo gestionara: todo se queda personal."""
+    _base_con_los_usuarios_de_la_demo(alembic_cfg, usuarios=(("admin", "tecnico"), ("tecnico", "tecnico"), ("lector", "lector")))
+    command.upgrade(alembic_cfg, "head")
+    assert _filas(alembic_cfg, "SELECT count(*) FROM groups") == [(0,)]
+    assert _filas(alembic_cfg, "SELECT count(*) FROM parcels WHERE group_id IS NOT NULL") == [(0,)]
+
+
+def test_una_instalacion_sin_las_cuentas_de_la_demo_no_recibe_grupo(alembic_cfg):
+    _base_con_los_usuarios_de_la_demo(alembic_cfg, usuarios=(("jefa", "admin"), ("ayudante", "tecnico")))
+    command.upgrade(alembic_cfg, "head")
+    assert _filas(alembic_cfg, "SELECT count(*) FROM groups") == [(0,)]
+    assert _filas(alembic_cfg, "SELECT count(*) FROM parcels WHERE group_id IS NOT NULL") == [(0,)]
+
+
+def test_una_base_vacia_no_recibe_grupo_porque_lo_crea_el_seed(alembic_cfg):
+    command.upgrade(alembic_cfg, "head")
+    assert _filas(alembic_cfg, "SELECT count(*) FROM groups") == [(0,)]
+
+
+def test_bajar_de_grupos_conserva_todas_las_fincas_con_su_propietario(alembic_cfg):
+    _base_con_los_usuarios_de_la_demo(alembic_cfg)
+    command.upgrade(alembic_cfg, "head")
+    command.downgrade(alembic_cfg, ANTES_DE_GRUPOS)
+    assert _filas(alembic_cfg, "SELECT id, owner_id FROM parcels ORDER BY id") == [(1, 1), (2, 1), (3, 2), (4, 4)]
+    assert _filas(alembic_cfg, "SELECT count(*) FROM sensors") == [(4,)]
+    assert _filas(alembic_cfg, "PRAGMA foreign_key_check") == []
+    command.upgrade(alembic_cfg, "head")  # y se puede volver a subir
+    assert _filas(alembic_cfg, "SELECT count(*) FROM group_members") == [(3,)]
