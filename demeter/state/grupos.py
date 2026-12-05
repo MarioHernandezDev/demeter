@@ -39,6 +39,7 @@ class GruposState(rx.State):
     invitaciones: list[dict[str, str]] = []  # las vigentes (solo las ve un admin): id, rol, email y caducidad dd/mm
 
     # «Añadir una de mis fincas» (admin y técnico del grupo): mis fincas personales que se pueden pasar a él.
+    fincas_grupo: list[dict[str, str]] = []  # las fincas que ya son del grupo abierto: id, nombre y cultivo
     candidatas: list[dict[str, str]] = []  # id y nombre
     finca_elegida: str = ""  # id de la candidata marcada en el select
     aviso_finca: str = ""  # ««X» ya es del grupo.» (aria-live)
@@ -69,7 +70,7 @@ class GruposState(rx.State):
         except api.ApiError as e:
             if e.caducada:
                 return AuthState.sesion_caducada
-            self.grupo, self.miembros = {}, []
+            self.grupo, self.miembros, self.fincas_grupo = {}, [], []
             self.error_grupo = mensaje_error(e, {404: MSG_GRUPO_404})
             return None
         self.error_grupo = self.error_invitacion = self.error_finca = self.aviso_finca = ""
@@ -78,18 +79,26 @@ class GruposState(rx.State):
         sesion = await self._recargar_invitaciones(auth) if g.get("mi_rol") == "admin" else None
         if self.grupo["puede_fincas"] != "1":
             self.candidatas = []  # las de otro grupo abierto antes
-        elif sesion is None:
-            sesion = await self._recargar_candidatas(auth)
+        if sesion is None:
+            sesion = await self._recargar_fincas(auth)
         return sesion
 
-    async def _recargar_candidatas(self, auth: AuthState):
-        """Mis fincas personales que puedo pasar a este grupo. Devuelve el evento de «sesión caducada» si hace falta."""
+    async def _recargar_fincas(self, auth: AuthState):
+        """Las fincas del grupo abierto (las ve todo miembro) y, si puedo añadir, mis personales que puedo pasarle.
+
+        Devuelve el evento de «sesión caducada» si hace falta."""
         try:
             lista = await api.get("/api/parcels", auth.token)
         except api.ApiError as e:
             if e.caducada:
                 return AuthState.sesion_caducada
-            self.candidatas, self.error_finca = [], mensaje_error(e)
+            self.fincas_grupo, self.candidatas, self.error_finca = [], [], mensaje_error(e)
+            return None
+        self.fincas_grupo = [
+            {"id": str(p["id"]), "nombre": p.get("name", ""), "cultivo": p.get("crop") or ""}
+            for p in lista if p.get("grupo_id") == self.grupo_id and p.get("is_active", True)
+        ]
+        if self.grupo["puede_fincas"] != "1":
             return None
         self.candidatas = [
             {"id": str(p["id"]), "nombre": p.get("name", "")}
@@ -268,7 +277,7 @@ class GruposState(rx.State):
                 403: "Solo el dueño de la finca puede pasarla a un grupo, y no siendo lector en él.",
                 404: MSG_GRUPO_404})
             return
-        sesion = await self._recargar_candidatas(auth)
+        sesion = await self._recargar_fincas(auth)
         self.ocupado = False
         self.aviso_finca = f"«{elegida['nombre']}» ya es del grupo."
         if sesion is not None:
