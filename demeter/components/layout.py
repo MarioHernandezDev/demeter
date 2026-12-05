@@ -4,9 +4,9 @@ Reproduce la barra y las pestañas del prototipo «Demeter web completa con
 Demetreo griego», pero en Reflex, para que la sesión, el contador de alertas y la
 sección activa salgan del estado y no de HTML fijo:
 
-- ``barra="app"`` (páginas con sesión): Panel · Parcelas · Grupos · Alertas · Ajustes, el
-  usuario y «Salir». En móvil (≤ 760 px, ``assets/proto/app.css``) la navegación
-  pasa a una píldora de cinco pestañas abajo, al alcance del pulgar.
+- ``barra="app"`` (páginas con sesión): el logo (lleva a /parcelas, la vista principal; al panel
+  se entra eligiendo una parcela), los iconos de Grupos, Alertas (campana) y Ajustes (engranaje),
+  el usuario y «Salir». En móvil (≤ 760 px, ``assets/proto/app.css``) los tres iconos pasan a una píldora abajo.
 - ``barra="portada"`` (``/``): los anclajes de la portada y «Ver el panel en vivo».
 - ``barra="acceso"`` (``/login`` y la 404): solo la marca y «Volver al inicio».
 
@@ -26,6 +26,7 @@ import reflex as rx
 
 from demeter.components.chatbot import RUTAS_CHAT, chat_flotante
 from demeter.components.tema import boton_tema
+from demeter.despliegue import ruta
 from demeter.state.auth import AuthState
 from demeter.state.avisos import AvisosState
 from demeter.state.ui import UIState
@@ -39,14 +40,13 @@ class Seccion:
 
     ruta: str
     texto: str
+    icono: str  # nombre de lucide para rx.icon
 
 
 SECCIONES: tuple[Seccion, ...] = (
-    Seccion("/dashboard", "Panel"),
-    Seccion("/parcelas", "Parcelas"),
-    Seccion("/grupos", "Grupos"),
-    Seccion("/alertas", "Alertas"),
-    Seccion("/ajustes", "Ajustes"),
+    Seccion("/grupos", "Grupos", "users"),
+    Seccion("/alertas", "Alertas", "bell"),
+    Seccion("/ajustes", "Ajustes", "settings"),
 )
 
 # Enlaces de la barra de la portada. «Gemelo» y «API» bajan a su sección; Panel y Cultivos llevan a la app
@@ -68,11 +68,18 @@ def _enlace_portada(href: str, texto: str) -> rx.Component:
 
 
 def _marca(href: str = "/") -> rx.Component:
-    return rx.el.a(rx.el.span(class_name="ring", aria_hidden="true"), "Demeter", href=href, class_name="bar__logo")
+    logos = [rx.el.img(src=ruta(f"/marca/logo-{c}.png"), alt="", class_name=f"bar__marca bar__marca--{c}") for c in ("negro", "blanco")]
+    return rx.el.a(*logos, "Demeter", href=href, class_name="bar__logo")
+
+
+def volver(href: str = "/parcelas", texto: str = "Volver al mapa") -> rx.Component:
+    """«← Volver al mapa» al principio de cada vista: el mapa de parcelas es la vista principal."""
+    return rx.el.a(rx.el.span(rx.icon("arrow-left", size=16, aria_hidden="true"), class_name="dm-volver__i"),
+                   texto, href=href, view_transition=True, data_dm_vt="", class_name="dm-volver")
 
 
 def _enlace(s: Seccion, activa: str) -> rx.Component:
-    hijos: list = [s.texto]
+    hijos: list = [rx.icon(s.icono, size=22, aria_hidden="true")]
     if s.ruta == "/alertas":
         # Los scripts del prototipo leen y actualizan [data-unread]; por eso se pinta
         # siempre, vacío cuando no hay alertas.
@@ -80,12 +87,12 @@ def _enlace(s: Seccion, activa: str) -> rx.Component:
     # view_transition: React Router cambia de página dentro de document.startViewTransition, y carga.css
     # anima el cambio (la pastilla de la sección activa se desliza y la página nueva entra enfocándose).
     return rx.el.a(*hijos, href=s.ruta, aria_current="page" if s.ruta == activa else None, view_transition=True,
-                   data_dm_vt="")
+                   data_dm_vt="", aria_label=s.texto, title=s.texto, class_name="nav__icono")
 
 
 def _barra_app(activa: str) -> list[rx.Component]:
     return [
-        _marca(),
+        _marca("/parcelas"),
         rx.el.nav(
             *[_enlace(s, activa) for s in SECCIONES],
             # Solo la ve un admin (la API lo exige igualmente). En móvil se llega desde «Mi cuenta».

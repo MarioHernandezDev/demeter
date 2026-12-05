@@ -6,7 +6,7 @@ Reutiliza las hojas de «Mi cuenta» (tarjeta y mensajes): no hay CSS propio.
 import reflex as rx
 
 from demeter.components import prototipo
-from demeter.components.layout import layout
+from demeter.components.layout import layout, volver
 from demeter.despliegue import ruta
 from demeter.state.auth import AuthState
 from demeter.state.grupos import UnirseState as S
@@ -14,6 +14,7 @@ from demeter.state.grupos import UnirseState as S
 
 def _contenido() -> rx.Component:
     return rx.fragment(
+        volver(),
         rx.el.header(rx.el.h1("Unirse a un grupo"), class_name="pd-cab"),
         rx.el.section(
             rx.cond(

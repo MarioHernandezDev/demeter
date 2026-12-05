@@ -6,7 +6,7 @@ Pantalla de la app (mismo aspecto que «Mi cuenta» y «Usuarios»); la lógica 
 import reflex as rx
 
 from demeter.components import prototipo
-from demeter.components.layout import layout
+from demeter.components.layout import layout, volver
 from demeter.state.auth import AuthState
 from demeter.state.cultivos import CultivosState as S
 from demeter.despliegue import ruta
@@ -158,7 +158,7 @@ def _catalogo() -> rx.Component:
 
 def _contenido() -> rx.Component:
     return rx.fragment(
-        rx.el.nav(rx.el.a("Parcelas", href="/parcelas"), " › Cultivos", class_name="pd__migas", aria_label="Migas"),
+        volver(),
         rx.el.header(
             rx.el.div(
                 rx.el.h1("Cultivos"),

@@ -12,7 +12,10 @@ html.is-fog .bar__nav a[aria-current="page"] { background: var(--ink); color: #f
 .bar__nav b, .tabs b { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 99px;
   background: var(--warn); color: #fff; font: 600 11.5px/1 "Geist Mono", monospace; font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .bar__nav b:empty, .tabs b:empty { display: none; }
-.bar__nav b { margin-left: 7px; vertical-align: middle; position: relative; top: -1px; }
+/* Alertas y Ajustes son iconos (campana y engranaje); el contador va sobre el hombro de la campana. */
+.bar__nav a.nav__icono { position: relative; width: 42px; height: 42px; padding: 0; justify-content: center; }
+.bar__nav a.nav__icono + a.nav__icono { margin-left: 10px; }
+.nav__icono b { position: absolute; top: -4px; left: calc(50% + 4px); }
 html.dark .bar__nav b, html.dark .tabs b { color: #12181a; }
 .bar__cta--ghost { background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.55); }
 html.is-fog .bar__cta--ghost { background: transparent; color: var(--ink); border-color: rgba(18,24,26,.35); }
@@ -173,11 +176,10 @@ body.app.has-tabs .bar { background: rgba(214,218,218,.72); backdrop-filter: blu
 
 /* ---------------------------------------------------------------- teléfono */
 @media (max-width: 760px) {
-  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; z-index: 30; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); height: 58px; padding: 5px; border-radius: 99px;
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); position: fixed; z-index: 30; left: auto; width: 200px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); height: 58px; padding: 5px; border-radius: 99px;
     background: rgba(18,24,26,.72); backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
   .tabs a { position: relative; display: grid; place-items: center; border-radius: 99px; font-size: 13px; font-weight: 500; color: rgba(255,255,255,.7); }
   .tabs a[aria-current="page"] { background: #fff; color: var(--ink); }
-  .tabs b { position: absolute; top: 4px; left: calc(50% + 18px); } /* sobre el hombro de «Alertas», sin tapar la palabra */
   body.has-tabs .act1 { padding-bottom: 92px; }
   body.has-tabs .act2 { bottom: 96px; }
   body.has-tabs .toast { bottom: 84px; }
@@ -480,3 +482,16 @@ body.app .page { padding-top: 132px; background: linear-gradient(180deg, #a8afb1
   .ar { transition: opacity .26s ease; }
   .ar.is-leaving { transform: none; }
 }
+
+/* «Volver al mapa» al principio de cada vista (layout.volver). */
+.dm-volver { display: inline-flex; align-items: center; gap: 10px; width: fit-content; margin-bottom: 18px; font-size: 13px; font-weight: 500;
+  color: inherit; text-decoration: none; opacity: .78; transition: opacity .2s; }
+.dm-volver__i { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(18,24,26,.25);
+  background: rgba(255,255,255,.35); transition: transform .25s cubic-bezier(.3,.7,.4,1), background .2s, color .2s, border-color .2s; }
+.dm-volver:hover, .dm-volver:focus-visible { opacity: 1; }
+.dm-volver:hover .dm-volver__i, .dm-volver:focus-visible .dm-volver__i { transform: translateX(-3px); background: var(--ink); border-color: var(--ink); color: #fff; }
+.dm-volver:focus-visible { outline: none; }
+.dm-volver:focus-visible .dm-volver__i { box-shadow: 0 0 0 3px rgba(181,61,20,.35); }
+html.dark .dm-volver__i { border-color: rgba(230,235,233,.3); background: rgba(255,255,255,.06); }
+html.dark .dm-volver:hover .dm-volver__i, html.dark .dm-volver:focus-visible .dm-volver__i { background: #e6ebe9; border-color: #e6ebe9; color: #12181a; }
+@media (prefers-reduced-motion: reduce) { .dm-volver__i { transition: none; } .dm-volver:hover .dm-volver__i { transform: none; } }

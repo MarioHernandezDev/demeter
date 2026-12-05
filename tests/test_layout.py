@@ -67,6 +67,13 @@ def test_las_publicas_no_tienen_pestanas(paginas):
         assert '"tabs"' not in paginas[nombre], nombre
 
 
+def test_la_barra_solo_tiene_iconos_y_el_logo_lleva_a_parcelas():
+    """Panel y Parcelas ya no están en la barra (se entra por /parcelas y al panel eligiendo una parcela); Grupos, Alertas y Ajustes son iconos."""
+    assert [(s.ruta, s.icono) for s in SECCIONES] == [("/grupos", "users"), ("/alertas", "bell"), ("/ajustes", "settings")]
+    html = str(layout(rx.el.p("x"), activa="/alertas"))
+    assert 'href:"/dashboard"' not in html and "bar__marca--negro" in html and "bar__marca--blanco" in html
+
+
 def test_la_seccion_activa_lleva_aria_current():
     html = str(layout(rx.el.p("x"), activa="/alertas"))
     # Dos enlaces activos: el de la barra y el de la pestaña móvil.
@@ -242,7 +249,7 @@ def test_las_secciones_cambian_con_view_transition_y_la_pastilla_se_desliza():
     from demeter.components.layout import layout
 
     html = str(layout(rx.el.p("x"), activa="/parcelas"))
-    assert html.count("viewTransition:true") >= 8  # 5 secciones en la barra + 5 en las pestañas
+    assert html.count("viewTransition:true") >= 6  # 3 secciones en la barra + 3 en las pestañas
     css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "carga.css").read_text(encoding="utf-8")
     assert "view-transition-name: dm-activa" in css and "html.dm-vt::view-transition-new(root)" in css
     assert "prefers-reduced-motion" in css
@@ -264,6 +271,14 @@ def test_la_barra_de_la_app_lleva_su_estilo_en_el_html_y_se_lee_antes_de_que_arr
     assert ".bar.bar--app .bar__cta--ghost { background: transparent; color: var(--ink);" in css  # «Salir»
     # y en oscuro, el enlace de la página actual lleva texto oscuro sobre su fondo claro
     assert 'html.dark .bar.bar--app .bar__nav a[aria-current="page"] { background: var(--ink); color: #12181a;' in css
+
+
+def test_volver_al_mapa_en_cada_vista_salvo_el_mapa(paginas):
+    for nombre in ("alertas", "ajustes"):
+        assert "dm-volver" in paginas[nombre], nombre
+    assert "cm-volver" in paginas["dashboard"]  # en el panel, botón flotante sobre el gemelo
+    assert "dm-volver" not in paginas["parcelas"]
+    assert "dm-volver" not in str(layout(rx.el.p("x")))  # la barra no lo lleva
 
 
 def test_la_barra_de_la_portada_tiene_menu_movil_con_los_mismos_enlaces():
