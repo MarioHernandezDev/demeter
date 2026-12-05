@@ -614,6 +614,7 @@ def _con_acceso(parcel, user: s.User, accesos: dict | None = None):
     a = acceso.desde_acceso(fila) if fila else acceso.acceso_a_finca(user.id, parcel.id)
     return parcel.model_copy(update={
         "mi_rol": a.mi_rol, "puede_editar": a.puede_editar, "grupo_id": a.grupo_id, "grupo_nombre": a.grupo_nombre,
+        "es_propietario": a.es_propietario,
     })
 
 

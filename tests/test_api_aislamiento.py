@@ -244,3 +244,15 @@ def test_es_de_un_solo_sentido_y_respeta_el_nombre_unico_del_grupo(mundo):
     r = _mover(h, otra["id"], mundo["grupo"])
     assert r.status_code == 409 and "Finca común" in r.json()["detail"]
     assert client.get(f"/api/parcels/{otra['id']}", headers=h).json()["grupo_id"] is None  # no se movió
+
+
+def test_es_propietario_marca_las_fincas_creadas_por_quien_consulta(mundo):
+    """El front decide con ``es_propietario`` quién ve «Mover a un grupo»: el dueño, no un miembro ni el admin de plataforma."""
+    ana = {f["id"]: f for f in client.get("/api/parcels", headers=_auth("ana")).json()}
+    assert ana[mundo["propia"]]["es_propietario"] is True and ana[mundo["comun"]]["es_propietario"] is False
+    assert client.get(f"/api/parcels/{mundo['propia']}", headers=_auth("ana")).json()["es_propietario"] is True
+    assert client.get(f"/api/parcels/{mundo['comun']}", headers=_auth("ana")).json()["es_propietario"] is False
+    beto = {f["id"]: f for f in client.get("/api/parcels", headers=_auth("beto")).json()}
+    assert beto[mundo["comun"]]["es_propietario"] is True and beto[mundo["ajena"]]["es_propietario"] is True
+    admin = {f["id"]: f for f in client.get("/api/parcels", headers=_auth("admin")).json()} if repo.get_user_by_username("admin") else {}
+    assert all(admin[mundo[k]]["es_propietario"] is False for k in ("propia", "ajena", "comun")) if admin else True

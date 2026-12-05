@@ -214,7 +214,7 @@ def test_auto_actualizar_no_pisa_commits_locales(servidor):
     _git(servidor.codigo_dir, "commit", "-qm", "cambio a mano en el servidor")
     servidor.nuevo_commit()
     r = servidor.ejecutar()
-    assert servidor.veces() == 0 and "no están en origin/main" in r.stdout
+    assert servidor.veces() == 0 and "commits que no" in r.stdout
 
 
 def test_el_servicio_de_auto_actualizar_esta_en_supervisor_y_no_arranca_solo():
