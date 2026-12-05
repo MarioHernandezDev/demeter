@@ -526,6 +526,12 @@ html:not(.dm-listo) :is(.cm .ro, .cm .layers, .cm .cm-volver, .cm .g3__vistas, .
 @media (max-width: 980px) { .cm .cm-volver { position: relative; left: auto; top: auto; order: 0; justify-self: start; } .cm-volver__t { max-width: 60px; opacity: 1; margin-left: 8px; } }
 @media (prefers-reduced-motion: reduce) { .cm .cm-volver svg, .cm-volver__t { transition: none; } }
 
-/* ---- la tarjeta de la finca se desplaza: barra fina (como la lista de /parcelas) pero visible, para que se note */
-.cm .ro { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--dm-tinta-suave) 45%, transparent) transparent; overscroll-behavior: contain; }
-.cm .ro:hover { scrollbar-color: color-mix(in srgb, var(--dm-tinta-suave) 75%, transparent) transparent; }
+/* ---- la tarjeta de la finca se desplaza: pastilla de 8 px, sin flechas y separada de las esquinas redondeadas.
+   scrollbar-width/-color en «auto»: si no, Chrome ignora ::-webkit-scrollbar (y app.css la tenía en «none»). */
+.cm .ro { --ro-barra: color-mix(in srgb, var(--dm-tinta-suave) 45%, transparent); scrollbar-width: auto; scrollbar-color: auto; overscroll-behavior: contain; }
+.cm .ro:hover { --ro-barra: color-mix(in srgb, var(--dm-tinta-suave) 75%, transparent); }
+.cm .ro::-webkit-scrollbar { width: 12px; }
+.cm .ro::-webkit-scrollbar-button { display: none; height: 0; }
+.cm .ro::-webkit-scrollbar-track { background: transparent; margin-block: 28px; }
+.cm .ro::-webkit-scrollbar-thumb { background: var(--ro-barra); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+@supports not selector(::-webkit-scrollbar) { .cm .ro { scrollbar-width: thin; scrollbar-color: var(--ro-barra) transparent; } }  /* Firefox */
