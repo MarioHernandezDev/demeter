@@ -656,7 +656,8 @@ def create_parcel(body: s.ParcelCreate, user: s.User = EDITOR):
     - **El centro y los m² los calcula el servidor** a partir del contorno (el centro es el centro de masas
       de la superficie). Sin contorno hay que dar el centro (``latitude`` y ``longitude``); con contorno,
       si también se envía un centro se **ignora**.
-    - La parcela nace **activa** y su propietario es quien la crea. No crea sensores ni depósitos.
+    - La parcela nace **activa** y su propietario es quien la crea. Con ``group_id`` es del grupo (404 si no eres
+      miembro, 403 si eres lector en él); sin él es personal. No crea sensores ni depósitos.
     - El nombre no puede repetirse entre las parcelas **activas** del mismo propietario, sin mirar
       mayúsculas ni espacios de más (409); una dada de baja libera su nombre.
     - Solo técnico o admin (un lector no crea parcelas).
@@ -672,15 +673,30 @@ def create_parcel(body: s.ParcelCreate, user: s.User = EDITOR):
             raise HTTPException(422, "El contorno no encierra una superficie: dibuja al menos tres puntos que no estén en línea")
     else:
         latitude, longitude = body.latitude, body.longitude
+    if body.group_id is not None:
+        rol = repo.group_role(user.id, body.group_id)
+        if rol is None:  # no existe o no es suyo: igual que una finca ajena
+            raise HTTPException(404, "Grupo no encontrado")
+        if rol == "lector":
+            raise HTTPException(403, "Un lector no puede crear fincas en el grupo")
     try:
         return _con_acceso(repo.create_parcel(
             owner_id=user.id, name=body.name, location=body.location, crop=body.crop,
-            latitude=latitude, longitude=longitude, boundary=body.boundary, area_m2=area,
+            latitude=latitude, longitude=longitude, boundary=body.boundary, area_m2=area, group_id=body.group_id,
         ), user)
     except repo.AlreadyExistsError as e:
         raise HTTPException(409, str(e))
     except ValueError as e:
         raise HTTPException(422, str(e))
+
+
+@router.get("/groups", response_model=list[s.Group], tags=["grupos"])
+def list_groups(user: s.User = ANY):
+    """Mis grupos, con mi rol en cada uno (para elegir dónde crear una finca)."""
+    return [
+        s.Group(id=g.group.id, name=g.group.name, mi_rol=g.role, puede_crear_fincas=g.role in ("admin", "tecnico"))
+        for g in repo.user_groups(user.id)
+    ]
 
 
 @router.get("/parcels/{parcel_id}", response_model=s.ParcelDetail, tags=["parcelas"])

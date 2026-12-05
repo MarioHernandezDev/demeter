@@ -84,3 +84,39 @@ def test_un_lector_del_grupo_ve_pero_no_edita(mundo):
 def test_el_admin_de_la_plataforma_lo_ve_todo(mundo):
     ids = {f["id"] for f in client.get("/api/parcels", headers=_auth("admin")).json()}
     assert {mundo["propia"], mundo["ajena"], mundo["comun"]} <= ids
+
+
+# ---------------------------------------------------------------- grupos: listar y crear fincas en ellos
+
+
+def _crear(h, **extra):
+    cuerpo = {"name": "Nueva", "location": "Motril", "crop": "aguacate",
+              "boundary": rectangle(36.7, -3.5, 60, 40).model_dump(), **extra}
+    return client.post("/api/parcels", json=cuerpo, headers=h)
+
+
+def test_mis_grupos_con_mi_rol(mundo):
+    g = client.get("/api/groups", headers=_auth("ana")).json()
+    assert g == [{"id": mundo["grupo"], "name": "Cooperativa", "mi_rol": "lector", "puede_crear_fincas": False}]
+    assert [x["name"] for x in client.get("/api/groups", headers=_auth("beto")).json()] == ["Cooperativa"]
+    assert [x["name"] for x in client.get("/api/groups", headers=_auth("tecnico")).json()] == ["Demo"]
+
+
+def test_crear_una_finca_en_un_grupo_donde_soy_tecnico_o_admin(mundo):
+    r = _crear(_auth("beto"), group_id=mundo["grupo"])
+    assert r.status_code == 201 and r.json()["grupo_id"] == mundo["grupo"] and r.json()["mi_rol"] == "admin"
+    # y la ve Ana, que es lectora del grupo
+    ids = [f["id"] for f in client.get("/api/parcels", headers=_auth("ana")).json()]
+    assert r.json()["id"] in ids
+
+
+def test_un_lector_del_grupo_no_crea_fincas_en_el_y_un_ajeno_no_sabe_que_existe(mundo):
+    assert _crear(_auth("ana"), group_id=mundo["grupo"]).status_code == 403
+    _cuenta("curioso")
+    assert _crear(_auth("curioso"), group_id=mundo["grupo"]).status_code == 404
+    assert _crear(_auth("beto"), group_id=99999).status_code == 404
+
+
+def test_sin_group_id_la_finca_sigue_siendo_personal(mundo):
+    r = _crear(_auth("beto"))
+    assert r.status_code == 201 and r.json()["grupo_id"] is None
