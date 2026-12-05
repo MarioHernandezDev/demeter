@@ -366,7 +366,7 @@ def test_quien_no_es_admin_no_anula_ni_a_mano(estado):
 
 # ---------------------------------------------------------------- pasar una finca personal al grupo
 def _finca(id, nombre, **cambios):
-    return {"id": id, "name": nombre, "grupo_id": None, "is_active": True, "puede_editar": True, **cambios}
+    return {"id": id, "name": nombre, "grupo_id": None, "is_active": True, "puede_editar": True, "es_propietario": True, **cambios}
 
 
 def test_las_candidatas_son_las_personales_activas_editables_y_mias(estado):

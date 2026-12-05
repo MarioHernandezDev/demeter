@@ -94,9 +94,8 @@ class GruposState(rx.State):
         self.candidatas = [
             {"id": str(p["id"]), "nombre": p.get("name", "")}
             for p in lista
-            # shortcut: la API aún no dice quién es el dueño; el admin de plataforma ve fincas personales ajenas y
-            # recibirá 403. Quitar el default cuando Alex añada es_propietario.
-            if p.get("grupo_id") is None and p.get("is_active") and p.get("puede_editar") and p.get("es_propietario", True)
+            # solo el dueño puede pasarla (el admin de plataforma también ve, y edita, fincas personales ajenas)
+            if p.get("grupo_id") is None and p.get("is_active") and p.get("puede_editar") and p.get("es_propietario")
         ]
         if self.finca_elegida not in [c["id"] for c in self.candidatas]:
             self.finca_elegida = self.candidatas[0]["id"] if self.candidatas else ""
