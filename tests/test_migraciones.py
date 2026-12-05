@@ -18,6 +18,7 @@ from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlmodel import SQLModel
 
+from demeter.db import conexion
 import demeter.models  # noqa: F401  (registra todas las tablas en SQLModel.metadata)
 
 # Las migraciones del catálogo de cultivos (issue #173): la estructura (CATALOGO), la anterior a ella, y los
@@ -31,6 +32,10 @@ TABLAS_CATALOGO = {"crops", "crop_ranges", "plantings"}
 ANTES_DE_GRUPOS = "a7c3e5f9b210"
 GRUPOS = "d6a2f8c4e175"
 TABLAS_GRUPOS = {"groups", "group_members"}
+
+# La migración de las invitaciones a un grupo (decisión 45), que Alex puso encima de la de los grupos.
+INVITACIONES = "e3b7d9a15c28"
+TABLAS_INVITACIONES = {"group_invitations"}
 
 
 @pytest.fixture
@@ -300,7 +305,7 @@ def test_los_datos_se_pueden_repetir(alembic_cfg):
 
 def test_la_migracion_coincide_con_los_modelos(alembic_cfg):
     """Tras migrar, Alembic no ve ninguna diferencia entre la base de datos y los modelos de las tablas del
-    catálogo, las de los grupos, ``parcels`` y ``sensors``. Si alguien cambia un modelo sin migración (o al revés), esto falla."""
+    catálogo, las de los grupos y sus invitaciones, ``parcels`` y ``sensors``. Si alguien cambia un modelo sin migración (o al revés), esto falla."""
     command.upgrade(alembic_cfg, "head")
     with _engine(alembic_cfg).connect() as con:
         diferencias = compare_metadata(MigrationContext.configure(con), SQLModel.metadata)
@@ -311,10 +316,10 @@ def test_la_migracion_coincide_con_los_modelos(alembic_cfg):
         partes = d[0] if isinstance(d, list) else d
         for p in partes:
             nombre = getattr(p, "name", None) if not isinstance(p, str) else p
-            if nombre in TABLAS_CATALOGO | TABLAS_GRUPOS | {"sensors", "parcels"}:
+            if nombre in TABLAS_CATALOGO | TABLAS_GRUPOS | TABLAS_INVITACIONES | {"sensors", "parcels"}:
                 return nombre
             tabla = getattr(p, "table", None)
-            if tabla is not None and tabla.name in TABLAS_CATALOGO | TABLAS_GRUPOS | {"sensors", "parcels"}:
+            if tabla is not None and tabla.name in TABLAS_CATALOGO | TABLAS_GRUPOS | TABLAS_INVITACIONES | {"sensors", "parcels"}:
                 return tabla.name
         return None
 
@@ -444,3 +449,63 @@ def test_bajar_de_grupos_conserva_todas_las_fincas_con_su_propietario(alembic_cf
     assert _filas(alembic_cfg, "PRAGMA foreign_key_check") == []
     command.upgrade(alembic_cfg, "head")  # y se puede volver a subir
     assert _filas(alembic_cfg, "SELECT count(*) FROM group_members") == [(3,)]
+
+
+# ---------------------------------------------------------------------------------------
+# Invitaciones a un grupo (decisión 45)
+# ---------------------------------------------------------------------------------------
+
+
+def test_invitaciones_cuelga_de_la_migracion_de_grupos():
+    script = ScriptDirectory.from_config(Config("alembic.ini")).get_revision(INVITACIONES)
+    assert script.down_revision == GRUPOS
+
+
+def test_la_migracion_de_invitaciones_no_importa_nada_de_demeter():
+    # Una migración es una foto fija: si importara los modelos, cambiaría con ellos y dejaría de ser reproducible.
+    ruta = next(Path("alembic/versions").glob(f"{INVITACIONES}_*.py"))
+    fuente = ruta.read_text(encoding="utf-8")
+    assert "demeter" not in fuente.replace("# ", "")
+
+
+def test_invitaciones_baja_y_vuelve_a_subir(alembic_cfg):
+    command.upgrade(alembic_cfg, "head")
+    assert TABLAS_INVITACIONES <= _tablas(alembic_cfg)
+    command.downgrade(alembic_cfg, GRUPOS)
+    assert not TABLAS_INVITACIONES & _tablas(alembic_cfg)
+    assert TABLAS_GRUPOS <= _tablas(alembic_cfg)  # bajar una no se lleva por delante la anterior
+    command.upgrade(alembic_cfg, "head")
+    assert TABLAS_INVITACIONES <= _tablas(alembic_cfg)
+
+
+def test_la_migracion_crea_las_restricciones_de_las_invitaciones(alembic_cfg):
+    command.upgrade(alembic_cfg, "head")
+    with _engine(alembic_cfg).begin() as con:
+        _usuario_y_finca(con)
+        con.execute(sa.text("INSERT INTO groups (id, name, created_by, created_at) VALUES (1, 'G', 1, '2026-01-01')"))
+        con.execute(sa.text(
+            "INSERT INTO group_invitations (group_id, code, role, created_by, created_at, expires_at) "
+            "VALUES (1, 'abc', 'lector', 1, '2026-01-01', '2026-01-08')"))
+    for sql in [
+        # un rol que no existe
+        "INSERT INTO group_invitations (group_id, code, role, created_by, created_at, expires_at) "
+        "VALUES (1, 'otro', 'jefe', 1, '2026-01-01', '2026-01-08')",
+        # el mismo código dos veces
+        "INSERT INTO group_invitations (group_id, code, role, created_by, created_at, expires_at) "
+        "VALUES (1, 'abc', 'lector', 1, '2026-01-01', '2026-01-08')",
+    ]:
+        with pytest.raises(sa.exc.IntegrityError), _engine(alembic_cfg).begin() as con:
+            con.execute(sa.text(sql))
+    # un grupo que no existe: SQLite solo comprueba las claves foráneas si se le pide, y ``_engine`` no lo pide;
+    # el motor de la aplicación (``conexion.make_engine``) sí
+    with pytest.raises(sa.exc.IntegrityError), conexion.make_engine(alembic_cfg.attributes["url"]).begin() as con:
+        con.execute(sa.text(
+            "INSERT INTO group_invitations (group_id, code, role, created_by, created_at, expires_at) "
+            "VALUES (99, 'x', 'lector', 1, '2026-01-01', '2026-01-08')"))
+
+
+def test_las_invitaciones_tienen_el_indice_unico_del_codigo(alembic_cfg):
+    command.upgrade(alembic_cfg, "head")
+    indices = {i["name"]: i for i in sa.inspect(_engine(alembic_cfg)).get_indexes("group_invitations")}
+    assert indices["ix_group_invitations_code"]["unique"]
+    assert "ix_group_invitations_group_id" in indices
