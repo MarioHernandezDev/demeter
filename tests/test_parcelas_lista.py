@@ -308,3 +308,8 @@ def test_el_permiso_de_tachar_es_el_de_cada_finca_y_no_el_rol_de_la_cuenta():
     sin = v.finca({"id": 2, "name": "B", "mi_rol": "lector", "puede_editar": False}, None, panel, None, AHORA)
     assert con["puede_editar"] and con["mi_rol"] == "tecnico" and con["grupo_nombre"] == "G" and con["tareas"][0]["puede"]
     assert not sin["puede_editar"] and not sin["tareas"][0]["puede"]
+
+
+def test_el_nombre_del_grupo_llega_a_la_finca_y_si_no_hay_va_vacio():
+    assert v.finca({"id": 1, "name": "A", "grupo_nombre": "Demo"}, None, None, None, AHORA)["grupo_nombre"] == "Demo"
+    assert v.finca({"id": 2, "name": "B", "grupo_nombre": None}, None, None, None, AHORA)["grupo_nombre"] == ""

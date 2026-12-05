@@ -409,6 +409,19 @@ def _riego(f) -> rx.Component:
     )
 
 
+def _etiqueta_grupo(f) -> rx.Component:
+    """Etiqueta con el nombre del grupo de la finca; nada si la finca es personal."""
+    return rx.cond(
+        f["grupo_nombre"].to(str) != "",
+        rx.el.span(
+            f["grupo_nombre"],
+            class_name="parc-chip parc-chip--grupo",
+            title=f"Grupo: {f['grupo_nombre']}",
+            aria_label=f"Grupo: {f['grupo_nombre']}",
+        ),
+    )
+
+
 def _tarjeta(f) -> rx.Component:
     icono_accion = rx.match(
         f["accion_tono"], ("alerta", _ic("gota")), ("sin_senal", _ic("sinwifi")), ("sin_datos", _ic("sinwifi")), _ic("check")
@@ -419,6 +432,7 @@ def _tarjeta(f) -> rx.Component:
             rx.el.div(
                 rx.el.h3(f["nombre"]),
                 rx.el.small(f["municipio"], " · ", f["cultivo_txt"]),
+                _etiqueta_grupo(f),
                 rx.el.div(
                     rx.foreach(
                         f["puntos"].to(list[dict]),
@@ -525,7 +539,7 @@ def _fila(f) -> rx.Component:
         rx.el.button(
             rx.el.i(class_name=f"parc-punto parc-punto--{f['estado']}", aria_hidden="true"),
             rx.el.span(
-                rx.el.span(rx.el.b(f["nombre"]), rx.el.small(f["cultivo_txt"]), class_name="parc-fila__l1"),
+                rx.el.span(rx.el.b(f["nombre"]), rx.el.small(f["cultivo_txt"]), _etiqueta_grupo(f), class_name="parc-fila__l1"),
                 rx.el.span(
                     rx.cond(f["en_aviso"].to(bool) & (f["estado"] == "sin_senal"), f["sin_senal_txt"], f["accion_titulo"]),
                     class_name=f"parc-fila__act parc-fila__act--{f['accion_tono']}",
