@@ -160,3 +160,37 @@ class GruposState(rx.State):
     def marcar_copiado(self):
         """Tras «Copiar enlace»: el botón pasa a «Copiado» (y se anuncia con ``aria-live``)."""
         self.copiado = True
+
+
+class UnirseState(rx.State):
+    """Estado de ``/unirse?codigo=…``: acepta la invitación y lleva al grupo."""
+
+    mensaje: str = ""  # vacío mientras se está uniendo
+    enlace: str = ""  # a dónde mandar tras un error (vacío = a ningún sitio)
+    texto_enlace: str = ""
+
+    @rx.event
+    async def aceptar(self):
+        """``on_load``: ``POST /api/invitations/accept`` con el código de la dirección."""
+        auth = await self.get_state(AuthState)
+        if not auth.is_authenticated:  # require_login ya redirige
+            return
+        self.mensaje = self.enlace = self.texto_enlace = ""
+        codigo = str(self.router.url.query_parameters.get("codigo", "")).strip()
+        if not codigo:
+            self.mensaje = "Este enlace no tiene código de invitación."
+            return
+        try:
+            detalle = await api.send("POST", "/api/invitations/accept", auth.token, json={"code": codigo})
+        except api.ApiError as e:
+            if e.caducada:
+                return AuthState.sesion_caducada
+            if e.status == 403:
+                self.mensaje, self.enlace, self.texto_enlace = "Antes de unirte, verifica tu correo.", "/cuenta", "Ir a Mi cuenta"
+            elif e.status == 409:
+                self.mensaje, self.enlace, self.texto_enlace = "Ya estás en este grupo.", "/grupos", "Ir a Grupos"
+            else:  # el mismo texto para todo, a propósito: no se dice por qué no vale el código
+                self.mensaje = "El código no vale o ha caducado. Pide una invitación nueva."
+                self.enlace, self.texto_enlace = "/grupos", "Ir a Grupos"
+            return
+        return rx.redirect(f"/grupos?grupo={detalle['id']}")

@@ -6,10 +6,10 @@ incluida la 404.
 
 from demeter.pages import (
     ajustes, alertas, cuenta, cultivos, dashboard, editar_finca, grupos, inicio, login, no_encontrada, parcela, parcela_nueva,
-    parcelas, usuarios,
+    parcelas, unirse, usuarios,
 )
 
 __all__ = [
     "ajustes", "alertas", "cuenta", "cultivos", "dashboard", "editar_finca", "grupos", "inicio", "login", "no_encontrada", "parcela", "parcela_nueva",
-    "parcelas", "usuarios",
+    "parcelas", "unirse", "usuarios",
 ]

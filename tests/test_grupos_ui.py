@@ -141,3 +141,55 @@ def test_quien_no_es_admin_no_invita_ni_a_mano(estado):
     _abierto(estado, rol="lector")
     correr(S.invitar, estado, {"role": "tecnico"})
     assert estado.llamadas == []
+
+
+# ---------------------------------------------------------------- /unirse
+from types import SimpleNamespace  # noqa: E402
+
+from demeter.state.auth import AuthState  # noqa: E402
+from demeter.state.grupos import UnirseState as U  # noqa: E402
+
+
+def _con_url(monkeypatch, clase, path, consulta):
+    """El estado sin servidor no tiene ``router``: se le pone una dirección falsa."""
+    url = SimpleNamespace(path=path, query_parameters=consulta)
+    monkeypatch.setattr(clase, "router", property(lambda self: SimpleNamespace(url=url)))
+
+
+def _unirse(estado, monkeypatch, consulta):
+    u = U(_reflex_internal_init=True)
+    object.__setattr__(u, "get_state", estado.get_state)
+    _con_url(monkeypatch, U, "/unirse", consulta)
+    return u
+
+
+def test_unirse_acepta_y_lleva_al_grupo(estado, monkeypatch):
+    object.__setattr__(estado, "respuesta", {"id": 7, "name": "Riegos"})
+    u = _unirse(estado, monkeypatch, {"codigo": " ABC "})
+    salidas = correr(U.aceptar, u)
+    assert estado.llamadas == [("POST", "/api/invitations/accept", "tok", {"code": "ABC"})]
+    assert "/grupos?grupo=7" in repr(salidas)
+
+
+@pytest.mark.parametrize("status,texto,enlace", [
+    (403, "Antes de unirte, verifica tu correo.", "/cuenta"),
+    (404, "El código no vale o ha caducado. Pide una invitación nueva.", "/grupos"),
+    (409, "Ya estás en este grupo.", "/grupos"),
+])
+def test_unirse_explica_cada_error(estado, monkeypatch, status, texto, enlace):
+    object.__setattr__(estado, "respuesta", cliente_api.ApiError(status, "x"))
+    u = _unirse(estado, monkeypatch, {"codigo": "ABC"})
+    correr(U.aceptar, u)
+    assert (u.mensaje, u.enlace) == (texto, enlace)
+
+
+def test_unirse_sin_codigo_no_llama_a_la_api(estado, monkeypatch):
+    u = _unirse(estado, monkeypatch, {})
+    correr(U.aceptar, u)
+    assert estado.llamadas == [] and u.mensaje == "Este enlace no tiene código de invitación."
+
+
+def test_sin_sesion_el_login_conserva_el_codigo(monkeypatch):
+    a = AuthState(_reflex_internal_init=True)
+    _con_url(monkeypatch, AuthState, "/unirse", {"codigo": "X"})
+    assert "/login?next=/unirse%3Fcodigo%3DX" in repr(AuthState.require_login.fn(a))
