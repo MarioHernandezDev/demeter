@@ -124,3 +124,102 @@ def test_actualizar_no_vuelve_a_arrancar_un_simulador_parado():
     guion = (Path(__file__).resolve().parent.parent / "despliegue" / "actualizar.sh").read_text(encoding="utf-8")
     assert "restart demeter demeter-simulador" not in guion  # eso lo arrancaba aunque estuviera parado
     assert "grep -q RUNNING" in guion and "restart demeter-simulador" in guion
+
+
+# ---------------------------------------------------------------- despliegue/auto-actualizar.sh
+
+
+def _git(cwd, *args):
+    import subprocess
+
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t.t", *args], cwd=cwd, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def servidor(tmp_path):
+    """Un «GitHub» (repo desnudo) y una carpeta de código clonada de él, con un actualizar.sh de mentira que solo
+    trae el código y apunta que se ha ejecutado."""
+    import os
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parent.parent
+    origen, trabajo, codigo = tmp_path / "origen.git", tmp_path / "trabajo", tmp_path / "codigo"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origen))
+    _git(tmp_path, "clone", "-q", str(origen), str(trabajo))
+    (trabajo / "despliegue").mkdir()
+    (trabajo / "despliegue" / "auto-actualizar.sh").write_text((raiz / "despliegue" / "auto-actualizar.sh").read_text())
+    (trabajo / "despliegue" / "actualizar.sh").write_text(
+        "cd \"$(dirname \"$0\")/..\" && git pull -q --ff-only && echo x >> \"$(dirname \"$0\")/../../ejecutado\"\n")
+    (trabajo / "app.txt").write_text("v1")
+    _git(trabajo, "add", "-A")
+    _git(trabajo, "commit", "-qm", "v1")
+    _git(trabajo, "push", "-q", "origin", "HEAD:main")
+    _git(tmp_path, "clone", "-q", "-b", "main", str(origen), str(codigo))
+
+    class S:
+        marca = tmp_path / "ejecutado"
+
+        def nuevo_commit(self, texto="v2"):
+            (trabajo / "app.txt").write_text(texto)
+            _git(trabajo, "commit", "-qam", texto)
+            _git(trabajo, "push", "-q", "origin", "HEAD:main")
+
+        def ejecutar(self, vueltas=1):
+            import subprocess
+
+            env = {**os.environ, "DEMETER_DIR": str(codigo), "DEMETER_AUTOUPDATE_SEGUNDOS": "0",
+                   "DEMETER_AUTOUPDATE_VUELTAS": str(vueltas)}
+            return subprocess.run(["sh", str(codigo / "despliegue" / "auto-actualizar.sh")], env=env,
+                                  capture_output=True, text=True, timeout=60)
+
+        def veces(self):
+            return len(self.marca.read_text().split()) if self.marca.exists() else 0
+
+        codigo_dir = codigo
+
+    return S()
+
+
+def test_auto_actualizar_no_hace_nada_si_main_no_ha_cambiado(servidor):
+    r = servidor.ejecutar()
+    assert r.returncode == 0 and servidor.veces() == 0
+
+
+def test_auto_actualizar_actualiza_una_vez_cuando_main_avanza(servidor):
+    servidor.nuevo_commit()
+    r = servidor.ejecutar(vueltas=3)  # tres miradas, una sola actualización
+    assert r.returncode == 0 and servidor.veces() == 1
+    assert (servidor.codigo_dir / "app.txt").read_text() == "v2" and "actualizado a" in r.stdout
+
+
+def test_auto_actualizar_no_reintenta_en_bucle_una_actualizacion_que_falla(servidor):
+    (servidor.codigo_dir / "despliegue" / "actualizar.sh").write_text("echo x >> \"$(dirname \"$0\")/../../ejecutado\"; exit 1\n")
+    _git(servidor.codigo_dir, "update-index", "--assume-unchanged", "despliegue/actualizar.sh")
+    servidor.nuevo_commit()
+    r = servidor.ejecutar(vueltas=4)
+    assert servidor.veces() == 1 and "ha fallado" in r.stdout  # lo intenta una vez y espera a un commit nuevo
+
+
+def test_auto_actualizar_no_toca_una_carpeta_que_no_esta_en_main(servidor):
+    _git(servidor.codigo_dir, "checkout", "-q", "-b", "otra")
+    servidor.nuevo_commit()
+    r = servidor.ejecutar()
+    assert servidor.veces() == 0 and "no en main" in r.stdout
+
+
+def test_auto_actualizar_no_pisa_commits_locales(servidor):
+    (servidor.codigo_dir / "local.txt").write_text("a mano")
+    _git(servidor.codigo_dir, "add", "-A")
+    _git(servidor.codigo_dir, "commit", "-qm", "cambio a mano en el servidor")
+    servidor.nuevo_commit()
+    r = servidor.ejecutar()
+    assert servidor.veces() == 0 and "no están en origin/main" in r.stdout
+
+
+def test_el_servicio_de_auto_actualizar_esta_en_supervisor_y_no_arranca_solo():
+    from pathlib import Path
+
+    conf = (Path(__file__).resolve().parent.parent / "despliegue" / "supervisor-demeter.conf").read_text(encoding="utf-8")
+    bloque = conf.split("[program:demeter-autoupdate]")[1]
+    assert "auto-actualizar.sh" in bloque and "autostart=false" in bloque
