@@ -109,3 +109,15 @@ def test_borrar_a_quien_invito_no_se_bloquea():
     assert repo.remove_member(g, tomas.id) is True
     assert repo.delete_user(tomas.id) is True  # sus invitaciones se van con él
     assert client.get(f"/api/groups/{g}/invitations", headers=_auth("carla")).json() == []
+
+
+def test_si_se_borra_a_quien_la_acepto_el_codigo_no_vuelve_a_valer(mundo):
+    _cuenta("diego")
+    _cuenta("elena")
+    codigo = _invitar(mundo).json()["code"]
+    assert _aceptar(codigo, "diego").status_code == 200
+    diego = repo.get_user_by_username("diego").id
+    assert repo.remove_member(mundo["grupo"], diego) is True
+    assert repo.delete_user(diego) is True  # accepted_by queda vacío (SET NULL)
+    assert _aceptar(codigo, "elena").status_code == 404
+    assert client.get(f"/api/groups/{mundo['grupo']}/invitations", headers=_auth("beto")).json() == []
