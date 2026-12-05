@@ -27,7 +27,7 @@ def ruta_enlace(ruta: str, pid: int = 0) -> str:
     if not ruta.startswith("/dashboard"):
         return ruta
     ancla = ruta[ruta.index("#"):] if "#" in ruta else ""
-    return (f"/dashboard?parcela={pid}" if pid else "/dashboard") + ancla
+    return f"/dashboard?parcela={pid}{ancla}" if pid else "/parcelas"  # sin finca, a elegirla
 
 
 def elegir_pid(fincas: list[dict[str, Any]], pedida: str = "", ruta: str = "", seleccionada: int = 0) -> int:

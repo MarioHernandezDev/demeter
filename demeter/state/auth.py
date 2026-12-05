@@ -33,7 +33,7 @@ from demeter.state.types import LoginResponse, Role
 
 # Rutas que usa la sesión. Si C2 cambia alguna, se cambia solo aquí.
 LOGIN_ROUTE = "/login"
-HOME_AFTER_LOGIN = "/dashboard"
+HOME_AFTER_LOGIN = "/parcelas"  # la vista principal; al panel se entra eligiendo una parcela
 # Páginas que se ven sin sesión. Todo lo demás exige haber entrado.
 # ``/registro``, ``/recuperar``, ``/restablecer``, ``/verificar`` y ``/confirmar-correo`` son las
 # pantallas de cuenta (demeter/pages/cuenta.py); los tres últimos son los destinos de los enlaces de
@@ -52,7 +52,7 @@ def _detalle(resp: httpx.Response) -> str:
 
 
 def destino_panel(con_sesion: bool) -> str:
-    """A dónde lleva «Ver el panel» desde la portada: al panel, o al login y luego al panel."""
+    """A dónde lleva «Ver el panel» desde la portada: a las parcelas, o al login y luego a ellas."""
     return HOME_AFTER_LOGIN if con_sesion else f"{LOGIN_ROUTE}?next={HOME_AFTER_LOGIN}"
 
 
@@ -199,7 +199,7 @@ class AuthState(rx.State):
         self.error = ""
 
     def _next_route(self) -> str:
-        """A dónde ir después de entrar: ``?next=`` si es una ruta interna, si no el dashboard."""
+        """A dónde ir después de entrar: ``?next=`` si es una ruta interna, si no las parcelas."""
         nxt = self.router.url.query_parameters.get("next", "")
         if nxt.startswith("/") and not nxt.startswith("//") and nxt not in PUBLIC_ROUTES:
             return nxt
