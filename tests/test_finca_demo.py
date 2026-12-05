@@ -143,12 +143,42 @@ def test_con_la_clave_de_ingesta_mala_deja_la_finca_de_baja_y_se_puede_repetir()
     assert r.lecturas == 5 * 1440
 
 
-def test_si_la_crea_un_lector_es_suya_y_los_demas_no_la_ven():
-    # sin grupo, la finca es personal de quien la crea (mientras finca_demo no pida un group_id)
-    crear(usuario="lector")
-    visibles = lambda u: [p["name"] for p in client.get("/api/parcels", headers=auth_de(u)).json()]
-    assert "Finca Los Cerros" in visibles("lector")
-    assert "Finca Los Cerros" not in visibles("tecnico")
+def visibles(usuario):
+    return [p["name"] for p in client.get("/api/parcels", headers=auth_de(usuario)).json()]
+
+
+def test_la_finca_nace_en_el_grupo_demo_y_la_ven_el_tecnico_y_el_lector():
+    r = crear()
+    assert r.grupo == "Demo" and r.avisos == []
+    for usuario in ("admin", "tecnico", "lector"):
+        assert "Finca Los Cerros" in visibles(usuario)
+    mia = next(p for p in client.get("/api/parcels", headers=auth_de("lector")).json() if p["name"] == "Finca Los Cerros")
+    assert mia["grupo_nombre"] == "Demo" and mia["mi_rol"] == "lector" and mia["puede_editar"] is False
+
+
+def test_un_lector_no_puede_crearla():
+    with pytest.raises(fd.ErrorFinca, match="403"):
+        crear(usuario="lector")
+    assert "Finca Los Cerros" not in [p["name"] for p in client.get("/api/parcels", headers=admin()).json()]
+
+
+def test_si_la_cuenta_no_esta_en_el_grupo_demo_la_finca_es_personal_y_lo_avisa():
+    # Se saca al técnico del grupo: ya no hay un «Demo» donde pueda crear, y lo suyo es personal.
+    from demeter.db import repositorio as repo
+
+    tecnico = repo.get_user_by_username("tecnico").id
+    (demo,) = [g.group.id for g in repo.user_groups(tecnico) if g.group.name == "Demo"]
+    repo.remove_member(demo, tecnico)
+    r = crear(usuario="tecnico")
+    assert r.grupo is None and any("personal" in a for a in r.avisos)
+    assert "Finca Los Cerros" in visibles("tecnico")
+    assert "Finca Los Cerros" not in visibles("lector")
+
+
+def test_el_nombre_del_grupo_coincide_con_el_del_seed():
+    from demeter.db import seed
+
+    assert fd.GRUPO_DEMO == seed.GRUPO_DEMO
 
 
 def test_con_una_contrasena_mala_lo_dice():

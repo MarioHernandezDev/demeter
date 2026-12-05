@@ -1,9 +1,9 @@
 # Contrato del repositorio de datos (B6, #13)
 
-> **Versión:** 1.1 (05/12/2026: grupos y permisos por finca, sección 4.6; la 1.0 del 24/11/2026 cerró la #13)
+> **Versión:** 1.2 (05/12/2026: invitaciones a un grupo, `alert_parcel`, `element_parcel` y `list_alerts(parcel_ids=...)`; la 1.1 añadió grupos y permisos, sección 4.6; la 1.0 del 24/11/2026 cerró la #13)
 > **Código:** `demeter/db/repositorio.py` y `demeter/db/conexion.py` · **Pruebas:** `tests/test_repository.py`
 > **Autor:** David
-> **Tablas:** [`docs/modelo-datos.md`](modelo-datos.md) v1.5 · **API:** [`docs/api-contrato.md`](api-contrato.md)
+> **Tablas:** [`docs/modelo-datos.md`](modelo-datos.md) v1.6 · **API:** [`docs/api-contrato.md`](api-contrato.md)
 
 Este documento fija **qué funciones ofrece la capa de consultas a la base de datos**, con qué
 parámetros y qué devuelven. Sirve para que la API (Alex), el motor de alertas (Mario L.), la
@@ -85,7 +85,8 @@ repositorio ofrece lo que necesitan la pantalla de alertas y el estado de conexi
 
 | Función | Devuelve | Qué hace |
 |---|---|---|
-| `list_alerts(parcel_id=None, unread_only=False, alert_type=None, sensor_id=None, active=None, limit=20, offset=0, opened_since=None)` | `tuple[list[s.Alert], int]` | Alertas, **las más recientes primero** (a igual hora, desempata el id), y el **total** que cumple los filtros sin contar la paginación (para `X-Total-Count`). `active=True` solo activas, `False` solo resueltas, `None` todas. `opened_since`: solo las abiertas en esa fecha **o después** (incluida; una fecha sin zona se toma como UTC), para «últimos 7 días». Con `limit <= 0` la página va vacía y el total es el real. `offset` negativo: `ValueError` |
+| `list_alerts(parcel_id=None, unread_only=False, alert_type=None, sensor_id=None, active=None, limit=20, offset=0, opened_since=None, parcel_ids=None)` | `tuple[list[s.Alert], int]` | Alertas, **las más recientes primero** (a igual hora, desempata el id), y el **total** que cumple los filtros sin contar la paginación (para `X-Total-Count`). `active=True` solo activas, `False` solo resueltas, `None` todas. `opened_since`: solo las abiertas en esa fecha **o después** (incluida; una fecha sin zona se toma como UTC), para «últimos 7 días». `parcel_ids`: solo las de los sensores de esas parcelas (se combina con `parcel_id` con un «y»); **lista vacía = ninguna**, `None` = sin filtro: es lo que recibe quien no ve ninguna finca. Con `limit <= 0` la página va vacía y el total es el real. `offset` negativo: `ValueError` |
+| `alert_parcel(alert_id)` | `int \| None` | La parcela de la alerta (la de su sensor), o `None` si no existe. Para que la API compruebe el acceso a la finca antes de tocar una alerta |
 | `set_acknowledged(alert_id, acknowledged)` | `s.Alert \| None` | Marca una alerta como leída o no leída. No la resuelve. `None` si no existe |
 | `acknowledge_all(parcel_id)` | `int` | Marca como leídas todas las alertas sin leer de la parcela y devuelve cuántas ha marcado. Repetirla devuelve 0 |
 | `sensors_last_seen()` | `list[tuple[str, datetime \| None]]` | Solo lectura. Código y `last_seen_at` de los **sensores activos de parcelas activas**, por código. `None` = nunca ha enviado datos ("esperando", no caído). Para el estado conectado / esperando / sin señal |
@@ -109,6 +110,7 @@ repositorio ofrece lo que necesitan la pantalla de alertas y el estado de conexi
 | `create_zone(parcel_id, body, area_m2)` | `s.Zone` | Crea una zona. La API calcula `area_m2`. Parcela inexistente: `NotFoundError` |
 | `create_element(parcel_id, body)` | `s.TerrainElement` | Crea un árbol, bancal o camino. Parcela inexistente: `NotFoundError` |
 | `delete_element(element_id)` | `bool` | Borra un elemento. `False` si no existía |
+| `element_parcel(element_id)` | `int \| None` | La parcela del elemento del terreno, o `None` si no existe. Para comprobar el acceso a la finca antes de borrarlo |
 | `tanks(parcel_id)` | `list[s.Tank]` | Depósitos, por id, con el nivel sacado de la última lectura de su sensor. Sin sensor o sin lecturas, `level_pct` y `available_l` quedan en `None` (no se sabe, que no es vacío). `available_l` se redondea a 1 decimal. El porcentaje no se recorta a 0-100 |
 | `transactions(parcel_id)` | `list[s.Transaction]` | Movimientos, los más recientes primero (por fecha; a igual fecha, el último apuntado) |
 | `create_transaction(parcel_id, body)` | `s.Transaction` | Crea un movimiento. Parcela inexistente: `NotFoundError` |
@@ -171,9 +173,20 @@ Quién ve cada finca y con qué rol **se calcula**, siempre con estas funciones 
 | `set_member_role(group_id, user_id, role)` | `Membership \| None` | Cambia su rol en el grupo. `None` si no está. **`LastAdminError`** si es el último `admin` y se le baja |
 | `remove_member(group_id, user_id)` | `bool` | Lo saca del grupo. `False` si no estaba. **`LastAdminError`** si es el último `admin`. No toca las fincas: siguen siendo del grupo |
 
-Tipos de retorno (en `demeter/db/repositorio.py`): `GroupRef(id, name)`, `ParcelAccess(parcel_id, role, group)`, `Membership(user_id, username, role)`, `UserGroup(group, role)`.
+**Invitaciones** (decisiones 45 y 46, y `modelo-datos.md` sección 3.7). Un administrador del grupo reparte un código de un solo uso; quien lo acepta entra con el rol de la invitación. Quién puede invitar lo decide la API; el repositorio solo crea, lista, anula y acepta.
 
-**Todavía no hay**: borrar o renombrar un grupo, mover una finca de grupo ni invitaciones (fase 2). Un grupo con fincas o miembros tampoco se puede borrar en la base de datos (`RESTRICT`).
+| Función | Devuelve | Qué hace |
+|---|---|---|
+| `create_invitation(group_id, created_by, role, email=None, days=7)` | `Invitation` | Crea la invitación con un código aleatorio (`secrets.token_urlsafe(16)`). `email` la ata a esa cuenta (se guarda en minúsculas). Rol no válido: `ValueError`. Grupo inexistente: `NotFoundError` |
+| `group_invitations(group_id)` | `list[Invitation]` | Las **vigentes** (sin aceptar, sin anular y sin caducar), las más nuevas primero |
+| `revoke_invitation(group_id, invitation_id)` | `bool` | La anula. `False` si no existe, es de otro grupo o ya no estaba vigente |
+| `accept_invitation(code, user_id)` | `tuple[GroupRef, str]` | Mete a la persona en el grupo con el rol de la invitación y gasta el código, **en una transacción**. `NotFoundError("Invitación no válida")` para todos los motivos de rechazo (no existe, caducó, se anuló, ya se usó, otro correo o cuenta de baja): no se dice por qué. `AlreadyExistsError` si ya está en el grupo (la invitación no se gasta). Que el correo de quien acepta esté verificado lo comprueba la API |
+
+«Ya se usó» se decide con `accepted_at`, no con `accepted_by` (que queda vacío al borrar la cuenta de quien aceptó, decisión 46): el código sigue gastado.
+
+Tipos de retorno (en `demeter/db/repositorio.py`): `GroupRef(id, name)`, `ParcelAccess(parcel_id, role, group)`, `Membership(user_id, username, role)`, `UserGroup(group, role)`, `Invitation(id, group_id, code, role, email, created_at, expires_at)`.
+
+**Todavía no hay**: borrar o renombrar un grupo ni mover una finca de grupo. Un grupo con fincas, miembros o invitaciones tampoco se puede borrar en la base de datos (`RESTRICT`).
 
 ## 5. Errores
 

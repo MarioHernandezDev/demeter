@@ -560,6 +560,8 @@ aceptar. Las aceptadas, anuladas y caducadas se quedan en la tabla (no se borran
 
 - Aceptar es una sola transacción: el código se gasta y la persona entra en el grupo a la vez.
 - Quien ya está en el grupo no la gasta (`AlreadyExistsError`).
+- «Gastada» se decide con `accepted_at`, no con `accepted_by`: este queda vacío (`SET NULL`) si se borra la cuenta de quien
+  aceptó, y no por eso el código vuelve a valer.
 - Un código que no existe, caducó, se anuló, se usó o es de otro correo falla igual (`NotFoundError`): no
   se le dice a nadie por qué. La API además pide el correo verificado de quien acepta.
 
