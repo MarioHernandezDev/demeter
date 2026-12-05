@@ -227,6 +227,7 @@ class Parcel(BaseModel):
     puede_editar: bool = False  # admin y técnico; el lector solo ve
     grupo_id: Optional[int] = None  # grupo al que pertenece la finca (None = personal)
     grupo_nombre: Optional[str] = None
+    es_propietario: bool = False  # la finca es de quien consulta (la creó); solo él puede pasarla a un grupo
 
 
 class Group(BaseModel):
