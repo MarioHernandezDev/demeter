@@ -413,3 +413,23 @@ def test_un_lector_no_ve_el_apartado_ni_pasa_fincas_a_mano(estado):
     object.__setattr__(estado, "parcelas", [_finca(1, "Huerta")])
     correr(S.abrir, estado, "7")
     assert estado.grupo["puede_fincas"] == "0" and estado.candidatas == []
+
+
+# ---------------------------------------------------------------- las fincas que ya son del grupo
+def test_el_grupo_abierto_lista_sus_fincas_activas_tambien_a_un_lector(estado):
+    parcelas = [_finca(1, "Personal"), _finca(2, "Del grupo", grupo_id=7, crop="aguacate"),
+                _finca(3, "De baja", grupo_id=7, is_active=False), _finca(4, "De otro grupo", grupo_id=9)]
+    for rol, puede in (("admin", True), ("lector", False)):
+        object.__setattr__(estado, "lista", {**DETALLE, "mi_rol": rol, "puede_crear_fincas": puede})
+        object.__setattr__(estado, "parcelas", parcelas)
+        correr(S.abrir, estado, "7")
+        assert estado.fincas_grupo == [{"id": "2", "nombre": "Del grupo", "cultivo": "aguacate"}], rol
+
+
+def test_al_pasar_una_finca_aparece_en_las_del_grupo(estado):
+    _abierto(estado)
+    object.__setattr__(estado, "parcelas", [_finca(1, "Huerta", grupo_id=7)])
+    estado.candidatas, estado.finca_elegida = [{"id": "1", "nombre": "Huerta"}], "1"
+    object.__setattr__(estado, "respuesta", {"id": 1})
+    correr(S.pasar_finca, estado)
+    assert [f["nombre"] for f in estado.fincas_grupo] == ["Huerta"] and estado.candidatas == []

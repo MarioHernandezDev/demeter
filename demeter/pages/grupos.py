@@ -97,6 +97,18 @@ def _miembro(m) -> rx.Component:
     )
 
 
+def _finca_del_grupo(f) -> rx.Component:
+    return rx.el.li(
+        rx.el.div(rx.el.strong(f["nombre"]), class_name="us-nombre"),
+        rx.cond(f["cultivo"] != "", rx.el.span(f["cultivo"], class_name="us-chip")),
+        rx.el.div(
+            rx.el.a("Ver", href="/parcelas/" + f["id"], class_name="pill pill--s"),
+            class_name="us-acc",
+        ),
+        class_name="us-fila",
+    )
+
+
 def _vigente(i) -> rx.Component:
     return rx.el.li(
         rx.el.div(
@@ -235,6 +247,15 @@ def _detalle() -> rx.Component:
                         "Quién está en el grupo y qué puede hacer.",
                         rx.el.ul(rx.foreach(S.miembros, _miembro), class_name="us-lista"),
                         rx.cond(S.error_miembros != "", rx.el.p(S.error_miembros, class_name="cu-err", role="alert")),
+                    ),
+                    _bloque(
+                        "Fincas del grupo",
+                        "Las fincas que ya son del grupo y que ven todos sus miembros.",
+                        rx.cond(
+                            S.fincas_grupo.length() > 0,
+                            rx.el.ul(rx.foreach(S.fincas_grupo, _finca_del_grupo), class_name="us-lista"),
+                            rx.el.p("Este grupo aún no tiene fincas.", class_name="cu-help"),
+                        ),
                     ),
                     _anadir_finca(),
                     _invitar(),
