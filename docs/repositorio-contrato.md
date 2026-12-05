@@ -1,9 +1,9 @@
 # Contrato del repositorio de datos (B6, #13)
 
-> **Versión:** 1.0 (24/11/2026: las tres entregas implementadas; cierra la #13)
+> **Versión:** 1.1 (05/12/2026: grupos y permisos por finca, sección 4.6; la 1.0 del 24/11/2026 cerró la #13)
 > **Código:** `demeter/db/repositorio.py` y `demeter/db/conexion.py` · **Pruebas:** `tests/test_repository.py`
 > **Autor:** David
-> **Tablas:** [`docs/modelo-datos.md`](modelo-datos.md) v1.3 · **API:** [`docs/api-contrato.md`](api-contrato.md)
+> **Tablas:** [`docs/modelo-datos.md`](modelo-datos.md) v1.5 · **API:** [`docs/api-contrato.md`](api-contrato.md)
 
 Este documento fija **qué funciones ofrece la capa de consultas a la base de datos**, con qué
 parámetros y qué devuelven. Sirve para que la API (Alex), el motor de alertas (Mario L.), la
@@ -69,9 +69,9 @@ No todas las funciones son una sustitución directa:
 | `last_readings(parcel_id)` | `dict[str, s.Reading]` | La última lectura de cada sensor de la parcela, en una sola consulta. Sirve para el dashboard. Los sensores sin datos no aparecen |
 | `list_parcels(include_inactive=False)` | `list[s.Parcel]` | Por defecto, solo las parcelas **activas**. Con `include_inactive=True`, también las desactivadas (para que un admin pueda verlas y reactivarlas) |
 | `get_parcel(parcel_id)` | `s.ParcelDetail \| None` | Una parcela con su contorno (el texto GeoJSON ya convertido a `s.Polygon`) |
-| `create_parcel(owner_id, name, location, crop, latitude, longitude, boundary=None, area_m2=None)` | `s.ParcelDetail` | Crea una parcela **activa** del propietario y la devuelve con su contorno. El centro y la superficie los calcula la API y llegan hechos. `boundary` y `area_m2` van juntos (los dos o ninguno). Propietario inexistente: `NotFoundError`. Datos no válidos (nombre de 1 a 100 caracteres, textos vacíos, coordenadas fuera de rango, superficie negativa): `ValueError`. **Nombre repetido**: `AlreadyExistsError` si el propietario ya tiene una parcela **activa** con ese nombre, sin distinguir mayúsculas, acentos ni espacios de más; una parcela de baja libera su nombre. No crea sensores ni depósitos |
+| `create_parcel(owner_id, name, location, crop, latitude, longitude, boundary=None, area_m2=None, group_id=None)` | `s.ParcelDetail` | Crea una parcela **activa** del propietario y la devuelve con su contorno. El centro y la superficie los calcula la API y llegan hechos. `boundary` y `area_m2` van juntos (los dos o ninguno). Propietario inexistente: `NotFoundError`. Datos no válidos (nombre de 1 a 100 caracteres, textos vacíos, coordenadas fuera de rango, superficie negativa): `ValueError`. **Sin `group_id` la finca es personal** (solo la ve su propietario); con `group_id` es del grupo (grupo inexistente: `NotFoundError`; quién puede crear en él lo decide la API con `group_role`). **Nombre repetido**: `AlreadyExistsError` si en el mismo **ámbito** (el grupo, o las personales de ese propietario) ya hay una parcela **activa** con ese nombre, sin distinguir mayúsculas, acentos ni espacios de más; una parcela de baja libera su nombre. No crea sensores ni depósitos |
 | `set_boundary(parcel_id, boundary, area_m2)` | `s.ParcelDetail \| None` | Guarda el contorno dibujado y su superficie. La superficie la calcula la API (`geo.polygon_area_m2`) y el repositorio solo la guarda |
-| `set_parcel_active(parcel_id, active)` | `s.Parcel \| None` | Da de baja (`False`) o reactiva (`True`) una parcela **y todos sus sensores**, en una sola transacción: o cambia todo o no cambia nada. `None` si la parcela no existe. **Reactivar** una parcela cuyo nombre ya usa otra parcela activa del mismo propietario lanza `AlreadyExistsError` y no cambia nada |
+| `set_parcel_active(parcel_id, active)` | `s.Parcel \| None` | Da de baja (`False`) o reactiva (`True`) una parcela **y todos sus sensores**, en una sola transacción: o cambia todo o no cambia nada. `None` si la parcela no existe. **Reactivar** una parcela cuyo nombre ya usa otra parcela activa de su mismo ámbito (su grupo, o las personales de su propietario) lanza `AlreadyExistsError` y no cambia nada |
 | `parcel_sensors(parcel_id)` | `list[s.Sensor]` | Todos los sensores de la parcela, incluidos los desactivados (llevan `is_active=False`) |
 | `get_sensor(sensor_id)` | `s.Sensor \| None` | Un sensor por su código |
 | `update_sensor(sensor_id, changes)` | `s.Sensor \| None` | Cambia **solo los campos que vienen en el diccionario** `changes`: `threshold_low`, `threshold_high`, `latitude`, `longitude`, `is_active`. Un valor `None` explícito deja el campo vacío. Cualquier otra clave lanza `ValueError`. La API pasa `body.model_dump(exclude_unset=True)` |
@@ -104,7 +104,7 @@ repositorio ofrece lo que necesitan la pantalla de alertas y el estado de conexi
 | `set_username(user_id, username)` | `s.User \| None` | Cambia el nombre de usuario (`update_user` no lo edita: es la identidad de la cuenta). Le quita los espacios de los extremos. Vacío o con `@`: `ValueError`. Otro usuario que ya lo usa: `AlreadyExistsError`; el suyo propio no cuenta como repetido. `None` si el usuario no existe. No toca nada más |
 | `set_email(user_id, email, email_verified)` | `s.User \| None` | Cambia el correo (se guarda sin espacios y en minúsculas) y deja `email_verified` como se indique: quien llama decide si queda verificado (la API lo pone a `True` al confirmar el enlace del correo nuevo, o cuando lo cambia un admin). Vacío: `ValueError`. De otro usuario, sin mirar mayúsculas: `AlreadyExistsError`; el suyo propio no cuenta. `None` si el usuario no existe |
 | `count_parcels_owned(user_id)` | `int` | Cuántas parcelas pertenecen al usuario, **también las dadas de baja**. Un usuario que no existe: 0. Es lo que impide borrar a un propietario |
-| `delete_user(user_id)` | `bool` | Borra un usuario **de verdad** (no se puede deshacer; para algo reversible, `is_active`). `True` si lo borró, `False` si no existía. `InUseError` si es propietario de alguna parcela (también de baja) o ha programado o cerrado algún riego: hay que pasar o borrar eso antes, o darlo de baja. Libera su nombre y su correo |
+| `delete_user(user_id)` | `bool` | Borra un usuario **de verdad** (no se puede deshacer; para algo reversible, `is_active`). `True` si lo borró, `False` si no existía. `InUseError` si es propietario de alguna parcela (también de baja) o ha programado o cerrado algún riego: hay que pasar o borrar eso antes, o darlo de baja. Libera su nombre y su correo. **Si está en grupos, lo saca de ellos** al borrarlo, salvo que sea el último administrador de alguno (`LastAdminError`); si ha creado un grupo, `InUseError` |
 | `get_terrain(parcel_id)` | `s.Terrain \| None` | Todo lo del editor 3D: parcela, zonas, elementos, sensores (también los desactivados) y depósitos. Devuelve también las parcelas de baja, como `get_parcel` |
 | `create_zone(parcel_id, body, area_m2)` | `s.Zone` | Crea una zona. La API calcula `area_m2`. Parcela inexistente: `NotFoundError` |
 | `create_element(parcel_id, body)` | `s.TerrainElement` | Crea un árbol, bancal o camino. Parcela inexistente: `NotFoundError` |
@@ -151,13 +151,38 @@ Van en un módulo aparte, **`demeter/db/cultivos.py`**, con las mismas reglas y 
 
 **`sensors.custom_thresholds`** (booleano, `False` por defecto) no tiene función propia aquí. La lee y la escribe la parte de sensores de la API (Alex, #176), con `umbrales.es_umbral_propio` al guardar.
 
+### 4.6 Grupos y permisos (decisiones 39 a 43)
+
+Quién ve cada finca y con qué rol **se calcula**, siempre con estas funciones (`modelo-datos.md`, sección 3.6): administrador de la plataforma = `admin` en todas; finca personal = su propietario es `admin`; finca de grupo = el rol de la persona en el grupo; cuenta de baja = nada. El repositorio **calcula**; qué puede hacer cada rol lo decide la API. Reciben ids (no objetos) y devuelven `dataclass` congeladas, que siguen siendo válidas con la sesión cerrada.
+
+| Función | Devuelve | Qué hace |
+|---|---|---|
+| `parcel_role(user_id, parcel_id)` | `str \| None` | `'admin'`, `'tecnico'`, `'lector'` o `None`. **`None` vale igual para «la finca no existe», «no es tuya» y «cuenta de baja»**: la API contesta 404 en los tres casos y no revela qué fincas hay. Con la finca dada de baja devuelve el rol igualmente |
+| `visible_parcels(user_id, include_inactive=False)` | `list[ParcelAccess]` | Las fincas que la persona puede ver, por `id`, con su `role` y su `group` (`GroupRef(id, name)` o `None` si es personal), **en una sola consulta**: es lo que necesita la lista de fincas (`mi_rol`, `puede_editar`, grupo). Por defecto solo las activas; con `include_inactive=True` también las de baja **de entre las que ya puede ver** |
+| `visible_parcel_ids(user_id, include_inactive=False)` | `list[int]` | Solo los `id`. Para filtrar listas que no llevan `parcel_id` (alertas, dashboard, exportación, WebSocket) |
+| `parcel_group(parcel_id)` | `GroupRef \| None` | El grupo de una finca (`None` si es personal o no existe) |
+| `destinatarios_de_finca(parcel_id)` | `list[s.User]` | A quién avisar por correo: los miembros `admin` y `tecnico` del grupo, o el propietario si es personal. **Solo cuentas activas**; no filtra por correo verificado ni descarta direcciones de ejemplo (eso lo hace `avisos_correo`). Un administrador de la plataforma que no es miembro **no** sale. Finca inexistente: lista vacía |
+| `group_role(user_id, group_id)` | `str \| None` | El rol **en el grupo**, o `None`. Solo mira la pertenencia: no tiene en cuenta si es administrador de la plataforma. Para decidir quién crea fincas en un grupo o gestiona sus miembros |
+| `create_group(name, created_by)` | `GroupRef` | Crea el grupo y a su creador como `admin`, **en una sola transacción**. Nombre de 1 a 100 caracteres (`ValueError`), no único. Creador inexistente: `NotFoundError` |
+| `get_group(group_id)` | `GroupRef \| None` | Un grupo |
+| `user_groups(user_id)` | `list[UserGroup]` | Sus grupos, por `id`, con su rol en cada uno |
+| `group_members(group_id)` | `list[Membership]` | Quién está y con qué rol (`user_id`, `username`, `role`) |
+| `add_member(group_id, user_id, role)` | `Membership` | Mete a alguien. Rol no válido: `ValueError`. Grupo o persona inexistentes: `NotFoundError`. Ya está: `AlreadyExistsError` |
+| `set_member_role(group_id, user_id, role)` | `Membership \| None` | Cambia su rol en el grupo. `None` si no está. **`LastAdminError`** si es el último `admin` y se le baja |
+| `remove_member(group_id, user_id)` | `bool` | Lo saca del grupo. `False` si no estaba. **`LastAdminError`** si es el último `admin`. No toca las fincas: siguen siendo del grupo |
+
+Tipos de retorno (en `demeter/db/repositorio.py`): `GroupRef(id, name)`, `ParcelAccess(parcel_id, role, group)`, `Membership(user_id, username, role)`, `UserGroup(group, role)`.
+
+**Todavía no hay**: borrar o renombrar un grupo, mover una finca de grupo ni invitaciones (fase 2). Un grupo con fincas o miembros tampoco se puede borrar en la base de datos (`RESTRICT`).
+
 ## 5. Errores
 
-Hay dos, y se importan de `demeter.db.repositorio`:
+Se importan de `demeter.db.repositorio`:
 
 - `NotFoundError`: una escritura apunta a algo que no existe.
-- `InUseError`: no se puede borrar porque otra cosa depende de ello (`delete_user` con parcelas o riegos).
-- `AlreadyExistsError`: se intenta crear algo único que ya existe (`username`, `email` o `google_sub`) o repetir el nombre de una parcela activa del mismo propietario (`create_parcel` y reactivar con `set_parcel_active`).
+- `InUseError`: no se puede borrar porque otra cosa depende de ello (`delete_user` con parcelas, riegos o grupos creados).
+- `LastAdminError` (es un `InUseError`: quien traduce uno a 409 traduce el otro): un grupo no puede quedarse sin administrador (`set_member_role`, `remove_member` y `delete_user`).
+- `AlreadyExistsError`: se intenta crear algo único que ya existe (`username`, `email` o `google_sub`) o repetir el nombre de una parcela activa de su mismo ámbito, el grupo o las personales del propietario (`create_parcel` y reactivar con `set_parcel_active`); también meter a alguien que ya está en el grupo (`add_member`).
 
 ## 6. Preguntas abiertas y decisiones
 

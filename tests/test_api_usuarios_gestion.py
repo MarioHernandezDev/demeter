@@ -19,7 +19,7 @@ from demeter.api import security
 from demeter.api.app import api
 from demeter.db import conexion
 from demeter.db import repositorio as repo
-from demeter.models import Parcel
+from demeter.models import Group, GroupMember, Parcel
 from demeter.services import correo, google_auth
 
 pytestmark = pytest.mark.usefixtures("api_db")
@@ -73,10 +73,17 @@ def id_token(sub="1001", email="ana.perez@gmail.com"):
 
 
 def soltar_parcelas(usuario_id):
-    """Quita las fincas al usuario (pasan al técnico) para poder borrarlo."""
+    """Quita las fincas al usuario (pasan al técnico) para poder borrarlo.
+
+    También le quita lo que tiene en el grupo Demo del seed: el técnico pasa a ser su administrador y a figurar
+    como quien lo creó. Sin eso el admin del seed no se podría borrar nunca: es el único administrador del grupo
+    (un grupo no se queda sin administrador) y quien lo creó.
+    """
     nuevo_dueno = repo.get_user_by_username("tecnico").id
     with Session(conexion.get_engine()) as s:
         s.execute(update(Parcel).where(Parcel.owner_id == usuario_id).values(owner_id=nuevo_dueno))
+        s.execute(update(Group).where(Group.created_by == usuario_id).values(created_by=nuevo_dueno))
+        s.execute(update(GroupMember).where(GroupMember.user_id == nuevo_dueno).values(role="admin"))
         s.commit()
 
 

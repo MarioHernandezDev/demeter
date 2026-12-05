@@ -22,6 +22,12 @@ class Parcel(SQLModel, table=True):
     # este usuario".
     owner_id: int = Field(foreign_key="users.id", index=True)
 
+    # Grupo al que pertenece la finca. Vacío = finca PERSONAL: solo la ve su propietario. Con grupo,
+    # la ven sus miembros, cada uno con su rol en el grupo (decisión 40). El propietario sigue siendo
+    # quien la creó, pero con grupo deja de mandar: manda el rol de grupo. RESTRICT: no se puede
+    # borrar un grupo que aún tiene fincas.
+    group_id: int | None = Field(default=None, foreign_key="groups.id", index=True, ondelete="RESTRICT")
+
     name: str
 
     # Municipio o paraje, solo para mostrar en listas.
