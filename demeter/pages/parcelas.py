@@ -1233,4 +1233,5 @@ def parcelas() -> rx.Component:
         # de los paneles). Su pie de página se oculta con CSS (body.p-parcelas footer.mf): aquí no cabe.
         prototipo.preparar("app has-tabs p-parcelas", niebla=True, scripts=("mascota.js",)),
         activa="/parcelas",
+        volver=False,  # este es el mapa
     )
