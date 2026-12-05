@@ -699,6 +699,71 @@ def list_groups(user: s.User = ANY):
     ]
 
 
+def _grupo_para(user: s.User, group_id: int) -> str:
+    """Mi rol en el grupo. 404 si no existe o no soy miembro (igual que una finca ajena)."""
+    rol = repo.group_role(user.id, group_id)
+    if rol is None:
+        raise HTTPException(404, "Grupo no encontrado")
+    return rol
+
+
+def _detalle_grupo(group_id: int, mi_rol: str) -> s.GroupDetail:
+    grupo = repo.get_group(group_id)
+    correos = {u.id: u.email for u in repo.list_users()} if mi_rol == "admin" else {}
+    return s.GroupDetail(
+        id=grupo.id, name=grupo.name, mi_rol=mi_rol, puede_crear_fincas=mi_rol in ("admin", "tecnico"),
+        members=[s.GroupMemberOut(user_id=m.user_id, username=m.username, role=m.role, email=correos.get(m.user_id))
+                 for m in repo.group_members(group_id)],
+    )
+
+
+@router.post("/groups", response_model=s.GroupDetail, status_code=201, tags=["grupos"])
+def create_group(body: s.GroupCreate, user: s.User = ANY):
+    """Crea un grupo; quien lo crea es su administrador. Vale con cualquier sesión."""
+    try:
+        grupo = repo.create_group(body.name, user.id)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return _detalle_grupo(grupo.id, "admin")
+
+
+@router.get("/groups/{group_id}", response_model=s.GroupDetail, tags=["grupos"])
+def get_group(group_id: int, user: s.User = ANY):
+    """El grupo y quién está en él (el correo de cada uno solo lo ve un admin del grupo). 404 si no eres miembro."""
+    return _detalle_grupo(group_id, _grupo_para(user, group_id))
+
+
+@router.patch("/groups/{group_id}/members/{member_id}", response_model=s.GroupDetail, tags=["grupos"])
+def update_group_member(group_id: int, member_id: int, body: s.GroupMemberUpdate, user: s.User = ANY):
+    """Cambia el rol de un miembro. **Solo un admin del grupo** (403 al resto). 404 si no está en el grupo.
+    409 si es el último admin y se le baja de rol: un grupo conserva siempre un administrador."""
+    mi_rol = _grupo_para(user, group_id)
+    if mi_rol != "admin":
+        raise HTTPException(403, "Solo un administrador del grupo cambia los roles")
+    try:
+        cambiado = repo.set_member_role(group_id, member_id, body.role)
+    except repo.LastAdminError as e:
+        raise HTTPException(409, str(e))
+    if cambiado is None:
+        raise HTTPException(404, "Esa persona no está en el grupo")
+    return _detalle_grupo(group_id, mi_rol)
+
+
+@router.delete("/groups/{group_id}/members/{member_id}", status_code=204, tags=["grupos"])
+def remove_group_member(group_id: int, member_id: int, user: s.User = ANY):
+    """Saca a un miembro del grupo. Un admin del grupo saca a cualquiera; cualquier miembro puede salirse él
+    mismo (``member_id`` = su id). 409 si es el último admin. Las fincas siguen siendo del grupo."""
+    mi_rol = _grupo_para(user, group_id)
+    if member_id != user.id and mi_rol != "admin":
+        raise HTTPException(403, "Solo un administrador del grupo saca a otras personas")
+    try:
+        quitado = repo.remove_member(group_id, member_id)
+    except repo.LastAdminError as e:
+        raise HTTPException(409, str(e))
+    if not quitado:
+        raise HTTPException(404, "Esa persona no está en el grupo")
+
+
 @router.get("/parcels/{parcel_id}", response_model=s.ParcelDetail, tags=["parcelas"])
 def get_parcel(parcel_id: int, user: s.User = ANY):
     return _visible_parcel(parcel_id, user)[0]

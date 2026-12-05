@@ -60,6 +60,8 @@ EDITOR = {
 CALCULATE = {
     ("POST", "/api/parcels"), ("POST", "/api/gemelo/detectar"), ("POST", "/api/gemelo/ajustar"),
     ("POST", "/api/gemelo/arboles"), ("POST", "/api/gemelo/sensores-recomendados"),
+    ("POST", "/api/groups"), ("PATCH", "/api/groups/{group_id}/members/{member_id}"),
+    ("DELETE", "/api/groups/{group_id}/members/{member_id}"),  # el permiso se mira dentro: rol en el grupo
     ("POST", "/api/parcels/{parcel_id}/irrigation/simulate"), ("POST", "/api/auth/google/link"),
     ("DELETE", "/api/auth/google/link"), ("PATCH", "/api/users/me"), ("POST", "/api/users/me/password"),
     ("DELETE", "/api/users/me"),
@@ -78,7 +80,7 @@ def all_routes():
 def concrete(path):
     """Rellena los parámetros de la ruta con valores que existen en el seed."""
     for name, value in {"parcel_id": "1", "sensor_id": "t001", "user_id": "1", "alert_id": "1",
-                        "element_id": "1", "zone_id": "1", "irrigation_id": "1", "planting_id": "1", "crop_id": "1"}.items():
+                        "element_id": "1", "zone_id": "1", "irrigation_id": "1", "planting_id": "1", "crop_id": "1", "group_id": "1", "member_id": "1"}.items():
         path = path.replace("{" + name + "}", value)
     if path.endswith("/alerts/ack-all"):
         path += "?parcel_id=1"
