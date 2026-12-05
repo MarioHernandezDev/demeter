@@ -68,6 +68,33 @@ sudo supervisorctl stop demeter-simulador     # parar las lecturas de ejemplo
 
 `actualizar.sh` reinicia el simulador solo si estaba en marcha: si lo paras con `stop`, sigue parado tras actualizar.
 
+### Que se actualice solo cuando se mergea en `main`
+
+`despliegue/auto-actualizar.sh` (servicio `demeter-autoupdate` de supervisor) mira `origin/main` cada 2 minutos
+(`DEMETER_AUTOUPDATE_SEGUNDOS`) y, si hay commits nuevos, ejecuta `actualizar.sh`. No necesita abrir nada hacia
+fuera: es el servidor el que pregunta a GitHub. **No arranca solo** con el servidor (`autostart=false`): se activa a
+mano y se para a mano.
+
+```bash
+# la primera vez: copiar la configuración nueva y cargarla
+sudo cp /srv/demeter/codigo/despliegue/supervisor-demeter.conf /etc/supervisor/conf.d/demeter.conf
+sudo supervisorctl reread && sudo supervisorctl update
+
+sudo supervisorctl start demeter-autoupdate   # activarlo
+sudo supervisorctl stop demeter-autoupdate    # pararlo (p. ej. al congelar la demo)
+tail -f /srv/demeter/logs/autoactualizar.log  # qué hace
+```
+
+Qué hay que saber:
+
+- **Cada actualización reinicia la app** y la web da 502 durante 1-2 minutos. No lo dejes encendido durante una presentación.
+- **No ejecuta los tests**: lo que llega a `main` llega al servidor. Se protege con la revisión de las PR.
+- Una actualización que **falla** (por ejemplo una migración) se intenta una sola vez y espera a un commit nuevo; el
+  fallo queda en el registro. Mira el registro tras mergear algo que toque la base de datos.
+- Solo actualiza si la carpeta está en `main` y no tiene commits propios que no estén en GitHub: nunca pisa cambios hechos a mano.
+- Si `actualizar.sh` cambia el propio script, se vuelve a leer entero. Si cambia `supervisor-demeter.conf`, hay
+  que repetir el `reread` y el `update` de arriba (no se hace solo).
+
 ## Instalarlo desde cero (lo que se hizo la primera vez)
 
 ```bash
