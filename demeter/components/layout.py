@@ -4,9 +4,9 @@ Reproduce la barra y las pestañas del prototipo «Demeter web completa con
 Demetreo griego», pero en Reflex, para que la sesión, el contador de alertas y la
 sección activa salgan del estado y no de HTML fijo:
 
-- ``barra="app"`` (páginas con sesión): Panel · Parcelas · Alertas · Ajustes, el
+- ``barra="app"`` (páginas con sesión): Panel · Parcelas · Grupos · Alertas · Ajustes, el
   usuario y «Salir». En móvil (≤ 760 px, ``assets/proto/app.css``) la navegación
-  pasa a una píldora de cuatro pestañas abajo, al alcance del pulgar.
+  pasa a una píldora de cinco pestañas abajo, al alcance del pulgar.
 - ``barra="portada"`` (``/``): los anclajes de la portada y «Ver el panel en vivo».
 - ``barra="acceso"`` (``/login`` y la 404): solo la marca y «Volver al inicio».
 
@@ -44,6 +44,7 @@ class Seccion:
 SECCIONES: tuple[Seccion, ...] = (
     Seccion("/dashboard", "Panel"),
     Seccion("/parcelas", "Parcelas"),
+    Seccion("/grupos", "Grupos"),
     Seccion("/alertas", "Alertas"),
     Seccion("/ajustes", "Ajustes"),
 )
@@ -120,7 +121,7 @@ def _barra_acceso() -> list[rx.Component]:
 
 
 # Pantallas que no tienen pestaña propia y cuelgan de otra sección: en las pestañas de móvil (que solo
-# tienen cuatro) se marca esa. «Usuarios» y «Mi cuenta» salen de Ajustes.
+# tienen cinco) se marca esa. «Usuarios» y «Mi cuenta» salen de Ajustes.
 PESTANA_DE = {"/usuarios": "/ajustes", "/cuenta": "/ajustes"}
 
 

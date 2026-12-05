@@ -242,7 +242,7 @@ def test_las_secciones_cambian_con_view_transition_y_la_pastilla_se_desliza():
     from demeter.components.layout import layout
 
     html = str(layout(rx.el.p("x"), activa="/parcelas"))
-    assert html.count("viewTransition:true") >= 8  # 4 secciones en la barra + 4 en las pestañas
+    assert html.count("viewTransition:true") >= 8  # 5 secciones en la barra + 5 en las pestañas
     css = (Path(__file__).resolve().parent.parent / "assets" / "proto" / "carga.css").read_text(encoding="utf-8")
     assert "view-transition-name: dm-activa" in css and "html.dm-vt::view-transition-new(root)" in css
     assert "prefers-reduced-motion" in css
