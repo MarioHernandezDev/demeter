@@ -481,6 +481,8 @@ class ParcelaNuevaState(rx.State):
     lugar: str = ""
     cultivo: str = ""
     cultivo_otro: str = ""
+    grupos_opciones: list[dict[str, str]] = []  # «¿De quién es?»: «Personal» (valor vacío) y mis grupos donde puedo crear fincas
+    grupo_elegido: str = ""  # id del grupo elegido; vacío = personal
 
     enviando: bool = False
     error: str = ""
@@ -769,6 +771,22 @@ class ParcelaNuevaState(rx.State):
         return None
 
     @rx.event
+    async def cargar_grupos(self):
+        """``on_load`` (tras ``al_entrar``, que puede reiniciar el estado): los grupos donde puedo crear fincas."""
+        token = (await self.get_state(AuthState)).token
+        try:
+            lista = await api.get("/api/groups", token)
+        except api.ApiError:
+            lista = []  # sin grupos se puede crear la finca personal igualmente
+        self.grupos_opciones = [{"id": "", "nombre": "Personal"}] + [
+            {"id": str(g["id"]), "nombre": g.get("name", "")} for g in lista if g.get("puede_crear_fincas")
+        ]
+
+    @rx.event
+    def elegir_grupo(self, valor: str):
+        self.grupo_elegido = valor
+
+    @rx.event
     async def cargar_borde(self, parcela_id: int):
         """«Cambiar el borde» de una parcela ya creada: el paso «contorno» con su contorno puesto en el mapa
         para arrastrar los puntos; «Guardar contorno» lo cambia (``PUT …/boundary``) y sigue a los bancales."""
@@ -977,6 +995,8 @@ class ParcelaNuevaState(rx.State):
         yield
         token = (await self.get_state(AuthState)).token
         body = cuerpo(self.nombre, self.lugar, cultivo_final(self.cultivo, self.cultivo_otro), self.boundary)
+        if self.grupo_elegido:
+            body["group_id"] = int(self.grupo_elegido)
         try:
             p = await api.send("POST", "/api/parcels", token, body)
         except api.ApiError as exc:
@@ -985,6 +1005,10 @@ class ParcelaNuevaState(rx.State):
                 yield AuthState.sesion_caducada
             elif exc.status == 409:
                 self.error_nombre = exc.detail or "Ya tienes una parcela con ese nombre"
+            elif exc.status == 404 and self.grupo_elegido:
+                self.error = "Ese grupo no existe o ya no estás en él."
+            elif exc.status == 403 and self.grupo_elegido:
+                self.error = "Un lector no puede crear fincas en ese grupo."
             elif exc.status == 0:
                 self.error = "No se puede conectar con el servidor. Tu dibujo sigue guardado: vuelve a intentarlo."
             else:
