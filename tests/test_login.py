@@ -53,6 +53,13 @@ def test_el_svg_tiene_las_piezas_que_mueve_el_script():
     assert "avocado-arm-left" in svg and "avocado-state-cover" in css and "avocado-state-cover" in js
 
 
+def test_volver_del_login_conserva_la_consulta_de_la_pagina_pedida():
+    from demeter.state.auth import ir_al_login
+
+    assert ir_al_login("/unirse", {"codigo": "AB 1"}) == "/login?next=/unirse%3Fcodigo%3DAB%2B1"
+    assert ir_al_login("/ajustes", {}) == "/login?next=/ajustes"
+
+
 def test_hay_una_ruta_para_cerrar_sesion_desde_las_plantillas():
     import demeter.demeter  # noqa: F401  (registra las páginas igual que «reflex run»)
     from reflex_base.registry import RegistrationContext
