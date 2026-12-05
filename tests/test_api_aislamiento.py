@@ -120,3 +120,86 @@ def test_un_lector_del_grupo_no_crea_fincas_en_el_y_un_ajeno_no_sabe_que_existe(
 def test_sin_group_id_la_finca_sigue_siendo_personal(mundo):
     r = _crear(_auth("beto"))
     assert r.status_code == 201 and r.json()["grupo_id"] is None
+
+
+# ---------------------------------------------------------------- editar depende de la finca, no de la cuenta
+
+
+def _cuenta_lector(nombre):
+    return repo.create_user(nombre, f"{nombre}@example.com", "lector", password_hash=_HASH, email_verified=True)
+
+
+def test_una_cuenta_de_rol_lector_es_admin_de_sus_propias_fincas():
+    _cuenta_lector("recien")  # así nacen las cuentas nuevas
+    h = _auth("recien")
+    r = _crear(h, name="Mi huerto")
+    assert r.status_code == 201 and r.json()["mi_rol"] == "admin" and r.json()["puede_editar"] is True
+    pid = r.json()["id"]
+    s = client.post(f"/api/parcels/{pid}/sensors", headers=h, json={"type": "humedad_suelo", "latitude": 36.7, "longitude": -3.5})
+    assert s.status_code == 201
+    assert client.post(f"/api/parcels/{pid}/tanks", headers=h, json={"capacity_l": 1000}).status_code == 201
+    assert client.post(f"/api/parcels/{pid}/tasks", headers=h, json={"title": "Regar", "due_date": "2026-12-10"}).status_code in (201, 422)
+    assert client.patch(f"/api/sensors/{s.json()['id']}", headers=h, json={"threshold_high": 90}).status_code == 200
+
+
+def test_un_lector_del_grupo_no_escribe_aunque_su_cuenta_sea_tecnica(mundo):
+    # Ana es técnica de plataforma, pero lectora del grupo Cooperativa
+    h = _auth("ana")
+    assert client.post(f"/api/parcels/{mundo['comun']}/tanks", headers=h, json={"capacity_l": 500}).status_code == 403
+    assert client.post(f"/api/parcels/{mundo['comun']}/sensors", headers=h,
+                       json={"type": "humedad_suelo", "latitude": 36.7, "longitude": -3.6}).status_code == 403
+    assert client.post(f"/api/parcels/{mundo['propia']}/tanks", headers=h, json={"capacity_l": 500}).status_code == 201
+
+
+def test_los_sensores_de_baja_solo_los_ve_quien_puede_editar(mundo):
+    h_beto, h_ana = _auth("beto"), _auth("ana")  # Beto admin del grupo, Ana lectora
+    s = client.post(f"/api/parcels/{mundo['comun']}/sensors", headers=h_beto,
+                    json={"type": "humedad_suelo", "latitude": 36.7, "longitude": -3.6}).json()["id"]
+    assert client.patch(f"/api/sensors/{s}", headers=h_beto, json={"is_active": False}).status_code == 200
+    assert s in [x["id"] for x in client.get(f"/api/parcels/{mundo['comun']}/sensors", headers=h_beto).json()]
+    assert s not in [x["id"] for x in client.get(f"/api/parcels/{mundo['comun']}/sensors", headers=h_ana).json()]
+    assert client.get(f"/api/sensors/{s}/data", headers=h_ana).status_code == 404
+
+
+# ---------------------------------------------------------------- gestión de grupos
+
+
+def test_crear_un_grupo_te_hace_su_admin():
+    _cuenta_lector("carla")
+    h = _auth("carla")
+    r = client.post("/api/groups", json={"name": "Mi cooperativa"}, headers=h)
+    assert r.status_code == 201
+    j = r.json()
+    assert j["mi_rol"] == "admin" and j["puede_crear_fincas"] is True
+    assert [(m["username"], m["role"]) for m in j["members"]] == [("carla", "admin")]
+    assert [g["name"] for g in client.get("/api/groups", headers=h).json()] == ["Mi cooperativa"]
+    assert client.post("/api/groups", json={"name": "  "}, headers=h).status_code == 422
+
+
+def test_solo_los_miembros_ven_el_grupo_y_solo_el_admin_ve_los_correos(mundo):
+    g = mundo["grupo"]
+    assert client.get(f"/api/groups/{g}", headers=_auth("tecnico")).status_code == 404  # no es miembro
+    admin_ve = client.get(f"/api/groups/{g}", headers=_auth("beto")).json()
+    assert {m["username"]: m["email"] for m in admin_ve["members"]} == {"beto": "beto@example.com", "ana": "ana@example.com"}
+    lector_ve = client.get(f"/api/groups/{g}", headers=_auth("ana")).json()
+    assert lector_ve["mi_rol"] == "lector" and all(m["email"] is None for m in lector_ve["members"])
+
+
+def test_el_admin_cambia_roles_y_el_ultimo_admin_no_se_puede_bajar(mundo):
+    g, ana = mundo["grupo"], repo.get_user_by_username("ana").id
+    url = lambda uid: f"/api/groups/{g}/members/{uid}"
+    assert client.patch(url(ana), json={"role": "tecnico"}, headers=_auth("ana")).status_code == 403  # lectora: no cambia roles
+    r = client.patch(url(ana), json={"role": "tecnico"}, headers=_auth("beto"))
+    assert r.status_code == 200 and {m["username"]: m["role"] for m in r.json()["members"]}["ana"] == "tecnico"
+    assert client.patch(url(repo.get_user_by_username("beto").id), json={"role": "lector"}, headers=_auth("beto")).status_code == 409
+    assert client.patch(url(99999), json={"role": "lector"}, headers=_auth("beto")).status_code == 404
+    assert client.patch(url(ana), json={"role": "dueño"}, headers=_auth("beto")).status_code == 422
+
+
+def test_sacar_a_alguien_o_salirse(mundo):
+    g, ana, beto = mundo["grupo"], repo.get_user_by_username("ana").id, repo.get_user_by_username("beto").id
+    assert client.delete(f"/api/groups/{g}/members/{beto}", headers=_auth("ana")).status_code == 403  # lectora no echa a nadie
+    assert client.delete(f"/api/groups/{g}/members/{beto}", headers=_auth("beto")).status_code == 409  # último admin
+    assert client.delete(f"/api/groups/{g}/members/{ana}", headers=_auth("ana")).status_code == 204  # se sale ella
+    assert client.get(f"/api/parcels/{mundo['comun']}", headers=_auth("ana")).status_code == 404  # ya no ve sus fincas
+    assert client.delete(f"/api/groups/{g}/members/{ana}", headers=_auth("beto")).status_code == 404

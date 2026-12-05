@@ -104,7 +104,7 @@ def test_recomendar_sin_ign_calcula_sin_relieve(monkeypatch):
     assert inv_t["ya_hay"] == "t001"  # el que hay dentro del invernadero ya lo cubre
     for x in j["recomendaciones"]:
         assert abs(x["coordinates"][0] - lon) < 0.002 and abs(x["coordinates"][1] - lat) < 0.002
-    assert client.post("/api/gemelo/sensores-recomendados", headers=auth("lector"), json=body).status_code == 403
+    assert client.post("/api/gemelo/sensores-recomendados", headers=auth("lector"), json=body).status_code == 200  # solo calcula: vale con sesión
 
 
 def test_recomendar_sin_zonas_usa_la_parcela(monkeypatch):
