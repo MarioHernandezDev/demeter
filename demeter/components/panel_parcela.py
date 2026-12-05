@@ -532,7 +532,7 @@ def _lectura() -> rx.Component:
     """``.ro``: la columna de la izquierda."""
     sel = S.sel
     return rx.el.aside(
-        volver(),
+        volver(cta=True),
         rx.el.p(
             S.nombre,
             " · ",

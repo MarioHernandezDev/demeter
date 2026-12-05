@@ -72,8 +72,13 @@ def _marca(href: str = "/") -> rx.Component:
     return rx.el.a(*logos, "Demeter", href=href, class_name="bar__logo")
 
 
-def volver(href: str = "/parcelas", texto: str = "Volver al mapa") -> rx.Component:
-    """«← Volver al mapa» al principio de cada vista: el mapa de parcelas es la vista principal."""
+def volver(href: str = "/parcelas", texto: str = "Volver al mapa", cta: bool = False) -> rx.Component:
+    """«← Volver al mapa» al principio de cada vista: el mapa de parcelas es la vista principal.
+
+    ``cta``: botón lleno (``pill--ink``), para donde el enlace discreto se pierde (el panel)."""
+    if cta:
+        return rx.el.a(rx.icon("arrow-left", size=16, aria_hidden="true"), texto, href=href, view_transition=True,
+                       data_dm_vt="", class_name="pill pill--ink pill--s dm-volver--cta")
     return rx.el.a(rx.el.span(rx.icon("arrow-left", size=16, aria_hidden="true"), class_name="dm-volver__i"),
                    texto, href=href, view_transition=True, data_dm_vt="", class_name="dm-volver")
 
