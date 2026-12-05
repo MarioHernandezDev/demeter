@@ -34,9 +34,20 @@
         <button type="button" id="guardar">Guardar</button>
       </div>
       <p id="estado-conexion" class="msg" role="status" aria-live="polite"></p>
+
+      <h2>Cuenta</h2>
+      <p id="estado-sesion" class="msg" role="status" aria-live="polite"></p>
+      <label for="usuario">Usuario o correo</label>
+      <input id="usuario" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="El de tu cuenta de Demeter">
+      <label for="contrasena">Contraseña</label>
+      <input id="contrasena" type="password" autocomplete="current-password" placeholder="No se guarda en el móvil">
+      <div class="fila">
+        <button type="button" id="salir" class="sec" hidden>Cerrar sesión</button>
+        <button type="button" id="entrar">Entrar</button>
+      </div>
     </section>
 
-    <p id="aviso-inicial" class="aviso" hidden>Falta la clave de ingesta. Abre los ajustes (⚙) y escríbela.</p>
+    <p id="aviso-inicial" class="aviso" hidden>Falta la clave de ingesta o iniciar sesión. Abre los ajustes (⚙): escribe la clave y entra con tu cuenta.</p>
 
     <section class="fincas" aria-labelledby="fincas-titulo">
       <div class="fincas-fila">
@@ -61,6 +72,6 @@
       abre una alerta de «sin señal».</p>
   </main>
 
-  <script type="module" src="app.js?v=2"></script>
+  <script type="module" src="app.js?v=3"></script>
 </body>
 </html>

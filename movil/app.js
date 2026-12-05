@@ -27,7 +27,7 @@ function guardar(clave, valor) {
 
 // Si la app se sirve desde el portátil, el servidor de Demeter suele estar en esa misma máquina: puerto 8000 con
 // `reflex run` y 3000 con Docker. Si no hay nada guardado, se prueba cuál responde (detectarBase, más abajo).
-const ajustes = { base: "", clave: "", ...(leer(CLAVE_ALMACEN) || {}) };
+const ajustes = { base: "", clave: "", token: "", usuario: "", ...(leer(CLAVE_ALMACEN) || {}) };
 
 // En la app de Android (apk/, Capacitor) la página vive en https://localhost dentro del móvil: el servidor de Demeter
 // no está ahí, está en internet. Por defecto se usa el del instituto; la clave de ingesta la pone cada uno.
@@ -58,7 +58,7 @@ async function detectarBase() {
 }
 
 function pintarAvisoInicial() {
-  $("aviso-inicial").hidden = Boolean(ajustes.clave);
+  $("aviso-inicial").hidden = Boolean(ajustes.clave && ajustes.token);
 }
 
 // ---------------------------------------------------------------- fincas y sensores (los dice el servidor)
@@ -112,18 +112,32 @@ function pintarSensores() {
   if (auto.activo) estadoAuto("ok", textoAuto());
 }
 
+function cerrarSesion() {
+  ajustes.token = "";
+  guardar(CLAVE_ALMACEN, ajustes);
+  pintarAvisoInicial();
+  if (typeof pintarSesion === "function") pintarSesion();
+}
+
 async function cargarFincas() {
   const msg = $("fincas-estado");
   const poner = (tipo, texto) => { msg.className = tipo ? `msg ${tipo}` : "msg"; msg.textContent = texto; };
   const base = normalizarBase(ajustes.base);
-  if (!base || !ajustes.clave) {
+  if (!base || !ajustes.clave || !ajustes.token) {
     estado.fincas = [];
-    poner("", "Escribe la dirección y la clave en los ajustes (⚙) para ver las fincas.");
+    poner("", "Escribe la dirección y la clave, y entra con tu cuenta, en los ajustes (⚙) para ver tus fincas.");
   } else {
     poner("", "Buscando fincas…");
     try {
-      const r = await fetch(`${base}/api/ingest/sensors`, { headers: { "X-API-Key": ajustes.clave } });
-      if (r.status === 401) throw new Error("La clave de ingesta no es correcta");
+      const r = await fetch(`${base}/api/ingest/sensors`, {
+        headers: { "X-API-Key": ajustes.clave, Authorization: `Bearer ${ajustes.token}` },
+      });
+      if (r.status === 401) {
+        const detalle = (await r.json().catch(() => ({}))).detail || "";
+        if (/clave/i.test(detalle)) throw new Error("La clave de ingesta no es correcta");
+        cerrarSesion(); // la sesión caduca a los 60 min: hay que volver a entrar
+        throw new Error("Tu sesión ha caducado: vuelve a entrar en los ajustes (⚙)");
+      }
       if (r.status === 404) throw new Error("Este servidor no tiene /api/ingest/sensors: hay que actualizar Demeter");
       if (!r.ok) throw new Error(`El servidor responde ${r.status}`);
       estado.fincas = fincasDesdeApi(await r.json());
@@ -377,7 +391,7 @@ function iniciarAjustes() {
     if (mostrar) $("base").focus();
   };
   abrir.addEventListener("click", () => alternar(panel.hidden));
-  if (!ajustes.clave) alternar(true);
+  if (!ajustes.clave || !ajustes.token) alternar(true);
 
   $("guardar").addEventListener("click", () => {
     ajustes.base = $("base").value.trim();
@@ -386,8 +400,57 @@ function iniciarAjustes() {
     pintarAvisoInicial();
     info.className = "msg ok";
     info.textContent = "Guardado en este móvil";
-    if (ajustes.clave) alternar(false);
+    if (ajustes.clave && ajustes.token) alternar(false);
     cargarFincas(); // con otro servidor o otra clave puede haber otras fincas
+  });
+
+  const sesion = $("estado-sesion");
+  window.pintarSesion = () => {
+    sesion.className = ajustes.token ? "msg ok" : "msg";
+    sesion.textContent = ajustes.token ? `Sesión iniciada: ${ajustes.usuario}` : "Sin sesión: entra para ver tus fincas";
+    $("salir").hidden = !ajustes.token;
+  };
+  pintarSesion();
+  $("salir").addEventListener("click", () => {
+    cerrarSesion();
+    cargarFincas();
+  });
+  $("entrar").addEventListener("click", async () => {
+    const base = normalizarBase($("base").value);
+    const usuario = $("usuario").value.trim();
+    const contrasena = $("contrasena").value;
+    if (!base || !usuario || !contrasena) {
+      sesion.className = "msg error";
+      sesion.textContent = "Escribe la dirección del servidor, el usuario y la contraseña";
+      return;
+    }
+    sesion.className = "msg";
+    sesion.textContent = "Entrando…";
+    try {
+      const r = await fetch(`${base}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: usuario, password: contrasena }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        sesion.className = "msg error";
+        sesion.textContent = r.status === 401 ? "Usuario o contraseña incorrectos" : (d.detail || `El servidor responde ${r.status}`);
+        return;
+      }
+      ajustes.base = base;
+      ajustes.token = d.access_token;
+      ajustes.usuario = d.user?.username || usuario;
+      guardar(CLAVE_ALMACEN, ajustes);
+      $("contrasena").value = ""; // la contraseña no se guarda en ningún sitio
+      pintarSesion();
+      pintarAvisoInicial();
+      if (ajustes.clave) alternar(false);
+      cargarFincas();
+    } catch {
+      sesion.className = "msg error";
+      sesion.textContent = "No se puede conectar con el servidor: revisa la dirección y la wifi";
+    }
   });
 
   $("probar").addEventListener("click", async () => {
