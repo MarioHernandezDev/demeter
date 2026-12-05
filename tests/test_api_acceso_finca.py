@@ -1,6 +1,6 @@
 """Qué puede hacer cada cuenta sobre una finca: ``mi_rol``, ``puede_editar`` y el grupo (por finca, no por cuenta).
 
-De momento sale del rol global (ver ``demeter/services/acceso.py``); con grupos cambiará de dónde sale, no el contrato.
+Sale del grupo de la finca o de su dueño (ver ``demeter/services/acceso.py``).
 """
 
 import pytest
@@ -24,7 +24,7 @@ def auth(role):
 def test_cada_finca_de_la_lista_dice_el_rol_de_quien_pregunta(cuenta, rol, edita):
     fincas = client.get("/api/parcels", headers=auth(cuenta)).json()
     assert fincas and all(f["mi_rol"] == rol and f["puede_editar"] is edita for f in fincas)
-    assert all(f["grupo_id"] is None and f["grupo_nombre"] is None for f in fincas)  # sin grupos todavía
+    assert all(f["grupo_id"] is not None and f["grupo_nombre"] == "Demo" for f in fincas)  # las fincas del seed son del grupo Demo
 
 
 @pytest.mark.parametrize("cuenta, rol, edita", [("admin", "admin", True), ("tecnico", "tecnico", True), ("lector", "lector", False)])
@@ -41,9 +41,11 @@ def test_el_dashboard_lleva_el_acceso_de_la_finca():
 def test_crear_una_finca_devuelve_el_acceso_de_quien_la_crea():
     r = client.post("/api/parcels", json={"name": "Mi finca", "location": "Motril", "crop": "aguacate", "boundary": rectangle(36.7174, -3.4301, 120, 80).model_dump()}, headers=auth("tecnico"))
     assert r.status_code == 201
-    assert r.json()["mi_rol"] == "tecnico" and r.json()["puede_editar"] is True
+    # una finca personal: su dueño la controla entera, sea cual sea su rol en la plataforma
+    assert r.json()["mi_rol"] == "admin" and r.json()["puede_editar"] is True
+    assert r.json()["grupo_id"] is None and r.json()["grupo_nombre"] is None
 
 
-def test_un_rol_desconocido_recibe_lo_minimo():
-    a = acceso.acceso_a_finca("otro", 1)
+def test_sin_acceso_recibe_lo_minimo():
+    a = acceso.acceso_a_finca(999999, 1)  # cuenta que no existe
     assert a.mi_rol == "lector" and a.puede_editar is False

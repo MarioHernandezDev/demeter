@@ -605,9 +605,13 @@ def _active_parcel_ids() -> set[int]:
     return {p.id for p in repo.list_parcels()}
 
 
-def _con_acceso(parcel, user: s.User):
-    """La parcela con ``mi_rol``, ``puede_editar`` y el grupo de quien la consulta (ver demeter/services/acceso.py)."""
-    a = acceso.acceso_a_finca(user.role, parcel.id)
+def _con_acceso(parcel, user: s.User, accesos: dict | None = None):
+    """La parcela con ``mi_rol``, ``puede_editar`` y el grupo de quien la consulta (ver demeter/services/acceso.py).
+
+    ``accesos`` (``{parcel_id: ParcelAccess}``, de ``visible_parcels``) evita una consulta por finca en las listas.
+    """
+    fila = accesos.get(parcel.id) if accesos else None
+    a = acceso.desde_acceso(fila) if fila else acceso.acceso_a_finca(user.id, parcel.id)
     return parcel.model_copy(update={
         "mi_rol": a.mi_rol, "puede_editar": a.puede_editar, "grupo_id": a.grupo_id, "grupo_nombre": a.grupo_nombre,
     })
@@ -628,8 +632,9 @@ def list_parcels(include_inactive: bool = False, user: s.User = ANY):
     if include_inactive and user.role != "admin":
         raise HTTPException(403, "Solo un admin puede ver las parcelas dadas de baja")
     active = _active_parcel_ids()
+    accesos = {a.parcel_id: a for a in repo.visible_parcels(user.id, include_inactive=True)}
     return [
-        _con_acceso(p.model_copy(update={"is_active": p.id in active}), user)
+        _con_acceso(p.model_copy(update={"is_active": p.id in active}), user, accesos)
         for p in repo.list_parcels(include_inactive=include_inactive)
     ]
 
