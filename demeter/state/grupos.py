@@ -27,6 +27,11 @@ class GruposState(rx.State):
     miembros: list[dict[str, str]] = []  # username, rol y email (vacío si la API no lo da: solo lo ve un admin)
     error_grupo: str = ""
 
+    # Invitar (solo un admin del grupo): la invitación recién creada (url y código; vacío = ninguna).
+    invitacion: dict[str, str] = {}
+    error_invitacion: str = ""
+    copiado: bool = False
+
     @rx.event
     async def cargar(self):
         """``on_load``: mis grupos y, si la dirección trae ``?grupo=ID``, el detalle de ese."""
@@ -55,8 +60,12 @@ class GruposState(rx.State):
             self.grupo, self.miembros = {}, []
             self.error_grupo = mensaje_error(e, {404: MSG_GRUPO_404})
             return None
-        self.error_grupo = ""
-        self.grupo = {"nombre": g.get("name", ""), "rol": ROL_ETIQUETA.get(g.get("mi_rol", ""), "")}
+        self.error_grupo = self.error_invitacion = ""
+        self.invitacion, self.copiado = {}, False
+        self.grupo = {
+            "nombre": g.get("name", ""), "rol": ROL_ETIQUETA.get(g.get("mi_rol", ""), ""),
+            "es_admin": "1" if g.get("mi_rol") == "admin" else "0",
+        }
         self.miembros = [
             {"username": m.get("username", ""), "rol": ROL_ETIQUETA.get(m.get("role", ""), ""), "email": m.get("email") or ""}
             for m in g.get("members") or []
@@ -120,3 +129,34 @@ class GruposState(rx.State):
             yield sesion
             return
         yield rx.redirect(f"/grupos?grupo={nuevo['id']}")
+
+    @rx.event
+    async def invitar(self, form: dict):
+        """Formulario «Invitar» (``role`` y ``email`` opcional): crea un enlace de un solo uso."""
+        rol = form.get("role") or "tecnico"
+        correo = (form.get("email") or "").strip()
+        self.error_invitacion = ""
+        if rol not in ROL_ETIQUETA or self.grupo.get("es_admin") != "1":
+            return  # el botón no existe para quien no es admin; la API lo vuelve a comprobar
+        auth = await self.get_state(AuthState)
+        self.ocupado = True
+        yield
+        try:
+            nueva = await api.send("POST", f"/api/groups/{self.grupo_id}/invitations", auth.token,
+                                   json={"role": rol, **({"email": correo} if correo else {})})
+        except api.ApiError as e:
+            self.ocupado = False
+            if e.caducada:
+                yield AuthState.sesion_caducada
+                return
+            self.error_invitacion = mensaje_error(
+                e, {422: "Ese correo no es válido.", 403: "Solo un admin del grupo puede invitar."})
+            return
+        self.ocupado = False
+        self.copiado = False
+        self.invitacion = {"url": nueva.get("url", ""), "code": nueva.get("code", "")}
+
+    @rx.event
+    def marcar_copiado(self):
+        """Tras «Copiar enlace»: el botón pasa a «Copiado» (y se anuncia con ``aria-live``)."""
+        self.copiado = True

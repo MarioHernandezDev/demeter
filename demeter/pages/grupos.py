@@ -37,6 +37,53 @@ def _miembro(m) -> rx.Component:
     )
 
 
+def _invitar() -> rx.Component:
+    """Solo para un admin del grupo: crea un enlace de invitación de un solo uso."""
+    return rx.cond(
+        S.grupo["es_admin"] == "1",
+        rx.el.div(
+            rx.el.h3("Invitar"),
+            rx.el.form(
+                rx.el.div(
+                    rx.el.label("Rol", html_for="gr-rol"),
+                    rx.el.select(
+                        rx.el.option("Técnico", value="tecnico"), rx.el.option("Lector", value="lector"),
+                        rx.el.option("Admin", value="admin"),
+                        id="gr-rol", name="role", default_value="tecnico", class_name="us-rol",
+                    ),
+                    class_name="cu-field",
+                ),
+                rx.el.div(
+                    rx.el.label("Correo (opcional)", html_for="gr-email"),
+                    rx.el.input(id="gr-email", name="email", type="email", auto_complete="off"),
+                    class_name="cu-field",
+                ),
+                rx.el.p("El enlace sirve una sola vez y caduca a los 7 días. Con correo, solo esa cuenta puede "
+                        "aceptarlo.", class_name="cu-help"),
+                rx.el.button(rx.cond(S.ocupado, "Creando…", "Crear invitación"), type="submit", disabled=S.ocupado,
+                             class_name="pill pill--ink cu-btn"),
+                on_submit=S.invitar, class_name="cu-form", no_validate=True,
+            ),
+            rx.cond(S.error_invitacion != "", rx.el.p(S.error_invitacion, class_name="cu-err", role="alert")),
+            rx.cond(
+                S.invitacion.length() > 0,
+                rx.el.div(
+                    rx.el.p("Enlace: ", rx.el.code(S.invitacion["url"]), class_name="us-correo"),
+                    rx.el.p("Código: ", rx.el.code(S.invitacion["code"]), class_name="us-correo"),
+                    rx.el.button(
+                        rx.cond(S.copiado, "Copiado", "Copiar enlace"), type="button", class_name="pill pill--s",
+                        on_click=[rx.set_clipboard(S.invitacion["url"]), S.marcar_copiado],
+                    ),
+                    rx.el.span(rx.cond(S.copiado, "Enlace copiado", ""), class_name="sr-only", role="status",
+                               aria_live="polite"),
+                    class_name="us-conf",
+                ),
+            ),
+            class_name="cu-form",
+        ),
+    )
+
+
 def _detalle() -> rx.Component:
     return rx.cond(
         S.grupo_id > 0,
@@ -48,6 +95,7 @@ def _detalle() -> rx.Component:
                     rx.el.h2(S.grupo["nombre"], rx.el.span(S.grupo["rol"], class_name="us-chip")),
                     rx.el.p("Miembros", class_name="cu-help"),
                     rx.el.ul(rx.foreach(S.miembros, _miembro), class_name="us-lista"),
+                    _invitar(),
                 ),
             ),
             rx.el.button("Cerrar", type="button", on_click=S.cerrar, class_name="pill pill--s"),

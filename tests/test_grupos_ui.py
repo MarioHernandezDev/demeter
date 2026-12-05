@@ -93,7 +93,7 @@ def test_el_detalle_enseña_los_miembros_y_el_correo_solo_si_viene(estado):
     object.__setattr__(estado, "lista", DETALLE)  # el falso devuelve lo mismo a cualquier GET
     estado.grupo_id = 7
     correr(S.abrir, estado, "7")
-    assert estado.grupo == {"nombre": "Riegos", "rol": "Admin"}
+    assert estado.grupo == {"nombre": "Riegos", "rol": "Admin", "es_admin": "1"}
     assert estado.miembros == [{"username": "ana", "rol": "Admin", "email": "a@x.es"},
                                {"username": "beto", "rol": "Lector", "email": ""}]
 
@@ -105,3 +105,39 @@ def test_un_404_dice_que_ya_no_estas_en_el_grupo(estado, monkeypatch):
     monkeypatch.setattr(cliente_api, "get", get)
     correr(S.abrir, estado, "9")
     assert estado.error_grupo == "Ese grupo no existe o ya no estás en él." and estado.miembros == []
+
+
+def _abierto(estado, rol="admin"):
+    estado.grupo_id = 7
+    estado.grupo = {"nombre": "Riegos", "rol": "Admin", "es_admin": "1" if rol == "admin" else "0"}
+
+
+def test_invitar_manda_rol_y_correo_y_enseña_enlace_y_codigo(estado):
+    _abierto(estado)
+    object.__setattr__(estado, "respuesta", {"id": 1, "code": "ABC123", "url": "http://x/unirse?codigo=ABC123"})
+    correr(S.invitar, estado, {"role": "lector", "email": " a@x.es "})
+    assert estado.llamadas == [("POST", "/api/groups/7/invitations", "tok", {"role": "lector", "email": "a@x.es"})]
+    assert estado.invitacion == {"url": "http://x/unirse?codigo=ABC123", "code": "ABC123"}
+    correr(S.marcar_copiado, estado)
+    assert estado.copiado
+
+
+def test_invitar_sin_correo_no_manda_email_y_el_rol_por_defecto_es_tecnico(estado):
+    _abierto(estado)
+    object.__setattr__(estado, "respuesta", {"code": "C", "url": "u"})
+    correr(S.invitar, estado, {"email": ""})
+    assert estado.llamadas[0][3] == {"role": "tecnico"}
+
+
+@pytest.mark.parametrize("status,texto", [(422, "Ese correo no es válido."), (403, "Solo un admin del grupo puede invitar.")])
+def test_los_errores_al_invitar_se_explican(estado, status, texto):
+    _abierto(estado)
+    object.__setattr__(estado, "respuesta", cliente_api.ApiError(status, "x"))
+    correr(S.invitar, estado, {"role": "tecnico", "email": "sin-arroba"})
+    assert estado.error_invitacion == texto and estado.invitacion == {} and not estado.ocupado
+
+
+def test_quien_no_es_admin_no_invita_ni_a_mano(estado):
+    _abierto(estado, rol="lector")
+    correr(S.invitar, estado, {"role": "tecnico"})
+    assert estado.llamadas == []
