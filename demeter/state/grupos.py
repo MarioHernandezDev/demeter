@@ -24,8 +24,9 @@ class GruposState(rx.State):
     # El grupo abierto (``/grupos?grupo=ID``): 0 = ninguno.
     grupo_id: int = 0
     grupo: dict[str, str] = {}  # nombre y rol (con su etiqueta)
-    miembros: list[dict[str, str]] = []  # username, rol y email (vacío si la API no lo da: solo lo ve un admin)
+    miembros: list[dict[str, str]] = []  # user_id, username, rol (etiqueta y crudo) y email (vacío si no lo da la API)
     error_grupo: str = ""
+    error_miembros: str = ""  # fallo al cambiar un rol, sacar a alguien…: el detalle sigue a la vista
 
     # Invitar (solo un admin del grupo): la invitación recién creada (url y código; vacío = ninguna).
     invitacion: dict[str, str] = {}
@@ -62,15 +63,21 @@ class GruposState(rx.State):
             return None
         self.error_grupo = self.error_invitacion = ""
         self.invitacion, self.copiado = {}, False
+        self._poner_detalle(g)
+        return None
+
+    def _poner_detalle(self, g: dict) -> None:
+        """El ``GroupDetail`` de la API en el estado."""
+        self.error_miembros = ""
         self.grupo = {
             "nombre": g.get("name", ""), "rol": ROL_ETIQUETA.get(g.get("mi_rol", ""), ""),
             "es_admin": "1" if g.get("mi_rol") == "admin" else "0",
         }
         self.miembros = [
-            {"username": m.get("username", ""), "rol": ROL_ETIQUETA.get(m.get("role", ""), ""), "email": m.get("email") or ""}
+            {"user_id": str(m.get("user_id", "")), "username": m.get("username", ""), "role": m.get("role", ""),
+             "rol": ROL_ETIQUETA.get(m.get("role", ""), ""), "email": m.get("email") or ""}
             for m in g.get("members") or []
         ]
-        return None
 
     @rx.event
     async def abrir(self, grupo_id: str):
@@ -155,6 +162,30 @@ class GruposState(rx.State):
         self.ocupado = False
         self.copiado = False
         self.invitacion = {"url": nueva.get("url", ""), "code": nueva.get("code", "")}
+
+    @rx.event
+    async def cambiar_rol(self, user_id: str, rol: str):
+        """El ``<select>`` de rol de un miembro (solo un admin): la API devuelve el detalle ya actualizado."""
+        if rol not in ROL_ETIQUETA or not user_id.isdigit() or self.grupo.get("es_admin") != "1":
+            return
+        auth = await self.get_state(AuthState)
+        self.error_miembros = ""
+        self.ocupado = True
+        yield
+        try:
+            g = await api.send("PATCH", f"/api/groups/{self.grupo_id}/members/{user_id}", auth.token, json={"role": rol})
+        except api.ApiError as e:
+            self.ocupado = False
+            if e.caducada:
+                yield AuthState.sesion_caducada
+                return
+            msg = mensaje_error(e, {
+                409: "Tiene que quedar al menos un admin en el grupo.", 403: "Solo un admin del grupo puede cambiar roles."})
+            await self._cargar_grupo(auth)  # el select vuelve al rol que de verdad tiene
+            self.error_miembros = msg
+            return
+        self.ocupado = False
+        self._poner_detalle(g)
 
     @rx.event
     def marcar_copiado(self):

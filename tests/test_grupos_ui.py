@@ -94,8 +94,9 @@ def test_el_detalle_enseña_los_miembros_y_el_correo_solo_si_viene(estado):
     estado.grupo_id = 7
     correr(S.abrir, estado, "7")
     assert estado.grupo == {"nombre": "Riegos", "rol": "Admin", "es_admin": "1"}
-    assert estado.miembros == [{"username": "ana", "rol": "Admin", "email": "a@x.es"},
-                               {"username": "beto", "rol": "Lector", "email": ""}]
+    assert estado.miembros == [
+        {"user_id": "1", "username": "ana", "role": "admin", "rol": "Admin", "email": "a@x.es"},
+        {"user_id": "2", "username": "beto", "role": "lector", "rol": "Lector", "email": ""}]
 
 
 def test_un_404_dice_que_ya_no_estas_en_el_grupo(estado, monkeypatch):
@@ -193,3 +194,28 @@ def test_sin_sesion_el_login_conserva_el_codigo(monkeypatch):
     a = AuthState(_reflex_internal_init=True)
     _con_url(monkeypatch, AuthState, "/unirse", {"codigo": "X"})
     assert "/login?next=/unirse%3Fcodigo%3DX" in repr(AuthState.require_login.fn(a))
+
+
+# ---------------------------------------------------------------- cambiar el rol de un miembro
+def test_un_admin_cambia_el_rol_y_se_pone_el_detalle_que_devuelve_la_api(estado):
+    _abierto(estado)
+    object.__setattr__(estado, "respuesta", {**DETALLE, "members": [{"user_id": 2, "username": "beto", "role": "tecnico"}]})
+    correr(S.cambiar_rol, estado, "2", "tecnico")
+    assert estado.llamadas == [("PATCH", "/api/groups/7/members/2", "tok", {"role": "tecnico"})]
+    assert estado.miembros[0]["role"] == "tecnico" and not estado.ocupado
+
+
+@pytest.mark.parametrize("status,texto", [
+    (409, "Tiene que quedar al menos un admin en el grupo."), (403, "Solo un admin del grupo puede cambiar roles.")])
+def test_los_errores_al_cambiar_un_rol_se_explican_y_se_recarga(estado, status, texto):
+    _abierto(estado)
+    object.__setattr__(estado, "respuesta", cliente_api.ApiError(status, "x"))
+    object.__setattr__(estado, "lista", DETALLE)
+    correr(S.cambiar_rol, estado, "1", "lector")
+    assert estado.error_miembros == texto and estado.miembros[0]["role"] == "admin" and not estado.ocupado
+
+
+def test_quien_no_es_admin_no_cambia_roles_ni_a_mano(estado):
+    _abierto(estado, rol="lector")
+    correr(S.cambiar_rol, estado, "2", "admin")
+    assert estado.llamadas == []

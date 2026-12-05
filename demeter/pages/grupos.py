@@ -31,7 +31,20 @@ def _miembro(m) -> rx.Component:
             rx.cond(m["email"] != "", rx.el.div(rx.el.span(m["email"]), class_name="us-correo")),
             class_name="us-info",
         ),
-        rx.el.span(m["rol"], class_name="us-chip"),
+        rx.cond(
+            S.grupo["es_admin"] == "1",
+            rx.el.div(
+                rx.el.label("Rol de " + m["username"], html_for="mi-" + m["user_id"], class_name="sr-only"),
+                rx.el.select(
+                    rx.el.option("Admin", value="admin"), rx.el.option("Técnico", value="tecnico"),
+                    rx.el.option("Lector", value="lector"),
+                    id="mi-" + m["user_id"], value=m["role"], disabled=S.ocupado,
+                    on_change=S.cambiar_rol(m["user_id"]), class_name="us-rol",
+                ),
+                class_name="us-rolbox",
+            ),
+            rx.el.span(m["rol"], class_name="us-chip"),
+        ),
         rx.el.div(class_name="us-acc"),
         class_name="us-fila",
     )
@@ -95,6 +108,7 @@ def _detalle() -> rx.Component:
                     rx.el.h2(S.grupo["nombre"], rx.el.span(S.grupo["rol"], class_name="us-chip")),
                     rx.el.p("Miembros", class_name="cu-help"),
                     rx.el.ul(rx.foreach(S.miembros, _miembro), class_name="us-lista"),
+                    rx.cond(S.error_miembros != "", rx.el.p(S.error_miembros, class_name="cu-err", role="alert")),
                     _invitar(),
                 ),
             ),
