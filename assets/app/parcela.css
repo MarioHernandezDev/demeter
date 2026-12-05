@@ -525,3 +525,7 @@ html:not(.dm-listo) :is(.cm .ro, .cm .layers, .cm .cm-volver, .cm .g3__vistas, .
 @media (min-width: 981px) { .cm .ro { top: 148px; } }  /* la tarjeta baja para dejar sitio al botón */
 @media (max-width: 980px) { .cm .cm-volver { position: relative; left: auto; top: auto; order: 0; justify-self: start; } .cm-volver__t { max-width: 60px; opacity: 1; margin-left: 8px; } }
 @media (prefers-reduced-motion: reduce) { .cm .cm-volver svg, .cm-volver__t { transition: none; } }
+
+/* ---- la tarjeta de la finca se desplaza: barra fina (como la lista de /parcelas) pero visible, para que se note */
+.cm .ro { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--dm-tinta-suave) 45%, transparent) transparent; overscroll-behavior: contain; }
+.cm .ro:hover { scrollbar-color: color-mix(in srgb, var(--dm-tinta-suave) 75%, transparent) transparent; }
