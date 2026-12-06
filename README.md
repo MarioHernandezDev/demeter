@@ -252,6 +252,23 @@ Por ejemplo, una helada que empieza a los 3 minutos y dura 10 en la finca de la 
 python -m simulator --rapido --escenario helada --en 3 --dura 10 --finca costa
 ```
 
+### Sensores de una parcela creada en vivo
+
+El simulador de arriba solo mueve los sensores del seed. Para una parcela nueva (por ejemplo, la que creas en la demo con el
+editor del mapa y el 3D), usa este otro comando con el **código de cada sensor nuevo**. La app asigna el código al crearlo
+(`h005`, `t006`...) y lo ves en el panel de la parcela; la letra indica el tipo: `t` temperatura, `h` humedad del suelo,
+`l` luminosidad, `a` humedad ambiente y `d` nivel del depósito.
+
+```bash
+python -m simulator.nuevos h005 t006 --rapido
+python -m simulator.nuevos d007:nivel_deposito       # si la letra no basta, el tipo se escribe tras los dos puntos
+```
+
+- Necesita `reflex run` en marcha y el entorno activado, igual que el otro simulador. Se para con `Ctrl+C`.
+- Si el código no existe en la base de datos, avisa y deja de simularlo: crea antes el sensor en la parcela.
+- Admite las mismas opciones de velocidad (`--rapido`, `--intervalo`, `--velocidad`), `--rondas`, `--semilla`, `--api-url` y
+  `--api-key`.
+
 La clave con la que el simulador se identifica ante la API es la de `DEMETER_INGEST_KEY` (ver
 [Configuración](#configuración)). Los escenarios están explicados en [docs/simulador-escenarios.md](docs/simulador-escenarios.md).
 
