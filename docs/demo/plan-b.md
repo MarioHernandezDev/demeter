@@ -4,15 +4,16 @@ Tres niveles. Si falla uno, se pasa al siguiente **sin explicarlo**: el jurado s
 
 ## Nivel 1 · Docker en el portátil (lo normal)
 
-Todo dentro de un contenedor: la app, la base de datos de demo y el simulador.
+Todo dentro de un contenedor: la app y la base de datos de demo; el simulador, si se pide.
 
 ```bash
-docker compose up --build        # el día antes, con internet: descarga y compila (unos minutos)
-docker compose up                # el día de la final: arranca en segundos, sin internet
+docker compose --profile simulador up --build   # el día antes, con internet: descarga y compila (unos minutos)
+docker compose --profile simulador up           # el día de la final: arranca en segundos, sin internet
 ```
 
 - Web en <http://localhost:3000>, API en `/api` y documentación en `/docs`.
-- El simulador empieza solo en modo rápido (un día en 24 minutos), así el panel se mueve.
+- Con `--profile simulador` el simulador arranca en modo rápido (un día en 24 minutos), así el panel se mueve. Si la demo
+  usa la app del móvil, arrancar sin él (`docker compose up`) para que no se mezclen las lecturas.
 - Para empezar de cero (borra la base de datos de la demo): `docker compose down -v`.
 - Sin internet, el clima de Open-Meteo y la ortofoto del IGN no llegan: el riego dice «esperar» y
   el mapa sale sin foto de satélite. **Ensayar la demo así al menos una vez.**

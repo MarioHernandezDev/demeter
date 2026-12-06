@@ -154,10 +154,12 @@ python -m simulator --rapido
 ## Con Docker
 
 ```bash
-docker compose up --build
+docker compose up --build                       # solo la app: web y API
+docker compose --profile simulador up --build   # la app y, además, el simulador de sensores
 ```
 
-Levanta la web, la API y el simulador en <http://localhost:3000>. La primera vez tarda unos minutos porque compila la
+Levanta la web y la API en <http://localhost:3000>. El simulador va aparte (en un *profile*) para que no se mezcle con las
+lecturas de la app del móvil; con `--profile simulador` arranca también y manda lecturas en modo rápido (un día en 24 min). La primera vez tarda unos minutos porque compila la
 interfaz. Con Docker todo pasa por el puerto 3000; con `reflex run`, la API está en el 8000.
 
 ## El simulador de sensores

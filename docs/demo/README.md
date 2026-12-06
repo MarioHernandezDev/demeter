@@ -10,7 +10,7 @@
 Arranque rápido de la demo completa (app + base de datos + simulador):
 
 ```bash
-docker compose up --build
+docker compose --profile simulador up --build   # sin «--profile simulador», solo la app (para usar el móvil)
 ```
 
 Usuarios de prueba: `admin`, `tecnico` y `lector` (contraseña de la demo en el seed).
