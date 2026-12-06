@@ -658,3 +658,29 @@ def test_set_parcel_group_respeta_el_nombre_unico_del_grupo_y_las_de_baja_no_lo_
         repo.set_parcel_group(repetida, g)
     repo.set_parcel_active(repetida, False)  # de baja no ocupa nombre
     assert repo.set_parcel_group(repetida, g).name == "huerta"
+
+
+def test_set_parcel_group_de_una_finca_de_baja_la_mueve_y_al_reactivarla_se_comprueba_el_nombre(db):
+    g = grupo_con("ana")
+    finca("ana", "Huerta", grupo=g)
+    baja = finca("ana", "Huerta")  # personal: el mismo nombre en otro ámbito no choca
+    repo.set_parcel_active(baja, False)
+    assert repo.set_parcel_group(baja, g).name == "Huerta"  # de baja no ocupa nombre: se mueve
+    with pytest.raises(repo.AlreadyExistsError):
+        repo.set_parcel_active(baja, True)  # ahora sí hay otra activa igual en el grupo
+    assert repo.get_parcel(baja).is_active is False  # y no ha cambiado nada
+
+
+def test_visible_parcels_marca_es_propietario_solo_en_las_fincas_creadas_por_quien_pregunta(db):
+    g = grupo_con("ana", beto="tecnico")
+    suya = finca("ana", "Suya")  # personal de ana
+    de_beto = finca("beto", "De beto", grupo=g)  # del grupo, creada por beto
+    ajena = finca("cris", "Ajena")  # personal de cris
+    ana = {a.parcel_id: a.es_propietario for a in repo.visible_parcels(uid("ana"))}
+    assert ana == {suya: True, de_beto: False}
+    beto = {a.parcel_id: a.es_propietario for a in repo.visible_parcels(uid("beto"))}
+    assert beto == {de_beto: True}  # beto es admin/técnico del grupo, pero la de ana es personal y no la ve
+    admin = {a.parcel_id: a.es_propietario for a in repo.visible_parcels(uid("admin"))}
+    assert {suya, de_beto, ajena} <= set(admin)  # el admin de la plataforma las ve todas…
+    assert not any(admin[p] for p in (suya, de_beto, ajena))  # …pero no es propietario de ninguna
+
