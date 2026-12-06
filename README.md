@@ -87,6 +87,10 @@ minutos). No hace falta instalar Node: Reflex trae el suyo. Instálalo según tu
 | Ubuntu / Debian | `sudo apt install python3 python3-venv git unzip` (necesita Python 3.12: Ubuntu 24.04 ya lo trae) |
 | Arch / CachyOS | `sudo pacman -S git unzip uv`. En el paso 2 crea el entorno con `uv venv --python 3.12 .venv` y instala con `uv pip install -r requirements.txt` |
 
+Lo demás se descarga solo: `pip install -r requirements.txt` trae Reflex y el resto de librerías de Python, y el primer
+`reflex run` baja Bun y los paquetes de la interfaz y la compila. Si ya los tienes de otra vez, el arranque es mucho más
+rápido.
+
 Comprueba que funciona: `python --version` debe decir 3.12 y `git --version` debe responder. En Windows, si `python`
 no se reconoce, usa `py -3.12` en su lugar.
 
