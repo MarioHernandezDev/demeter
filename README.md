@@ -90,9 +90,12 @@ cd demeter
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate          # en Windows: .venv\Scripts\activate
+source .venv/bin/activate          # en Windows: .venv\Scripts\activate; en fish: source .venv/bin/activate.fish
 pip install -r requirements.txt
 ```
+
+El entorno hay que activarlo en **cada terminal nueva**: sin él no existe el comando `reflex` ni se encuentran las
+dependencias (verás `(.venv)` al principio del prompt cuando está activo).
 
 **3. Crea tu fichero de configuración**
 
