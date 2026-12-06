@@ -90,7 +90,19 @@ cd demeter
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate          # en Windows: .venv\Scripts\activate; en fish: source .venv/bin/activate.fish
+```
+
+Activa el entorno según tu terminal (**solo una** de estas líneas):
+
+```bash
+source .venv/bin/activate          # bash o zsh (Linux, macOS)
+source .venv/bin/activate.fish     # fish
+.venv\Scripts\activate            # Windows (cmd o PowerShell)
+```
+
+Y con el entorno ya activo, instala las dependencias:
+
+```bash
 pip install -r requirements.txt
 ```
 
