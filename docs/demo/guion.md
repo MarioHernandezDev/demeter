@@ -9,7 +9,7 @@ modo claro (se ve mejor en proyector), sesión ya iniciada como `admin`.
 
 ## Antes de empezar (T−15 min)
 
-- [ ] `docker compose up` o `reflex run` arrancado **y el simulador en marcha** (`python -m simulator --rapido`).
+- [ ] `docker compose up` o `reflex run` arrancado **y el simulador en marcha** (`docker compose --profile simulador up` o `python -m simulator --rapido`).
 - [ ] Abiertas, en este orden, las pestañas: portada `/`, `/parcelas`, `/dashboard?parcela=1`, `/alertas`.
 - [ ] Sesión iniciada como `admin` (contraseña de la demo) y comprobado que «En vivo» parpadea en Parcelas.
 - [ ] Volumen del portátil activado (Demetreo habla) y notificaciones del sistema desactivadas.
