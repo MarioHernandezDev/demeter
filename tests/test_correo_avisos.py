@@ -270,3 +270,37 @@ def test_dos_lecturas_en_el_mismo_segundo_cuentan_como_repetida():
     segunda = client.post("/api/sensors/h001/data", json={"value": 41, "timestamp": hora}, headers=cabecera).json()
     assert primera["stored"] is True
     assert segunda["stored"] is False and segunda["duplicate"] is True
+
+
+# ---------------------------------------------------------------- logo nuevo y correos personalizados por tipo
+def test_el_logo_de_los_correos_es_el_de_la_barra_de_la_app():
+    from demeter.services import correo
+
+    assert correo.LOGO.name == "logo-negro.png" and correo.LOGO.parent.name == "marca" and correo.LOGO.is_file()
+
+
+def test_cada_correo_dice_de_que_trata_y_lleva_firma_y_lema():
+    from demeter.services import correo_html as ch
+
+    cuentas = {
+        "Bienvenida · verifica tu correo": ch.verificacion("marta", "https://x/v"),
+        "Tu cuenta · cambio de correo": ch.cambio_correo("marta", "https://x/c"),
+        "Seguridad · contraseña": ch.restablecer("marta", "https://x/r"),
+        "Prueba · configuración del correo": ch.prueba("https://x"),
+    }
+    for etiqueta, p in cuentas.items():
+        assert etiqueta in p.html and "El equipo de Demeter" in p.html and "Costa Tropical" in p.html
+        assert "El equipo de Demeter" in p.texto
+
+
+def test_los_avisos_dicen_que_hacer_segun_lo_que_ha_pasado():
+    from demeter.services import correo_html as ch
+
+    A = ch.AlertaCorreo
+    solo_bajo = ch.avisos({"La Costa": [A("Bancal 1", "h001", "LOW", "19 % por debajo del umbral (25 %)")]})
+    assert "Aviso de sensor" in solo_bajo.html and "en tu finca" in solo_bajo.html
+    assert "Un valor bajo" in solo_bajo.html and "Un sensor sin señal" not in solo_bajo.html
+    assert "Qué hacer:" in solo_bajo.texto and "El equipo de Demeter" in solo_bajo.texto
+    varias = ch.avisos({"La Costa": [A("a", "t1", "OFFLINE", "x"), A("b", "h1", "HIGH", "y")], "El Río": [A("c", "h2", "LOW", "z")]})
+    assert "Avisos de tus fincas" in varias.html and "en tus fincas" in varias.html
+    assert varias.html.index("Un valor bajo") < varias.html.index("Un valor alto") < varias.html.index("Un sensor sin señal")
