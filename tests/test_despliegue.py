@@ -217,9 +217,17 @@ def test_auto_actualizar_no_pisa_commits_locales(servidor):
     assert servidor.veces() == 0 and "commits que no" in r.stdout
 
 
-def test_el_servicio_de_auto_actualizar_esta_en_supervisor_y_no_arranca_solo():
+def test_el_servicio_de_auto_actualizar_esta_en_supervisor_y_arranca_con_el_servidor():
     from pathlib import Path
 
     conf = (Path(__file__).resolve().parent.parent / "despliegue" / "supervisor-demeter.conf").read_text(encoding="utf-8")
     bloque = conf.split("[program:demeter-autoupdate]")[1]
-    assert "auto-actualizar.sh" in bloque and "autostart=false" in bloque
+    assert "auto-actualizar.sh" in bloque and "autostart=true" in bloque
+
+
+def test_nginx_obliga_al_navegador_a_preguntar_si_cambiaron_las_hojas_y_los_scripts():
+    from pathlib import Path
+
+    conf = (Path(__file__).resolve().parent.parent / "despliegue" / "nginx-demeter.conf").read_text(encoding="utf-8")
+    bloque = conf.split("location ^~ /sites/demeter/")[1]
+    assert 'add_header Cache-Control "no-cache" always;' in bloque
