@@ -72,7 +72,7 @@ SENSORS = [
     ("t001", "Finca La Costa", "temperatura", "Estación norte"),
     ("h001", "Finca La Costa", "humedad_suelo", "Bancal 3"),
     ("l001", "Finca La Costa", "luminosidad", "Cubierta norte"),
-    ("a001", "Finca La Costa", "humedad_ambiente", "Estación norte"),
+    ("a001", "Finca La Costa", "humedad_ambiente", "Higrómetro norte"),
     ("d001", "Finca La Costa", "nivel_deposito", "Balsa norte"),
     ("t002", "Huerta del Río", "temperatura", "Estación central"),
     ("h002", "Huerta del Río", "humedad_suelo", "Mangos"),
