@@ -1,6 +1,6 @@
 # Contrato del repositorio de datos (B6, #13)
 
-> **Versión:** 1.3 (05/12/2026: `set_parcel_group` y `parcel_owner`, para pasar una finca personal a un grupo; la 1.2 añadió invitaciones a un grupo, `alert_parcel`, `element_parcel` y `list_alerts(parcel_ids=...)`; la 1.1 añadió grupos y permisos, sección 4.6; la 1.0 del 24/11/2026 cerró la #13)
+> **Versión:** 1.4 (07/12/2026: `ParcelAccess.es_propietario`, que sale de `visible_parcels`; la 1.3, del 05/12/2026, añadió `set_parcel_group` y `parcel_owner`, para pasar una finca personal a un grupo; la 1.2 añadió invitaciones a un grupo, `alert_parcel`, `element_parcel` y `list_alerts(parcel_ids=...)`; la 1.1 añadió grupos y permisos, sección 4.6; la 1.0 del 24/11/2026 cerró la #13)
 > **Código:** `demeter/db/repositorio.py` y `demeter/db/conexion.py` · **Pruebas:** `tests/test_repository.py`
 > **Autor:** David
 > **Tablas:** [`docs/modelo-datos.md`](modelo-datos.md) v1.6 · **API:** [`docs/api-contrato.md`](api-contrato.md)
@@ -162,7 +162,7 @@ Quién ve cada finca y con qué rol **se calcula**, siempre con estas funciones 
 | Función | Devuelve | Qué hace |
 |---|---|---|
 | `parcel_role(user_id, parcel_id)` | `str \| None` | `'admin'`, `'tecnico'`, `'lector'` o `None`. **`None` vale igual para «la finca no existe», «no es tuya» y «cuenta de baja»**: la API contesta 404 en los tres casos y no revela qué fincas hay. Con la finca dada de baja devuelve el rol igualmente |
-| `visible_parcels(user_id, include_inactive=False)` | `list[ParcelAccess]` | Las fincas que la persona puede ver, por `id`, con su `role` y su `group` (`GroupRef(id, name)` o `None` si es personal), **en una sola consulta**: es lo que necesita la lista de fincas (`mi_rol`, `puede_editar`, grupo). Por defecto solo las activas; con `include_inactive=True` también las de baja **de entre las que ya puede ver** |
+| `visible_parcels(user_id, include_inactive=False)` | `list[ParcelAccess]` | Las fincas que la persona puede ver, por `id`, con su `role`, su `group` (`GroupRef(id, name)` o `None` si es personal) y `es_propietario` (`True` si la creó quien pregunta, aunque sea de un grupo; el administrador de la plataforma no es propietario de lo que no es suyo), **en una sola consulta**: es lo que necesita la lista de fincas (`mi_rol`, `puede_editar`, grupo, `es_propietario`). Por defecto solo las activas; con `include_inactive=True` también las de baja **de entre las que ya puede ver** |
 | `visible_parcel_ids(user_id, include_inactive=False)` | `list[int]` | Solo los `id`. Para filtrar listas que no llevan `parcel_id` (alertas, dashboard, exportación, WebSocket) |
 | `parcel_group(parcel_id)` | `GroupRef \| None` | El grupo de una finca (`None` si es personal o no existe) |
 | `destinatarios_de_finca(parcel_id)` | `list[s.User]` | A quién avisar por correo: los miembros `admin` y `tecnico` del grupo, o el propietario si es personal. **Solo cuentas activas**; no filtra por correo verificado ni descarta direcciones de ejemplo (eso lo hace `avisos_correo`). Un administrador de la plataforma que no es miembro **no** sale. Finca inexistente: lista vacía |
@@ -186,7 +186,7 @@ Quién ve cada finca y con qué rol **se calcula**, siempre con estas funciones 
 
 «Ya se usó» se decide con `accepted_at`, no con `accepted_by` (que queda vacío al borrar la cuenta de quien aceptó, decisión 46): el código sigue gastado.
 
-Tipos de retorno (en `demeter/db/repositorio.py`): `GroupRef(id, name)`, `ParcelAccess(parcel_id, role, group)`, `Membership(user_id, username, role)`, `UserGroup(group, role)`, `Invitation(id, group_id, code, role, email, created_at, expires_at)`.
+Tipos de retorno (en `demeter/db/repositorio.py`): `GroupRef(id, name)`, `ParcelAccess(parcel_id, role, group, es_propietario=False)`, `Membership(user_id, username, role)`, `UserGroup(group, role)`, `Invitation(id, group_id, code, role, email, created_at, expires_at)`.
 
 **Todavía no hay**: borrar o renombrar un grupo ni mover una finca de grupo. Un grupo con fincas, miembros o invitaciones tampoco se puede borrar en la base de datos (`RESTRICT`).
 

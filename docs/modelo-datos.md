@@ -19,7 +19,7 @@ distintos, se indica en la sección 6.
 - Una tabla nueva, `group_invitations` (sección 3.7): el código de un solo uso con el que un
   administrador de un grupo invita a otra persona. Migración `e3b7d9a15c28`.
 - Nada más cambia: ni `users`, ni `groups`, ni `group_members`.
-- Decisiones 44 a 46.
+- Decisiones 44 a 47.
 
 **Cambios respecto a la versión 1.4**
 
@@ -947,3 +947,8 @@ y en la API.
 46. **`created_by` de una invitación se borra con la persona; `accepted_by` queda vacío.** A diferencia de
     `groups.created_by` (`RESTRICT`), una invitación no es algo que haya que conservar para explicar el
     pasado: así dar de baja o borrar a una cuenta no queda bloqueado por las invitaciones que repartió.
+47. **Una finca solo pasa de personal a un grupo, y no al revés.** Sacarla de un grupo, o cambiarla de uno
+    a otro, quitaría el acceso a los demás miembros sin avisarles. El propietario no cambia al moverla
+    (`set_parcel_group`). Quién puede hacerlo lo decide la API: solo el dueño de la finca, siendo admin
+    o técnico del grupo de destino. Una finca de baja se puede mover sin comprobar el nombre; si al
+    reactivarla ya hay otra activa con ese nombre en el grupo, la reactivación da error (decisión 42).
