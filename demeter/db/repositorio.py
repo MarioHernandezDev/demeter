@@ -135,6 +135,7 @@ def _parcel(row: Parcel) -> s.Parcel:
         area_m2=row.area_m2,
         is_active=row.is_active,
         water_source=row.water_source or "deposito",
+        soil_type=row.soil_type or "franco",
     )
 
 
@@ -1085,6 +1086,18 @@ def set_water_source(parcel_id: int, source: str) -> None:
         if row is None:
             raise NotFoundError(f"La parcela {parcel_id} no existe")
         row.water_source = source
+        session.commit()
+
+
+def set_soil_type(parcel_id: int, soil: str) -> None:
+    """Cambia el tipo de suelo de la parcela (issue #128). ``NotFoundError`` si no existe."""
+    if soil not in ("arenoso", "franco", "arcilloso"):
+        raise ValueError(f"Tipo de suelo desconocido: {soil}")
+    with conexion.open_session() as session:
+        row = session.get(Parcel, parcel_id)
+        if row is None:
+            raise NotFoundError(f"La parcela {parcel_id} no existe")
+        row.soil_type = soil
         session.commit()
 
 

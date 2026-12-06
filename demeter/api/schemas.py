@@ -33,6 +33,7 @@ SensorStatus = Literal["ok", "LOW", "HIGH", "offline", "sin_datos"]
 ZoneType = Literal["crop", "no_crop"]
 ZoneKind = Literal["cultivo", "arboles", "invernadero"]  # qué hay en una zona de cultivo (fase 9c)
 WaterSource = Literal["deposito", "red"]  # depósito o balsa propios, o agua de red (pública o regantes)
+SoilType = Literal["arenoso", "franco", "arcilloso"]  # tipo de suelo de la finca (issue #128)
 # ``wall``: muro de bancal (LineString, ``height_m`` = su altura). Lo guarda el gemelo digital junto con
 # los ``terrace`` (Polygon, ``height_m`` = cota de la plataforma sobre el bancal más bajo).
 # ``greenhouse``: invernadero (Polygon, ``height_m`` = altura a la cumbrera, ``subtype`` = su tipo) y
@@ -221,6 +222,7 @@ class Parcel(BaseModel):
     area_m2: Optional[float] = None
     is_active: bool = True  # False = dada de baja (solo la ve un admin)
     water_source: WaterSource = "deposito"  # de dónde sale el agua de riego
+    soil_type: SoilType = "franco"  # cambia cuándo y cuánto se riega (issue #128)
     # Qué puede hacer quien pregunta sobre esta finca (por finca, no por cuenta: con grupos, una misma persona puede
     # ser admin en una y lector en otra). Por defecto lo mínimo; la API lo rellena según la cuenta que consulta.
     mi_rol: Literal["admin", "tecnico", "lector"] = "lector"
@@ -336,6 +338,12 @@ class WaterSourceUpdate(BaseModel):
     """Cuerpo de ``PATCH /api/parcels/{id}/water-source``."""
 
     water_source: WaterSource
+
+
+class SoilTypeUpdate(BaseModel):
+    """Cuerpo de ``PATCH /api/parcels/{id}/soil-type``."""
+
+    soil_type: SoilType
 
 
 class ParcelDetail(Parcel):
@@ -995,6 +1003,7 @@ class IrrigationFactors(BaseModel):
     rain_probability_pct: Optional[float] = None  # máxima en las próximas 24 h
     rain_mm_24h: Optional[float] = None  # lluvia total prevista en 24 h
     tank_level_pct: Optional[float] = None
+    soil_type: Optional[str] = None  # arenoso, franco o arcilloso (issue #128)
 
 
 class IrrigationSimulationIn(BaseModel):

@@ -1523,6 +1523,15 @@ def set_water_source(parcel_id: int, body: s.WaterSourceUpdate, user: s.User = E
     return _con_acceso(repo.get_parcel(parcel_id), user)
 
 
+@router.patch("/parcels/{parcel_id}/soil-type", response_model=s.Parcel, tags=["agua"])
+def set_soil_type(parcel_id: int, body: s.SoilTypeUpdate, user: s.User = EDITOR):
+    """Tipo de suelo de la finca: ``arenoso``, ``franco`` o ``arcilloso``. Cambia el consejo de riego: en arena se
+    riega antes y algo más; en arcilla, se espera más y se riega menos (ver ``demeter/services/irrigation.py``)."""
+    _editable_parcel(parcel_id, user)
+    repo.set_soil_type(parcel_id, body.soil_type)
+    return _con_acceso(repo.get_parcel(parcel_id), user)
+
+
 @router.post("/parcels/{parcel_id}/tanks", response_model=s.Tank, status_code=201, tags=["agua"])
 def create_tank(parcel_id: int, body: s.TankCreate, user: s.User = EDITOR):
     """Da de alta un depósito o balsa con su tamaño en litros (y, si lo tiene, su sensor de nivel)."""
@@ -1599,7 +1608,7 @@ def irrigation_advice(parcel_id: int, user: s.User = ANY):
     return recommend(
         parcel_id, terrain.zones if terrain else [], soil, weather.forecast if weather else [],
         repo.tanks(parcel_id), datetime.now(timezone.utc), latitude=parcel.latitude,
-        agua_red=parcel.water_source == "red",
+        agua_red=parcel.water_source == "red", soil_type=parcel.soil_type,
     )
 
 
@@ -1612,7 +1621,7 @@ def simulate_irrigation(parcel_id: int, body: s.IrrigationSimulationIn, user: s.
     antes es la media de los sensores de suelo dentro de la zona (o, si no hay ninguno dentro, de la
     parcela). Detalle del modelo en ``demeter/services/riego_simulacion.py``.
     """
-    _visible_parcel(parcel_id, user)
+    parcel, _ = _visible_parcel(parcel_id, user)
     terrain = repo.get_terrain(parcel_id)
     crop_zones = [z for z in terrain.zones if z.type == "crop"]
     if body.zone_id is not None:
@@ -1650,7 +1659,7 @@ def simulate_irrigation(parcel_id: int, body: s.IrrigationSimulationIn, user: s.
         sim = riego_simulacion.simulate(
             minutes=body.minutes, area_m2=area, moisture_before=moisture,
             threshold_low=low, threshold_high=high, available_l=available, capacity_l=capacity,
-            flow_l_min=flow, agua_red=repo.get_parcel(parcel_id).water_source == "red",
+            flow_l_min=flow, agua_red=parcel.water_source == "red", soil_type=parcel.soil_type,
         )
     except ValueError as e:
         raise HTTPException(422, str(e))

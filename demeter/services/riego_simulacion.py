@@ -18,7 +18,9 @@ El modelo es el de un agricultor con una libreta, todo explicable:
    sensor, se avisa: se estaría regando de más.
 5. **Agua que queda** en los depósitos tras regar, y si alcanza.
 
-No se modela el suelo (arcilla, arena), la pendiente ni la lluvia: por eso es aproximado. Todo son
+El **tipo de suelo** (issue #128) cambia la eficiencia: en arena se escapa más agua hacia abajo (0,75) y en
+arcilla algo se pierde por encharcamiento (0,85); en suelo franco, 0,9 como siempre. No se modela la pendiente
+ni la lluvia: por eso es aproximado. Todo son
 funciones puras: reciben los datos y no tocan la base de datos.
 """
 
@@ -28,7 +30,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Optional
 
-from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, TARGET_FRACTION
+from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, TARGET_FRACTION, suelo
 
 # Grosor (mm) de la capa de suelo que mide el sensor de humedad y a la que llega el riego.
 SENSOR_LAYER_MM = 300.0
@@ -67,6 +69,7 @@ def simulate(
     capacity_l: float,
     flow_l_min: float = DEFAULT_FLOW_L_MIN,
     agua_red: bool = False,
+    soil_type: Optional[str] = None,
 ) -> Simulation:
     """Qué pasa si se riega ``minutes`` una zona de ``area_m2``. ``ValueError`` con datos imposibles."""
     if not (0 < minutes <= MAX_MINUTES):
@@ -77,9 +80,10 @@ def simulate(
         raise ValueError("La zona no tiene superficie: no se puede repartir el agua")
 
     depth = SENSOR_LAYER_MM
+    efficiency = suelo(soil_type).eficiencia if soil_type else APPLICATION_EFFICIENCY
     liters = minutes * flow_l_min
     mm = liters / area_m2
-    gain = mm * APPLICATION_EFFICIENCY / depth * 100.0
+    gain = mm * efficiency / depth * 100.0
 
     after = None if moisture_before is None else min(100.0, moisture_before + gain)
     target = None
@@ -89,7 +93,7 @@ def simulate(
     suggested = None
     if moisture_before is not None and target is not None:
         missing = max(0.0, target - moisture_before)  # puntos de humedad que faltan
-        needed_mm = missing / 100.0 * depth / APPLICATION_EFFICIENCY
+        needed_mm = missing / 100.0 * depth / efficiency
         suggested = math.ceil(needed_mm * area_m2 / flow_l_min)
 
     # Con agua de red (pública o de regantes) no hay depósito que se vacíe: siempre hay agua.
@@ -113,7 +117,7 @@ def simulate(
         )
     return Simulation(
         minutes=minutes, flow_l_min=flow_l_min, liters=round(liters, 1), mm=round(mm, 2),
-        layer_mm=depth, efficiency=APPLICATION_EFFICIENCY,
+        layer_mm=depth, efficiency=efficiency,
         moisture_before_pct=None if moisture_before is None else round(moisture_before, 1),
         moisture_after_pct=None if after is None else round(after, 1),
         moisture_gain_pct=round(gain, 1), target_pct=None if target is None else round(target, 1),
