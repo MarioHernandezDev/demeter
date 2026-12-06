@@ -413,6 +413,8 @@ html.dark .pn-sensor__cuenta { color: #121f06; }
 .pn-agua { display: grid; gap: 10px; padding: 12px; border-radius: 16px; border: 1px solid var(--p-linea); background: var(--p-sup); }
 .pn-agua h3 { margin: 0; font-size: 14px; }
 .pn-agua__opciones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pn-agua__opciones--3 { grid-template-columns: repeat(3, 1fr); }  /* tipo de suelo (issue #128) */
+@media (max-width: 420px) { .pn-agua__opciones--3 { grid-template-columns: 1fr; } }
 .pn-agua__opcion {
   display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; text-align: left; cursor: pointer;
   border: 1px solid var(--p-linea); background: var(--p-fondo, transparent); transition: border-color .15s, background .15s;

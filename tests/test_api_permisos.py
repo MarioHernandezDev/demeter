@@ -43,6 +43,7 @@ EDITOR = {
     ("PUT", "/api/parcels/{parcel_id}/terreno"),
     ("POST", "/api/parcels/{parcel_id}/sensors"),
     ("PATCH", "/api/parcels/{parcel_id}/water-source"),
+    ("PATCH", "/api/parcels/{parcel_id}/soil-type"),
     ("PUT", "/api/parcels/{parcel_id}/zonas"),
     ("POST", "/api/parcels/{parcel_id}/tanks"),
     ("PATCH", "/api/tanks/{tank_id}"),

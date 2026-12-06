@@ -538,6 +538,32 @@ def _opcion_agua(valor: str, titulo: str, texto: str) -> rx.Component:
     )
 
 
+def _opcion_suelo(valor: str, titulo: str, texto: str) -> rx.Component:
+    return rx.el.button(
+        rx.el.b(titulo), rx.el.small(texto),
+        type="button", on_click=S.elegir_tipo_suelo(valor),
+        aria_pressed=rx.cond(S.tipo_suelo == valor, "true", "false"), class_name="pn-agua__opcion",
+    )
+
+
+def _suelo() -> rx.Component:
+    """«¿Cómo es el suelo?» (issue #128): cambia cuándo y cuánto aconseja regar Demeter."""
+    return rx.el.section(
+        rx.el.h3("¿Cómo es el suelo de la finca?"),
+        rx.el.div(
+            _opcion_suelo("arenoso", "Arenoso", "Suelto, el agua se va enseguida"),
+            _opcion_suelo("franco", "Franco", "Equilibrado. Si no lo sabes, deja este"),
+            _opcion_suelo("arcilloso", "Arcilloso", "Pesado, se encharca y tarda en secarse"),
+            class_name="pn-agua__opciones pn-agua__opciones--3", role="group", aria_label="Tipo de suelo",
+        ),
+        rx.el.p(
+            "En suelo arenoso Demeter aconseja regar antes y algo más; en arcilloso, esperar más y regar menos.",
+            class_name="pn-nota",
+        ),
+        class_name="pn-agua",
+    )
+
+
 def _fila_deposito(x: rx.Var) -> rx.Component:
     return rx.el.div(
         rx.el.div(
@@ -602,6 +628,7 @@ def _cuerpo_sensores() -> rx.Component:
         ),
         _recomendar(),
         _agua(),
+        _suelo(),
         rx.el.div(rx.foreach(S.catalogo_sensores, _tarjeta_sensor), class_name="pn-sensores", role="group",
                   aria_label="Lista de sensores"),
         rx.el.div(
