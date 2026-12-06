@@ -76,8 +76,19 @@ Un agricultor o un técnico puede ver en una sola web cómo está su parcela y q
 
 ## Instalación paso a paso
 
-Hace falta **Python 3.12** (es la versión con la que se ha probado) y **git**. Node solo se necesita para las pruebas de
-JavaScript.
+**Antes de empezar** (en un ordenador recién formateado): hace falta **Python 3.12** (la versión con la que se ha
+probado), **git** y **conexión a internet** (la primera vez Reflex descarga sus herramientas y compila la interfaz: unos
+minutos). No hace falta instalar Node: Reflex trae el suyo. Instálalo según tu sistema:
+
+| Sistema | Qué instalar |
+|---|---|
+| Windows 10/11 | En PowerShell: `winget install Python.Python.3.12 Git.Git` (cierra y abre la terminal después) |
+| macOS | `brew install python@3.12 git` |
+| Ubuntu / Debian | `sudo apt install python3 python3-venv git unzip` (necesita Python 3.12: Ubuntu 24.04 ya lo trae) |
+| Arch / CachyOS | `sudo pacman -S git unzip uv` y crea el entorno con `uv venv --python 3.12 .venv` en el paso 2 |
+
+Comprueba que funciona: `python --version` debe decir 3.12 y `git --version` debe responder. En Windows, si `python`
+no se reconoce, usa `py -3.12` en su lugar.
 
 **1. Descarga el código**
 
