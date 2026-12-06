@@ -351,3 +351,16 @@ def test_el_limite_se_llama_margen_en_lo_que_ve_el_usuario():
     for ruta in ("demeter/pages/parcelas.py", "assets/parcelas/mapa.jsx", "demeter/pages/plantillas/inicio.html"):
         texto = (raiz / ruta).read_text(encoding="utf-8").lower()
         assert "cerca del límite" not in texto and "su umbral" not in texto, ruta
+
+
+def test_un_nombre_igual_que_el_tipo_no_cuenta_como_nombre():
+    from demeter.state.parcela_vista import nombre_propio
+
+    assert nombre_propio("humedad_suelo", "Humedad del suelo") == ""
+    assert nombre_propio("humedad_suelo", " humedad del suelo ") == ""
+    assert nombre_propio("humedad_suelo", "") == "" and nombre_propio("humedad_suelo", None) == ""
+    assert nombre_propio("humedad_suelo", "Bancal 1 norte") == "Bancal 1 norte"
+    # sin nombre propio el titular no repite el tipo («Humedad del suelo alta en Humedad del suelo»)
+    snap = {"status": "HIGH", "sensor": {"type": "humedad_suelo", "description": "Humedad del suelo", "unit": "%",
+                                         "threshold_high": 55}, "last": {"value": 100}}
+    assert v.accion([snap], None, datetime.now(timezone.utc))["titulo"] == "Humedad del suelo alta"

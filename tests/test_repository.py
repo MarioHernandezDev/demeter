@@ -130,10 +130,17 @@ def test_update_sensor_inexistente_devuelve_none(db):
     assert repositorio.update_sensor("zzz", {"threshold_low": 1.0}) is None
 
 
-@pytest.mark.parametrize("field", ["id", "parcel_id", "type", "unit", "description", "last_seen_at", "otra"])
+@pytest.mark.parametrize("field", ["id", "parcel_id", "type", "unit", "last_seen_at", "otra"])
 def test_update_sensor_rechaza_campos_no_editables(db, field):
     with pytest.raises(ValueError):
         repositorio.update_sensor("t001", {field: "x"})
+
+
+def test_update_sensor_cambia_el_nombre_y_no_admite_none(db):
+    assert repositorio.update_sensor("t001", {"description": "Bancal 1 norte"}).description == "Bancal 1 norte"
+    assert repositorio.update_sensor("t001", {"description": ""}).description == ""
+    with pytest.raises(ValueError):
+        repositorio.update_sensor("t001", {"description": None})
 
 
 def test_update_sensor_si_hay_un_campo_invalido_no_cambia_nada(db):

@@ -495,3 +495,6 @@ body.app .page { padding-top: 132px; background: linear-gradient(180deg, #a8afb1
 html.dark .dm-volver__i { border-color: rgba(230,235,233,.3); background: rgba(255,255,255,.06); }
 html.dark .dm-volver:hover .dm-volver__i, html.dark .dm-volver:focus-visible .dm-volver__i { background: #e6ebe9; border-color: #e6ebe9; color: #12181a; }
 @media (prefers-reduced-motion: reduce) { .dm-volver__i { transition: none; } .dm-volver:hover .dm-volver__i { transform: none; } }
+
+/* nombre del sensor en su chip (o su código si no tiene nombre) */
+.chip .chip__n { font: 500 11px var(--mono, ui-monospace, monospace); letter-spacing: .02em; opacity: .7; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

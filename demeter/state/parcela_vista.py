@@ -76,6 +76,13 @@ def nombre_tipo(tipo: str) -> str:
     return NOMBRES_TIPO.get(tipo, tipo.replace("_", " ").capitalize())
 
 
+def nombre_propio(tipo: str, descripcion: str | None) -> str:
+    """El nombre que se le puso al sensor, o ``""`` si no tiene: vacío o igual que su tipo («Humedad del suelo»),
+    que no distingue a un sensor de otro del mismo tipo."""
+    texto = (descripcion or "").strip()
+    return "" if texto.casefold() == nombre_tipo(tipo).casefold() else texto
+
+
 def local(iso: str) -> datetime | None:
     """Texto ISO 8601 (UTC) → fecha en la hora de la finca. ``None`` si no se entiende."""
     if not iso:
@@ -256,7 +263,7 @@ def tarjeta(snap: SensorSnapshot, pred: SensorPrediction | None = None, ahora: d
     return TarjetaSensor(
         id=s.id,
         nombre=nombre_tipo(s.type),
-        descripcion=s.description,
+        descripcion=nombre_propio(s.type, s.description),
         valor=num(valor, d),
         unidad=s.unit,
         estado=snap.status,
