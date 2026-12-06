@@ -66,7 +66,8 @@ Pensado para pintar sobre la gráfica del sensor: la línea con `value`, el áre
     "soil_moisture_pct": 22.0,
     "rain_probability_pct": 35.0,
     "rain_mm_24h": 1.2,
-    "tank_level_pct": 56.6
+    "tank_level_pct": 56.6,
+    "soil_type": "franco"
   },
   "zones": [
     {
@@ -124,6 +125,17 @@ mínimo, el 2 % del rango entre umbrales) y h las horas de distancia. Los porcen
 5. **Cuándo**: la hora más fresca entre las 5:00 y las 8:00 (hora de Madrid) que no haya pasado.
    Las zonas van seguidas con un caudal de 300 L/min (`duration_min`).
 6. **Si el agua no alcanza**, se recorta en proporción y el `summary` lo dice (decisión 5).
+7. **Tipo de suelo** (#128, `soil_type` de la parcela, `franco` si no se ha elegido): cambia cuándo y
+   cuánto se riega. Va en `factors.soil_type` y, si no es franco, el `summary` añade una frase que lo explica.
+
+   | Suelo | Riega por debajo de (fracción del rango) | Litros | Eficiencia (simulador) |
+   |---|---|---|---|
+   | `arenoso` | umbral bajo + 25 % (25–60 % → 33,75 %) | × 1,20 | 0,75 |
+   | `franco` | umbral bajo + 15 % (30,25 %), lo de siempre | × 1,00 | 0,90 |
+   | `arcilloso` | umbral bajo + 10 % (28,5 %) | × 0,85 | 0,85 |
+
+   La arena retiene poca agua y la pierde hacia abajo: se riega antes y algo más. La arcilla la guarda
+   pero se encharca: se espera más y se da menos. Con agua de red el suelo cuenta igual y el depósito no limita.
 
 **Reparto del agua (idea #56)**: `available_water` suma todos los depósitos y
 `distribution_options` propone tres repartos explicados: por superficie, por cultivo

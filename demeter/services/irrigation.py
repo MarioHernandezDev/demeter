@@ -18,6 +18,10 @@ Cómo se calcula (todo explicable al agricultor):
    evapore menos. Las zonas se riegan una detrás de otra con el caudal de la bomba.
 6. **Si no hay agua para todo**, el reparto se recorta en proporción y se dice en el resumen.
    Nunca se pide más agua de la que hay en los depósitos.
+7. **El tipo de suelo** (issue #128, :data:`SUELOS`) ajusta los pasos 2 y 4. Un suelo **arenoso** retiene
+   poca agua y la pierde hacia abajo: se riega antes (en cuanto baja del umbral bajo + 25 % del rango) y se
+   da un 20 % más. Uno **arcilloso** la guarda mucho tiempo: se espera más (+ 10 %) y se da un 15 % menos.
+   El **franco** es el término medio y deja el cálculo como estaba.
 
 Todo son funciones puras: reciben los datos y la hora y no tocan la base de datos.
 """
@@ -55,6 +59,33 @@ DEFAULT_FLOW_L_MIN = 300.0  # caudal de la bomba (L/min) si la parcela no dice o
 BEST_HOURS_LOCAL = range(5, 9)  # 5:00 a 8:00, hora local
 DEFAULT_LATITUDE = 36.7  # Motril
 DEFAULT_TEMPS = (12.0, 22.0)  # mínima y máxima si no hay previsión (noviembre en la costa)
+
+
+@dataclass(frozen=True)
+class Suelo:
+    """Cómo se porta el agua en un tipo de suelo (issue #128). Valores orientativos y explicables."""
+
+    nombre: str
+    disparo: float  # se riega por debajo de umbral bajo + esta fracción del rango (antes, cuanto más alta)
+    dosis: float  # la dosis del día se multiplica por esto (agua que se pierde por drenaje o que sobra)
+    eficiencia: float  # parte del agua regada que se queda en la capa del sensor (simulador)
+    nota: str  # por qué, en una frase para el agricultor
+
+
+SUELOS: dict[str, Suelo] = {
+    "arenoso": Suelo("arenoso", 0.25, 1.20, 0.75,
+                     "Suelo arenoso: retiene poca agua y la pierde hacia abajo, así que se riega antes y algo más."),
+    "franco": Suelo("franco", TRIGGER_FRACTION, 1.0, 0.90,
+                    "Suelo franco: retiene el agua de forma equilibrada."),
+    "arcilloso": Suelo("arcilloso", 0.10, 0.85, 0.85,
+                       "Suelo arcilloso: guarda el agua mucho tiempo, así que se espera más y se riega menos."),
+}
+SUELO_POR_DEFECTO = "franco"
+
+
+def suelo(tipo: Optional[str]) -> Suelo:
+    """El suelo por su nombre; uno desconocido o vacío se trata como franco (el cálculo de siempre)."""
+    return SUELOS.get((tipo or "").strip().lower(), SUELOS[SUELO_POR_DEFECTO])
 
 
 def utc(dt: datetime) -> datetime:
@@ -224,13 +255,16 @@ def recommend(
     latitude: Optional[float] = None,
     flow_l_min: float = DEFAULT_FLOW_L_MIN,
     agua_red: bool = False,
+    soil_type: Optional[str] = None,
 ) -> s.IrrigationAdvice:
     """Consejo de riego de una parcela con la forma del contrato.
 
     ``soil``: cada sensor ``humedad_suelo`` de la parcela con su último valor (``None`` si no tiene).
     ``forecast``: previsión horaria de las próximas 24 h (``GET /api/parcels/{id}/weather``).
+    ``soil_type``: ``arenoso``, ``franco`` o ``arcilloso`` (:data:`SUELOS`); sin él, franco.
     """
     now = utc(now)
+    tierra = suelo(soil_type)
     zones = [z for z in zones if z.type == "crop"]
     soil = [(x, v) for x, v in soil if x.type == "humedad_suelo" and v is not None]
     available_l, tank_pct = available_water(tanks)
@@ -240,7 +274,7 @@ def recommend(
     rain_mm = round(sum(h.rain_mm for h in forecast), 1) if forecast else None
     factors = s.IrrigationFactors(
         soil_moisture_pct=soil_mean, rain_probability_pct=rain_prob, rain_mm_24h=rain_mm,
-        tank_level_pct=tank_pct,
+        tank_level_pct=tank_pct, soil_type=tierra.nombre,
     )
 
     def advice(action: str, summary: str, plan: list[s.IrrigationZone] = ()) -> s.IrrigationAdvice:
@@ -262,7 +296,7 @@ def recommend(
         return advice("wait", "No hay previsión del tiempo: se vuelve a mirar cuando llegue.")
     low = max(lows)
     high = min(highs) if highs and min(highs) > low else low + 35
-    trigger = low + TRIGGER_FRACTION * (high - low)
+    trigger = low + tierra.disparo * (high - low)
     target = low + TARGET_FRACTION * (high - low)
 
     # ¿Qué zonas lo piden?
@@ -282,7 +316,7 @@ def recommend(
     gross_mm, need_l = {}, {}
     for z in dry:
         dryness = min(1.0, max(0.0, (target - moisture[z.id]) / (target - low)))
-        gross_mm[z.id] = crop_kc(z.crop) * et0 * (1 + MAX_DRY_BOOST * dryness)
+        gross_mm[z.id] = crop_kc(z.crop) * et0 * (1 + MAX_DRY_BOOST * dryness) * tierra.dosis
         need_l[z.id] = max(0.0, gross_mm[z.id] - useful_rain) * (z.area_m2 or 0)
 
     # Lluvia probable que cubre casi todo → no regar (idea #55).
@@ -326,6 +360,8 @@ def recommend(
                     "depósitos: el reparto se ha recortado.")
     if useful_rain > 0:
         summary += f" Ya descuenta {_fmt(rain_mm)} mm de lluvia prevista."
+    if tierra.nombre != SUELO_POR_DEFECTO:
+        summary += f" {tierra.nota}"
     if agua_red:
         summary += " Agua de red: comprueba tu turno o el contador."
     return advice("irrigate", summary, plan)

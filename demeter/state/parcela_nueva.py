@@ -559,6 +559,8 @@ class ParcelaNuevaState(rx.State):
     # De dónde sale el agua (fase 9b): «deposito» (con su tamaño) o «red» (pública o de regantes)
     origen_agua: str = "deposito"
     origen_guardado: str = "deposito"
+    tipo_suelo: str = "franco"  # arenoso, franco o arcilloso (issue #128): cambia el consejo de riego
+    suelo_guardado: str = "franco"
     depositos: list[dict] = []  # filas del editor: id (None si es nuevo), name, litros (texto), level_sensor_id
     depositos_guardados: dict[str, dict] = {}  # id → lo que hay en la API
     buscando_arboles: bool = False
@@ -838,6 +840,7 @@ class ParcelaNuevaState(rx.State):
         self.cultivo_parcela = str(p.get("crop") or "")
         self.boundary = p["boundary"]
         self.origen_agua = self.origen_guardado = str(p.get("water_source") or "deposito")
+        self.tipo_suelo = self.suelo_guardado = str(p.get("soil_type") or "franco")
         tanques = (agua.get("tanks") or []) if isinstance(agua, dict) else []
         self.depositos = [deposito_de(t) for t in tanques]
         self.depositos_guardados = {str(t["id"]): foto_deposito(t) for t in tanques}
@@ -1026,6 +1029,12 @@ class ParcelaNuevaState(rx.State):
                 self.origen_guardado = self.origen_agua
             except api.ApiError:
                 pass  # se reintenta al guardar el gemelo (_guardar_agua compara con origen_guardado)
+        if self.tipo_suelo != self.suelo_guardado:  # tampoco lleva el tipo de suelo
+            try:
+                await api.send("PATCH", f"/api/parcels/{self.creada_id}/soil-type", token, {"soil_type": self.tipo_suelo})
+                self.suelo_guardado = self.tipo_suelo
+            except api.ApiError:
+                pass  # se reintenta al guardar el gemelo
         yield ParcelaNuevaState.ver_capacidades
 
     @rx.event
@@ -1284,6 +1293,14 @@ class ParcelaNuevaState(rx.State):
 
     # ---------------------------------------------------------------- agua (fase 9b)
     @rx.event
+    def elegir_tipo_suelo(self, tipo: str):
+        """Arenoso, franco o arcilloso (issue #128). Se guarda con el resto del agua."""
+        if tipo not in ("arenoso", "franco", "arcilloso"):
+            return
+        self.tipo_suelo = tipo
+        self.guardado = False
+
+    @rx.event
     def elegir_origen_agua(self, origen: str):
         if origen not in ("deposito", "red"):
             return
@@ -1466,6 +1483,9 @@ class ParcelaNuevaState(rx.State):
             if self.origen_agua != self.origen_guardado:
                 await api.send("PATCH", f"/api/parcels/{pid}/water-source", token, {"water_source": self.origen_agua})
                 self.origen_guardado = self.origen_agua
+            if self.tipo_suelo != self.suelo_guardado:
+                await api.send("PATCH", f"/api/parcels/{pid}/soil-type", token, {"soil_type": self.tipo_suelo})
+                self.suelo_guardado = self.tipo_suelo
             if self.origen_agua != "deposito":
                 return None  # con agua de red los depósitos que hubiera se quedan como están
             nivel = {e["id"]: list(e["geometry"]["coordinates"][:2]) for e in self.elementos

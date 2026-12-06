@@ -60,4 +60,8 @@ class Parcel(SQLModel, table=True):
     # depósito: no se limita el riego por agua guardada).
     water_source: str = Field(default="deposito")
 
+    # Tipo de suelo (issue #128): ``arenoso``, ``franco`` o ``arcilloso``. Cambia cuándo y cuánto se riega
+    # (ver ``demeter/services/irrigation.py``). ``franco`` es el término medio y el de siempre.
+    soil_type: str = Field(default="franco")
+
     created_at: datetime = Field(default_factory=ahora_utc)

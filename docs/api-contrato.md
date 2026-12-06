@@ -105,8 +105,9 @@ la API no usa cookies. `*` abre la API a cualquier origen; úsalo solo para prue
 | PATCH `/api/alerts/{id}` | tecnico | Marcar vista (`{"acknowledged": true}`); no la resuelve, eso lo decide el motor |
 | POST `/api/alerts/ack-all?parcel_id=` | tecnico | Marca como leídas todas las de la parcela. Devuelve `{"updated": n}` (repetir da 0); 404 si la parcela no existe |
 | GET `/api/parcels/{id}/weather` | lector | Clima **real** de Open-Meteo: `current`, `forecast` (24 h, hora a hora, en UTC) y `daily` (**7 días**, día local de la parcela: máxima, mínima, probabilidad y mm de lluvia, `condition` para el icono). Cuenta con la finca 3 y respeta las parcelas de baja. 503 si no hay internet ni nada guardado |
-| GET `/api/parcels/{id}/water` | lector | Depósitos y agua disponible. El nivel es el último valor del sensor de cada depósito (`null` si aún no hay lecturas; no es lo mismo que vacío). `distribution` es una propuesta proporcional a los m² de cultivo; el reparto de verdad es `/irrigation`. `water_source`: `deposito` o `red` |
+| GET `/api/parcels/{id}/water` | lector | Depósitos y agua disponible. El nivel es el último valor del sensor de cada depósito (`null` si aún no hay lecturas; no es lo mismo que vacío). `distribution` es una propuesta proporcional a los m² de cultivo; el reparto de verdad es `/irrigation`. `water_source`: `deposito` o `red`. `soil_type`: `arenoso`, `franco` o `arcilloso` |
 | PATCH `/api/parcels/{id}/water-source` | tecnico | **De dónde sale el agua**: `{"water_source": "deposito" \| "red"}`. `red` = agua pública o de la comunidad de regantes, sin depósito: el consejo de riego y el simulador no limitan por agua guardada (`enough_water` siempre cierto, con un aviso de revisar el turno o el contador). Las parcelas existentes son `deposito`. Devuelve la parcela |
+| PATCH `/api/parcels/{id}/soil-type` | tecnico | **Tipo de suelo**: `{"soil_type": "arenoso" \| "franco" \| "arcilloso"}` (#128). El consejo de riego y el simulador lo usan: en arena se riega antes y más, en arcilla se espera más y se da menos (tabla en `docs/insights-contrato.md`). Las parcelas existentes son `franco`. 422 con otro valor; devuelve la parcela |
 | POST `/api/parcels/{id}/tanks` | tecnico | **Dar de alta un depósito o balsa**: `{"capacity_l", "name"?, "latitude"?, "longitude"?, "level_sensor_id"?}` → 201. `level_sensor_id` debe ser un sensor `nivel_deposito` de la misma parcela (422 si no). Litros disponibles = `capacity_l` × nivel % de ese sensor |
 | PATCH `/api/tanks/{id}` | tecnico | Cambiar nombre, tamaño, posición o sensor de nivel. Solo cambia lo enviado; `level_sensor_id: null` lo deja sin sensor. 404 si no existe |
 | DELETE `/api/tanks/{id}` | tecnico | Quitar un depósito (204). Su sensor de nivel y sus lecturas se quedan |
@@ -282,7 +283,8 @@ recomendador (`GET /irrigation`) responde a «¿cuánto hace falta?». Cuentas (
 1. **Litros** = minutos × caudal (300 L/min por defecto, el mismo del recomendador).
 2. **mm** = litros / m² de la zona (1 L/m² = 1 mm).
 3. **Humedad que sube** (puntos) = mm × 0,9 / 300 × 100: el sensor mide la capa de arriba (~30 cm) y el
-   0,9 es el agua que no se pierde. 1 mm sube la humedad unos 0,3 puntos.
+   0,9 es el agua que no se pierde (con el tipo de suelo de la parcela: arena 0,75, franco 0,9, arcilla 0,85).
+   1 mm sube la humedad unos 0,3 puntos.
 4. **Humedad después** = antes + lo que sube, sin pasar de 100. Avisa si pasa del máximo del sensor.
 5. **Agua que queda** = disponible − litros, y `enough_water` si alcanza.
 
@@ -291,8 +293,8 @@ recomendador (`GET /irrigation`) responde a «¿cuánto hace falta?». Cuentas (
 - `suggested_minutes` lleva el suelo a la humedad cómoda (umbral bajo + 60 % del rango) **de una vez**.
   Es bastante más que la dosis diaria del recomendador, que repone lo que gasta el cultivo en un día:
   son dos preguntas distintas.
-- No modela el tipo de suelo, la pendiente ni la lluvia. Revisión pendiente de Mario H. (fórmulas en
-  `demeter/services/riego_simulacion.py`).
+- Usa el tipo de suelo de la parcela (#128) y, con agua de red, no limita por depósito. No modela la
+  pendiente ni la lluvia (fórmulas en `demeter/services/riego_simulacion.py`).
 
 ## Riego programado
 
