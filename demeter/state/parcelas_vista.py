@@ -36,9 +36,16 @@ NOMBRES_TIPO: dict[str, str] = {
     "nivel_deposito": "Depósito",
 }
 
+def nombre_propio(tipo: str, descripcion: str | None) -> str:
+    """El nombre que se le puso al sensor, o ``""`` si no tiene: vacío o igual que su tipo («Humedad del suelo»),
+    que no distingue a un sensor de otro del mismo tipo."""
+    texto = (descripcion or "").strip()
+    return "" if texto.casefold() in (NOMBRES_TIPO.get(tipo, "").casefold(), tipo.replace("_", " ").casefold()) else texto
+
+
 def _zona(sensor: dict) -> str:
     """El nombre que el agricultor le dio al sensor o a su sitio («Bancal 3», «Estación norte»); vacío si no hay."""
-    return (sensor.get("description") or "").strip()
+    return nombre_propio(sensor.get("type", ""), sensor.get("description"))
 
 
 def _tipo_legible(sensor: dict) -> str:

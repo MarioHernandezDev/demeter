@@ -247,7 +247,7 @@ def _tarjeta(t: TarjetaSensor) -> rx.Component:
                 class_name="dt-sen__prev",
             ),
         ),
-        rx.el.small(t.descripcion, " · ", t.id, class_name="dt-sen__id mono"),
+        rx.el.small(rx.cond(t.descripcion != "", t.descripcion + " · " + t.id, t.id), class_name="dt-sen__id mono"),
         type="button",
         on_click=S.elegir_sensor(t.id),
         aria_pressed=rx.cond(S.sensor_sel == t.id, "true", "false"),
@@ -518,12 +518,14 @@ def _chip(t: TarjetaSensor) -> rx.Component:
     return rx.el.button(
         rx.el.i(class_name=rx.match(t.clase, ("warn", "is-warn"), ("off", "is-off"), "")),
         t.nombre,
+        # el nombre que se le puso al sensor; sin nombre, su código (así dos sensores del mismo tipo se distinguen)
+        rx.el.small(rx.cond(t.descripcion != "", t.descripcion, t.id), class_name="chip__n"),
         rx.el.b(t.valor, " ", t.unidad),
         type="button",
         class_name="chip",
         aria_pressed=rx.cond(S.sensor_sel == t.id, "true", "false"),
         on_click=S.elegir_sensor(t.id),
-        title=t.descripcion + " · " + t.id,
+        title=rx.cond(t.descripcion != "", t.descripcion + " · " + t.id, t.id),
     )
 
 
@@ -544,7 +546,7 @@ def _lectura() -> rx.Component:
         rx.cond(
             S.hay_sensores,
             rx.el.div(
-                rx.el.p(sel.nombre, rx.el.span(" · ", sel.descripcion, " · ", sel.id, class_name="ro__id"), class_name="ro__name"),
+                rx.el.p(sel.nombre, rx.el.span(" · ", rx.cond(sel.descripcion != "", sel.descripcion + " · " + sel.id, sel.id), class_name="ro__id"), class_name="ro__name"),
                 rx.el.p(sel.valor, rx.el.small(sel.unidad), class_name="ro__v"),
                 rx.el.p(
                     sel.etiqueta,

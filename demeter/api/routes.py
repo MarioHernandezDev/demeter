@@ -927,7 +927,7 @@ def create_sensor(parcel_id: int, body: s.SensorCreate, user: s.User = EDITOR):
 
 @router.patch("/sensors/{sensor_id}", response_model=s.Sensor, tags=["sensores"])
 def update_sensor(sensor_id: str, body: s.SensorUpdate, user: s.User = EDITOR):
-    """Cambia umbrales, posición en el mapa o si el sensor está activo. **Admin y técnico** (el lector recibe 403).
+    """Cambia el nombre, los umbrales, la posición en el mapa o si el sensor está activo. **Admin y técnico** (el lector recibe 403).
 
     Solo cambia lo enviado; ``null`` vacía el campo. El mínimo debe ser menor que el máximo. Los umbrales nuevos
     se aplican desde la siguiente lectura.
@@ -942,6 +942,8 @@ def update_sensor(sensor_id: str, body: s.SensorUpdate, user: s.User = EDITOR):
     changes = body.model_dump(exclude_unset=True)
     if not changes:
         return sensor
+    if "description" in changes:
+        changes["description"] = (changes["description"] or "").strip()
     if "is_active" in changes:
         if changes["is_active"] is None:
             raise HTTPException(422, "is_active no puede ser null")

@@ -171,7 +171,7 @@ def _grafica(g) -> rx.Component:
     )
     return rx.el.article(
         rx.el.div(
-            rx.el.div(rx.el.b(g["nombre"]), rx.el.small(g["descripcion"], " · ", g["id"], class_name="mono")),
+            rx.el.div(rx.el.b(g["nombre"]), rx.el.small(rx.cond(g["descripcion"].to(str) != "", g["descripcion"].to(str) + " · " + g["id"].to(str), g["id"]), class_name="mono")),
             rx.cond(g["tendencia"].to(str) != "",
                     rx.el.span(g["flecha"], " ", g["tendencia"], class_name="df-g__tend")),
             class_name="df-g__h",

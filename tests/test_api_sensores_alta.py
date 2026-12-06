@@ -76,3 +76,31 @@ def test_errores_y_permisos():
     assert client.post("/api/parcels/1/sensors", headers=auth(), json={"type": "humedad_suelo", "latitude": 95, "longitude": LON}).status_code == 422
     assert client.patch("/api/parcels/1", json={"is_active": False}, headers=auth("admin")).status_code == 200
     assert alta("humedad_suelo", role="admin").status_code == 409
+
+
+# ---------------------------------------------------------------- ponerle nombre a un sensor (PATCH description)
+def _sensor(codigo, h, parcela=1):
+    return next(x for x in client.get(f"/api/parcels/{parcela}/sensors", headers=h).json() if x["id"] == codigo)
+
+
+def test_se_renombra_un_sensor_y_se_quita_el_nombre():
+    h = auth("tecnico")
+    r = client.patch("/api/sensors/t001", headers=h, json={"description": "  Bancal 1 norte "})
+    assert r.status_code == 200 and r.json()["description"] == "Bancal 1 norte"
+    assert _sensor("t001", h)["description"] == "Bancal 1 norte"
+    for vacio in ("", None):
+        r = client.patch("/api/sensors/t001", headers=h, json={"description": vacio})
+        assert r.status_code == 200 and r.json()["description"] == ""
+
+
+def test_renombrar_no_toca_lo_demas_y_respeta_el_limite():
+    h = auth("tecnico")
+    antes = _sensor("t001", h)
+    despues = client.patch("/api/sensors/t001", headers=h, json={"description": "Norte"}).json()
+    assert {**antes, "description": "Norte"} == despues
+    assert client.patch("/api/sensors/t001", headers=h, json={"description": "x" * 101}).status_code == 422
+
+
+def test_un_lector_no_renombra_y_el_sensor_ajeno_da_404():
+    assert client.patch("/api/sensors/t001", headers=auth("lector"), json={"description": "x"}).status_code in (403, 404)
+    assert client.patch("/api/sensors/zzz", headers=auth("tecnico"), json={"description": "x"}).status_code == 404

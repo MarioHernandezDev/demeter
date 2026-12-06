@@ -381,9 +381,11 @@ class SensorUpdate(BaseModel):
 
     Cambiar umbrales y colocar el sensor en el mapa (latitud/longitud): admin o tecnico (el lector, 403).
     Un campo ausente no se toca; un campo con ``null`` lo deja vacío (así se quita un umbral).
-    ``is_active`` no admite ``null``.
+    ``is_active`` no admite ``null``. ``description`` es el nombre del sensor («Bancal 1 norte», hasta 100
+    caracteres): ``null`` o vacío lo deja sin nombre.
     """
 
+    description: Optional[str] = Field(default=None, max_length=100)
     threshold_low: Optional[float] = Field(default=None, allow_inf_nan=False)
     threshold_high: Optional[float] = Field(default=None, allow_inf_nan=False)
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)

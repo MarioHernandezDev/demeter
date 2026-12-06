@@ -160,7 +160,7 @@ def get_sensor(sensor_id: str) -> s.Sensor | None:
 # parcela, tipo, unidad, ``last_seen_at``) no se edita: cambiar el tipo de un sensor dejaría sus
 # lecturas con una unidad equivocada, y ``last_seen_at`` solo lo mueve ``save_reading``.
 # ``custom_thresholds`` no lo manda el usuario: lo pone la API al guardar umbrales (``services/umbrales.py``).
-_SENSOR_EDITABLE = {"threshold_low", "threshold_high", "latitude", "longitude", "is_active", "custom_thresholds"}
+_SENSOR_EDITABLE = {"description", "threshold_low", "threshold_high", "latitude", "longitude", "is_active", "custom_thresholds"}
 
 
 def create_sensor(parcel_id: int, body: s.SensorCreate, unit: str, prefix_code,
@@ -193,6 +193,7 @@ def update_sensor(sensor_id: str, changes: dict) -> s.Sensor | None:
     - Una clave que no sea editable lanza ``ValueError`` y no se cambia NADA, ni siquiera los
       campos válidos que vinieran con ella.
     - ``is_active`` no admite ``None`` (es sí o no): lanza ``ValueError``.
+    - ``description`` (el nombre del sensor) no admite ``None``: vacío es ``""``.
     - Devuelve el sensor ya actualizado, o ``None`` si no existe.
     """
     unknown = set(changes) - _SENSOR_EDITABLE
@@ -200,6 +201,8 @@ def update_sensor(sensor_id: str, changes: dict) -> s.Sensor | None:
         raise ValueError(f"Campos no editables en un sensor: {sorted(unknown)}")
     if "is_active" in changes and changes["is_active"] is None:
         raise ValueError("is_active no puede ser None")
+    if "description" in changes and changes["description"] is None:
+        raise ValueError("description no puede ser None (para vaciarlo, una cadena vacía)")
     with conexion.open_session() as session:
         row = session.get(Sensor, sensor_id)
         if row is None:

@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from demeter.state.parcela_vista import ZONA, decimales, hora, local, nombre_tipo, num
+from demeter.state.parcela_vista import ZONA, decimales, hora, local, nombre_propio, nombre_tipo, num
 
 # ---------------------------------------------------------------- gráfica de predicción
 
@@ -53,7 +53,7 @@ def grafica_prediccion(pred: dict[str, Any], sensor: dict[str, Any], ahora: date
     tipo = sensor.get("type", "")
     dec = decimales(tipo)
     base = {
-        "id": sensor.get("id", ""), "nombre": nombre_tipo(tipo), "descripcion": sensor.get("description") or "",
+        "id": sensor.get("id", ""), "nombre": nombre_tipo(tipo), "descripcion": nombre_propio(tipo, sensor.get("description")),
         "unidad": unidad, "hay": bool(puntos),
     }
     if not puntos:
