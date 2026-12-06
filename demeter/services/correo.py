@@ -21,7 +21,7 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 OUTBOX: list["Mail"] = []  # lo último enviado (o que se habría enviado); para pruebas y desarrollo
 OUTBOX_MAX = 50
-LOGO = Path(__file__).resolve().parents[2] / "assets" / "correo" / "logo.png"
+LOGO = Path(__file__).resolve().parents[2] / "assets" / "marca" / "logo-negro.png"  # el aguacate de la barra (fondo transparente)
 
 
 @dataclass(frozen=True)
