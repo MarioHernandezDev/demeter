@@ -14,14 +14,15 @@ FastAPI, base de datos SQLite, control de versiones con git y código publicado 
 4. [Instalación paso a paso](#instalación-paso-a-paso)
 5. [Ejecución en local](#ejecución-en-local)
 6. [Ver la demo completa](#ver-la-demo-completa)
-7. [Con Docker](#con-docker)
-8. [El simulador de sensores](#el-simulador-de-sensores)
-9. [La API: ejemplos con curl](#la-api-ejemplos-con-curl)
-10. [Configuración](#configuración)
-11. [Pruebas](#pruebas)
-12. [Estructura del proyecto](#estructura-del-proyecto)
-13. [Documentación](#documentación)
-14. [Equipo y licencia](#equipo-y-licencia)
+7. [De cero a la app con datos](#de-cero-a-la-app-con-datos-resumen-para-una-demo-en-directo)
+8. [Con Docker](#con-docker)
+9. [El simulador de sensores](#el-simulador-de-sensores)
+10. [La API: ejemplos con curl](#la-api-ejemplos-con-curl)
+11. [Configuración](#configuración)
+12. [Pruebas](#pruebas)
+13. [Estructura del proyecto](#estructura-del-proyecto)
+14. [Documentación](#documentación)
+15. [Equipo y licencia](#equipo-y-licencia)
 
 ## Qué hace
 
@@ -192,6 +193,26 @@ python -m simulator --rapido
 - `finca_demo` pide la contraseña de un usuario administrador (la del seed) y tarda unos dos minutos. El gemelo 3D necesita
   internet para bajar el relieve; sin conexión se salta ese paso y la finca funciona igual.
 - Más detalle en [la finca de demostración](docs/demo/finca-los-cerros.md) y en el [guion de la demo](docs/demo/guion.md).
+
+## De cero a la app con datos (resumen para una demo en directo)
+
+Es el recorrido completo en el orden en que hay que hacerlo, con lo que tarda cada paso. Si ya tienes instalado Python 3.12,
+git y un entorno con las dependencias (de otra vez), te saltas lo marcado como «ya instalado»; el resto no se puede omitir
+porque un clon nuevo no trae ni base de datos ni interfaz compilada.
+
+| # | Paso | Comando | Tiempo |
+|---|---|---|---|
+| 1 | Descargar el código | `git clone https://github.com/MarioHernandezDev/demeter.git` y `cd demeter` | segundos |
+| 2 | Activar el entorno (ya instalado) | el comando de tu terminal del [paso 2](#instalación-paso-a-paso); si el entorno es nuevo, además `pip install -r requirements.txt` | segundos (con dependencias nuevas, 1-3 min) |
+| 3 | Crear la configuración | `cp .env.example .env` (en Windows: `copy .env.example .env`) | segundos |
+| 4 | Base de datos, seed y lecturas | `python -m demeter.db.reset_demo --si --historico 7` | unos segundos |
+| 5 | Arrancar la app (**déjala abierta**) | `reflex run` | **1-3 min** la primera vez de un clon nuevo (compila la interfaz) |
+| 6 | Crear la finca Los Cerros | en **otra terminal**, con el entorno activado: `python -m demeter.db.finca_demo --dias 7` | unos 40 s |
+| 7 | Opcional: lecturas en directo | en otra terminal: `python -m simulator --rapido` | — |
+
+Cuando `reflex run` diga que está listo, abre <http://localhost:3000> y entra con el usuario administrador del seed (usuario y
+contraseña en la lista `USERS` de [`demeter/db/seed.py`](demeter/db/seed.py)). El paso 6 pide esa misma contraseña. Para tener
+30 días de lecturas en Los Cerros en vez de 7, quita `--dias 7` (tarda unos 2 minutos).
 
 ## Con Docker
 
