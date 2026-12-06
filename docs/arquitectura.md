@@ -75,7 +75,7 @@ Al arrancar la API (`lifespan` en `demeter/api/app.py`) se lanza la vigilancia d
 reflex db migrate            # crea las tablas (Alembic)
 python -m demeter.db.seed    # 3 fincas, 14 sensores y 3 usuarios de ejemplo
 reflex run                   # interfaz + API
-docker compose up --build    # lo mismo en un contenedor, con la BD en un volumen
+docker compose up --build    # lo mismo en un contenedor, con la BD en un volumen (+ --profile simulador: con simulador)
 ```
 
 Si la BD no está preparada, las rutas que la usan responden **503** con lo que hay que ejecutar.
