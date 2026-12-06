@@ -9,7 +9,6 @@ Internet ──https──▶ proxy del centro ──▶ nginx (panel, puerto 80
                                            ├─ /            panel, ficheros y shell (con contraseña)
                                            ├─ /sites/xxx/  carpetas estáticas de /srv/app
                                            └─ /sites/demeter/ ──▶ Demeter en 127.0.0.1:3000 (supervisord)
-                                                                   └─ simulador (supervisord) ──▶ API
 ```
 
 - La máquina es un contenedor Ubuntu 26.04 **sin Docker y sin systemd**: los servicios los arranca
@@ -22,7 +21,7 @@ Internet ──https──▶ proxy del centro ──▶ nginx (panel, puerto 80
 | `/srv/demeter/codigo/.env` | configuración y secretos (no está en git; plantilla en `despliegue/env.servidor.ejemplo`) |
 | `/srv/demeter/venv` | entorno virtual de Python |
 | `/srv/demeter/data/demeter.db` | la base de datos SQLite |
-| `/srv/demeter/logs/` | `demeter.log` y `simulador.log` |
+| `/srv/demeter/logs/` | `demeter.log` y `autoactualizar.log` |
 | `/srv/demeter/home` | HOME de los servicios: Reflex guarda ahí bun y node (`/home/deploy` no es escribible) |
 | `/etc/supervisor/conf.d/demeter.conf` | copia de `despliegue/supervisor-demeter.conf` |
 | `/etc/nginx/snippets/demeter.conf` | copia de `despliegue/nginx-demeter.conf` (incluido desde `panel.conf`) |
@@ -61,33 +60,32 @@ tail -f /srv/demeter/logs/demeter.log
 Otras órdenes útiles:
 
 ```bash
-sudo supervisorctl status                     # ¿están en marcha demeter y demeter-simulador?
+sudo supervisorctl status                     # ¿están en marcha demeter (y demeter-autoupdate si lo activaste)?
 sudo supervisorctl restart demeter            # reiniciar solo la app
-sudo supervisorctl stop demeter-simulador     # parar las lecturas de ejemplo
 ```
 
-`actualizar.sh` reinicia el simulador solo si estaba en marcha: si lo paras con `stop`, sigue parado tras actualizar.
+**En el servidor no corre el simulador de sensores**: mandaría lecturas inventadas a los mismos sensores que las placas y la app de sensores y las mezclaría. Si un servidor lo tuviera de una instalación antigua, se quita al recargar la configuración (`reread` + `update`) o con `sudo supervisorctl stop demeter-simulador`. El simulador sigue existiendo para usarlo en local (`python -m simulator --rapido`, ver el README).
 
 ### Que se actualice solo cuando se mergea en `main`
 
 `despliegue/auto-actualizar.sh` (servicio `demeter-autoupdate` de supervisor) mira `origin/main` cada 2 minutos
 (`DEMETER_AUTOUPDATE_SEGUNDOS`) y, si hay commits nuevos, ejecuta `actualizar.sh`. No necesita abrir nada hacia
-fuera: es el servidor el que pregunta a GitHub. **No arranca solo** con el servidor (`autostart=false`): se activa a
-mano y se para a mano.
+fuera: es el servidor el que pregunta a GitHub. **Arranca con el servidor** (`autostart=true`): si reinician el
+contenedor, vuelve a vigilar solo. Se puede parar a mano (`stop`) hasta el siguiente reinicio.
 
 ```bash
-# la primera vez: copiar la configuración nueva y cargarla
+# al cambiar la configuración (o la primera vez): copiarla y cargarla
 sudo cp /srv/demeter/codigo/despliegue/supervisor-demeter.conf /etc/supervisor/conf.d/demeter.conf
 sudo supervisorctl reread && sudo supervisorctl update
 
-sudo supervisorctl start demeter-autoupdate   # activarlo
+sudo supervisorctl status demeter-autoupdate  # debe decir RUNNING
 sudo supervisorctl stop demeter-autoupdate    # pararlo (p. ej. al congelar la demo)
 tail -f /srv/demeter/logs/autoactualizar.log  # qué hace
 ```
 
 Qué hay que saber:
 
-- **Cada actualización reinicia la app** y la web da 502 durante 1-2 minutos. No lo dejes encendido durante una presentación.
+- **Cada actualización reinicia la app** y la web da 502 durante 1-2 minutos. No lo dejes encendido durante una presentación (`stop` justo antes; si reinician el contenedor, vuelve a arrancar).
 - **No ejecuta los tests**: lo que llega a `main` llega al servidor. Se protege con la revisión de las PR.
 - Una actualización que **falla** (por ejemplo una migración) se intenta una sola vez y espera a un commit nuevo; el
   fallo queda en el registro. Mira el registro tras mergear algo que toque la base de datos.
