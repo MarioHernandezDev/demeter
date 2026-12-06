@@ -31,7 +31,7 @@ reflex run                         # interfaz en http://localhost:3000, API en h
   `reflex run` antes.
 - **Una finca de demostración completa** (aguacate en Salobreña, con 3D, árboles, riego, sensores y 30 días de lecturas), para
   usarla con la app del móvil: `python -m demeter.db.finca_demo` con Demeter en marcha. Ver [demo/finca-los-cerros.md](demo/finca-los-cerros.md).
-- Con Docker, todo en uno: `docker compose up --build` (web, API y simulador en <http://localhost:3000>).
+- Con Docker, todo en uno: `docker compose up --build` (web y API en <http://localhost:3000>; el simulador, aparte: `docker compose --profile simulador up`).
 
 ## 2. Después de bajar cambios de `main`
 

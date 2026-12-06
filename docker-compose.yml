@@ -9,8 +9,8 @@
 # La base de datos (SQLite) se guarda en el volumen «demeter-data», así sobrevive a reinicios.
 # Para empezar de cero: docker compose down -v
 #
-# «simulador» (B4) arranca solo cuando la app está lista y manda lecturas en modo rápido (un día
-# en 24 min), así el panel se mueve en directo. Sin él: docker compose up app
+# «simulador» (B4) va en un profile para que no pise al móvil: no arranca con «docker compose up».
+# Para que el panel se mueva en directo (un día en 24 min): docker compose --profile simulador up
 
 services:
   app:
@@ -31,6 +31,7 @@ services:
     restart: unless-stopped
 
   simulador:
+    profiles: ["simulador"]
     image: demeter:local
     container_name: demeter-simulador
     depends_on:

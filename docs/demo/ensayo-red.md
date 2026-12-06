@@ -14,7 +14,7 @@ móvil (app de sensores)  ──wifi del portátil──▶  portátil: Demeter 
 |---|---|
 | Clave de ingesta que **no** sea la de por defecto | En el `.env` junto a `docker-compose.yml`: `DEMETER_INGEST_KEY=<clave larga>`. Compose la usa en la app y en el simulador. Se le pasa al móvil por otro canal; no se escribe en el repo ni en el código de la app. |
 | Modo demo | `DEMETER_DEMO=1` en el `.env`: el login enseña la cuenta de prueba. **Solo para la presentación**; en cualquier otro sitio se deja en `0`. |
-| Que el simulador no pise al móvil | Arrancar solo la app: `docker compose up app`. Si el simulador sigue en marcha, sus lecturas y las del móvil se mezclan en los mismos sensores. |
+| Que el simulador no pise al móvil | Arrancar con `docker compose up` (el simulador ya no arranca solo). Si se lanzó con `--profile simulador`, sus lecturas y las del móvil se mezclan en los mismos sensores. |
 | Sensores que existen | Los códigos salen de `GET /api/parcels/{id}/sensors` o de [integración de datos externos](../integracion-datos-externos.md). Mandar a un código que no existe da 404. |
 
 ## 2. Punto de acceso del portátil
@@ -77,7 +77,7 @@ curl -X POST http://10.42.0.1:3000/api/sensors/h001/data \
 
 ## 5. Lista del ensayo
 
-- [ ] `.env` con clave de ingesta propia y `DEMETER_DEMO=1`; `docker compose up app` (sin simulador).
+- [ ] `.env` con clave de ingesta propia y `DEMETER_DEMO=1`; `docker compose up` (sin simulador).
 - [ ] Punto de acceso `Demeter` activo y la dirección del portátil apuntada.
 - [ ] Desde el móvil, `/api/health` responde.
 - [ ] `curl` de prueba a `h001` da 200 y el panel (`/dashboard?parcela=1`) lo refleja **sin recargar**.
