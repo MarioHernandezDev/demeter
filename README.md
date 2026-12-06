@@ -92,12 +92,24 @@ cd demeter
 python -m venv .venv
 ```
 
-Activa el entorno según tu terminal (**solo una** de estas líneas):
+Activa el entorno con el comando de **tu** terminal (copia solo uno).
+
+En bash o zsh (Linux, macOS):
 
 ```bash
-source .venv/bin/activate          # bash o zsh (Linux, macOS)
-source .venv/bin/activate.fish     # fish
-.venv\Scripts\activate            # Windows (cmd o PowerShell)
+source .venv/bin/activate
+```
+
+En fish:
+
+```fish
+source .venv/bin/activate.fish
+```
+
+En Windows (cmd o PowerShell):
+
+```bat
+.venv\Scripts\activate
 ```
 
 Y con el entorno ya activo, instala las dependencias:
