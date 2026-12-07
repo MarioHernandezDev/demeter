@@ -216,7 +216,8 @@ def frase_resumen(c: dict[str, int]) -> str:
 def vacio(estado: str, hay_alguna: bool) -> tuple[str, str]:
     """Título y texto cuando el filtro no deja ninguna alerta."""
     if not hay_alguna:
-        return ("Todo en orden", "No ha saltado ninguna alerta. Cuando un sensor se salga de su margen, aparecerá aquí.")
+        # el pie de Demetreo ya dice «Todo en orden»: aquí no se repite (#230)
+        return ("Sin alertas", "No ha saltado ninguna alerta. Cuando un sensor se salga de su margen, aparecerá aquí.")
     textos = {
         "sin_ver": ("Lo has visto todo", "No queda ninguna alerta sin ver. Las anteriores siguen en «Todas»."),
         "activas": ("Ninguna alerta activa", "Todos los sensores están dentro de su margen ahora mismo."),
