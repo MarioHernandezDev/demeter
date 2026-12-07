@@ -700,6 +700,12 @@ html.sin-voz .parc-guia__voz { display: none; }
   transition: width var(--d3) var(--ease-out), background-color var(--d3) var(--ease-out); }
 .parc-guia__puntos li.is-activo { width: 18px; background: var(--p-tinta); }
 .parc-guia__ant { width: 36px; height: 36px; border-radius: 12px; }
+/* «Omitir» de la bienvenida: discreto, junto a las flechas */
+.parc-guia__omitir { border: 0; background: none; padding: 6px 8px; cursor: pointer; font: inherit; font-size: 13px;
+  color: var(--p-suave); text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .parc-guia__omitir:hover { color: var(--p-tinta); } }
+.parc-btn--ayuda { padding-inline: 10px; }
+.parc-btn--ayuda .parc-ic { width: 18px; height: 18px; }
 .parc-guia__ant .parc-ic { width: 16px; height: 16px; }
 .parc-guia__ant:disabled { opacity: .35; cursor: default; }
 .parc-guia__ant:disabled:active { transform: none; }

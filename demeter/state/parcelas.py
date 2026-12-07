@@ -542,6 +542,13 @@ class ParcelasState(rx.State):
         self.hoja = "completa" if self.bienvenida_zona in ("franja", "hoy") else "asomada"
 
     @rx.event
+    def ver_bienvenida(self):
+        """El «?» de la barra: el recorrido otra vez desde el principio (cierra la guía de avisos si estaba abierta)."""
+        self._cerrar_guia()
+        self.bienvenida_paso = 0
+        self._hoja_para_paso()
+
+    @rx.event
     def cerrar_bienvenida(self):
         self.bienvenida_paso = -1
         self.bienvenida_vista = "1"

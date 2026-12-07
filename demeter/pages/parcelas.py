@@ -88,6 +88,7 @@ ICONOS: dict[str, tuple[tuple, ...]] = {
     "pausa": (("path", "M8.5 5.5v13M15.5 5.5v13"),),
     "ahora": (("circle", 12, 12, 7.5), ("path", "M12 7.5V12l3 2")),
     "x": (("path", "M6 6l12 12M18 6L6 18"),),
+    "ayuda": (("circle", 12, 12, 9), ("path", "M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01")),
     "chev": (("path", "M6 9l6 6 6-6"),),
     "lluvia": (
         ("path", "M7 14.5a3.8 3.8 0 01.2-7.6 5 5 0 019.4 1.4A3.1 3.1 0 0117 14.5"),
@@ -277,6 +278,11 @@ def _barra_mando() -> rx.Component:
         _resumen(),
         rx.el.span(class_name="parc-hueco"),
         _buscador(),
+        # «?»: vuelve a abrir el recorrido de bienvenida de Demetreo
+        rx.el.button(
+            _ic("ayuda"), type="button", on_click=S.ver_bienvenida, aria_label="Ayuda: ver otra vez el tutorial",
+            title="Ver el tutorial", class_name="parc-btn parc-btn--linea parc-btn--ayuda",
+        ),
         rx.el.a("Cultivos", href="/parcelas/cultivos", class_name="parc-btn parc-btn--linea"),
         # «Añadir parcela»: lleva al asistente con el mapa para dibujar el contorno (gemelo digital).
         rx.el.a(
@@ -1117,6 +1123,10 @@ def _bienvenida() -> rx.Component:
                     *[rx.el.li(class_name=rx.cond(S.bienvenida_paso == i, "is-activo", "")) for i in range(len(PASOS_BIENVENIDA))],
                     class_name="parc-guia__puntos",
                     aria_hidden="true",
+                ),
+                rx.cond(
+                    ~b["ultimo"].to(bool),
+                    rx.el.button("Omitir", type="button", on_click=S.cerrar_bienvenida, class_name="parc-guia__omitir"),
                 ),
                 rx.el.button(
                     _ic("izq"), type="button", on_click=S.bienvenida_anterior, disabled=b["primero"].to(bool),
