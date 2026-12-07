@@ -147,6 +147,7 @@ class ParcelaState(rx.State):
     riego_suficiente: bool = True
     riego_despues: str = ""  # humedad estimada tras regar (simulación); "" sin simular
     riego_sim_litros: str = ""
+    riego_por_arbol: str = ""  # «unos 40 L por árbol» de la simulación; vacío sin árboles dibujados
     riego_sim_aviso: str = ""
     riego_simulando: bool = False
     programando: bool = False
@@ -568,7 +569,7 @@ class ParcelaState(rx.State):
         except ValueError:
             return
         self._riego_tocado = True
-        self.riego_sim_litros = ""
+        self.riego_sim_litros = self.riego_por_arbol = ""
         self.riego_despues = ""
 
     @rx.event
@@ -596,6 +597,7 @@ class ParcelaState(rx.State):
         self.riego_simulando = False
         self.riego_sim_aviso = "; ".join(r.get("warnings") or [])
         self.riego_sim_litros = vista.num(r.get("liters"))
+        self.riego_por_arbol = vista.num(r["liters_per_tree"]) if r.get("liters_per_tree") is not None else ""
         despues = r.get("moisture_after_pct")
         self.riego_despues = "" if despues is None else f"{vista.num(despues)} %"
         if r.get("moisture_before_pct") is not None:
@@ -818,7 +820,7 @@ class ParcelaState(rx.State):
         self._boundary, self._muros = None, []
         self._riego_tocado = False
         self.riego_hay = False
-        self.riego_despues = self.riego_sim_litros = self.riego_sim_aviso = ""
+        self.riego_despues = self.riego_sim_litros = self.riego_sim_aviso = self.riego_por_arbol = ""
         self._vigia += 1  # la tarea de «en directo» anterior se para
         self.en_vivo = False
 

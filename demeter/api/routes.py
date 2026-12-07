@@ -45,7 +45,7 @@ from demeter.services import weather as weather_service
 from demeter.services.forecast import predict_sensor
 from demeter.services import riego_simulacion, riegos
 from demeter.services import sensor_placement
-from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, point_in_polygon, recommend
+from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, point_in_polygon, recommend, trees_in
 from demeter.models import Planting, Zone
 from demeter.services import acceso, umbrales
 from demeter.services.alerts import evaluar_lectura, umbrales_de_la_finca
@@ -1516,6 +1516,7 @@ def irrigation_advice(parcel_id: int, user: s.User = ANY):
         parcel_id, terrain.zones if terrain else [], soil, weather.forecast if weather else [],
         repo.tanks(parcel_id), datetime.now(timezone.utc), latitude=parcel.latitude,
         agua_red=parcel.water_source == "red", soil_type=parcel.soil_type,
+        elements=terrain.elements if terrain else (),
     )
 
 
@@ -1574,6 +1575,7 @@ def simulate_irrigation(parcel_id: int, body: s.IrrigationSimulationIn, user: s.
         parcel_id=parcel_id, zone_id=zones[0].id if len(zones) == 1 else None,
         zone_name=zones[0].name if len(zones) == 1 else "Todas las zonas de cultivo",
         area_m2=round(area, 1), minutes=sim.minutes, liters=sim.liters, mm=sim.mm,
+        liters_per_tree=round(sim.liters / arboles, 1) if (arboles := sum(trees_in(z, terrain.elements) for z in zones)) else None,
         moisture_before_pct=sim.moisture_before_pct, moisture_after_pct=sim.moisture_after_pct,
         moisture_gain_pct=sim.moisture_gain_pct, target_pct=sim.target_pct,
         suggested_minutes=sim.suggested_minutes, available_l=sim.available_l,

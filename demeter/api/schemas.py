@@ -1019,6 +1019,7 @@ class IrrigationZone(BaseModel):
     start_at: datetime
     duration_min: int
     reason: str = ""
+    liters_per_tree: Optional[float] = None  # litros / árboles dibujados en la zona; nulo sin árboles
 
 
 class IrrigationFactors(BaseModel):
@@ -1051,6 +1052,7 @@ class IrrigationSimulation(BaseModel):
     minutes: float
     liters: float  # minutos × caudal
     mm: float  # litros por m² (1 L/m² = 1 mm)
+    liters_per_tree: Optional[float] = None  # litros / árboles dibujados en las zonas; nulo sin árboles
     moisture_before_pct: Optional[float] = None  # humedad del suelo ahora; nulo si no hay lectura
     moisture_after_pct: Optional[float] = None  # estimada tras regar
     moisture_gain_pct: float  # puntos de humedad que subiría

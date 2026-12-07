@@ -745,7 +745,9 @@ def _riego() -> rx.Component:
             rx.el.p(S.riego_kick, rx.cond(S.riego_accion != "", rx.fragment(" · ", S.riego_accion)), class_name="kick"),
             rx.cond(
                 S.riego_litros != "",
-                rx.el.p("Aplica ", rx.el.b(S.riego_litros, " L"), " en ", rx.el.b(S.riego_minutos, " min"), class_name="irr__t"),
+                rx.el.p("Aplica ", rx.el.b(S.riego_litros, " L"), " en ", rx.el.b(S.riego_minutos, " min"),
+                        rx.cond(S.riego_por_arbol != "", rx.fragment(" · unos ", rx.el.b(S.riego_por_arbol, " L"), " por árbol")),
+                        class_name="irr__t"),
                 rx.el.p("Riego de ", rx.el.b(S.riego_minutos, " min"), class_name="irr__t"),
             ),
             rx.el.input(

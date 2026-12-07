@@ -145,6 +145,12 @@ class WaterPlan:
     liters: dict[int, float]  # zone_id -> litros
 
 
+def trees_in(zone: s.Zone, elements: Iterable[s.TerrainElement]) -> int:
+    """Árboles (elementos ``tree``, un punto cada uno) dentro de la zona."""
+    return sum(1 for e in elements if e.type == "tree" and e.geometry.type == "Point"
+               and point_in_polygon(e.geometry.coordinates[0], e.geometry.coordinates[1], zone.boundary))
+
+
 def available_water(tanks: Iterable[s.Tank]) -> tuple[float, Optional[float]]:
     """Agua disponible sumando todos los depósitos y nivel medio ponderado (o ``None``)."""
     tanks = list(tanks)
@@ -256,6 +262,7 @@ def recommend(
     flow_l_min: float = DEFAULT_FLOW_L_MIN,
     agua_red: bool = False,
     soil_type: Optional[str] = None,
+    elements: Iterable[s.TerrainElement] = (),
 ) -> s.IrrigationAdvice:
     """Consejo de riego de una parcela con la forma del contrato.
 
@@ -347,8 +354,12 @@ def recommend(
         minutes = max(1, math.ceil(liters[z.id] / flow_l_min))
         reason = (f"Suelo al {_fmt(moisture[z.id])} %, por debajo de lo recomendado ({_fmt(trigger)} %). "
                   f"{_fmt(liters[z.id] / z.area_m2)} L/m² para {z.crop or 'el cultivo'}")
+        arboles = trees_in(z, elements)
+        por_arbol = round(liters[z.id] / arboles, 1) if arboles else None
+        if por_arbol is not None:
+            reason += f" (unos {_fmt(por_arbol)} L por árbol, {arboles} árboles)"
         plan.append(s.IrrigationZone(zone_id=z.id, zone_name=z.name, liters=liters[z.id], start_at=t,
-                                     duration_min=minutes, reason=reason))
+                                     duration_min=minutes, reason=reason, liters_per_tree=por_arbol))
         t += timedelta(minutes=minutes)
 
     total = sum(p.liters for p in plan)

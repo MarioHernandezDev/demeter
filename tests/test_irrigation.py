@@ -245,3 +245,11 @@ def test_el_resumen_da_los_litros_redondeados_con_punto_de_miles():
     a = consejo(zonas=[zona(1, w=200, h=100)], depositos=[deposito(20000)])
     litros = a.summary.split(" L ")[0].removeprefix("Regar ")
     assert "," not in litros and (len(litros) <= 3 or "." in litros)
+
+
+def test_trees_in_cuenta_solo_los_arboles_de_la_zona():
+    from demeter.api import schemas as s
+    from demeter.services.irrigation import trees_in
+    zona = s.Zone.model_construct(boundary=s.Polygon(type="Polygon", coordinates=[[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]))
+    el = lambda t, x, y: s.TerrainElement.model_construct(type=t, geometry=s.Geometry.model_construct(type="Point", coordinates=[x, y]))  # noqa: E731
+    assert trees_in(zona, [el("tree", .5, .5), el("tree", 2, 2), el("path", .5, .5)]) == 1
