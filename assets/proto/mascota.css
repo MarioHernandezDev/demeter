@@ -37,6 +37,9 @@
 .ag[data-mood="perdido"] .ag__q { animation: ag-q 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: bottom left; }
 @keyframes ag-q { 50% { transform: rotate(12deg) translateY(-3px); } }
 
+/* fuera de pantalla (mascota.js pone la clase con el IntersectionObserver): los bucles se pausan */
+.is-oculta, .is-oculta * { animation-play-state: paused !important; }
+
 /* ---------------------------------------------------------------- pie de página (asoma por abajo) */
 .mf { position: relative; z-index: 1; overflow: hidden; background: #dfe6cf; color: var(--ink); padding: 48px 32px 0; }
 .mf__top { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr auto 1fr 1fr; gap: 24px; align-items: start; }
@@ -76,6 +79,11 @@
 @keyframes ag-wobble { 0%, 100% { transform: translateY(6%) rotate(0); } 25% { transform: translateY(6%) rotate(-5deg); } 75% { transform: translateY(6%) rotate(5deg); } }
 @keyframes ag-jolt { 40% { transform: translateY(0) rotate(-4deg); } 100% { transform: translateY(6%); } }
 
+/* salida: mascota.js añade is-out (con is-in aún puesto) y espera a que acabe ag-out para ocultar */
+@keyframes ag-out { from { transform: translateY(6%); opacity: 1; } to { transform: translateY(105%); opacity: 0; } }
+.mpeek.is-in.is-out .ag--peek { animation: ag-out 200ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)) forwards; }
+.mpeek.is-in.is-out .mpeek__bubble { opacity: 0; transform: translateY(8px) scale(.96); transition: opacity 150ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)), transform 150ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)); }
+
 .mpeek__bubble { position: relative; margin-bottom: 150px; margin-right: -40px; width: min(310px, calc(100vw - 230px)); padding: 14px 16px 14px; border-radius: 18px 18px 4px 18px; background: var(--ink); color: #fff;
   box-shadow: 0 14px 34px rgba(0,0,0,.24); pointer-events: auto; opacity: 0; transform: translateY(8px) scale(.96); transform-origin: bottom right;
   transition: opacity .25s ease, transform .3s var(--ease); }
@@ -103,6 +111,13 @@
 .e404__t p { margin: 0; max-width: 42ch; font-size: 17px; line-height: 1.5; color: #2b3438; }
 .e404__n { font: 800 clamp(96px, 14vw, 180px)/.8 "Mona Sans"; font-stretch: 75%; letter-spacing: -.02em; color: #3e5a22; }
 .e404__act { display: flex; gap: 10px; flex-wrap: wrap; }
+/* entrada: primero la mascota y a los 180 ms el texto, un hijo cada 60 ms (--i = posición) */
+@keyframes e404-mascota { from { opacity: 0; transform: translateY(12px); } }
+@keyframes e404-texto { from { opacity: 0; transform: translateY(8px); } }
+.e404 [data-mascot-404] { animation: e404-mascota 320ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)) both; }
+.e404__t > * { animation: e404-texto 260ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)) both; animation-delay: calc(180ms + var(--i, 0) * 60ms); }
+.e404__t > :nth-child(2) { --i: 1; } .e404__t > :nth-child(3) { --i: 2; } .e404__t > :nth-child(4) { --i: 3; } .e404__t > :nth-child(5) { --i: 4; }
+@media (prefers-reduced-motion: reduce) { .e404 [data-mascot-404], .e404__t > * { animation: none; } }
 
 /* ---------------------------------------------------------------- teléfono y tableta */
 @media (max-width: 900px) {

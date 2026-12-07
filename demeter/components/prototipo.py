@@ -42,6 +42,21 @@ def plantilla(nombre: str) -> str:
     return con_prefijo((PLANTILLAS / f"{nombre}.html").read_text(encoding="utf-8"))
 
 
+FINCA_DEMO = PLANTILLAS.parent.parent / "db" / "fincas_demo" / "parcela_por_defecto.json"
+
+
+@lru_cache(maxsize=None)
+def finca_portada() -> str:
+    """La Parcela por defecto (contorno, árboles, tuberías, sensores, balsa) para el hero de la portada.
+
+    La portada no puede pedirla a la API (exige sesión): va escrita en la página, dentro de un
+    ``<script type="application/json">``; ``</`` se escapa para que el JSON no cierre la etiqueta.
+    """
+    d = json.loads(FINCA_DEMO.read_text(encoding="utf-8"))
+    claves = ("contorno", "zonas", "arboles", "tuberias", "sensores", "deposito")
+    return json.dumps({k: d[k] for k in claves}, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+
+
 def _arranque(clase_body: str, niebla: bool, scripts: tuple[str, ...]) -> str:
     """JavaScript que prepara la página y carga los scripts del prototipo.
 
@@ -111,7 +126,7 @@ def contenido_con_centro(
     Reflex y dentro van el HTML de antes del marcador, el componente y el HTML de después.
     """
     # @API_DOCS@ y @API@: la documentación y la base de la API, que no se conocen hasta ejecutar.
-    html = plantilla(nombre).strip().replace("@API_DOCS@", url_docs()).replace("@API@", url_api())
+    html = plantilla(nombre).strip().replace("@API_DOCS@", url_docs()).replace("@API@", url_api()).replace("@FINCA@", finca_portada())
     apertura, cierre = '<main id="top">', "</main>"
     if not (html.startswith(apertura) and html.endswith(cierre)):
         msg = f"La plantilla {nombre!r} debe ir envuelta en {apertura}…{cierre}"

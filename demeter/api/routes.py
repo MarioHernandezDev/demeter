@@ -50,7 +50,7 @@ from demeter.models import Planting, Zone
 from demeter.services import acceso, umbrales
 from demeter.services.alerts import evaluar_lectura, umbrales_de_la_finca
 
-VERSION = "0.1.0-contrato"
+VERSION = "1.0.0"
 INGEST_KEY = os.environ.get("DEMETER_INGEST_KEY", "demo-ingest-key")
 
 RECENT_POINTS = 20  # valores del mini histórico de cada tarjeta

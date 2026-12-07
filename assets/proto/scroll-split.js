@@ -81,10 +81,13 @@ if (root && card) {
   const ease = (t) => 1 - Math.pow(1 - t, 3);
   let p = 0, target = 0, raf = 0;
 
+  const bar = document.querySelector('.bar') || { offsetHeight: 76 };
   const measure = () => {
     const r = root.getBoundingClientRect();
     const run = r.height - innerHeight;
     target = run > 0 ? clamp(-r.top / run) : 1;
+    // Barra en letra clara mientras el gemelo, ya partido (fondo oscuro), pasa bajo ella
+    document.documentElement.classList.toggle('en-oscuro', target > 0.2 && r.top <= 0 && r.bottom > bar.offsetHeight);
   };
   const apply = () => {
     // 0–.2 pantalla completa (el modelo gira) · .2–.4 se parte · .42–.9 cada panel se da la vuelta
@@ -171,6 +174,7 @@ if (root && card) {
     removeEventListener('scroll', snap);
     removeEventListener('wheel', stopWheel);
     cancelAnimationFrame(raf);
+    document.documentElement.classList.remove('en-oscuro');
     io.disconnect();
     document.removeEventListener('visibilitychange', despertar);
     removeEventListener('scroll', despertar);

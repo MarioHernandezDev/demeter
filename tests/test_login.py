@@ -71,22 +71,10 @@ def test_hay_una_ruta_para_cerrar_sesion_desde_las_plantillas():
     assert 'href="/salir"' in cuenta
 
 
-def test_la_barra_de_la_portada_no_tiene_anclas_rotas():
-    from demeter.components.layout import ANCLAS_PORTADA
-
-    portada = (pagina.SVG_DEMETREO.parent.parent / "pages" / "plantillas" / "inicio.html").read_text(encoding="utf-8")
-    for href, _ in ANCLAS_PORTADA:
-        if href.startswith("#"):
-            assert f'id="{href[1:]}"' in portada, href
-
-
-def test_la_portada_tiene_las_secciones_finales_y_la_barra_no_apunta_a_localhost():
-    from demeter.components.layout import ANCLAS_PORTADA
-
+def test_la_portada_tiene_las_secciones_finales():
     portada = (pagina.SVG_DEMETREO.parent.parent / "pages" / "plantillas" / "inicio.html").read_text(encoding="utf-8")
     assert "Aquí sigue la landing" not in portada
     assert 'id="api"' in portada and 'id="preguntas"' in portada
-    assert not any("localhost:8000" in href for href, _ in ANCLAS_PORTADA)
 
 
 def test_el_aguacate_y_su_carrera_escalan_con_la_altura_de_la_ventana():

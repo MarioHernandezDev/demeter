@@ -10,8 +10,8 @@ async function iniciar() {
   const raiz = document.querySelector('[data-cab3]');
   if (!raiz) return;
 
-  const [{ crearVentana }, { crearCarrusel }, { crearCabina }, { crearDetalle }, { gsap, Observer, registrarEase }] = await Promise.all([
-    import('./world.js' + v), import('./carousel.js' + v), import('./cabin.js' + v), import('./detail.js' + v), import('./anim.js' + v),
+  const [{ crearVentana }, { crearCarrusel }, { crearCabina }, { gsap, Observer, registrarEase }] = await Promise.all([
+    import('./world.js' + v), import('./carousel.js' + v), import('./cabin.js' + v), import('./anim.js' + v),
   ]);
   if (window.__cab3Turno !== turno) return;
   registrarEase('cabina', [0.16, 1, 0.3, 1]); // cubic-bezier de salida: arranca ya y frena
@@ -40,9 +40,6 @@ async function iniciar() {
   }));
   const puntos = [...puntosEl.children];
 
-  // ---- detalle («Explorar»)
-  const detalle = crearDetalle({ gsap, raiz, escena, consola, detalle: $('[data-detalle]'), reducido });
-
   const alCambiar = (i) => {
     const m = MUNDOS[i];
     puntos.forEach((p, k) => { p.classList.toggle('is-on', k === i); p.setAttribute('aria-current', k === i ? 'true' : 'false'); });
@@ -52,15 +49,12 @@ async function iniciar() {
   };
 
   const carrusel = crearCarrusel({
-    gsap, Observer, raiz, escenario, cilindro, ventanas, reducido, alCambiar,
-    hayDetalle: () => detalle.abierto,
-  });
-  ventanas.forEach((v, i) => v.cta.addEventListener('click', () => detalle.abrir(MUNDOS[i]), { signal }));
+    gsap, Observer, raiz, escenario, cilindro, ventanas, reducido, alCambiar });
   raiz.querySelectorAll('[data-paso]').forEach((b) => b.addEventListener('click', () => carrusel.paso(Number(b.dataset.paso)), { signal }));
 
   // Sin tope no hay «final» al que llegar con la rueda: ↓ / Re Pág bajan por la portada y ↑ / Av Pág suben.
   const alTecla = (e) => {
-    if (detalle.abierto || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const r = raiz.getBoundingClientRect();
     if (Math.abs(r.top) > innerHeight * 0.12) return;
     if (['ArrowDown', 'PageDown'].includes(e.key)) { e.preventDefault(); document.getElementById('gemelo')?.scrollIntoView({ behavior: reducido ? 'auto' : 'smooth' }); }
@@ -75,8 +69,8 @@ async function iniciar() {
 
   window.__cab3Cleanup = () => {
     vigia.disconnect(); document.documentElement.classList.remove('in-cab3');
-    carrusel.destruir(); cabina.destruir(); detalle.destruir();
-    ac.abort(); // quita botones del HUD, puntos, CTAs y teclado
+    carrusel.destruir(); cabina.destruir();
+    ac.abort(); // quita botones del HUD, puntos y teclado
   };
   raiz.classList.add('is-ready');
 }

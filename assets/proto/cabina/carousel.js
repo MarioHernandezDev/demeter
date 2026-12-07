@@ -19,11 +19,11 @@ const COOLDOWN_RUEDA = 400; // ms sin capturar la rueda tras soltarla en un extr
 const mod = (n, m) => ((n % m) + m) % m;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 
-export function crearCarrusel({ gsap, Observer, raiz, escenario, cilindro, ventanas, reducido, alCambiar, hayDetalle }) {
+export function crearCarrusel({ gsap, Observer, raiz, escenario, cilindro, ventanas, reducido, alCambiar }) {
   const N = ventanas.length;
   const estado = { pos: 0, resp: 0 }; // resp: respiración de cámara, 0 → 1 → 0 durante el giro
   let R = 1600, ANG = 28, ancho = 800;
-  let destino = 0, anim = null, resp = null, bloqueado = false, activo = 0;
+  let destino = 0, anim = null, resp = null, activo = 0;
   let arrastrando = false, arrastreHecho = false, base = 0;
 
   ventanas.forEach((v) => cilindro.appendChild(v.nodo));
@@ -92,13 +92,11 @@ export function crearCarrusel({ gsap, Observer, raiz, escenario, cilindro, venta
 
   // ---- navegación
   function irA(abs) {
-    if (hayDetalle?.()) return;
     abs = Math.min(N - 1, Math.max(0, abs));
     destino = abs;
     fijarActivo(abs);
     anim?.kill();
     resp?.kill();
-    bloqueado = true;
     if (reducido) {
       // Sin movimiento: fundido cruzado. Un clon de la vista vieja se desvanece encima de la nueva.
       gsap.killTweensOf(cilindro);
@@ -117,37 +115,37 @@ export function crearCarrusel({ gsap, Observer, raiz, escenario, cilindro, venta
       clon.style.transform = cilindro.style.transform; // misma pose que la vista vieja
       cilindro.after(clon);
       clonFundido = clon;
-      estado.pos = abs; estado.resp = 0; pintar(); bloqueado = false;
+      estado.pos = abs; estado.resp = 0; pintar();
       gsap.to(clon, { autoAlpha: 0, duration: 0.28, ease: 'power1.out', onComplete: () => { if (clonFundido === clon) quitarClon(); else clon.remove(); } });
       return;
     }
     anim = gsap.to(estado, {
       pos: abs, duration: DURACION, ease: 'cabina', onUpdate: pintar,
-      onComplete: () => { bloqueado = false; },
     });
     // «Respiración»: la cámara se echa atrás y vuelve, con el pico al 45 % del giro.
     resp = gsap.timeline({ onUpdate: pintar })
       .to(estado, { resp: 1, duration: DURACION * 0.45, ease: 'power2.out' })
       .to(estado, { resp: 0, duration: DURACION * 0.55, ease: 'power2.inOut' });
   }
-  const paso = (delta) => { if (!bloqueado || arrastrando) irA(Math.round(arrastrando ? base : destino) + delta); };
+  // no bloquea: una orden nueva en pleno giro redirige desde la posición actual (gsap parte de estado.pos)
+  const paso = (delta) => irA(Math.round(arrastrando ? base : destino) + delta);
   const irAIndice = (i) => { if (i !== activo) irA(i); };
 
-  // ---- rueda / trackpad: acumulador con umbral y bloqueo mientras dura la transición
+  // ---- rueda / trackpad: acumulador con umbral y cooldown corto (no bloquea el giro)
   let acc = 0, ultimoEvento = 0, ultimoAbs = 0, libreHasta = 0, idRueda = 0, sueltaHasta = 0;
   const enVista = () => { const r = raiz.getBoundingClientRect(); return Math.abs(r.top) < innerHeight * 0.12 && r.bottom > innerHeight * 0.88; };
   const alRueda = (e) => {
     const ahora = performance.now();
-    if (!enVista() || hayDetalle?.() || ahora < sueltaHasta) return;
+    if (!enVista() || ahora < sueltaHasta) return;
     const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     const abs = Math.abs(delta);
     const enExtremo = (delta > 0 && activo >= N - 1) || (delta < 0 && activo <= 0);
     // En el primer o último mundo el scroll sigue por la página, salvo si acaba de llegar (inercia del gesto).
-    if (!enExtremo || bloqueado || ahora < libreHasta) e.preventDefault();
+    if (!enExtremo || ahora < libreHasta) e.preventDefault();
     // La inercia del trackpad sigue enviando eventos con delta cada vez menor: no cuentan como gesto nuevo.
     const nuevo = ahora - ultimoEvento > 140 || abs > ultimoAbs * 1.15;
     ultimoEvento = ahora; ultimoAbs = abs;
-    if (bloqueado || ahora < libreHasta) return;
+    if (ahora < libreHasta) return;
     if (ahora - idRueda > 180) acc = 0;
     if (acc === 0 && !nuevo) { if (enExtremo) e.preventDefault(); return; }
     if (enExtremo) { acc = 0; sueltaHasta = ahora + COOLDOWN_RUEDA; return; } // gesto nuevo hacia fuera: la página baja o sube
@@ -156,7 +154,7 @@ export function crearCarrusel({ gsap, Observer, raiz, escenario, cilindro, venta
     if (Math.abs(acc) >= UMBRAL_RUEDA) {
       const d = Math.sign(acc); acc = 0;
       // En modo reducido el cambio es instantáneo: solo se espera lo que dura el fundido de textos.
-      libreHasta = ahora + (reducido ? 300 : DURACION * 1000 + 120);
+      libreHasta = ahora + (reducido ? 300 : COOLDOWN_RUEDA);
       paso(d);
     }
   };
@@ -165,10 +163,9 @@ export function crearCarrusel({ gsap, Observer, raiz, escenario, cilindro, venta
   // ---- arrastre con ratón o dedo (GSAP Observer): el cilindro sigue al puntero en tiempo real
   const observer = Observer.create({
     target: raiz, type: 'touch,pointer', dragMinimum: 6, lockAxis: true, allowClicks: true, tolerance: 6,
-    ignore: '.win__cta, .cab3__console a, .cab3__console button, .cab3__detail',
+    ignore: '.win__cta, .cab3__console a, .cab3__console button',
     onDragStart: () => {
-      if (hayDetalle?.()) return;
-      arrastrando = true; arrastreHecho = true; anim?.kill(); resp?.kill(); bloqueado = false;
+      arrastrando = true; arrastreHecho = true; anim?.kill(); resp?.kill();
       estado.resp = 0; base = estado.pos;
     },
     onDrag: (s) => {
@@ -202,7 +199,7 @@ export function crearCarrusel({ gsap, Observer, raiz, escenario, cilindro, venta
 
   // ---- teclado ← → (con la cabina a la vista)
   const alTeclado = (e) => {
-    if (hayDetalle?.() || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (!enVista() && !raiz.contains(document.activeElement)) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); paso(1); }
     if (e.key === 'ArrowLeft') { e.preventDefault(); paso(-1); }

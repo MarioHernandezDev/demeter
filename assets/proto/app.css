@@ -265,8 +265,12 @@ body.app .page { padding-top: 132px; background: linear-gradient(180deg, #a8afb1
 .c-x { stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0; }
 .c-dot, .c-now { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; pointer-events: none; }
 .c-dot { background: var(--ink); box-shadow: 0 0 0 3px #fff; opacity: 0; }
-.c-now { background: var(--warn); box-shadow: 0 0 0 0 rgba(179,58,18,.5); animation: ping2 2s var(--ease) infinite; }
-@keyframes ping2 { to { box-shadow: 0 0 0 12px rgba(179,58,18,0); } }
+.c-now { background: var(--warn); --ping-color: var(--warn); }
+/* Pulso: un anillo (pseudo-elemento) que solo anima transform y opacity; el color lo da --ping-color. */
+.c-now::after, .tw__pin.is-warn i::after, .liveDot::after, .t-dot:not(.is-seen)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  box-shadow: inset 0 0 0 1.5px var(--ping-color, currentColor); opacity: 0; animation: ping-anillo 2s var(--ease-out, cubic-bezier(.23,1,.32,1)) infinite; }
+.tw__pin.is-warn i::after { animation-duration: 1.6s; }
+@keyframes ping-anillo { from { transform: scale(1); opacity: .6; } to { transform: scale(2.4); opacity: 0; } }
 .c-tip { position: absolute; top: -6px; transform: translate(-50%, -100%); display: grid; gap: 2px; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: #fff; pointer-events: none; opacity: 0; white-space: nowrap; transition: opacity .12s ease; }
 .c-tip b { font: 800 20px/1 "Mona Sans"; font-stretch: 75%; } .c-tip small { font: 11px "Geist Mono", monospace; color: #b8c4c9; }
 .c-tip.is-proj { background: #2f8a63; }
@@ -283,14 +287,13 @@ body.app .page { padding-top: 132px; background: linear-gradient(180deg, #a8afb1
   background: rgba(255,255,255,.82); color: var(--ink); box-shadow: 0 8px 20px -10px rgba(18,24,26,.5); transition: opacity .4s ease, background-color .2s ease, color .2s ease; font: inherit; }
 .tw__pin b { font: 800 22px/1 "Mona Sans"; font-stretch: 75%; } .tw__pin span { font: 10px "Geist Mono", monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .tw__pin i { position: absolute; left: 50%; bottom: -14px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--ink); }
-.tw__pin.is-warn b { color: var(--warn); } .tw__pin.is-warn i { background: var(--warn); animation: ping2 1.6s var(--ease) infinite; }
+.tw__pin.is-warn b { color: var(--warn); } .tw__pin.is-warn i { background: var(--warn); --ping-color: var(--warn); }
 .tw__pin.is-sel { background: var(--ink); color: #fff; } .tw__pin.is-sel span { color: #9fb0b7; } .tw__pin.is-sel.is-warn b { color: #ffb48a; }
 .tw__pin:active { transform: scale(.97); }
 .tw__hint { position: absolute; left: calc(50% + 200px); bottom: 210px; transform: translateX(-50%); color: #3a4448; pointer-events: none; }
 
 .ro { position: absolute; z-index: 2; left: 24px; top: 92px; bottom: 24px; width: 380px; padding: 24px; display: flex; flex-direction: column; gap: 18px; overflow: auto; scrollbar-width: none; }
-.liveDot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #2f8a63; margin-right: 6px; vertical-align: 1px; animation: ping3 2s var(--ease) infinite; }
-@keyframes ping3 { 0% { box-shadow: 0 0 0 0 rgba(47,138,99,.5); } 100% { box-shadow: 0 0 0 8px rgba(47,138,99,0); } }
+.liveDot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #2f8a63; margin-right: 6px; vertical-align: 1px; position: relative; --ping-color: #2f8a63; }
 .ro__title { margin: 0; font: 500 36px/1 "Mona Sans"; letter-spacing: -.04em; }
 .ro__title em { font: italic 400 1em "Instrument Serif", serif; letter-spacing: -.02em; }
 .ro__chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -412,8 +415,8 @@ body.app .page { padding-top: 132px; background: linear-gradient(180deg, #a8afb1
 .t-tick::before { content: ""; position: absolute; left: 50%; bottom: 30px; width: 1px; height: 10px; background: var(--ink); opacity: .35; }
 .t-dot { position: absolute; top: 62%; width: 20px; height: 20px; margin: -10px 0 0 -10px; padding: 0; border: 0; border-radius: 50%; background: var(--warn); cursor: pointer; transition: transform .16s var(--ease), background-color .2s ease; }
 .t-dot--bajo { background: #fff; box-shadow: inset 0 0 0 5px var(--warn); }
-.t-dot:not(.is-seen) { animation: ping2 2s var(--ease) infinite; }
-.t-dot.is-seen { background: #9aa4a8; box-shadow: none; animation: none; }
+.t-dot { --ping-color: var(--warn); }
+.t-dot.is-seen { background: #9aa4a8; box-shadow: none; }
 @media (hover: hover) and (pointer: fine) { .t-dot:hover { transform: scale(1.2); } }
 .t-dot span { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: grid; gap: 2px; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: #fff; font: 500 13px "Mona Sans"; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s ease; }
 .t-dot span small { font: 11px "Geist Mono", monospace; color: #b8c4c9; }
@@ -476,7 +479,7 @@ body.app .page { padding-top: 132px; background: linear-gradient(180deg, #a8afb1
 
 /* sin movimiento para quien lo tiene reducido: solo opacidad */
 @media (prefers-reduced-motion: reduce) {
-  .t-dot:not(.is-seen), .c-now, .tw__pin.is-warn i, .liveDot, .m-ping, .m-card { animation: none; }
+  .t-dot:not(.is-seen)::after, .c-now::after, .tw__pin.is-warn i::after, .liveDot::after, .m-ping, .m-card { animation: none; }
   .t-dot, .ro__band, .ro__dot { transition: none; }
   .t-dot:hover, .tw__pin:active, .sec__h > button:active { transform: none; }
   .ar { transition: opacity .26s ease; }

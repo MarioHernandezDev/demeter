@@ -143,7 +143,7 @@ function aguacate(mood = "ok", extra = "", pose = "foot") {
 /* ---------------------------------------------------------------- ojos que siguen al puntero */
 // Una sola escucha para todas las mascotas; solo se mueven las que están en pantalla.
 const live = new Set();
-const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((e) => e.target._vis = e.isIntersecting)) : null;
+const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((e) => { e.target._vis = e.isIntersecting; e.target.classList.toggle("is-oculta", !e.isIntersecting); })) : null; // fuera de pantalla, también se pausan sus bucles CSS
 function track(svg) { svg._vis = !io; io && io.observe(svg); live.add(svg); svg.style.setProperty("--lid", lidFor(svg)); }
 let px = innerWidth / 2, py = innerHeight / 2, raf = 0;
 function aim() {
@@ -176,6 +176,7 @@ setTimeout(blink, 1800);
 function wander(svg) {
   if (reduced) return;
   setInterval(() => {
+    if (!svg._vis) return;
     const look = Math.random() < .55, a = look ? Math.PI / 2 + (Math.random() - .5) * 1.2 : Math.random() * Math.PI * 2, d = 2.5 + Math.random() * 3;
     $$(".ag__pupil", svg).forEach((p) => (p.style.transform = `translate(${(Math.cos(a) * d).toFixed(2)}px, ${(Math.sin(a) * d * .8).toFixed(2)}px)`));
   }, 900);
@@ -226,14 +227,14 @@ foot.innerHTML = `
     <nav class="mf__col" aria-label="Proyecto"><p class="mf__h">Proyecto</p><a href="https://github.com/MarioHernandezDev/demeter" target="_blank" rel="noopener">Código en GitHub</a><a href="https://github.com/MarioHernandezDev/demeter/blob/main/LICENSE" target="_blank" rel="noopener">Licencia GPL v3</a><a href="${prefijo}/">Equipo Who is Json</a></nav>
     <a class="mf__word" href="${prefijo}/">Demeter</a>
     <div class="mf__col"><p class="mf__h">Reto</p><span>II Reto Agrotech 2026</span><span>Asociación Granada +</span></div>
-    <div class="mf__col"><p class="mf__h">Finca</p><span>La Costa · Carchuna</span><span>Motril, Granada</span></div>
+    <div class="mf__col"><p class="mf__h">Finca</p><span>Parcela por defecto</span><span>Salobreña, Granada</span></div>
   </div>
   <div class="mf__stage">
     <p class="mf__status" aria-live="polite"></p>
     ${isApp ? `<button class="mf__demo" type="button" data-mascot-demo>Simular alerta (demo)</button>` : ""}
     <div class="mf__pit">${aguacate("ok", "ag--foot")}</div>
   </div>
-  <p class="mf__legal mono">© 2026 Who is Json · Software libre bajo GPL v3</p>`;
+  <p class="mf__legal mono">© 2026 Who is Json · II Reto Agrotech 2026 · GPL v3</p>`;
 const before = $(".tabs") || $(".pnav") || null;
 if (before) before.parentNode.insertBefore(foot, before); else document.body.appendChild(foot);
 const footAg = $(".ag", foot); track(footAg);
@@ -243,7 +244,7 @@ function refreshFoot() {
   setMood(footAg, n ? "alerta" : "ok");
   status.innerHTML = n
     ? `<i class="is-warn"></i>${n} aviso${n > 1 ? "s" : ""} sin leer · <a href="${prefijo}/alertas">Ver alertas</a>`
-    : `<i></i>Todo en orden en Finca La Costa`;
+    : `<i></i>Todo en orden en la Parcela por defecto`;
 }
 refreshFoot();
 // si se marcan avisos como vistos (o entra uno nuevo), la mascota cambia de cara
@@ -277,12 +278,23 @@ const peekAg = $(".ag", peek); track(peekAg);
 peekAg.addEventListener("animationend", (e) => { if (e.animationName === "ag-jolt") peekAg.classList.remove("is-jolt"); });
 let shown = 0, timer = 0, i = 0;
 
+// Salida de ~200 ms: `is-out` anima el aguacate hacia abajo (ag-out) mientras `is-in` sigue puesto; al acabar se oculta.
+let saliendo = 0;
+function cerrar() {
+  clearTimeout(saliendo);
+  if (!peek.classList.contains("is-out")) return;
+  peek.classList.remove("is-in", "is-out");
+  peek.hidden = true;
+}
 function hide() {
   clearTimeout(timer);
-  peek.classList.remove("is-in");
   peekAg.classList.remove("is-jolt");            // que el siguiente aviso entre limpio
-  setTimeout(() => { if (!peek.classList.contains("is-in")) peek.hidden = true; }, reduced ? 0 : 420);
+  if (peek.hidden || peek.classList.contains("is-out")) return;
+  peek.classList.add("is-out");
+  if (reduced) return cerrar();
+  clearTimeout(saliendo); saliendo = setTimeout(cerrar, 260); // por si no llega animationend
 }
+peekAg.addEventListener("animationend", (e) => { if (e.animationName === "ag-out") cerrar(); });
 function arm() { clearTimeout(timer); timer = setTimeout(hide, SHOW); }
 
 // Mientras Demetreo hace la guía de /parcelas (<main data-guia="1">) no sale otro Demetreo con una alerta: espera.
@@ -301,7 +313,7 @@ function newAlert(force = false, real = null) {
   const otro = $(".mpeek__otro", peek);
   otro.hidden = !pid;
   if (pid) otro.href = conPrefijo(real.href);
-  if (peek.classList.contains("is-in")) {      // ya está a la vista: agrupa
+  if (peek.classList.contains("is-in") && !peek.classList.contains("is-out")) {      // ya está a la vista: agrupa
     shown++; $(".mpeek__k", peek).textContent = `${shown} alertas nuevas`;
     $(".mpeek__more", peek).textContent = `+ ${a.t.toLowerCase()} · ${a.k}`;
     $(".mpeek__go", peek).textContent = real ? ir : "Ver alertas";
@@ -316,6 +328,7 @@ function newAlert(force = false, real = null) {
   $(".mpeek__s", peek).textContent = a.s;
   $(".mpeek__more", peek).textContent = "";
   $(".mpeek__go", peek).textContent = ir;
+  clearTimeout(saliendo); peek.classList.remove("is-out");   // si se estaba yendo, vuelve a entrar
   peek.hidden = false; void peek.offsetWidth; peek.classList.add("is-in");
   arm();
 }

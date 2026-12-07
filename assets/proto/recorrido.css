@@ -1,0 +1,100 @@
+/* Recorrido de la portada (#dentro, #dentro-panel y #api). Lo mueve recorrido.js escribiendo --p (0→1) en la sección.
+   Por defecto (sin JS o con «reducir movimiento») todo va apilado y visible; el efecto solo existe con .rec-js. */
+.rec { --p: 0; }
+.rec__head { max-width: 1100px; width: 100%; margin: 0 auto; display: grid; gap: 14px; }
+.rec__fig { margin: 0; display: grid; gap: 14px; justify-items: center; }
+.rec__marco { display: grid; gap: 24px; width: 100%; max-width: 1100px; margin: 24px auto 0; }
+.rec__img { display: block; width: 100%; height: auto; border-radius: 16px; box-shadow: 0 24px 50px -28px rgba(18, 24, 26, .55); }
+.rec__cap { margin: 0; display: grid; gap: 4px; text-align: center; color: #3a4448; }
+.rec__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
+.rec__step { border-left: 2px solid rgba(18, 24, 26, .35); padding-left: 16px; }
+.rec__step h3 { margin: 0 0 6px; font-size: 24px; font-weight: 500; letter-spacing: -.02em; }
+.rec__step p { margin: 0; font-size: 17px; line-height: 1.5; color: #2b3438; max-width: 44ch; }
+.rec--pan .fin__title { font-size: clamp(28px, 3.4vw, 48px); }
+
+/* ---- efecto con scroll: sticky + --p */
+.fin.rec.rec-js { padding: 0; }
+.rec-js.rec--ent { height: 350svh; } /* +100svh: el tramo en que la siguiente sube encima */
+.rec-js.rec--pan, .rec-js.rec--api { height: 320svh; }
+.rec-js .rec__stage { position: sticky; top: 0; height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px;
+  padding: 84px clamp(20px, 4vw, 56px) 24px; }
+.rec-js .rec__fig { flex: 1; min-height: 0; align-content: center; }
+.rec-js .rec__marco { position: relative; display: block; overflow: hidden; border-radius: 16px; margin: 0; aspect-ratio: 16 / 10;
+  box-shadow: 0 24px 50px -28px rgba(18, 24, 26, .55); width: min(100%, calc((100svh - 270px) * 1.6)); }
+.rec-js .rec__img { position: absolute; inset: 0; height: 100%; object-fit: cover; border-radius: 0; box-shadow: none; }
+.rec-js.rec--vivo .rec__img { will-change: transform, opacity; }
+
+/* ---- tarjetas apiladas en 3D (recorrido.js escribe --sube y --s): la siguiente sección sube por encima de la escena fija
+   de esta, inclinada hacia atrás y con los lados recogidos, y se endereza y se abre hasta pantalla completa;
+   esta se tumba un poco, se hunde y se oscurece detrás */
+.rec-js + .rec-js { margin-top: -100svh; }
+.rec-js.rec { background: #0d1210; }
+.rec-js.rec, .rec-js + .fin--faq { clip-path: inset(0 calc((1 - var(--sube, 1)) * 5vw) 0 round calc((1 - var(--sube, 1)) * 32px));
+  transform-origin: 50% 50svh; transform: perspective(1400px) rotateX(calc((1 - var(--sube, 1)) * 22deg)); }
+.rec-js .rec__stage { background: linear-gradient(180deg, #bfd2c3 0, #f4f1ea 240px) #f4f1ea;
+  transform: perspective(1400px) rotateX(calc(var(--s, 0) * -10deg)) scale(calc(1 - var(--s, 0) * .1)); border-radius: calc(var(--s, 0) * 32px); }
+html.dark .rec-js .rec__stage { background: linear-gradient(180deg, #16231d 0, #121b17 240px) #121b17; }
+.rec-js .rec__stage::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #0d1210; opacity: calc(var(--s, 0) * .55); pointer-events: none; }
+@media (min-width: 901px) { .rec-js.rec--api + .fin--faq { margin-top: -100svh; } } /* en móvil la API no va fija */
+
+/* A: la captura 01 se acerca a la finca y a mitad de recorrido da paso al Panel */
+.rec-js.rec--ent .rec__img--a { transform-origin: 46% 58%; transform: scale(calc(1 + 1.6 * min(1, var(--p) * 1.4)));
+  opacity: clamp(0, calc(1 - (var(--p) - .4) * 5), 1); }
+.rec-js.rec--ent .rec__img--b { transform: scale(calc(1.12 - .12 * clamp(0, (var(--p) - .4) * 2.5, 1)));
+  opacity: clamp(0, calc((var(--p) - .4) * 5), 1); }
+.rec-js .rec__cap { position: relative; }
+.rec-js .rec__cap > span { grid-area: 1 / 1; }
+.rec-js .rec__cap-a { opacity: clamp(0, calc(1 - (var(--p) - .45) * 12), 1); }
+.rec-js .rec__cap-b { opacity: clamp(0, calc((var(--p) - .5) * 12), 1); }
+
+/* B: escenario a pantalla completa como A; los pasos van en una tarjeta sobre la esquina inferior izquierda de la captura */
+.rec__wrap { width: 100%; max-width: 1100px; margin: 24px auto 0; display: grid; gap: 16px; }
+.rec__card { max-width: 460px; }
+.rec--pan .rec__head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.rec--pan .rec__head > :not(.rec__cta) { grid-column: 1; }
+.rec--pan .rec__cta { grid-column: 2; grid-row: 1 / span 2; justify-self: end; }
+.rec-js .rec__wrap { position: relative; display: block; margin: 0; width: min(100%, calc((100svh - 270px) * 1.6)); }
+.rec-js .rec__wrap .rec__marco { width: 100%; }
+.rec-js .rec__card { position: absolute; left: 16px; bottom: 16px; width: calc(100% - 32px); padding: 16px 18px; border-radius: 14px;
+  background: rgba(244, 241, 234, .78); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.rec-js .rec__steps { display: grid; }
+.rec-js .rec__step { grid-area: 1 / 1; border-left: 0; padding-left: 0; }
+.rec-js .rec__stage--pan .rec__img--a, .rec-js .rec__step--1 { --o: clamp(0, calc((.55 - var(--p)) * 14), 1); }
+.rec-js .rec__stage--pan .rec__img--b, .rec-js .rec__step--2 { --o: clamp(0, calc((var(--p) - .5) * 14), 1); }
+.rec-js .rec__stage--pan .rec__img { opacity: var(--o); transform: translateY(calc((1 - var(--o)) * 12px)); }
+.rec-js .rec__step { opacity: var(--o); transform: translateY(calc((1 - var(--o)) * 8px)); }
+@media (max-width: 760px) {
+  .rec--pan .rec__head { grid-template-columns: minmax(0, 1fr); }
+  .rec--pan .rec__cta { grid-column: 1; grid-row: auto; justify-self: start; }
+  .rec-js .rec__wrap { width: 100%; }
+  .rec-js .rec__card { position: static; width: auto; margin-top: 12px; }
+  .rec-js .rec__step h3 { font-size: 20px; }
+  .rec-js .rec__step p { font-size: 15px; }
+}
+
+/* ---- #api: el recorrido del dato (sensor → API → apps), con el escenario fijo en pantalla */
+.rec-js .rec__stage--api { height: auto; min-height: 100svh; justify-content: center; padding: 84px clamp(20px, 4vw, 56px) 24px; }
+.rec-js .rec__stage--api .fin__in { width: 100%; }
+.rec__ruta { display: none; }
+.rec-js .rec__ruta { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: -1; }
+.rec__ruta path { fill: none; stroke: rgba(18, 24, 26, .4); stroke-width: 1.5; stroke-linecap: round;
+  stroke-dasharray: var(--tot, 0); stroke-dashoffset: calc(var(--tot, 0) * 1px * (1 - var(--p, 0))); }
+.rec__ruta circle { fill: #2f8a57; stroke: #fff; stroke-width: 2; transform: translate(-20px, -20px); }
+/* el comando se «escribe» (se revela, sin tocar su texto) y la respuesta aparece cuando llega el punto */
+.rec-js .term__code code { clip-path: inset(0 calc((1 - var(--tipo, 1)) * 100%) 0 0); }
+.rec-js .term__label, .rec-js .term__out { opacity: 0; transition: opacity .4s ease; }
+.rec-js .term.is-resp .term__out { opacity: 1; }
+.rec-js .term.is-resp .term__label { opacity: .7; }
+.rec-js .api__cards li { transition: transform .25s var(--ease), border-color .25s ease, background-color .25s ease, box-shadow .2s ease; }
+.rec-js .api__cards li.is-on { transform: translateY(-2px); border-color: rgba(18, 24, 26, .4); background: rgba(255, 255, 255, .78); }
+/* en una columna la API no cabe en una pantalla: sin fijarla, para que no se corte por arriba */
+@media (max-width: 900px) {
+  .rec-js.rec--api { height: auto; }
+  .rec-js .rec__stage--api { position: relative; min-height: 0; }
+}
+/* la entrada con view() de proto.css se congela a medias dentro de una escena fija: aquí la entrada es la tarjeta que sube */
+.rec-js .fin__in > * { animation: none; }
+
+/* la perspectiva 3D hace que la tarjeta sobresalga por los lados: se recorta sin crear otra caja de scroll (clip, no hidden),
+   para que los escenarios sticky sigan fijándose a la ventana */
+main#top:has(.rec-js) { overflow-x: clip; }
