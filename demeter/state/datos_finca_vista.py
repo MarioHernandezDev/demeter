@@ -245,6 +245,7 @@ def vista_economia(movimientos: list[dict[str, Any]], periodo: str = "todo", hoy
 
 # ---------------------------------------------------------------- agua estimada y recomendaciones
 
+SENSORES_A_RECOMENDAR = 3  # no se aconsejan 15 sensores a la vez: se empieza por los que más superficie ganan
 PRECIO_AGUA_M3 = 0.60  # €/m³: precio de referencia del agua de riego (orientativo; cada comunidad de regantes pone el suyo)
 
 
@@ -310,11 +311,14 @@ def recomendaciones(
 
     # --- sensores
     if plan and plan.get("proposals"):
-        n = len(plan["proposals"])
-        antes, despues = plan.get("coverage_before_pct", 0), plan.get("coverage_after_pct", 0)
+        primeras = plan["proposals"][:SENSORES_A_RECOMENDAR]  # el plan va de mayor a menor ganancia: empezar por ahí
+        n, total = len(primeras), len(plan["proposals"])
+        antes = plan.get("coverage_before_pct", 0)
+        con_ellas = min(100.0, antes + sum(p.get("covers_pct", 0) for p in primeras))
+        resto = f" El plan completo tiene {total} posiciones." if total > n else ""
         out.append({"tono": "info", "titulo": f"Faltan sensores de suelo: vigilas el {num(antes)} % de la finca",
-                    "texto": f"El plan propone {n} posici{'ones' if n != 1 else 'ón'} (en la sección Predicción) para llegar al "
-                             f"{num(despues)} %. Empieza por las primeras: son las que más superficie ganan."})
+                    "texto": f"Empieza por {n} sensor{'es' if n != 1 else ''} más, en las primeras posiciones del plan (sección Predicción): "
+                             f"subirías al {num(con_ellas)} %.{resto}"})
     elif plan and plan.get("coverage_after_pct", 0) > 0:
         out.append({"tono": "ok", "titulo": "Sensores bien repartidos",
                     "texto": "Los sensores de suelo ya cubren lo que hace falta: no necesitas comprar más."})

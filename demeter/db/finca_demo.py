@@ -190,15 +190,15 @@ def movimientos_de_ejemplo(hoy: date | None = None) -> list[dict]:
         return {"kind": kind, "category": categoria, "amount": importe, "occurred_on": fecha.isoformat(), "description": texto}
 
     return [
-        mov(2, 5, "expense", "agua", 410.0, "Recibo de agua de riego"),
+        mov(2, 5, "expense", "agua", 340.0, "Recibo de agua de riego"),
         mov(2, 12, "expense", "abono", 680.0, "Abono orgánico para aguacate"),
         mov(2, 20, "expense", "mano_obra", 520.0, "Poda y limpieza de calles"),
         mov(2, 27, "income", "venta", 1850.0, "Venta de aguacate a la cooperativa"),
-        mov(1, 4, "expense", "agua", 430.0, "Recibo de agua de riego"),
+        mov(1, 4, "expense", "agua", 360.0, "Recibo de agua de riego"),
         mov(1, 11, "expense", "maquinaria", 240.0, "Revisión del sistema de goteo"),
         mov(1, 18, "expense", "mano_obra", 480.0, "Jornales de recolección"),
         mov(1, 26, "income", "venta", 2400.0, "Venta de aguacate a la cooperativa"),
-        mov(0, 2, "expense", "agua", 560.0, "Recibo de agua de riego"),
+        mov(0, 2, "expense", "agua", 440.0, "Recibo de agua de riego"),
         mov(0, 3, "expense", "abono", 310.0, "Abono de cobertera"),
         mov(0, 5, "income", "venta", 900.0, "Venta directa en el mercado local"),
     ]

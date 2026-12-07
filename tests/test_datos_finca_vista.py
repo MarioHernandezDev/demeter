@@ -188,10 +188,11 @@ def test_recomienda_no_regar_si_va_a_llover_y_avisa_del_deposito_bajo():
 def test_recomienda_sensores_solo_si_el_plan_propone_y_nunca_con_plan_vacio():
     from demeter.state.datos_finca_vista import recomendaciones
 
-    uno = recomendaciones(None, {"proposals": [{}], "coverage_before_pct": 40, "coverage_after_pct": 85}, [], HOY)
-    assert any("vigilas el 40 %" in x for x in titulos(uno)) and "1 posición" in uno[0]["texto"]
-    dos = recomendaciones(None, {"proposals": [{}, {}], "coverage_before_pct": 40, "coverage_after_pct": 90}, [], HOY)
-    assert "2 posiciones" in dos[0]["texto"] and "90 %" in dos[0]["texto"]
+    uno = recomendaciones(None, {"proposals": [{"covers_pct": 30}], "coverage_before_pct": 40, "coverage_after_pct": 70}, [], HOY)
+    assert any("vigilas el 40 %" in x for x in titulos(uno)) and "1 sensor más" in uno[0]["texto"] and "70 %" in uno[0]["texto"]
+    quince = [{"covers_pct": 10}] * 15
+    muchos = recomendaciones(None, {"proposals": quince, "coverage_before_pct": 17, "coverage_after_pct": 97}, [], HOY)
+    assert "3 sensores más" in muchos[0]["texto"] and "47 %" in muchos[0]["texto"] and "15 posiciones" in muchos[0]["texto"]
     bien = recomendaciones(None, {"proposals": [], "coverage_before_pct": 90, "coverage_after_pct": 90}, [], HOY)
     assert "Sensores bien repartidos" in titulos(bien)
     assert not [r for r in recomendaciones(None, {"proposals": [], "coverage_after_pct": 0}, [{"kind": "income", "category": "venta", "amount": 1, "occurred_on": "2026-12-01"}], HOY) if "ensor" in r["titulo"]]
