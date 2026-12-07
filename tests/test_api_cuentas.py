@@ -482,3 +482,13 @@ def test_el_limitador_cuenta_por_ventana_y_se_puede_reiniciar(monkeypatch):
     limite.record("k", 60)
     limite.reset("k")
     assert not limite.too_many("k", 1, 60)
+
+
+def test_por_defecto_no_se_exige_verificar_el_correo(monkeypatch):
+    """La demo en local no tiene SMTP: sin la variable, una cuenta nueva tiene que poder entrar al momento."""
+    from demeter.api import routes
+
+    monkeypatch.delenv("DEMETER_REQUIRE_VERIFIED_EMAIL", raising=False)
+    assert routes.verification_required() is False
+    monkeypatch.setenv("DEMETER_REQUIRE_VERIFIED_EMAIL", "1")
+    assert routes.verification_required() is True

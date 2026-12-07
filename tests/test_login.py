@@ -139,7 +139,7 @@ def test_la_cuenta_de_demo_solo_sale_con_demeter_demo(monkeypatch):
 
 def test_el_modo_demo_esta_documentado_en_env_example():
     ejemplo = (Path(__file__).resolve().parent.parent / ".env.example").read_text(encoding="utf-8")
-    assert "DEMETER_DEMO=0" in ejemplo and "modo demo" in ejemplo.lower()
+    assert "DEMETER_DEMO=1" in ejemplo and "modo demo" in ejemplo.lower()
 
 
 def test_el_usuario_de_prueba_solo_viene_escrito_en_modo_demo(monkeypatch):
