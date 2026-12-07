@@ -35,10 +35,11 @@ NOMBRES_TIPO: dict[str, str] = {
     "luminosidad": "Luminosidad",
     "humedad_ambiente": "Humedad ambiente",
     "nivel_deposito": "Nivel del depósito",
+    "ph": "pH del suelo",
 }
 
 # Decimales con los que se muestra cada tipo (la temperatura se lee con una cifra decimal).
-DECIMALES: dict[str, int] = {"temperatura": 1}
+DECIMALES: dict[str, int] = {"temperatura": 1, "ph": 1}
 
 # Escala de la barra «dónde está el valor respecto a su margen». No es el rango físico del
 # sensor (demeter/api/ranges.py), sino el que tiene sentido ver en una finca.
@@ -48,6 +49,7 @@ ESCALA: dict[str, tuple[float, float]] = {
     "humedad_ambiente": (0, 100),
     "nivel_deposito": (0, 100),
     "luminosidad": (0, 110),
+    "ph": (0, 14),  # la escala entera del pH: así la barra no queda aplastada en un extremo
 }
 
 TEXTO_TENDENCIA: dict[str, str] = {

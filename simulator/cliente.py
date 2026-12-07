@@ -31,13 +31,16 @@ class Respuesta:
 
 def enviar(
     api_url: str, api_key: str, sensor_id: str, instante: datetime, valor: float,
-    timeout: float = 5.0,
+    timeout: float = 5.0, bateria: float | None = None,
 ) -> Respuesta:
     """Manda una lectura a ``POST {api_url}/api/sensors/{sensor_id}/data``. Nunca lanza
     excepciones: cualquier fallo vuelve como ``Respuesta``, y el bucle decide qué hacer."""
     url = f"{api_url.rstrip('/')}/api/sensors/{sensor_id}/data"
     # La hora va SIEMPRE con zona (``isoformat`` de una fecha UTC escribe "+00:00").
-    cuerpo = json.dumps({"timestamp": instante.isoformat(), "value": valor}).encode()
+    datos = {"timestamp": instante.isoformat(), "value": valor}
+    if bateria is not None:  # opcional (#178): sin ella, el cuerpo es el de siempre
+        datos["battery"] = bateria
+    cuerpo = json.dumps(datos).encode()
     peticion = urllib.request.Request(
         url, data=cuerpo, method="POST",
         headers={"Content-Type": "application/json", "X-API-Key": api_key},

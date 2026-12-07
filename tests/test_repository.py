@@ -288,6 +288,44 @@ def test_save_reading_misma_hora_en_otro_sensor_no_es_repetida(db):
     assert repositorio.save_reading("h001", at(0), 40.0).stored is True
 
 
+def test_save_reading_guarda_la_bateria_y_las_consultas_la_devuelven(db):
+    """La batería (#178) se guarda con la lectura y sale en ``readings`` y en ``last_readings``, que es de
+    donde la interfaz saca ``last.battery``."""
+    repositorio.save_reading("t001", at(0), 21.5, battery=64.0)
+    assert [r.battery for r in repositorio.readings("t001")] == [64.0]
+    assert repositorio.last_reading("t001").battery == 64.0
+    parcel = repositorio.get_sensor("t001").parcel_id
+    assert repositorio.last_readings(parcel)["t001"].battery == 64.0
+
+
+def test_save_reading_sin_bateria_la_deja_vacia_y_no_sale_en_el_json(db):
+    """Quien no manda batería no se entera: queda ``None`` y el JSON conserva los cinco campos del reto."""
+    repositorio.save_reading("t001", at(0), 21.5)
+    lectura = repositorio.last_reading("t001")
+    assert lectura.battery is None and _rows(db)[0].battery is None
+    assert "battery" not in lectura.model_dump(mode="json")
+    assert set(lectura.model_dump(mode="json")) == {"sensor_id", "timestamp", "type", "value", "unit"}
+
+
+@pytest.mark.parametrize("battery", [0.0, 100.0, 0.5])
+def test_save_reading_acepta_los_extremos_de_la_bateria(db, battery):
+    assert repositorio.save_reading("t001", at(0), 21.5, battery=battery).stored is True
+    assert _rows(db)[0].battery == battery
+
+
+@pytest.mark.parametrize("battery", [-0.1, 100.1, 150.0, float("nan"), float("inf")])
+def test_save_reading_rechaza_una_bateria_imposible_y_no_guarda_nada(db, battery):
+    with pytest.raises(ValueError):
+        repositorio.save_reading("t001", at(0), 21.5, battery=battery)
+    assert _rows(db) == []
+
+
+def test_save_reading_repetida_conserva_la_bateria_de_la_primera(db):
+    repositorio.save_reading("t001", at(0), 21.5, battery=80.0)
+    assert repositorio.save_reading("t001", at(0), 21.5, battery=10.0).duplicate is True
+    assert _rows(db)[0].battery == 80.0
+
+
 def test_save_reading_sensor_inexistente_lanza_not_found_y_no_guarda_nada(db):
     with pytest.raises(repositorio.NotFoundError):
         repositorio.save_reading("zzz", at(0), 1.0)

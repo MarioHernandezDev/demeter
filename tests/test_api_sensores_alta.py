@@ -104,3 +104,15 @@ def test_renombrar_no_toca_lo_demas_y_respeta_el_limite():
 def test_un_lector_no_renombra_y_el_sensor_ajeno_da_404():
     assert client.patch("/api/sensors/t001", headers=auth("lector"), json={"description": "x"}).status_code in (403, 404)
     assert client.patch("/api/sensors/zzz", headers=auth("tecnico"), json={"description": "x"}).status_code == 404
+
+
+# ---------------------------------------------------------------- pH (#178)
+def test_el_ph_se_da_de_alta_con_su_codigo_su_unidad_y_su_margen():
+    """El tipo nuevo sale del catálogo: prefijo ``p``, unidad «pH» (no «%») y margen de 5,5 a 7,5."""
+    assert cat.CATALOGO["ph"]["prefijo"] == "p" and cat.CATALOGO["ph"]["unidad"] == "pH"
+    r = alta("ph", description="Bancal 2")
+    assert r.status_code == 201, r.text
+    s = r.json()
+    assert s["id"] == "p001" and s["type"] == "ph" and s["unit"] == "pH"
+    assert (s["threshold_low"], s["threshold_high"]) == (5.5, 7.5)
+    assert alta("ph").json()["id"] == "p002"

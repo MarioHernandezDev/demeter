@@ -1,5 +1,6 @@
 """Pruebas del simulador (B4, issue #15). Ninguna usa la red ni espera de verdad."""
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -11,7 +12,7 @@ from demeter.db.seed import SENSORS, THRESHOLDS
 from simulator import cliente
 from simulator.__main__ import _opciones, crear_modelos, ejecutar
 from simulator.cliente import Respuesta
-from simulator.modelos import HumedadSuelo, Luminosidad, NivelDeposito, Temperatura
+from simulator.modelos import BATERIA_POR_HORA, HumedadSuelo, Luminosidad, NivelDeposito, Ph, Temperatura
 
 T0 = datetime(2026, 11, 24, 0, 0, tzinfo=timezone.utc)  # medianoche UTC
 MINUTO = timedelta(minutes=1)
@@ -70,6 +71,53 @@ def test_sin_riego_la_humedad_del_suelo_cruza_el_umbral():
 def test_el_deposito_baja_y_se_rellena():
     valores = [v for _, v in _serie(NivelDeposito("d001", semilla=1), dias=15)]
     assert any(b - a > 30 for a, b in zip(valores, valores[1:])), "debería rellenarse"
+
+
+# ---- batería y pH (#178)
+
+
+def test_el_ph_se_queda_en_su_margen_cambia_poco_y_no_tiene_ciclo_diario():
+    """Una semana de pH normal no cruza el margen de partida (5,5 a 7,5), nunca sale de la escala (0 a 14), da
+    dos decimales como mucho y entre un minuto y el siguiente casi no se mueve."""
+    for semilla in (1, 2, 3):
+        valores = [v for _, v in _serie(Ph("p001", semilla=semilla), dias=7)]
+        assert all(5.5 <= v <= 7.5 for v in valores), (semilla, min(valores), max(valores))
+        assert all(round(v, 2) == v for v in valores)
+        assert max(abs(b - a) for a, b in zip(valores, valores[1:])) < 0.2
+
+
+def test_un_ph_no_es_igual_a_otro_ni_cambia_con_la_semilla_repetida():
+    a, b = Ph("p001", semilla=1), Ph("p002", semilla=1)
+    assert [v for _, v in _serie(a, dias=0.1)] != [v for _, v in _serie(b, dias=0.1)]
+    assert [v for _, v in _serie(Ph("p001", semilla=4), dias=0.1)] == [v for _, v in _serie(Ph("p001", semilla=4), dias=0.1)]
+
+
+def test_la_bateria_arranca_entre_70_y_100_y_con_la_misma_semilla_es_la_misma():
+    for modelo in crear_modelos(semilla=1):
+        assert 70 <= modelo.bateria <= 100, modelo.codigo
+    assert [m.bateria for m in crear_modelos(semilla=3)] == [m.bateria for m in crear_modelos(semilla=3)]
+    assert len({m.bateria for m in crear_modelos(semilla=1)}) > 1  # no todas iguales
+
+
+def test_la_bateria_baja_con_el_tiempo_simulado_y_nunca_sube_ni_baja_de_cero():
+    modelo = Temperatura("t001", semilla=1)
+    antes = modelo.bateria
+    assert modelo.gastar_bateria(timedelta(hours=10)) == pytest.approx(antes - 10 * BATERIA_POR_HORA, abs=0.01)
+    historia = [modelo.gastar_bateria(timedelta(hours=1)) for _ in range(400)]  # mucho más de lo que dura
+    assert all(b >= a for a, b in zip(historia[1:], historia)), "nunca sube"
+    assert all(0 <= b <= 100 for b in historia) and historia[-1] == 0
+
+
+def test_tener_bateria_no_cambia_los_valores_que_da_cada_modelo():
+    """Los valores fijos son los que daban estos modelos ANTES de tener batería (semilla 5, de medianoche): la
+    batería usa su propio generador de azar para no mover ni una décima de lo que ya salía."""
+    for modelo, esperado in ((Temperatura("t001", semilla=5), [14.4, 13.9, 14.6, 14.1, 13.7]),
+                             (HumedadSuelo("h001", semilla=5), [39.3, 39.0, 39.1, 38.8, 38.8])):
+        obtenido = []
+        for i in range(5):
+            obtenido.append(modelo.avanzar(T0 + i * MINUTO, MINUTO))
+            modelo.gastar_bateria(MINUTO)  # gastar batería entre medias tampoco los mueve
+        assert obtenido == esperado, modelo.codigo
 
 
 def test_con_la_misma_semilla_sale_lo_mismo_y_con_otra_no():
@@ -258,3 +306,37 @@ def test_enviar_sin_api_no_lanza_excepcion():
     # Puerto 9 ("discard"): nadie escucha, la conexión se rechaza al momento.
     respuesta = cliente.enviar("http://127.0.0.1:9", "k", "t001", T0, 1.0, timeout=1)
     assert respuesta.estado is None and not respuesta.ok
+
+
+def test_enviar_manda_la_bateria_solo_si_la_hay(monkeypatch):
+    """El cuerpo es el de siempre salvo que haya batería: así sigue valiendo para una API que no la conozca."""
+    cuerpos = []
+
+    class _Respuesta:
+        status = 200
+
+        def read(self):
+            return b"{}"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+    def falso_urlopen(peticion, timeout):
+        cuerpos.append(json.loads(peticion.data))
+        return _Respuesta()
+
+    monkeypatch.setattr(cliente.urllib.request, "urlopen", falso_urlopen)
+    assert cliente.enviar("http://x", "k", "t001", T0, 21.5).ok
+    assert cliente.enviar("http://x", "k", "t001", T0, 21.5, bateria=63.4).ok
+    assert cuerpos == [{"timestamp": T0.isoformat(), "value": 21.5},
+                       {"timestamp": T0.isoformat(), "value": 21.5, "battery": 63.4}]
+
+
+def test_el_bucle_baja_la_bateria_una_vez_por_ronda():
+    modelos = crear_modelos(["t001"], semilla=1)
+    inicial = modelos[0].bateria
+    _ejecutar(_Api(), modelos=modelos, rondas=5, intervalo=60, velocidad=60)  # 5 rondas de 1 h simulada
+    assert modelos[0].bateria == pytest.approx(inicial - 5 * BATERIA_POR_HORA, abs=0.01)

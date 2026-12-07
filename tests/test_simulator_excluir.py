@@ -158,7 +158,7 @@ def enviadas(monkeypatch):
     """Sustituye el envío por una lista: así se ve a qué sensores manda ``main`` sin usar la red."""
     lista = []
 
-    def falso(_url, _clave, codigo, _instante, _valor):
+    def falso(_url, _clave, codigo, _instante, _valor, bateria=None):
         lista.append(codigo)
         return Respuesta(estado=201)
 

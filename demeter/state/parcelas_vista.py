@@ -34,6 +34,7 @@ NOMBRES_TIPO: dict[str, str] = {
     "luminosidad": "Luminosidad",
     "humedad_ambiente": "Humedad ambiente",
     "nivel_deposito": "Depósito",
+    "ph": "pH del suelo",
 }
 
 def nombre_propio(tipo: str, descripcion: str | None) -> str:

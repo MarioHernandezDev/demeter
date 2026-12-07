@@ -14,6 +14,7 @@ UNIDAD_POR_TIPO: dict[str, str] = {
     "luminosidad": "klx",
     "humedad_ambiente": "%",
     "nivel_deposito": "%",
+    "ph": "pH",  # acidez del suelo, de 0 (muy ácido) a 14 (muy básico); #178
 }
 
 

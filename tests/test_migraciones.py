@@ -37,6 +37,10 @@ TABLAS_GRUPOS = {"groups", "group_members"}
 INVITACIONES = "e3b7d9a15c28"
 TABLAS_INVITACIONES = {"group_invitations"}
 
+# La migración de la batería opcional en cada lectura (#178) y la que había justo antes (tipo de suelo).
+ANTES_DE_BATERIA = "b4d1e8a63c07"
+BATERIA = "c5a9e2d7b814"
+
 
 @pytest.fixture
 def alembic_cfg(tmp_path, monkeypatch):
@@ -509,3 +513,28 @@ def test_las_invitaciones_tienen_el_indice_unico_del_codigo(alembic_cfg):
     indices = {i["name"]: i for i in sa.inspect(_engine(alembic_cfg)).get_indexes("group_invitations")}
     assert indices["ix_group_invitations_code"]["unique"]
     assert "ix_group_invitations_group_id" in indices
+
+
+def test_la_bateria_se_anade_sin_tocar_las_lecturas_que_ya_hay(alembic_cfg):
+    """#178: la columna es nueva y admite nulos, así que las lecturas antiguas se quedan con la batería vacía
+    y siguen enteras, y al bajar de versión se pierde la columna pero no las lecturas."""
+    command.upgrade(alembic_cfg, ANTES_DE_BATERIA)
+    assert "battery" not in _columnas(alembic_cfg, "sensor_data")
+    with _engine(alembic_cfg).begin() as con:
+        _usuario_y_finca(con)
+        con.execute(sa.text(
+            "INSERT INTO sensors (id, parcel_id, type, unit, description, is_active, custom_thresholds) "
+            "VALUES ('t001', 1, 'temperatura', 'ºC', 'Estación norte', 1, 0)"))
+        con.execute(sa.text("INSERT INTO sensor_data (sensor_id, recorded_at, value) "
+                            "VALUES ('t001', '2026-12-01 10:00:00.000000', 21.5)"))
+
+    command.upgrade(alembic_cfg, BATERIA)
+    assert "battery" in _columnas(alembic_cfg, "sensor_data")
+    assert _filas(alembic_cfg, "SELECT sensor_id, value, battery FROM sensor_data") == [("t001", 21.5, None)]
+
+    command.downgrade(alembic_cfg, ANTES_DE_BATERIA)
+    assert "battery" not in _columnas(alembic_cfg, "sensor_data")
+    assert _filas(alembic_cfg, "SELECT sensor_id, value FROM sensor_data") == [("t001", 21.5)]
+    # el índice único de (sensor, hora) sobrevive a la reconstrucción de la tabla
+    assert any(i["unique"] and i["column_names"] == ["sensor_id", "recorded_at"]
+               for i in sa.inspect(_engine(alembic_cfg)).get_indexes("sensor_data"))

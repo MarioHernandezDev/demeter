@@ -29,6 +29,13 @@ CATALOGO: dict[str, dict] = {
         "nombre": "Nivel de depósito", "prefijo": "d", "unidad": "%",
         "para": "Agua disponible para regar", "umbral_bajo": 20.0, "umbral_alto": None, "color": "#2f6f91",
     },
+    # Margen de partida de 5,5 a 7,5: el que admite la mayoría de cultivos de la Costa Tropical. Cada cultivo
+    # tiene el suyo (el tomate prefiere 6 a 6,8) y se cambia después en el panel, como los demás.
+    "ph": {
+        "nombre": "pH del suelo", "prefijo": "p", "unidad": "pH",
+        "para": "Acidez del suelo: que las raíces absorban bien los nutrientes", "umbral_bajo": 5.5,
+        "umbral_alto": 7.5, "color": "#8a6fb0",
+    },
 }
 
 

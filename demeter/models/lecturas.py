@@ -38,3 +38,10 @@ class SensorData(SQLModel, table=True):
     recorded_at: datetime
 
     value: float
+
+    # % de batería del sensor en el momento de la lectura (0 a 100). OPCIONAL: no todos los sensores
+    # la miden, y los que existían antes de esta columna no la tienen. Por eso admite nulo y no lleva
+    # restricción en la base de datos: añadir un CHECK en SQLite obliga a reconstruir la tabla
+    # entera (la que más filas tiene). El rango 0-100 se valida al guardar (``save_reading``) y en la
+    # API (``ReadingIn``), igual que el rango físico del valor.
+    battery: float | None = Field(default=None)

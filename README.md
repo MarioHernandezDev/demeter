@@ -257,7 +257,8 @@ python -m simulator --rapido --escenario helada --en 3 --dura 10 --finca costa
 El simulador de arriba solo mueve los sensores del seed. Para una parcela nueva (por ejemplo, la que creas en la demo con el
 editor del mapa y el 3D), usa este otro comando con el **código de cada sensor nuevo**. La app asigna el código al crearlo
 (`h005`, `t006`...) y lo ves en el panel de la parcela; la letra indica el tipo: `t` temperatura, `h` humedad del suelo,
-`l` luminosidad, `a` humedad ambiente y `d` nivel del depósito.
+`l` luminosidad, `a` humedad ambiente, `d` nivel del depósito y `p` pH del suelo.
+Todos los sensores simulados mandan además su **batería** (entre el 70 y el 100 % al empezar, y va bajando con el tiempo simulado).
 
 ```bash
 python -m simulator.nuevos h005 t006 --rapido

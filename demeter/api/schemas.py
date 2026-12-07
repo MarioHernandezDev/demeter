@@ -16,7 +16,7 @@ Reglas generales:
 from datetime import date, datetime, timezone
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_serializer, model_validator
 
 # --------------------------------------------------------------------------------------
 # Listas cerradas
@@ -25,8 +25,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_valid
 Role = Literal["admin", "tecnico", "lector"]
 # Los cuatro primeros son los del reto y de la interfaz. ``nivel_deposito`` es nuevo:
 # el nivel de un depósito se trata como un sensor más (decisión del modelo de datos).
+# ``ph`` (#178) es la acidez del suelo, de 0 a 14, sin unidad física: su unidad es «pH».
 SensorType = Literal[
-    "temperatura", "humedad_suelo", "luminosidad", "humedad_ambiente", "nivel_deposito"
+    "temperatura", "humedad_suelo", "luminosidad", "humedad_ambiente", "nivel_deposito", "ph"
 ]
 AlertType = Literal["LOW", "HIGH", "OFFLINE"]
 SensorStatus = Literal["ok", "LOW", "HIGH", "offline", "sin_datos"]
@@ -422,10 +423,20 @@ class Reading(BaseModel):
     type: str = ""
     value: float
     unit: str = ""
+    # % de batería del sensor (0 a 100) si la mandó con la lectura (#178). Si no, no sale en el JSON:
+    # quien consume el formato del reto sigue viendo exactamente los cinco campos de siempre.
+    battery: Optional[float] = None
 
     @field_serializer("timestamp")
     def _timestamp(self, fecha: datetime) -> str:
         return iso_segundos(fecha)
+
+    @model_serializer(mode="wrap")
+    def _sin_bateria_vacia(self, normal):
+        datos = normal(self)
+        if datos.get("battery") is None:
+            datos.pop("battery", None)
+        return datos
 
 
 HistoryRange = Literal["24h", "7d", "30d"]
@@ -482,6 +493,8 @@ class ReadingIn(BaseModel):
 
     timestamp: Optional[datetime] = None
     value: float
+    # % de batería del sensor, opcional (#178): quien no la manda, no se entera. Fuera de 0-100, 422.
+    battery: Optional[float] = Field(default=None, ge=0, le=100)
 
 
 class ReadingPoint(BaseModel):

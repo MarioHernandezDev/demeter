@@ -144,6 +144,7 @@ def test_los_indices_que_necesitan_las_consultas_frecuentes_existen(motor):
 def test_la_unidad_de_cada_tipo_de_sensor_es_la_del_documento():
     assert UNIDAD_POR_TIPO == {
         "temperatura": "ºC", "humedad_suelo": "%", "luminosidad": "klx", "humedad_ambiente": "%", "nivel_deposito": "%",
+        "ph": "pH",
     }
 
 

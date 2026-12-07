@@ -159,6 +159,7 @@ def ejecutar(
                 fase_anterior = fase
         for modelo in list(activos):
             valor = modelo.avanzar(instante_simulado, paso)
+            modelo.gastar_bateria(paso)  # la lee ``mandar`` de ``modelo.bateria`` (#178)
             if escenario is not None:
                 valor = escenario.aplicar(modelo.codigo, valor, transcurrido_total)
             respuesta = mandar(modelo.codigo, empieza, valor)
@@ -302,8 +303,11 @@ def main(argv: list[str] | None = None) -> int:
                   f"{escenario.finca}. Revisa --sensores, --excluir y --finca.", file=sys.stderr)
             return 2
 
+    por_codigo = {m.codigo: m for m in modelos}
+
     def mandar(codigo: str, instante: datetime, valor: float) -> Respuesta:
-        return enviar(opciones.api_url, opciones.api_key, codigo, instante, valor)
+        return enviar(opciones.api_url, opciones.api_key, codigo, instante, valor,
+                      bateria=por_codigo[codigo].bateria)
 
     print(
         f"Simulando {len(modelos)} sensores contra {opciones.api_url}, una ronda cada "

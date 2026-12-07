@@ -27,6 +27,7 @@ TIPO_POR_LETRA = {
     "l": "luminosidad",
     "a": "humedad_ambiente",
     "d": "nivel_deposito",
+    "p": "ph",
 }
 
 
@@ -89,8 +90,11 @@ def main(argv: list[str] | None = None) -> int:
         print(error, file=sys.stderr)
         return 2
 
+    por_codigo = {m.codigo: m for m in modelos}
+
     def mandar(codigo: str, instante: datetime, valor: float) -> Respuesta:
-        return enviar(opciones.api_url, opciones.api_key, codigo, instante, valor)
+        return enviar(opciones.api_url, opciones.api_key, codigo, instante, valor,
+                      bateria=por_codigo[codigo].bateria)
 
     print(
         f"Simulando {len(modelos)} sensores nuevos ({', '.join(m.codigo for m in modelos)}) contra "

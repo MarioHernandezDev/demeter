@@ -40,6 +40,7 @@ class SensorType(str, Enum):
     LUMINOSIDAD = "luminosidad"
     HUMEDAD_AMBIENTE = "humedad_ambiente"
     NIVEL_DEPOSITO = "nivel_deposito"  # nivel de un depósito de agua, en %
+    PH = "ph"  # acidez del suelo, de 0 a 14 (#178)
 
 
 class AlertType(str, Enum):
