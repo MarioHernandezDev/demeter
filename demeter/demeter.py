@@ -26,7 +26,7 @@ app = rx.App(
     api_transformer=[api, quitar_prefijo],
     stylesheets=[GOOGLE_FONTS],
     head_components=[rx.el.style(css_global()), *tema.cabeza(),
-        rx.el.link(rel="icon", type="image/png", href=ruta("/marca/logo-negro.png")),
+        rx.el.link(rel="icon", type="image/png", href=ruta("/marca/favicon.png")),
     ],
     html_lang="es",
 )
