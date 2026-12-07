@@ -7,7 +7,7 @@
 
 # Demeter
 
-### El gemelo digital de tu finca de aguacates
+### El gemelo digital de tu finca
 
 **Sensores en tiempo real · alertas · consejo de riego · terreno en 3D**
 
