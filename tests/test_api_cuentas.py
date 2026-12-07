@@ -260,10 +260,9 @@ def test_una_cuenta_nueva_solo_lee_y_un_admin_la_sube_de_rol_al_instante():
     registrar()
     token = client.post("/api/auth/verify-email", json={"token": enlace()}).json()["access_token"]
     h = {"Authorization": f"Bearer {token}"}
-    assert client.get("/api/parcels", headers=h).json() == []  # nace sin fincas ni grupos
+    # nace como lectora del grupo Demo: ve las fincas de ejemplo, pero solo para mirar
+    assert all(f["mi_rol"] == "lector" for f in client.get("/api/parcels", headers=h).json())
     cambio = {"threshold_high": 40}
-    assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code == 404  # no es de ningún grupo suyo
-    al_grupo_demo(username="marta", rol="lector")
     assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code == 403  # lector: solo lee
     assert client.get("/api/users", headers=h).status_code == 403
     uid = repo.get_user_by_username("marta").id
@@ -492,3 +491,20 @@ def test_por_defecto_no_se_exige_verificar_el_correo(monkeypatch):
     assert routes.verification_required() is False
     monkeypatch.setenv("DEMETER_REQUIRE_VERIFIED_EMAIL", "1")
     assert routes.verification_required() is True
+
+
+def test_la_cuenta_nueva_entra_en_el_grupo_demo_como_lectora_y_ve_las_fincas_de_ejemplo(monkeypatch):
+    """Quien se registra por primera vez no ve una app vacía: ve las fincas del grupo Demo, solo para mirar."""
+    monkeypatch.setenv("DEMETER_REQUIRE_VERIFIED_EMAIL", "0")
+    assert registrar().status_code == 202
+    token = login("marta", NUEVO["password"]).json()["access_token"]
+    fincas = client.get("/api/parcels", headers={"Authorization": f"Bearer {token}"}).json()
+    assert fincas, "la cuenta nueva no ve ninguna finca"
+    assert all(f["grupo_nombre"] == "Demo" and f["mi_rol"] == "lector" and f["puede_editar"] is False for f in fincas)
+
+
+def test_unirse_al_grupo_demo_no_hace_nada_si_no_hay_grupo_o_ya_esta_dentro():
+    nuevo = repo.create_user(username="sola", email="sola@correo.es", role="lector", password_hash="x", email_verified=True)
+    assert repo.join_demo_group(nuevo.id) is True
+    assert repo.join_demo_group(nuevo.id) is False  # ya está
+    assert repo.join_demo_group(nuevo.id, name="No existe") is False

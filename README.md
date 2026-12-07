@@ -188,7 +188,7 @@ python -m demeter.db.reset_demo --si --historico
 # 2. Arranca la aplicación (déjala abierta)
 reflex run
 
-# 3. En otra terminal, con la aplicación en marcha: crea la finca Los Cerros (gemelo 3D, árboles, riego y sensores)
+# 3. En otra terminal, con la aplicación en marcha: crea la «Parcela por defecto» (gemelo 3D, árboles, riego, depósito y sensores)
 python -m demeter.db.finca_demo
 
 # 4. Opcional, en otra terminal: que las lecturas se muevan en directo
@@ -214,7 +214,7 @@ porque un clon nuevo no trae ni base de datos ni interfaz compilada.
 | 3 | Crear la configuración | `cp .env.example .env` (en Windows: `copy .env.example .env`) | segundos |
 | 4 | Base de datos, seed y lecturas | `python -m demeter.db.reset_demo --si --historico 7` | unos segundos |
 | 5 | Arrancar la app (**déjala abierta**) | `reflex run` | **1-3 min** la primera vez de un clon nuevo (compila la interfaz) |
-| 6 | Crear la finca Los Cerros | en **otra terminal**, con el entorno activado: `python -m demeter.db.finca_demo --dias 7` | unos 40 s |
+| 6 | Crear la «Parcela por defecto» | en **otra terminal**, con el entorno activado: `python -m demeter.db.finca_demo --dias 7` | unos 40 s |
 | 7 | Opcional: lecturas en directo | en otra terminal: `python -m simulator --rapido` | — |
 
 **Sobre el `.env`:** `.env.example` ya viene preparado para la demo en local, sin tocar nada: `DEMETER_DEMO=1` (la pantalla de
@@ -226,7 +226,13 @@ hace falta para probar la app. En un servidor real, pon `DEMETER_DEMO=0` y `DEME
 
 Cuando `reflex run` diga que está listo, abre <http://localhost:3000> y entra con el usuario administrador del seed (usuario y
 contraseña en la lista `USERS` de [`demeter/db/seed.py`](demeter/db/seed.py)). El paso 6 pide esa misma contraseña. Para tener
-30 días de lecturas en Los Cerros en vez de 7, quita `--dias 7` (tarda unos 2 minutos).
+30 días de lecturas en la parcela en vez de 7, quita `--dias 7` (tarda unos 2 minutos).
+
+La **Parcela por defecto** es la finca de ejemplo: 9.600 m² de aguacate con gemelo 3D, 222 árboles, dos sectores de riego,
+tubería y mangueras, un depósito de 40.000 L y 5 sensores. Está en el grupo «Demo», y **toda cuenta nueva entra en ese grupo
+como lectora**: quien se registra por primera vez ve esa finca (solo para mirar) y no una app vacía. Sus datos están en
+[`demeter/db/fincas_demo/parcela_por_defecto.json`](demeter/db/fincas_demo/parcela_por_defecto.json). Es la misma finca que
+«Finca Los Cerros» (`python -m demeter.db.finca_demo --finca los_cerros`), solo cambia el nombre.
 
 ## Con Docker
 
