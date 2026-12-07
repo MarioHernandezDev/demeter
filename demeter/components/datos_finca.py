@@ -250,8 +250,25 @@ def _kpi(titulo: str, valor, *extra, tono=None) -> rx.Component:
     return rx.el.div(rx.el.p(titulo, class_name="kick"), _cifra(valor), *extra, class_name=clase)
 
 
+def _consejo(c) -> rx.Component:
+    return rx.el.li(rx.el.b(c["titulo"]), rx.el.span(c["texto"]), class_name="df-consejo df-consejo--" + c["tono"].to(str))
+
+
+def _recomendaciones() -> rx.Component:
+    """Qué conviene hacer: agua, sensores y dinero juntos (``vista.recomendaciones``)."""
+    return rx.cond(
+        S.consejos.length() > 0,
+        rx.el.div(
+            rx.el.p("Recomendaciones", class_name="kick"),
+            rx.el.ul(rx.foreach(S.consejos.to(list[dict[str, str]]), _consejo), class_name="df-consejos"),
+            class_name="df-card df-recom",
+        ),
+    )
+
+
 def _economia() -> rx.Component:
     e = S.economia
+    a = S.agua_estimada
     return rx.el.div(
         _cabecera(
             "Economía",
@@ -264,12 +281,14 @@ def _economia() -> rx.Component:
                     rx.el.button("+ Apuntar", type="button", on_click=S.alternar_apuntar, class_name="pill pill--s df-apuntar")),
         ),
         rx.cond(S.apuntando, _formulario()),
+        _recomendaciones(),
         rx.el.div(
             _kpi("Ingresos", e["ingresos"]),
             _kpi("Gastos", e["gastos"], rx.el.small("Agua: ", e["agua"], " ", e["agua_pct"], class_name="df-nota")),
             _kpi("Saldo", e["saldo"], tono=e["tono_saldo"]),
             class_name="df-tiles df-tiles--3",
         ),
+        rx.el.p("Agua estimada: ", a["texto"], " (precio de referencia ", a["precio"], ", orientativo)", class_name="df-nota"),
         rx.cond(
             e["vacio"].to(str) != "",
             rx.el.p(e["vacio"], class_name="dt-vacio__txt"),

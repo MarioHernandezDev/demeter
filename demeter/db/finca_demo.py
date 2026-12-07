@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from simulator.historico import PASO, ajustar, redondear_al_minuto, tiempo_de_cada_dia
@@ -176,6 +176,34 @@ def _ok(paso: str, estado: int, cuerpo, validos=(200, 201, 204)):
     return cuerpo
 
 
+def movimientos_de_ejemplo(hoy: date | None = None) -> list[dict]:
+    """Ingresos y gastos de ejemplo de los últimos ~3 meses, con fechas relativas a ``hoy`` (así Economía nunca sale vacía
+    ni caducada). El agua sube algo este mes respecto al anterior, para que se vea la recomendación."""
+    hoy = hoy or datetime.now(timezone.utc).date()
+    mes = hoy.replace(day=1)
+
+    def mov(meses_atras: int, dia: int, kind: str, categoria: str, importe: float, texto: str) -> dict:
+        ref = mes
+        for _ in range(meses_atras):
+            ref = (ref - timedelta(days=1)).replace(day=1)
+        fecha = min(ref.replace(day=dia), hoy)
+        return {"kind": kind, "category": categoria, "amount": importe, "occurred_on": fecha.isoformat(), "description": texto}
+
+    return [
+        mov(2, 5, "expense", "agua", 340.0, "Recibo de agua de riego"),
+        mov(2, 12, "expense", "abono", 680.0, "Abono orgánico para aguacate"),
+        mov(2, 20, "expense", "mano_obra", 520.0, "Poda y limpieza de calles"),
+        mov(2, 27, "income", "venta", 1850.0, "Venta de aguacate a la cooperativa"),
+        mov(1, 4, "expense", "agua", 360.0, "Recibo de agua de riego"),
+        mov(1, 11, "expense", "maquinaria", 240.0, "Revisión del sistema de goteo"),
+        mov(1, 18, "expense", "mano_obra", 480.0, "Jornales de recolección"),
+        mov(1, 26, "income", "venta", 2400.0, "Venta de aguacate a la cooperativa"),
+        mov(0, 2, "expense", "agua", 440.0, "Recibo de agua de riego"),
+        mov(0, 3, "expense", "abono", 310.0, "Abono de cobertera"),
+        mov(0, 5, "income", "venta", 900.0, "Venta directa en el mercado local"),
+    ]
+
+
 def crear_finca(
     api,
     datos: dict,
@@ -266,6 +294,10 @@ def crear_finca(
 
         if datos.get("agua") and datos["agua"] != creada.get("water_source", "deposito"):
             llamar("Cambiar el origen del agua", "PATCH", f"/api/parcels/{pid}/water-source", {"water_source": datos["agua"]})
+
+        avisar("Apuntando los ingresos y gastos de ejemplo…")
+        for m in movimientos_de_ejemplo():
+            llamar("Apuntar un movimiento", "POST", f"/api/parcels/{pid}/transactions", m)
 
         if con_historico:
             semilla = datos["historico"]["semilla"]

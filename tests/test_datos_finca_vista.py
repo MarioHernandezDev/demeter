@@ -143,3 +143,66 @@ def test_categorias_ordenadas_y_barras_proporcionales():
 def test_periodo_vacio():
     v = vista_economia([], "mes", HOY)
     assert v["vacio"] and v["categorias"] == [] and v["agua_pct"] == ""
+
+
+# ---------------------------------------------------------------- agua estimada y recomendaciones
+
+HOY = date(2026, 12, 7)
+
+
+def mov(kind, cat, importe, dia, mes=12):
+    return {"kind": kind, "category": cat, "amount": importe, "occurred_on": f"2026-{mes:02d}-{dia:02d}", "id": dia}
+
+
+def titulos(recs):
+    return [r["titulo"] for r in recs]
+
+
+def test_agua_estimada_con_riego_y_sin_el():
+    from demeter.state.datos_finca_vista import PRECIO_AGUA_M3, vista_agua_estimada
+
+    v = vista_agua_estimada({"total_liters": 5000})
+    assert v["hay"] and v["hoy"] == euros(5 * PRECIO_AGUA_M3) and v["mes"] == euros(5 * PRECIO_AGUA_M3 * 30)
+    assert not vista_agua_estimada({"total_liters": 0})["hay"] and "0" in vista_agua_estimada({"total_liters": 0})["texto"]
+    assert not vista_agua_estimada(None)["hay"]
+
+
+def test_recomienda_rellenar_si_falta_agua_o_queda_poca():
+    from demeter.state.datos_finca_vista import recomendaciones
+
+    falta = recomendaciones({"action": "irrigate", "total_liters": 9000, "available_l": 4000, "enough_water": False}, None, [], HOY)
+    assert "Falta agua para regar hoy" in titulos(falta) and falta[0]["tono"] == "aviso"
+    poca = recomendaciones({"action": "irrigate", "total_liters": 4000, "available_l": 6000, "enough_water": True}, None, [], HOY)
+    assert next(r for r in poca if r["titulo"] == "Autonomía del depósito")["tono"] == "aviso"  # 1,5 días
+    bien = recomendaciones({"action": "irrigate", "total_liters": 1000, "available_l": 9000, "enough_water": True}, None, [], HOY)
+    assert next(r for r in bien if r["titulo"] == "Autonomía del depósito")["tono"] == "ok"
+
+
+def test_recomienda_no_regar_si_va_a_llover_y_avisa_del_deposito_bajo():
+    from demeter.state.datos_finca_vista import recomendaciones
+
+    llueve = recomendaciones({"action": "skip", "total_liters": 0, "available_l": 100, "factors": {"tank_level_pct": 10}}, None, [], HOY)
+    assert "Va a llover: no riegues" in titulos(llueve) and "Depósito bajo" in titulos(llueve)
+
+
+def test_recomienda_sensores_solo_si_el_plan_propone_y_nunca_con_plan_vacio():
+    from demeter.state.datos_finca_vista import recomendaciones
+
+    uno = recomendaciones(None, {"proposals": [{"covers_pct": 30}], "coverage_before_pct": 40, "coverage_after_pct": 70}, [], HOY)
+    assert any("vigilas el 40 %" in x for x in titulos(uno)) and "1 sensor más" in uno[0]["texto"] and "70 %" in uno[0]["texto"]
+    quince = [{"covers_pct": 10}] * 15
+    muchos = recomendaciones(None, {"proposals": quince, "coverage_before_pct": 17, "coverage_after_pct": 97}, [], HOY)
+    assert "3 sensores más" in muchos[0]["texto"] and "47 %" in muchos[0]["texto"] and "15 posiciones" in muchos[0]["texto"]
+    bien = recomendaciones(None, {"proposals": [], "coverage_before_pct": 90, "coverage_after_pct": 90}, [], HOY)
+    assert "Sensores bien repartidos" in titulos(bien)
+    assert not [r for r in recomendaciones(None, {"proposals": [], "coverage_after_pct": 0}, [{"kind": "income", "category": "venta", "amount": 1, "occurred_on": "2026-12-01"}], HOY) if "ensor" in r["titulo"]]
+
+
+def test_recomienda_apuntar_si_no_hay_movimientos_y_avisa_si_el_agua_sube_o_el_saldo_es_negativo():
+    from demeter.state.datos_finca_vista import recomendaciones
+
+    assert "Apunta tus gastos" in titulos(recomendaciones(None, None, [], HOY))
+    sube = recomendaciones(None, None, [mov("expense", "agua", 400, 5, 11), mov("expense", "agua", 560, 3)], HOY)
+    assert "El gasto de agua sube" in titulos(sube) and "Saldo negativo este mes" in titulos(sube)
+    igual = recomendaciones(None, None, [mov("expense", "agua", 400, 5, 11), mov("expense", "agua", 410, 3), mov("income", "venta", 900, 4)], HOY)
+    assert "El gasto de agua sube" not in titulos(igual) and "Saldo negativo este mes" not in titulos(igual)

@@ -203,3 +203,16 @@ def test_la_parcela_por_defecto_son_los_mismos_datos_con_otro_nombre():
     los_cerros = fd.cargar_datos(fd.FINCAS["los_cerros"])
     assert por_defecto["nombre"] == "Parcela por defecto"
     assert {k: v for k, v in por_defecto.items() if k != "nombre"} == {k: v for k, v in los_cerros.items() if k != "nombre"}
+
+
+def test_la_finca_sale_con_ingresos_y_gastos_de_ejemplo_sin_fechas_futuras():
+    from datetime import date
+
+    movs = fd.movimientos_de_ejemplo(date(2026, 12, 7))
+    assert len(movs) >= 8 and {m["kind"] for m in movs} == {"income", "expense"}
+    assert all(m["occurred_on"] <= "2026-12-07" for m in movs)
+    assert {m["category"] for m in movs} >= {"agua", "venta"}
+    r = crear()
+    h = auth_de("admin")
+    guardados = client.get(f"/api/parcels/{r.id_finca}/transactions", headers=h).json()
+    assert len(guardados) == len(fd.movimientos_de_ejemplo())
