@@ -79,11 +79,12 @@ Un agricultor o un técnico puede ver en una sola web cómo está su parcela y q
 
 **Antes de empezar** (en un ordenador recién formateado): hace falta **Python 3.12** (la versión con la que se ha
 probado), **git** y **conexión a internet** (la primera vez Reflex descarga sus herramientas y compila la interfaz: unos
-minutos). No hace falta instalar Node: Reflex trae el suyo. Instálalo según tu sistema:
+minutos). En Linux y macOS Reflex trae sus propias herramientas; **en Windows hace falta instalar Node.js** (sin él, el
+arranque se queda en un bucle y no llega a levantar la web). Instálalo según tu sistema:
 
 | Sistema | Qué instalar |
 |---|---|
-| Windows 10/11 | En PowerShell: `winget install Python.Python.3.12 Git.Git` (cierra y abre la terminal después) |
+| Windows 10/11 | En PowerShell: `winget install Python.Python.3.12 Git.Git OpenJS.NodeJS.LTS` (cierra y abre la terminal después) y, **una sola vez**, permite ejecutar scripts: `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` |
 | macOS | `brew install python@3.12 git` |
 | Ubuntu / Debian | `sudo apt install python3 python3-venv git unzip` (necesita Python 3.12: Ubuntu 24.04 ya lo trae) |
 | Arch / CachyOS | `sudo pacman -S git unzip uv`. En el paso 2 crea el entorno con `uv venv --python 3.12 .venv` y instala con `uv pip install -r requirements.txt` |
@@ -127,6 +128,12 @@ En Windows (cmd o PowerShell):
 ```bat
 .venv\Scripts\activate
 ```
+
+> **Windows, si falla al activar:** el error «la ejecución de scripts está deshabilitada en este sistema» es de PowerShell.
+> Ejecuta una vez `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned`, responde `S` y cierra y abre la
+> terminal. No hace falta ser administrador. Alternativa sin tocar nada: usar el «Símbolo del sistema» (cmd) y
+> `.venv\Scripts\activate.bat`. Si `reflex run` no termina de arrancar, comprueba que `node --version` responde; si no, instala
+> Node.js con `winget install OpenJS.NodeJS.LTS` y abre una terminal nueva.
 
 Y con el entorno ya activo, instala las dependencias:
 
@@ -209,6 +216,17 @@ porque un clon nuevo no trae ni base de datos ni interfaz compilada.
 | 5 | Arrancar la app (**déjala abierta**) | `reflex run` | **1-3 min** la primera vez de un clon nuevo (compila la interfaz) |
 | 6 | Crear la finca Los Cerros | en **otra terminal**, con el entorno activado: `python -m demeter.db.finca_demo --dias 7` | unos 40 s |
 | 7 | Opcional: lecturas en directo | en otra terminal: `python -m simulator --rapido` | — |
+
+**Para la demo en directo**, antes del paso 5 añade estas dos líneas al `.env` (son de configuración, no de código):
+
+```ini
+DEMETER_DEMO=1                      # la pantalla de entrada enseña el usuario de demo
+DEMETER_REQUIRE_VERIFIED_EMAIL=0    # las cuentas nuevas valen al momento, sin verificar el correo
+```
+
+Sin `DEMETER_SMTP_HOST` no sale ningún correo (ni de verificación ni de alertas), así que no estorba. Si quieres que
+lleguen avisos por correo, copia a mano tu `.env` privado con el SMTP (no va en el repo). Si cambias el `.env` con la app
+en marcha, párala y vuelve a lanzar `reflex run`.
 
 Cuando `reflex run` diga que está listo, abre <http://localhost:3000> y entra con el usuario administrador del seed (usuario y
 contraseña en la lista `USERS` de [`demeter/db/seed.py`](demeter/db/seed.py)). El paso 6 pide esa misma contraseña. Para tener
