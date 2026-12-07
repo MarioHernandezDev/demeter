@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
 from demeter.api.gemelo import router as gemelo_router
+from demeter.db import arranque
 from demeter.api.gemelo_parcela import router as gemelo_parcela_router
 from demeter.api.routes import VERSION, router
 from demeter.services.alerts import vigilar_offline
@@ -33,7 +34,9 @@ async def lifespan(_app: FastAPI):
     tarea = None
     if os.environ.get("DEMETER_SIN_VIGILANCIA") != "1":
         tarea = asyncio.create_task(vigilar_offline())
+    arranque.arrancar_demo()  # solo con DEMETER_DEMO=1: prepara la demo y, si se pide, los sensores simulados
     yield
+    arranque.parar_simuladores()
     if tarea is not None:
         tarea.cancel()
         with contextlib.suppress(asyncio.CancelledError):

@@ -25,6 +25,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional
 
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, col, select
 
 from demeter.api import schemas as s
@@ -260,6 +261,9 @@ async def vigilar_offline(cada: float = OFFLINE_CHECK_EVERY.total_seconds()) -> 
             abiertas = await asyncio.to_thread(_comprobar_y_guardar)
             if abiertas:
                 log.info("OFFLINE: %s", ", ".join(abiertas))
+        except OperationalError as error:
+            # Lo normal en el primer arranque de la demo: la base de datos aún se está creando.
+            log.warning("Vigilancia de sensores: la base de datos todavía no está lista (%s)", error.orig)
         except Exception:  # noqa: BLE001 - la vigilancia no debe morir
             log.exception("Fallo al comprobar sensores offline")
         await asyncio.sleep(cada)
