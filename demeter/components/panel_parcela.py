@@ -217,7 +217,7 @@ def _tarjeta(t: TarjetaSensor) -> rx.Component:
     return rx.el.button(
         rx.el.div(
             rx.el.span(t.nombre, class_name="kick"),
-            rx.el.span(rx.el.i(), t.etiqueta, class_name="dt-sen__st"),
+            rx.cond(~S.esperando, rx.el.span(rx.el.i(), t.etiqueta, class_name="dt-sen__st")),
             class_name="dt-sen__h",
         ),
         rx.el.p(t.valor, rx.el.small(t.unidad), class_name="dt-sen__v"),
@@ -278,7 +278,11 @@ def _tarjetas() -> rx.Component:
         ),
         rx.cond(
             S.hay_sensores,
-            rx.el.div(rx.foreach(S.tarjetas, _tarjeta), class_name="dt-sens"),
+            rx.fragment(
+                rx.cond(S.esperando, rx.el.p(
+                    "Esperando datos: los sensores aún no han enviado lecturas.", class_name="dt-vacio__txt", role="status")),
+                rx.el.div(rx.foreach(S.tarjetas, _tarjeta), class_name="dt-sens"),
+            ),
             rx.el.div(
                 rx.el.p("Sin sensores", class_name="kick"),
                 rx.el.p("Esta parcela todavía no tiene sensores.", class_name="dt-vacio__txt"),

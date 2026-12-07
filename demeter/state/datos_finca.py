@@ -41,6 +41,7 @@ class DatosFincaState(rx.State):
 
     riego: dict[str, Any] = {}
     graficas: list[dict[str, Any]] = []
+    resumen: list[dict[str, str]] = []  # #177: mín/media/máx de 24 h por tipo de sensor
     cobertura: dict[str, Any] = {}
     agua_estimada: dict[str, Any] = {}
     consejos: list[dict[str, str]] = []
@@ -102,10 +103,13 @@ class DatosFincaState(rx.State):
             (f"/api/parcels/{pid}/sensor-placement", None),
             (f"/api/parcels/{pid}/transactions", None),
             *[(f"/api/sensors/{x['id']}/prediction", None) for x in activos],
+            *[(f"/api/sensors/{x['id']}/history", {"range": "24h"}) for x in activos],
         )
         if any(isinstance(r, api.ApiError) and r.caducada for r in resultados):
             return AuthState.sesion_caducada
-        riego, cobertura, movimientos, *preds = (None if isinstance(r, Exception) else r for r in resultados)
+        riego, cobertura, movimientos, *resto = (None if isinstance(r, Exception) else r for r in resultados)
+        preds, historias = resto[:len(activos)], resto[len(activos):]
+        self.resumen = vista.resumen_24h(activos, historias)
         self.riego = vista.vista_riego(riego)
         self.cobertura = vista.vista_cobertura(cobertura)
         self.graficas = [vista.grafica_prediccion(p or {}, x) for x, p in zip(activos, preds)]

@@ -213,6 +213,11 @@ class ParcelaState(rx.State):
                                    etiqueta="", clase="wait", hora="", margen="")
 
     @rx.var
+    def esperando(self) -> bool:
+        """Ningún sensor ha mandado nada aún: un solo «Esperando datos» en vez de uno por tarjeta (#229)."""
+        return bool(self.tarjetas) and all(t.estado == "sin_datos" for t in self.tarjetas)
+
+    @rx.var
     def tipos_capa(self) -> list[dict[str, str]]:
         """Botones de «Capa»: un tipo de sensor por botón (el primero de cada tipo)."""
         vistos, out = set(), []

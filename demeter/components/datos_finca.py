@@ -137,6 +137,24 @@ def _riego(agua: rx.Component) -> rx.Component:
 # ---------------------------------------------------------------- sensores
 
 
+def _resumen_24h() -> rx.Component:
+    """#177: mín/media/máx de las últimas 24 h por tipo de sensor, con la hora del mín y del máx."""
+    return rx.cond(
+        S.resumen,
+        rx.el.section(
+            _cabecera("Últimas 24 h"),
+            _tabla(("Sensor", "Mínimo", "Media", "Máximo"), S.resumen, lambda f: rx.el.tr(
+                rx.el.td(f["tipo"]),
+                rx.el.td(f["min"], rx.el.small(" a las ", f["min_hora"])),
+                rx.el.td(f["media"]),
+                rx.el.td(f["max"], rx.el.small(" a las ", f["max_hora"])),
+            )),
+            class_name="df-resumen",
+            aria_label="Resumen de las últimas 24 horas",
+        ),
+    )
+
+
 def _cobertura() -> rx.Component:
     c = S.cobertura
     return rx.cond(
@@ -338,7 +356,7 @@ def datos_finca(hoy: rx.Component, sensores: rx.Component, agua: rx.Component) -
                     rx.el.p("Calculando…", class_name="dt-vacio__txt", role="status"),
                     rx.match(
                         S.seccion,
-                        ("sensores", rx.el.div(sensores, class_name="df-sec")),
+                        ("sensores", rx.el.div(_resumen_24h(), sensores, class_name="df-sec")),
                         ("prediccion", _prediccion()),
                         ("riego", _riego(agua)),
                         ("economia", _economia()),

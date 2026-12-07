@@ -5,6 +5,7 @@ trazos de las gráficas en SVG), así el componente solo coloca cosas y todo est
 navegador (``tests/test_datos_finca_vista.py``):
 
 - :func:`grafica_prediccion`: la gráfica de 24 h de un sensor (línea, banda y umbrales).
+- :func:`resumen_24h`: mínimo, media y máximo de las últimas 24 h por tipo de sensor (#177).
 - :func:`vista_riego`: el consejo de riego con su porqué y el horario por zonas.
 - :func:`vista_cobertura`: cuánto de la finca vigilan los sensores de suelo (idea #57).
 - :func:`vista_economia`: ingresos, gastos, saldo y movimientos de un periodo (idea #58).
@@ -113,6 +114,36 @@ ACCION = {
     "skip": ("No regar: va a llover", "lluvia"),
     "wait": ("Esperar", "espera"),
 }
+
+
+def resumen_24h(sensores: list[dict[str, Any]], historias: list[dict[str, Any] | None]) -> list[dict[str, str]]:
+    """Una fila por tipo de sensor con el mín/media/máx de las últimas 24 h y la hora del mín y del máx (#177).
+
+    ``historias`` es ``GET /api/sensors/{id}/history?range=24h`` de cada sensor (``None`` si falló). La media
+    pesa por lecturas; la hora es la del tramo de 10 min donde cayó. Un tipo sin lecturas no sale.
+    """
+    tipos: dict[str, dict[str, Any]] = {}
+    for sensor, h in zip(sensores, historias):
+        for p in (h or {}).get("points") or []:
+            t = tipos.setdefault(sensor.get("type", ""), {"unidad": sensor.get("unit", ""), "n": 0, "suma": 0.0, "min": p, "max": p})
+            t["n"] += p["count"]
+            t["suma"] += p["avg"] * p["count"]
+            if p["min"] < t["min"]["min"]:
+                t["min"] = p
+            if p["max"] > t["max"]["max"]:
+                t["max"] = p
+    filas = []
+    for tipo, t in tipos.items():
+        if not t["n"]:
+            continue
+        dec, u = decimales(tipo), t["unidad"]
+        filas.append({
+            "tipo": nombre_tipo(tipo),
+            "min": f"{num(t['min']['min'], dec)} {u}".strip(), "min_hora": hora(t["min"]["time"]),
+            "media": f"{num(t['suma'] / t['n'], dec)} {u}".strip(),
+            "max": f"{num(t['max']['max'], dec)} {u}".strip(), "max_hora": hora(t["max"]["time"]),
+        })
+    return filas
 
 
 def vista_riego(advice: dict[str, Any] | None) -> dict[str, Any]:
