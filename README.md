@@ -7,7 +7,7 @@
 
 # Demeter
 
-### El gemelo digital de tu finca de aguacates
+### El gemelo digital de tu finca
 
 **Sensores en tiempo real · alertas · consejo de riego · terreno en 3D**
 
@@ -44,21 +44,21 @@ publicado en GitHub.
 
 ## Índice
 
-1. [🥑 Qué hace](#qué-hace)
-2. [📸 Capturas](#capturas)
-3. [🧰 Tecnologías](#tecnologías)
-4. [⚡ Instalación rápida](#instalación-rápida-un-solo-golpe) · [🛠️ paso a paso](#instalación-paso-a-paso)
-5. [▶️ Ejecución en local](#ejecución-en-local)
-6. [🌳 Ver la demo completa](#ver-la-demo-completa)
-7. [⏱️ De cero a la app con datos](#de-cero-a-la-app-con-datos-resumen-para-una-demo-en-directo)
-8. [🐳 Con Docker](#con-docker)
-9. [📡 El simulador de sensores](#el-simulador-de-sensores)
-10. [🔌 La API: ejemplos con curl](#la-api-ejemplos-con-curl)
-11. [⚙️ Configuración](#configuración)
-12. [🧪 Pruebas](#pruebas)
-13. [🗂️ Estructura del proyecto](#estructura-del-proyecto)
-14. [📚 Documentación](#documentación)
-15. [👥 Equipo y licencia](#equipo-y-licencia)
+1. [Qué hace](#qué-hace)
+2. [Capturas](#capturas)
+3. [Tecnologías](#tecnologías)
+4. [Instalación rápida](#instalación-rápida-un-solo-golpe) · [paso a paso](#instalación-paso-a-paso)
+5. [Ejecución en local](#ejecución-en-local)
+6. [Ver la demo completa](#ver-la-demo-completa)
+7. [De cero a la app con datos](#de-cero-a-la-app-con-datos-resumen-para-una-demo-en-directo)
+8. [Con Docker](#con-docker)
+9. [El simulador de sensores](#el-simulador-de-sensores)
+10. [La API: ejemplos con curl](#la-api-ejemplos-con-curl)
+11. [Configuración](#configuración)
+12. [Pruebas](#pruebas)
+13. [Estructura del proyecto](#estructura-del-proyecto)
+14. [Documentación](#documentación)
+15. [Equipo y licencia](#equipo-y-licencia)
 
 ## Qué hace
 
