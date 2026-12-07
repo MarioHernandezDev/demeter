@@ -16,6 +16,11 @@ def test_el_tipo_se_deduce_de_la_letra_del_codigo():
     assert [m.codigo for m in modelos] == ["t006", "h006", "l006", "a006", "d006"]
 
 
+def test_la_letra_p_es_un_sensor_de_ph():
+    (modelo,) = nuevos.crear_modelos_nuevos(["p001"])
+    assert isinstance(modelo, MODELO_POR_TIPO["ph"])
+
+
 def test_el_tipo_se_puede_indicar_con_dos_puntos():
     (modelo,) = nuevos.crear_modelos_nuevos(["x900:temperatura"])
     assert modelo.codigo == "x900" and isinstance(modelo, MODELO_POR_TIPO["temperatura"])
@@ -30,7 +35,7 @@ def test_lo_que_no_se_entiende_da_error_claro(elementos):
 def test_manda_lecturas_a_la_api_para_cada_sensor(monkeypatch, capsys):
     enviadas = []
 
-    def falso_enviar(api_url, api_key, sensor_id, instante, valor, timeout=5.0):
+    def falso_enviar(api_url, api_key, sensor_id, instante, valor, timeout=5.0, bateria=None):
         enviadas.append((api_url, api_key, sensor_id, valor))
         return Respuesta(estado=200)
 

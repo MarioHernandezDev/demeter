@@ -16,6 +16,7 @@ PHYSICAL_RANGE: dict[str, tuple[float, float]] = {
     "humedad_ambiente": (0.0, 100.0),  # %
     "nivel_deposito": (0.0, 100.0),  # % de llenado
     "luminosidad": (0.0, 200.0),  # klx; el sol directo ronda los 100
+    "ph": (0.0, 14.0),  # la escala del pH entera: fuera de ella no es una medida, es un error
 }
 
 

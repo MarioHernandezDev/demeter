@@ -394,6 +394,7 @@ RECOMENDADO: dict[str, tuple[float | None, float | None]] = {
     "humedad_ambiente": (30.0, 85.0),
     "luminosidad": (None, 100.0),
     "nivel_deposito": (20.0, None),
+    "ph": (5.5, 7.5),
 }
 FILTROS: dict[str, str] = {"todos": "Todos", "atencion": "Necesitan atención", "ok": "En margen"}
 PRIORIDAD = {"fuera": 0, "sin_senal": 1, "sin_datos": 2, "ok": 3, "baja": 4}  # lo urgente arriba

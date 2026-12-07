@@ -106,6 +106,7 @@ def _reading(row: SensorData, sensor: Sensor) -> s.Reading:
         value=row.value,
         type=sensor.type,
         unit=sensor.unit,
+        battery=row.battery,
     )
 
 
@@ -262,7 +263,8 @@ def get_parcel(parcel_id: int) -> s.ParcelDetail | None:
 
 
 def save_reading(
-    sensor_id: str, timestamp: datetime, value: float, session: Session | None = None
+    sensor_id: str, timestamp: datetime, value: float, session: Session | None = None,
+    battery: float | None = None,
 ) -> s.IngestResult:
     """Guarda una lectura. Una repetida (mismo sensor y misma hora) NO es un error.
 
@@ -272,6 +274,8 @@ def save_reading(
     - ``sensors.last_seen_at`` solo AVANZA: una lectura atrasada se guarda, pero no lo mueve
       hacia atrás (si no, un reenvío de datos viejos haría parecer caído un sensor que funciona).
     - Un valor no finito (``NaN``, ``inf``, ``-inf``) lanza ``ValueError`` y no se guarda nada.
+    - ``battery`` (opcional): % de batería del sensor en esa lectura. ``None`` = el sensor no la mandó.
+      Fuera de 0 a 100 o no finita lanza ``ValueError`` y no se guarda nada (#178).
 
     ``session`` (opcional): sin ella, la función abre su sesión y confirma (``commit``) al
     terminar. Con ella, trabaja DENTRO de la transacción de quien llama y NO confirma: así la
@@ -284,13 +288,16 @@ def save_reading(
     # lo valida, pero el simulador y el histórico escriben aquí directamente, sin pasar por ella.
     if not math.isfinite(value):
         raise ValueError(f"Valor no válido para una lectura: {value!r}")
+    # La batería es un porcentaje: un 150 % o un NaN es un error del aparato, no una medida rara.
+    if battery is not None and not (math.isfinite(battery) and 0 <= battery <= 100):
+        raise ValueError(f"Batería no válida para una lectura (0 a 100 %): {battery!r}")
     when = _as_utc(timestamp)
 
     if session is not None:
-        stored = _insert_reading(session, sensor_id, when, value)
+        stored = _insert_reading(session, sensor_id, when, value, battery)
     else:
         with conexion.open_session() as own:
-            stored = _insert_reading(own, sensor_id, when, value)
+            stored = _insert_reading(own, sensor_id, when, value, battery)
             # Un único commit: la lectura y su ``last_seen_at`` se guardan juntas o nada.
             own.commit()
 
@@ -300,7 +307,8 @@ def save_reading(
     )
 
 
-def _insert_reading(session: Session, sensor_id: str, when: datetime, value: float) -> bool:
+def _insert_reading(session: Session, sensor_id: str, when: datetime, value: float,
+                    battery: float | None = None) -> bool:
     """El trabajo de ``save_reading`` dentro de una sesión, sin confirmar. ``True`` si la guardó."""
     if session.get(Sensor, sensor_id) is None:
         raise NotFoundError(f"El sensor {sensor_id!r} no existe")
@@ -312,7 +320,7 @@ def _insert_reading(session: Session, sensor_id: str, when: datetime, value: flo
     # error, no estropea la transacción de quien llama.
     inserted = session.exec(
         sqlite_insert(SensorData)
-        .values(sensor_id=sensor_id, recorded_at=when, value=value)
+        .values(sensor_id=sensor_id, recorded_at=when, value=value, battery=battery)
         .on_conflict_do_nothing(index_elements=["sensor_id", "recorded_at"])
     ).rowcount  # 1 = se insertó, 0 = ya existía
     if inserted != 1:

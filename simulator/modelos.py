@@ -42,6 +42,13 @@ def _limitar(valor: float, minimo: float, maximo: float) -> float:
     return max(minimo, min(maximo, valor))
 
 
+# Batería (#178): arranca entre el 70 y el 100 % y baja ~0,4 % por hora SIMULADA (~10 % al día). Nunca sube:
+# es un sensor a pilas, sin placa solar. Con ``--velocidad`` alta se ve bajar en una demo. Queda por encima del
+# 20 % (donde la interfaz la marca como baja) durante varias horas simuladas.
+BATERIA_INICIAL = (70.0, 100.0)
+BATERIA_POR_HORA = 0.4
+
+
 class Modelo:
     """Base común. Cada sensor tiene su generador aleatorio, creado a partir de su código: así,
     con la misma semilla, la simulación sale igual cada vez (útil para las pruebas y para repetir
@@ -52,6 +59,10 @@ class Modelo:
         self.azar = random.Random(f"{semilla}-{codigo}" if semilla is not None else None)
         # Cada sensor está en un sitio un poco distinto: le damos un pequeño desvío propio.
         self.desvio = self.azar.uniform(-1, 1)
+        # La batería (#178) sale de OTRO generador: así, tener batería no altera los valores que ya daba
+        # cada modelo con la misma semilla (ni las pruebas ni las demos repetibles).
+        azar_bateria = random.Random(f"{semilla}-{codigo}-bateria" if semilla is not None else None)
+        self.bateria = round(azar_bateria.uniform(*BATERIA_INICIAL), 1)
 
     def ruido(self, amplitud: float) -> float:
         """Pequeño error de medida, como el de un sensor real."""
@@ -59,6 +70,11 @@ class Modelo:
 
     def avanzar(self, instante: datetime, paso: timedelta) -> float:  # pragma: no cover
         raise NotImplementedError
+
+    def gastar_bateria(self, paso: timedelta) -> float:
+        """Gasta la batería lo que toca por el tiempo que ha pasado y devuelve el % que queda (0 a 100)."""
+        self.bateria = round(_limitar(self.bateria - BATERIA_POR_HORA * paso.total_seconds() / 3600, 0, 100), 2)
+        return self.bateria
 
 
 class Temperatura(Modelo):
@@ -143,6 +159,24 @@ class NivelDeposito(Modelo):
         return round(_limitar(self.nivel + self.ruido(0.1), 0, 100), 1)
 
 
+class Ph(Modelo):
+    """Acidez del suelo (#178): cambia MUY despacio, no tiene ciclo diario.
+
+    Va y viene un poco alrededor de ~6,5 (el sensor de cada bancal tiene el suyo) con un paseo aleatorio
+    acotado entre 6,0 y 7,0. Margen de partida de la interfaz: 5,5 a 7,5, así que en funcionamiento normal
+    no salta ninguna alerta. Se redondea a dos decimales: un sensor de pH real no da más.
+    """
+
+    def __init__(self, codigo: str, semilla: int | None = None) -> None:
+        super().__init__(codigo, semilla)
+        self.ph = 6.5 + 0.25 * self.desvio
+
+    def avanzar(self, instante: datetime, paso: timedelta) -> float:
+        horas = paso.total_seconds() / 3600
+        self.ph = _limitar(self.ph + self.azar.gauss(0, 0.01 * math.sqrt(horas)), 6.0, 7.0)
+        return round(_limitar(self.ph + self.ruido(0.02), 0, 14), 2)
+
+
 # Tipo de sensor (los de ``UNIDAD_POR_TIPO``) -> clase de su modelo.
 MODELO_POR_TIPO: dict[str, type[Modelo]] = {
     "temperatura": Temperatura,
@@ -150,6 +184,7 @@ MODELO_POR_TIPO: dict[str, type[Modelo]] = {
     "luminosidad": Luminosidad,
     "humedad_ambiente": HumedadAmbiente,
     "nivel_deposito": NivelDeposito,
+    "ph": Ph,
 }
 
 

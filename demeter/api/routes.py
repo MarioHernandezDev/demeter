@@ -1161,6 +1161,8 @@ def ingest(sensor_id: str, body: s.ReadingIn, background: BackgroundTasks,
       por delante de la hora del servidor (si no, 422).
     - El valor debe estar dentro del rango físico del tipo de sensor (temperatura de -50 a 100 ºC,
       porcentajes de 0 a 100, luminosidad de 0 a 200 klx); si no, 422 y no se guarda nada.
+    - ``battery`` (opcional, 0 a 100): % de batería del sensor. Quien no la manda no se entera; fuera de
+      rango, 422. Se guarda con la lectura y viaja en el evento ``reading``.
     - Una lectura repetida (mismo sensor y hora) se ignora: ``stored=false, duplicate=true``.
     - La lectura y sus alertas se guardan en una sola transacción. Solo una lectura nueva y no
       atrasada puede abrir o cerrar alertas (lo decide el motor de alertas).
@@ -1184,14 +1186,14 @@ def ingest(sensor_id: str, body: s.ReadingIn, background: BackgroundTasks,
     nuevas = []
     with conexion.open_session() as session:
         try:
-            result = repo.save_reading(sensor_id, when, body.value, session=session)
+            result = repo.save_reading(sensor_id, when, body.value, session=session, battery=body.battery)
         except repo.NotFoundError:
             raise HTTPException(404, "Sensor no encontrado")
         if result.stored:
             opened = evaluar_lectura(session, sensor_id, when, body.value)
             if sensor.is_active:  # un sensor dado de baja guarda, pero no se retransmite
                 reading = s.Reading(sensor_id=sensor_id, timestamp=when, value=body.value,
-                                    type=sensor.type, unit=sensor.unit)
+                                    type=sensor.type, unit=sensor.unit, battery=body.battery)
                 events = [{"type": "reading", "data": reading.model_dump(mode="json")}]
                 events += [_alert_event(row) for row in opened]
                 nuevas = [avisos_correo.AlertaNueva.de(row) for row in opened]

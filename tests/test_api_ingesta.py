@@ -64,6 +64,44 @@ def test_sin_timestamp_usa_la_hora_de_llegada():
     assert antes - timedelta(seconds=1) <= t <= now() + timedelta(seconds=1)
 
 
+def test_la_bateria_es_opcional_y_se_guarda_cuando_llega():
+    """#178: ``battery`` (0 a 100) viaja con la lectura. Sin ella, todo como siempre."""
+    t = now()
+    r = client.post("/api/sensors/t001/data", json={"value": 21.5, "timestamp": t.isoformat(), "battery": 64},
+                    headers=KEY)
+    assert r.status_code == 200 and r.json()["stored"] is True
+    r = client.post("/api/sensors/t001/data",
+                    json={"value": 22.0, "timestamp": (t + timedelta(seconds=30)).isoformat()}, headers=KEY)
+    assert r.status_code == 200 and r.json()["stored"] is True
+    with conexion.open_session() as s:
+        filas = s.exec(select(SensorData).order_by(SensorData.recorded_at)).all()
+    assert [f.battery for f in filas] == [64.0, None]
+
+
+def test_el_dashboard_devuelve_la_bateria_de_la_ultima_lectura():
+    """La interfaz lee ``last.battery`` del dashboard: es el cable que une la ingesta con la tarjeta del sensor."""
+    client.post("/api/sensors/t001/data", json={"value": 21.5, "battery": 17.5}, headers=KEY)
+    cuerpo = client.get("/api/dashboard", headers=auth("lector")).json()
+    por_sensor = {x["sensor"]["id"]: x for x in cuerpo["sensors"]}
+    assert por_sensor["t001"]["last"]["battery"] == 17.5
+    assert "battery" not in (por_sensor["h001"]["last"] or {})  # un sensor que no la manda, sin el campo
+
+
+@pytest.mark.parametrize("battery", [-1, 100.5, 250, "mucha"])
+def test_una_bateria_imposible_da_422_y_no_se_guarda_nada(battery):
+    r = client.post("/api/sensors/t001/data", json={"value": 21.5, "battery": battery}, headers=KEY)
+    assert r.status_code == 422
+    assert n_lecturas() == 0
+
+
+def test_el_historico_sigue_con_los_cinco_campos_del_reto():
+    """La batería no se cuela en ``GET /sensors/{id}/data``: el formato del reto no cambia."""
+    post(21.5, now())
+    client.post("/api/sensors/t001/data", json={"value": 22.0, "battery": 50}, headers=KEY)
+    lecturas = client.get("/api/sensors/t001/data", headers=auth("lector")).json()
+    assert lecturas and all(set(x) == {"sensor_id", "timestamp", "type", "value", "unit"} for x in lecturas)
+
+
 def test_una_lectura_repetida_se_ignora():
     t = now()
     assert post(21.5, t).json()["stored"] is True
@@ -211,3 +249,32 @@ def test_un_lector_no_ve_las_lecturas_de_un_sensor_dado_de_baja():
     client.patch("/api/sensors/t001", json={"is_active": False}, headers=auth())
     assert client.get("/api/sensors/t001/data", headers=auth("lector")).status_code == 404
     assert len(client.get("/api/sensors/t001/data", headers=auth("tecnico")).json()) == 1
+
+
+# ---------------------------------------------------------------- pH (#178)
+
+
+def _sensor_ph():
+    """Da de alta un sensor de pH en la finca 1 (el seed no trae ninguno) y devuelve su código."""
+    r = client.post("/api/parcels/1/sensors", headers=auth("tecnico"),
+                    json={"type": "ph", "latitude": 36.7406, "longitude": -3.6853})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def test_el_ph_se_valida_de_0_a_14_en_la_ingesta():
+    codigo = _sensor_ph()
+    assert post(6.4, now() - timedelta(minutes=3), sensor=codigo).status_code == 200
+    assert post(0, now() - timedelta(minutes=2), sensor=codigo).status_code == 200
+    assert post(14, now() - timedelta(minutes=1), sensor=codigo).status_code == 200
+    for malo in (-0.1, 14.1, 65):
+        r = post(malo, now(), sensor=codigo)
+        assert r.status_code == 422 and "0 a 14" in r.json()["detail"], malo
+    assert n_lecturas() == 3  # las imposibles no se guardan
+
+
+def test_un_ph_fuera_de_su_margen_abre_alerta_como_cualquier_otro_sensor():
+    codigo = _sensor_ph()  # margen de partida: 5,5 a 7,5
+    assert post(4.8, now(), sensor=codigo).status_code == 200
+    abiertas = [a for a in alertas() if a.sensor_id == codigo]
+    assert [(a.type, a.value, a.threshold) for a in abiertas] == [("LOW", 4.8, 5.5)]

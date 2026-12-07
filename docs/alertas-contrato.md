@@ -249,3 +249,24 @@ implementa cada dueño. Todos son **campos nuevos u opcionales**: no rompen nada
 5. **Telegram solo al abrir**, no al cerrar.
 6. **El histórico (backfill) no genera alertas.** Si para la demo queremos alertas pasadas,
    el seed (B3) las crea directamente.
+
+## 10. Batería baja (#178): propuesta, **todavía sin implementar**
+
+Lo que **ya está** (esta issue): la lectura puede traer `battery` (0 a 100), se guarda y llega a la interfaz,
+que ya marca «Batería baja» por debajo del 20 % (`BATERIA_BAJA` en `state/parcela_vista.py`). Lo que **falta** es
+que eso abra una **alerta** con su aviso, como las demás. Se deja sin hacer a propósito: toca el motor y es el
+código más delicado para tocar en el congelado. Cómo se haría, para decidirlo con quien lo mantiene:
+
+- **Un tipo de alerta aparte, `BATTERY_LOW`**, que no pasa por `decide()` (esa función compara un valor con un
+  umbral de LOW/HIGH). Se abriría en `evaluar_lectura` cuando llega una lectura con `battery` por debajo del mínimo, y
+  se cerraría cuando una lectura vuelve a traerla por encima del mínimo **más un margen** (histéresis, como en la
+  sección 3, para que no parpadee).
+- **Cuidado con `evaluar_lectura`**: hoy da por hecho que un sensor tiene como mucho **una** alerta de umbral activa
+  (`actual = next(iter(activas.values()))`). Una `BATTERY_LOW` activa se leería como esa alerta de umbral y
+  `decide()` fallaría o la cerraría mal. Hay que sacarla de `activas` antes de ese bloque.
+- **Hay que ampliar a la vez**: `AlertType` en `schemas.py` y `types.py` (si no, `GET /api/alerts` daría 500 en cuanto
+  hubiera una), los textos de `message()`, la etiqueta del correo (`correo_html._ESTADOS` usa «Sin señal» por defecto
+  para un tipo que no conoce) y las etiquetas de la pantalla de alertas.
+- **Sin migración**: `alerts.type` es texto y el índice único (una activa por sensor y tipo) ya admite un tipo nuevo.
+- **Mínimo propuesto: 20 %**, el mismo que ya usa la interfaz. Una sola alerta por sensor mientras dure.
+- **Un sensor sin batería en la lectura no abre ni cierra nada.**

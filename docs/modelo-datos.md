@@ -14,6 +14,14 @@ Está alineado con el contrato de la API (`docs/api-contrato.md` y
 (`docs/alertas-contrato.md`). Donde la base de datos y la API usan nombres
 distintos, se indica en la sección 6.
 
+**Cambios respecto a la versión 1.6**
+
+- `sensor_data` gana una columna, `battery` (sección 3.4): el % de batería del sensor en esa lectura.
+  Opcional (admite nulo) y sin restricción en la base de datos. Migración `c5a9e2d7b814`.
+- Un tipo de sensor nuevo, `ph` (unidad «pH», de 0 a 14), que **no necesita migración**: `sensors.type`
+  es texto que valida la aplicación (`UNIDAD_POR_TIPO` en `demeter/models/sensores.py`).
+- Decisión 48.
+
 **Cambios respecto a la versión 1.5**
 
 - Una tabla nueva, `group_invitations` (sección 3.7): el código de un solo uso con el que un
@@ -205,6 +213,7 @@ erDiagram
         string sensor_id FK
         datetime recorded_at
         float value
+        float battery "opcional"
     }
 
     alerts {
@@ -439,6 +448,7 @@ Lecturas recibidas. Es la tabla con más filas del sistema.
 | `sensor_id` | texto | Sí | Código del sensor (clave foránea a `sensors`) |
 | `recorded_at` | fecha y hora | Sí | Cuándo se tomó la medida (UTC), no cuándo se guardó |
 | `value` | decimal | Sí | Valor medido |
+| `battery` | decimal | No | % de batería del sensor en esa lectura (0 a 100). Vacío si el sensor no la manda (#178) |
 
 **Índice único** sobre (`sensor_id`, `recorded_at`), en ese orden. Acelera las
 consultas por sensor y rango de fechas, e impide guardar dos veces la misma
@@ -744,7 +754,7 @@ martes). Las tareas que salen de las alertas **no se guardan**: se calculan al v
 | `group_members.role` | `admin`, `tecnico`, `lector` |
 | `group_invitations.role` | `admin`, `tecnico`, `lector` |
 | `parcels.water_source` | `deposito`, `red` |
-| `sensors.type` (unidad) | `temperatura` (ºC), `humedad_suelo` (%), `luminosidad` (klx), `humedad_ambiente` (%), `nivel_deposito` (%) |
+| `sensors.type` (unidad) | `temperatura` (ºC), `humedad_suelo` (%), `luminosidad` (klx), `humedad_ambiente` (%), `nivel_deposito` (%), `ph` (pH) |
 | `alerts.type` | `LOW`, `HIGH`, `OFFLINE` |
 | `zones.type` | `crop`, `no_crop` |
 | `terrain_elements.type` | `tree`, `terrace`, `path`, `wall`, `greenhouse`, `pipe` |
@@ -952,3 +962,10 @@ y en la API.
     (`set_parcel_group`). Quién puede hacerlo lo decide la API: solo el dueño de la finca, siendo admin
     o técnico del grupo de destino. Una finca de baja se puede mover sin comprobar el nombre; si al
     reactivarla ya hay otra activa con ese nombre en el grupo, la reactivación da error (decisión 42).
+48. **La batería es una columna opcional de la lectura, sin `CHECK` en la base de datos; el pH es un tipo más.**
+    No todos los sensores miden la batería, y las lecturas que ya había no la tienen: por eso `battery`
+    admite nulo. El rango de 0 a 100 se comprueba al guardar (`save_reading`) y en la API, no con un
+    `CHECK`: en SQLite, añadirlo obliga a reconstruir `sensor_data`, la tabla con más filas del sistema,
+    y la migración (`add_column`) es instantánea sin él. La batería va **en la lectura**, y no en
+    `sensors`, para poder ver cómo baja con el tiempo. El pH (`ph`, de 0 a 14, margen de partida de 5,5 a
+    7,5) no necesita migración: `sensors.type` es texto y la lista de tipos vive en el código.
