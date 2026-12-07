@@ -5,14 +5,11 @@ el registro la acepta (solo ``tecnico``), sale en ``User``, el admin la filtra, 
 cambiando el rol.
 """
 
-import re
-
 import pytest
 from fastapi.testclient import TestClient
 
 from demeter.api.app import api
 from demeter.db import repositorio as repo
-from demeter.services import correo
 
 pytestmark = pytest.mark.usefixtures("api_db")
 
@@ -78,9 +75,8 @@ def test_la_solicitud_sale_en_la_lista_de_usuarios_y_en_mi_cuenta():
     todos = {u["username"]: u for u in client.get("/api/users", headers=auth()).json()}
     assert todos["marta"]["requested_role"] == "tecnico" and todos["sinpedir"]["requested_role"] is None
     assert todos["admin"]["requested_role"] is None
-    # la propia persona lo ve en /auth/me (entra con el enlace del correo)
-    token = re.search(r"/verificar\?token=(\S+)", correo.OUTBOX[0].body).group(1)
-    jwt_ = client.post("/api/auth/verify-email", json={"token": token}).json()["access_token"]
+    # la propia persona lo ve en /auth/me
+    jwt_ = client.post("/api/auth/login", json={"username": "marta", "password": NUEVO["password"]}).json()["access_token"]
     me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {jwt_}"}).json()
     assert me["username"] == "marta" and me["requested_role"] == "tecnico" and me["role"] == "lector"
 

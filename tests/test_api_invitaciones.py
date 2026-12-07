@@ -70,15 +70,6 @@ def test_una_invitacion_atada_a_un_correo_solo_la_acepta_esa_cuenta(mundo):
     assert _aceptar(inv["code"], "diego").status_code == 200
 
 
-def test_hace_falta_el_correo_verificado(mundo):
-    uid = repo.create_user("sinver", "sinver@example.com", "lector", password_hash=_HASH, email_verified=False).id
-    codigo = _invitar(mundo).json()["code"]
-    token = security.create_access_token(uid)  # normalmente una cuenta sin verificar ni entra; es la segunda barrera
-    r = client.post("/api/invitations/accept", json={"code": codigo}, headers={"Authorization": f"Bearer {token}"})
-    assert r.status_code == 403
-    assert client.get(f"/api/groups/{mundo['grupo']}/invitations", headers=_auth("beto")).json()  # sigue vigente
-
-
 def test_caducada_codigo_inventado_y_ya_miembro(mundo):
     _cuenta("diego")
     inv = _invitar(mundo).json()

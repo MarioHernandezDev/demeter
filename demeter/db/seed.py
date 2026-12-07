@@ -34,8 +34,7 @@ from demeter.models.sensores import UNIDAD_POR_TIPO
 DEMO_PASSWORD = os.environ.get("DEMETER_SEED_PASSWORD", "demo1234")
 
 # (username, email, rol). El email va siempre en minúsculas (decisión 28 del modelo de datos)
-# y el username no puede llevar «@» (decisión 27). Se marcan como verificados porque son
-# cuentas de prueba: no hay correo al que mandar el enlace de verificación.
+# y el username no puede llevar «@» (decisión 27).
 USERS = [
     ("admin", "admin@demeter.example", "admin"),
     ("tecnico", "tecnico@demeter.example", "tecnico"),

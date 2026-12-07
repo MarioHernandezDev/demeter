@@ -20,7 +20,7 @@ from demeter.api.app import api
 from demeter.db import conexion
 from demeter.db import repositorio as repo
 from demeter.models import Group, GroupMember, Parcel
-from demeter.services import correo, google_auth
+from demeter.services import google_auth
 
 pytestmark = pytest.mark.usefixtures("api_db")
 
@@ -54,10 +54,6 @@ def crear(username, role="lector", password="una-clave-larga", email=None):
 
 def usuario(username):
     return next(u for u in client.get("/api/users", headers=auth()).json() if u["username"] == username)
-
-
-def enlace(ruta):
-    return re.search(rf"/{ruta}\?token=(\S+)", correo.OUTBOX[-1].body).group(1)
 
 
 @pytest.fixture
@@ -208,7 +204,7 @@ def test_cambiar_mi_nombre_de_usuario_se_aplica_al_momento_y_en_minusculas():
     crear("ana")
     h = bearer(token("ana", "una-clave-larga"))
     r = client.patch("/api/users/me", json={"username": "Ana.Nueva"}, headers=h)
-    assert r.status_code == 200 and r.json()["user"]["username"] == "ana.nueva" and r.json()["email_change_pending"] is False
+    assert r.status_code == 200 and r.json()["user"]["username"] == "ana.nueva"
     assert login("ana.nueva", "una-clave-larga").status_code == 200
     assert client.get("/api/auth/me", headers=h).json()["username"] == "ana.nueva"  # la misma sesión sigue valiendo
 
@@ -230,57 +226,23 @@ def test_mi_rol_no_se_cambia_por_aqui():
     assert usuario("ana")["role"] == "lector"
 
 
-def test_cambiar_mi_correo_pide_confirmar_en_el_correo_nuevo_y_no_cambia_hasta_entonces():
+def test_cambiar_mi_correo_se_aplica_al_momento_y_en_minusculas():
     crear("ana")
     h = bearer(token("ana", "una-clave-larga"))
-    correo.OUTBOX.clear()
     r = client.patch("/api/users/me", json={"email": "Ana.Nueva@Correo.ES"}, headers=h)
-    assert r.status_code == 200 and r.json()["email_change_pending"] is True and r.json()["message"]
-    assert r.json()["user"]["email"] == "ana@correo.es"  # sigue el anterior
-    assert len(correo.OUTBOX) == 1 and correo.OUTBOX[0].to == "ana.nueva@correo.es"
-    assert login("ana@correo.es", "una-clave-larga").status_code == 200  # el viejo sigue valiendo
-    assert login("ana.nueva@correo.es", "una-clave-larga").status_code == 401
-    ok = client.post("/api/auth/confirm-email-change", json={"token": enlace("confirmar-correo")})
-    assert ok.status_code == 200 and ok.json()["email"] == "ana.nueva@correo.es" and ok.json()["email_verified"] is True
+    assert r.status_code == 200 and r.json()["user"]["email"] == "ana.nueva@correo.es"
     assert login("ana.nueva@correo.es", "una-clave-larga").status_code == 200
     assert login("ana@correo.es", "una-clave-larga").status_code == 401
 
 
-def test_un_correo_que_ya_tiene_cuenta_da_la_misma_respuesta_y_no_envia_nada():
+def test_un_correo_que_ya_tiene_cuenta_da_409_y_el_mismo_o_uno_malo_no_cambia_nada():
     crear("ana")
     h = bearer(token("ana", "una-clave-larga"))
-    correo.OUTBOX.clear()
-    nuevo = client.patch("/api/users/me", json={"email": "libre@correo.es"}, headers=h).json()
-    n = len(correo.OUTBOX)
-    ocupado = client.patch("/api/users/me", json={"email": "admin@demeter.example"}, headers=h).json()
-    assert ocupado["email_change_pending"] is True and ocupado["message"] == nuevo["message"]  # no revela nada
-    assert len(correo.OUTBOX) == n
-
-
-def test_pedir_el_cambio_de_correo_tiene_limite_y_el_mismo_correo_no_hace_nada():
-    crear("ana")
-    h = bearer(token("ana", "una-clave-larga"))
-    assert client.patch("/api/users/me", json={"email": "ana@correo.es"}, headers=h).json()["email_change_pending"] is False
-    for i in range(3):
-        assert client.patch("/api/users/me", json={"email": f"n{i}@correo.es"}, headers=h).status_code == 200
-    assert client.patch("/api/users/me", json={"email": "n9@correo.es"}, headers=h).status_code == 429
+    assert client.patch("/api/users/me", json={"email": "admin@demeter.example"}, headers=h).status_code == 409
+    assert client.patch("/api/users/me", json={"email": "ana@correo.es"}, headers=h).json()["user"]["email"] == "ana@correo.es"
     assert client.patch("/api/users/me", json={"email": "sin-arroba"}, headers=h).status_code == 422
     assert client.patch("/api/users/me", json={}, headers=h).json()["user"]["username"] == "ana"
     assert client.patch("/api/users/me", json={"username": "xyz"}).status_code == 401
-
-
-def test_enlaces_de_cambio_de_correo_malos_dan_400_o_409():
-    crear("ana")
-    uid = usuario("ana")["id"]
-    malos = ["esto-no-es-un-token", security.create_purpose_token("change-email", uid, -1, email="n@correo.es", old="ana@correo.es"),
-             security.create_purpose_token("verify-email", uid, 60, email="n@correo.es", old="ana@correo.es"),
-             security.create_access_token(uid),
-             security.create_purpose_token("change-email", uid, 60, email="n@correo.es", old="otro@correo.es"),  # ya no es su correo
-             security.create_purpose_token("change-email", 9999, 60, email="n@correo.es", old="ana@correo.es")]
-    for tok in malos:
-        assert client.post("/api/auth/confirm-email-change", json={"token": tok}).status_code == 400, tok[:25]
-    ocupado = security.create_purpose_token("change-email", uid, 60, email="admin@demeter.example", old="ana@correo.es")
-    assert client.post("/api/auth/confirm-email-change", json={"token": ocupado}).status_code == 409
     assert usuario("ana")["email"] == "ana@correo.es"
 
 
@@ -397,84 +359,6 @@ def test_intentar_borrar_con_contrasenas_malas_tiene_limite():
     assert borrar_yo(tok, password="una-clave-larga").status_code == 429
 
 
-# ---------------------------------------------------------------- recuperar la contraseña
-
-
-def olvide(email):
-    return client.post("/api/auth/forgot-password", json={"email": email})
-
-
-def test_olvide_la_contrasena_responde_igual_y_solo_envia_si_hay_cuenta():
-    correo.OUTBOX.clear()
-    existe, no_existe = olvide("lector@demeter.example"), olvide("nadie@correo.es")
-    assert existe.status_code == no_existe.status_code == 202 and existe.json() == no_existe.json()
-    assert [m.to for m in correo.OUTBOX] == ["lector@demeter.example"]
-    assert "/restablecer?token=" in correo.OUTBOX[0].body and "1 hora" in correo.OUTBOX[0].body
-
-
-def test_restablecer_la_contrasena_solo_sirve_una_vez_y_cierra_las_sesiones():
-    crear("ana")
-    abierta = token("ana", "una-clave-larga")
-    olvide("ana@correo.es")
-    tok = enlace("restablecer")
-    r = client.post("/api/auth/reset-password", json={"token": tok, "new_password": "clave-recuperada"})
-    assert r.status_code == 200
-    assert login("ana", "clave-recuperada").status_code == 200 and login("ana", "una-clave-larga").status_code == 401
-    assert client.get("/api/auth/me", headers=bearer(abierta)).status_code == 401  # las sesiones viejas, fuera
-    again = client.post("/api/auth/reset-password", json={"token": tok, "new_password": "otra-mas-distinta"})
-    assert again.status_code == 400  # ya se usó
-    assert login("ana", "otra-mas-distinta").status_code == 401
-
-
-def test_enlaces_de_restablecer_malos_dan_400_y_contrasenas_cortas_422():
-    uid = crear("ana")["id"]
-    fp = security.password_version(repo.get_user(uid).password_hash)
-    malos = ["esto-no-es-un-token", security.create_purpose_token("reset-password", uid, -1, pv=fp),
-             security.create_purpose_token("verify-email", uid, 60, pv=fp), security.create_access_token(uid),
-             security.create_purpose_token("reset-password", uid, 60, pv="huella-vieja"),
-             security.create_purpose_token("reset-password", 9999, 60, pv=fp)]
-    for tok in malos:
-        assert client.post("/api/auth/reset-password", json={"token": tok, "new_password": "clave-recuperada"}).status_code == 400, tok[:25]
-    buena = security.create_purpose_token("reset-password", uid, 60, pv=fp)
-    assert client.post("/api/auth/reset-password", json={"token": buena, "new_password": "corta"}).status_code == 422
-    assert login("ana", "una-clave-larga").status_code == 200
-
-
-def test_restablecer_da_el_correo_por_verificado_y_no_vale_para_cuentas_de_baja():
-    crear("ana")
-    uid = usuario("ana")["id"]
-    repo.update_user(uid, {"email_verified": False})
-    olvide("ana@correo.es")
-    client.post("/api/auth/reset-password", json={"token": enlace("restablecer"), "new_password": "clave-recuperada"})
-    assert usuario("ana")["email_verified"] is True
-    client.patch(f"/api/users/{uid}", json={"is_active": False}, headers=auth())
-    n = len(correo.OUTBOX)
-    olvide("ana@correo.es")
-    assert len(correo.OUTBOX) == n  # una cuenta de baja no recibe el enlace
-
-
-def test_olvide_tiene_limite_y_validacion():
-    for _ in range(3):
-        assert olvide("lector@demeter.example").status_code == 202
-    assert olvide("lector@demeter.example").status_code == 429
-    assert olvide("sin-arroba").status_code == 422
-    for _ in range(10):
-        client.post("/api/auth/reset-password", json={"token": "basura-basura", "new_password": "clave-recuperada"})
-    assert client.post("/api/auth/reset-password", json={"token": "basura-basura", "new_password": "clave-recuperada"}).status_code == 429
-
-
-def test_un_admin_puede_mandar_el_enlace_de_restablecer_a_un_usuario():
-    uid = usuario("lector")["id"]
-    correo.OUTBOX.clear()
-    r = client.post(f"/api/users/{uid}/password-reset", headers=auth())
-    assert r.status_code == 202 and [m.to for m in correo.OUTBOX] == ["lector@demeter.example"]
-    for quien in ("tecnico", "lector"):
-        assert client.post(f"/api/users/{uid}/password-reset", headers=auth(quien)).status_code == 403
-    assert client.post("/api/users/9999/password-reset", headers=auth()).status_code == 404
-    client.patch(f"/api/users/{uid}", json={"is_active": False}, headers=auth())
-    assert client.post(f"/api/users/{uid}/password-reset", headers=auth()).status_code == 409
-
-
 # ---------------------------------------------------------------- Google: quitar el enlace
 
 
@@ -491,10 +375,8 @@ def test_quitar_google_solo_si_se_puede_entrar_de_otra_forma(google):
     assert client.delete("/api/auth/google/link").status_code == 401
 
 
-def test_el_rol_y_el_nombre_se_conservan_al_recuperar_y_al_renombrar():
+def test_el_rol_se_conserva_al_renombrar():
     uid = crear("ana", "tecnico")["id"]
     client.patch("/api/users/me", json={"username": "ana.t"}, headers=bearer(token("ana", "una-clave-larga")))
-    olvide("ana@correo.es")
-    client.post("/api/auth/reset-password", json={"token": enlace("restablecer"), "new_password": "clave-recuperada"})
     u = usuario("ana.t")
     assert (u["id"], u["role"]) == (uid, "tecnico")

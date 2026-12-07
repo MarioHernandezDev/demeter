@@ -195,3 +195,11 @@ def test_sin_relieve_la_finca_se_crea_y_avisa(monkeypatch):
     monkeypatch.setattr(servicio, "construir_gemelo", sin_internet)
     r = crear(con_terreno=True, con_historico=False)
     assert r.arboles == 222 and any("gemelo 3D" in a for a in r.avisos)
+
+
+def test_la_parcela_por_defecto_son_los_mismos_datos_con_otro_nombre():
+    """«Parcela por defecto» es Los Cerros con el nombre que ve quien entra por primera vez."""
+    por_defecto = fd.cargar_datos(fd.FINCAS["parcela_por_defecto"])
+    los_cerros = fd.cargar_datos(fd.FINCAS["los_cerros"])
+    assert por_defecto["nombre"] == "Parcela por defecto"
+    assert {k: v for k, v in por_defecto.items() if k != "nombre"} == {k: v for k, v in los_cerros.items() if k != "nombre"}

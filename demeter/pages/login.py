@@ -115,16 +115,10 @@ def _formulario() -> rx.Component:
             disabled=AuthState.loading,
             class_name="pl4__btn",
         ),
-        # Si falta verificar el correo (403 de la API), el camino para pedir otro enlace está aquí mismo.
-        rx.cond(
-            AuthState.error.contains("verificar"),
-            rx.el.a("Reenviar el correo de verificación", href="/verificar", class_name="pl4__link"),
-        ),
-        # Crear cuenta es una acción de verdad (botón secundario); olvidar la contraseña, un enlace discreto.
-        # Las dos salidas en una sola fila (el botón secundario y el enlace), para no alargar la caja.
+        # Crear cuenta es una acción de verdad (botón secundario); 
+        # 
         rx.el.div(
             rx.el.a("Crear cuenta", href="/registro", class_name="pl4__ghost"),
-            rx.el.a("¿Has olvidado tu contraseña?", href="/recuperar", class_name="pl4__link"),
             class_name="pl4__alt",
         ),
         on_submit=AuthState.login,

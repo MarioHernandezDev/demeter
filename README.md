@@ -31,7 +31,7 @@ Un agricultor o un técnico puede ver en una sola web cómo está su parcela y q
 - **Sensores en tiempo real:** temperatura, humedad del suelo, humedad ambiente, luminosidad y nivel del depósito. Cada
   lectura que llega actualiza el panel al momento, sin recargar.
 - **Alertas:** se abren cuando una lectura sale de su umbral o cuando un sensor deja de enviar datos, y se cierran solas
-  cuando el valor vuelve a la normalidad. Opcionalmente avisan por correo.
+  cuando el valor vuelve a la normalidad. Se ven en la app (`/alertas` y el panel); Demeter no envía correos.
 - **Umbrales por sensor y por cultivo:** cada sensor puede tener su umbral, o seguir el margen del cultivo plantado.
 - **Catálogo de 34 cultivos** con sus márgenes de aviso por tipo de sensor. Los valores son **orientativos** (márgenes de
   aviso, no el óptimo agronómico) y no están validados por un agrónomo. Ver [catálogo de cultivos](docs/catalogo-cultivos.md).
@@ -179,25 +179,23 @@ API responde 503 o falla con un error de columna que no existe.
 
 ## Ver la demo completa
 
-El seed deja fincas con sensores, pero sin lecturas, gemelo ni riego. Para ver el panel con datos:
+El seed deja fincas con sensores, pero sin lecturas, gemelo ni riego. Para ver el panel con datos, y con la
+«Parcela por defecto» ya hecha (gemelo 3D, árboles, riego, depósito y sensores):
 
 ```bash
-# 1. Con la aplicación cerrada: rehace la base de datos con 30 días de lecturas inventadas
+# 1. Con la aplicación cerrada: rehace la base de datos con 30 días de lecturas inventadas y crea la Parcela por defecto
 python -m demeter.db.reset_demo --si --historico
 
 # 2. Arranca la aplicación (déjala abierta)
 reflex run
 
-# 3. En otra terminal, con la aplicación en marcha: crea la finca Los Cerros (gemelo 3D, árboles, riego y sensores)
-python -m demeter.db.finca_demo
-
-# 4. Opcional, en otra terminal: que las lecturas se muevan en directo
+# 3. Opcional, en otra terminal: que las lecturas se muevan en directo
 python -m simulator --rapido
 ```
 
 - `reset_demo` **borra la base de datos** que indique `DEMETER_DATABASE_URL` (por defecto `data/demeter.db`) y la deja como
   nueva. Cierra `reflex run` antes de lanzarlo.
-- `finca_demo` pide la contraseña de un usuario administrador (la del seed) y tarda unos dos minutos. El gemelo 3D necesita
+- La «Parcela por defecto» sale en el mismo comando (no hace falta la app en marcha ni otro paso). El gemelo 3D necesita
   internet para bajar el relieve; sin conexión se salta ese paso y la finca funciona igual.
 - Más detalle en [la finca de demostración](docs/demo/finca-los-cerros.md) y en el [guion de la demo](docs/demo/guion.md).
 
@@ -212,21 +210,25 @@ porque un clon nuevo no trae ni base de datos ni interfaz compilada.
 | 1 | Descargar el código | `git clone https://github.com/MarioHernandezDev/demeter.git` y `cd demeter` | segundos |
 | 2 | Activar el entorno (ya instalado) | el comando de tu terminal del [paso 2](#instalación-paso-a-paso); si el entorno es nuevo, además `pip install -r requirements.txt` | segundos (con dependencias nuevas, 1-3 min) |
 | 3 | Crear la configuración | `cp .env.example .env` (en Windows: `copy .env.example .env`) | segundos |
-| 4 | Base de datos, seed y lecturas | `python -m demeter.db.reset_demo --si --historico 7` | unos segundos |
+| 4 | Base de datos, seed, lecturas y «Parcela por defecto» | `python -m demeter.db.reset_demo --si --historico 7` | 10-60 s (el gemelo 3D baja el relieve) |
 | 5 | Arrancar la app (**déjala abierta**) | `reflex run` | **1-3 min** la primera vez de un clon nuevo (compila la interfaz) |
-| 6 | Crear la finca Los Cerros | en **otra terminal**, con el entorno activado: `python -m demeter.db.finca_demo --dias 7` | unos 40 s |
-| 7 | Opcional: lecturas en directo | en otra terminal: `python -m simulator --rapido` | — |
+| 6 | Opcional: lecturas en directo | en otra terminal, con el entorno activado: `python -m simulator --rapido` | — |
 
 **Sobre el `.env`:** `.env.example` ya viene preparado para la demo en local, sin tocar nada: `DEMETER_DEMO=1` (la pantalla de
-entrada enseña la cuenta de prueba) y `DEMETER_REQUIRE_VERIFIED_EMAIL=0` (las cuentas nuevas valen al momento, sin verificar el
-correo). Sin `DEMETER_SMTP_HOST` no sale ningún correo (ni de verificación ni de alertas): las alertas se ven en `/alertas` y
-en el panel. Para recibir correos hay que configurar un SMTP propio en el `.env` (ver [Configuración](#configuración)); no
-hace falta para probar la app. En un servidor real, pon `DEMETER_DEMO=0` y `DEMETER_REQUIRE_VERIFIED_EMAIL=1`. Si cambias el
-`.env` con la app en marcha, párala y vuelve a lanzar `reflex run`.
+entrada enseña la cuenta de prueba). Demeter no envía correos: las cuentas nuevas valen al momento y las alertas se ven en
+`/alertas` y en el panel. En un servidor real, pon `DEMETER_DEMO=0`. Si cambias el `.env` con la app en marcha, párala y
+vuelve a lanzar `reflex run`.
 
 Cuando `reflex run` diga que está listo, abre <http://localhost:3000> y entra con el usuario administrador del seed (usuario y
-contraseña en la lista `USERS` de [`demeter/db/seed.py`](demeter/db/seed.py)). El paso 6 pide esa misma contraseña. Para tener
-30 días de lecturas en Los Cerros en vez de 7, quita `--dias 7` (tarda unos 2 minutos).
+contraseña en la lista `USERS` de [`demeter/db/seed.py`](demeter/db/seed.py)). Para tener 30 días de lecturas en vez de 7,
+usa `--historico` a secas en el paso 4.
+
+La **Parcela por defecto** es la finca de ejemplo: 9.600 m² de aguacate con gemelo 3D, 222 árboles, dos sectores de riego,
+tubería y mangueras, un depósito de 40.000 L y 5 sensores. Está en el grupo «Demo», y **toda cuenta nueva entra en ese grupo
+como lectora**: quien se registra por primera vez ve esa finca (solo para mirar) y no una app vacía. Sus datos están en
+[`demeter/db/fincas_demo/parcela_por_defecto.json`](demeter/db/fincas_demo/parcela_por_defecto.json). El depósito (la balsa)
+lleva un sensor de nivel que indica cómo de lleno está. Si hace falta volver a crearla en una base que ya tiene datos:
+`python -m demeter.db.finca_demo` (con la app en marcha).
 
 ## Con Docker
 
@@ -376,10 +378,8 @@ una). Las principales:
 | `DEMETER_DATABASE_URL` | Dónde está la base de datos. Por defecto, `sqlite:///data/demeter.db` |
 | `DEMETER_INGEST_KEY` | Clave que mandan los sensores y el simulador en `X-API-Key` |
 | `DEMETER_JWT_SECRET` | Secreto que firma los tokens de sesión |
-| `DEMETER_PUBLIC_URL` | Dirección pública de la web (va en el enlace del correo de verificación) |
+| `DEMETER_PUBLIC_URL` | Dirección pública de la web (va en el enlace de las invitaciones a un grupo) |
 | `DEMETER_REGISTRATION` | `1` registro abierto, `0` solo un administrador crea cuentas |
-| `DEMETER_REQUIRE_VERIFIED_EMAIL` | `1` exige verificar el correo para entrar. Por defecto `0`: la cuenta nueva vale al momento (sin SMTP no hay correo que verificar) |
-| `DEMETER_SMTP_*` | Correo saliente, para verificar cuentas y avisar de alertas (opcional) |
 | `DEMETER_GOOGLE_CLIENT_ID` | Entrar con Google (opcional) |
 | `DEMETER_DEMO` | Modo presentación; apagado por defecto |
 
@@ -408,7 +408,7 @@ demeter/
 │   ├── api/          API REST y WebSocket (FastAPI)
 │   ├── db/           Repositorio, datos de ejemplo, reset_demo y finca_demo
 │   ├── models/       Tablas de la base de datos (SQLModel)
-│   ├── services/     Motor de alertas, riego, clima, avisos por correo
+│   ├── services/     Motor de alertas, riego, clima
 │   ├── gemelo/       Motor del gemelo digital 3D
 │   ├── pages/        Páginas de la interfaz
 │   ├── components/   Componentes de la interfaz

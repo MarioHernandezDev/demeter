@@ -379,11 +379,8 @@ class UnirseState(rx.State):
         except api.ApiError as e:
             if e.caducada:
                 return AuthState.sesion_caducada
-            if e.status != 403:  # con 403 (correo sin verificar) la invitación sigue pendiente
-                auth.invitacion = ""
-            if e.status == 403:
-                self.mensaje, self.enlace, self.texto_enlace = "Antes de unirte, verifica tu correo.", "/cuenta", "Ir a Mi cuenta"
-            elif e.status == 409:
+            auth.invitacion = ""
+            if e.status == 409:
                 self.mensaje, self.enlace, self.texto_enlace = "Ya estás en este grupo.", "/grupos", "Ir a Grupos"
             else:  # el mismo texto para todo, a propósito: no se dice por qué no vale el código
                 self.mensaje = "El código no vale o ha caducado. Pide una invitación nueva."

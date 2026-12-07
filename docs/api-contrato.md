@@ -57,23 +57,17 @@ la API no usa cookies. `*` abre la API a cualquier origen; úsalo solo para prue
 | Método y ruta | Rol mínimo | Para qué |
 |---|---|---|
 | GET `/api/health` | — | Estado |
-| POST `/api/auth/login` · GET `/api/auth/me` | — · cualquiera | Sesión. El login admite usuario o correo; 10 fallos seguidos (misma IP y usuario) bloquean 5 min (429); sin el correo verificado, 403 |
-| GET `/api/auth/config` | público | Qué formas de entrar hay: `registration_enabled`, `email_verification_required`, `google_enabled` y `google_client_id`. La interfaz lo lee para enseñar u ocultar «Crear cuenta» y «Entrar con Google» |
-| POST `/api/auth/register` | público | **Crear cuenta**: `{username, email, password}` → 202 siempre con el mismo mensaje. Rol `lector`; envía el enlace de verificación. Nombre repetido 409; correo repetido, misma respuesta 202 sin crear nada; 429 tras 5 cuentas por hora y por IP; 403 si el registro está cerrado |
-| POST `/api/auth/verify-email` | público | `{token}` del enlace del correo → verifica y **abre sesión** (devuelve `LoginResponse`). 400 si está caducado (48 h), manipulado, es de otro correo o la cuenta está de baja |
-| POST `/api/auth/resend-verification` | público | `{email}` → 202 siempre igual; solo envía si la cuenta existe y no está verificada. 3 por hora |
+| POST `/api/auth/login` · GET `/api/auth/me` | — · cualquiera | Sesión. El login admite usuario o correo; 10 fallos seguidos (misma IP y usuario) bloquean 5 min (429) |
+| GET `/api/auth/config` | público | Qué formas de entrar hay: `registration_enabled`, `google_enabled` y `google_client_id`. La interfaz lo lee para enseñar u ocultar «Crear cuenta» y «Entrar con Google» |
+| POST `/api/auth/register` | público | **Crear cuenta**: `{username, email, password}` → 202 siempre con el mismo mensaje. Rol `lector`; la cuenta vale al momento (no se envía ningún correo). Nombre repetido 409; correo repetido, misma respuesta 202 sin crear nada; 429 tras 5 cuentas por hora y por IP; 403 si el registro está cerrado |
 | POST `/api/auth/google` | público | **Entrar con Google**: `{id_token}` del botón de Google → `LoginResponse`. Crea la cuenta (rol `lector`) la primera vez. 503 sin configurar, 401 token inválido, 409 si el correo ya tiene cuenta con contraseña |
 | POST `/api/auth/google/link` | cualquiera | Con sesión: enlaza tu cuenta a una de Google **con el mismo correo**. 422 si no coincide, 409 si esa cuenta de Google es de otro usuario |
 | DELETE `/api/auth/google/link` | cualquiera | Quita el enlace con Google. 409 si es la única forma de entrar (la cuenta no tiene contraseña) |
-| POST `/api/auth/forgot-password` | público | `{email}` → 202 siempre igual; envía el enlace para elegir contraseña si la cuenta existe. 3 por hora |
-| POST `/api/auth/reset-password` | público | `{token, new_password}` con el token del enlace. **Solo sirve una vez**, cierra las sesiones abiertas y da el correo por verificado. 400 si caducó, ya se usó o está manipulado |
-| POST `/api/auth/confirm-email-change` | público | `{token}` del enlace enviado al correo nuevo → cambia el correo y lo verifica. 400 caducado o la cuenta cambió de correo; 409 si otro usuario ya lo tiene |
-| GET `/api/users?q&role&is_active&limit&offset` | admin | Los usuarios, también los de baja (con `email` y `email_verified`, nunca la contraseña). Se buscan por texto (nombre o correo), rol o estado; `X-Total-Count` trae cuántos cumplen el filtro |
+| GET `/api/users?q&role&is_active&limit&offset` | admin | Los usuarios, también los de baja (con `email`, nunca la contraseña). Se buscan por texto (nombre o correo), rol o estado; `X-Total-Count` trae cuántos cumplen el filtro |
 | POST `/api/users` | admin | Crea un usuario: `username` (sin `@`), `email`, `password` (8–72), `role`. La contraseña se guarda con bcrypt. Nombre o correo repetidos (sin mirar mayúsculas): 409 |
-| PATCH `/api/users/{id}` | admin | Cambia `role`, `is_active` (baja o reactivación), `username` o `email` (solo lo enviado; un correo cambiado por un admin queda verificado). Un admin no puede quitarse a sí mismo el rol ni darse de baja, ni dejar la app sin admin (409). Nombre o correo ya usados: 409; `null`: 422 |
+| PATCH `/api/users/{id}` | admin | Cambia `role`, `is_active` (baja o reactivación), `username` o `email` (solo lo enviado). Un admin no puede quitarse a sí mismo el rol ni darse de baja, ni dejar la app sin admin (409). Nombre o correo ya usados: 409; `null`: 422 |
 | DELETE `/api/users/{id}` | admin | **Elimina** un usuario para siempre (distinto de la baja, que se deshace). 409 si es uno mismo (usa `/users/me`), el último admin o si tiene parcelas. Sus sesiones dejan de valer al instante |
-| POST `/api/users/{id}/password-reset` | admin | Envía al usuario el enlace para elegir una contraseña nueva (el admin no la ve). 409 si está de baja |
-| PATCH `/api/users/me` | cualquiera | **Mi perfil**: `{username?, email?}`. El nombre cambia al momento; el correo **no** hasta abrir el enlace que se envía al correo nuevo (`email_change_pending`). Responde igual si el correo ya existe. El rol no se cambia aquí |
+| PATCH `/api/users/me` | cualquiera | **Mi perfil**: `{username?, email?}`. El nombre y el correo cambian al momento (409 si ya los usa otra cuenta). El rol no se cambia aquí |
 | POST `/api/users/me/password` | cualquiera | `{current_password, new_password}` → cambia la contraseña, **cierra las demás sesiones** y devuelve un token nuevo. 403 si la actual no vale; 409 si la cuenta solo entra con Google |
 | DELETE `/api/users/me` | cualquiera | **Eliminar mi cuenta** para siempre: `{password}` (o `{confirm: "mi-usuario"}` si solo entra con Google). 403 si no coincide; 409 si soy el último admin o tengo parcelas. 204 |
 | GET `/api/parcels` · `/api/parcels/{id}` | lector (por finca) | Parcelas (`?include_inactive=true` solo admin). Cada una lleva **lo que puede hacer quien pregunta sobre ella**: `mi_rol` (`admin`, `tecnico` o `lector`), `puede_editar` (`true` para admin y técnico) y `grupo_id` / `grupo_nombre` (`null` si es personal) y `es_propietario` (`true` si la creó quien pregunta, aunque sea de un grupo; solo el propietario puede pasarla a un grupo con `PUT /api/parcels/{id}/group`, ni siquiera el admin de plataforma si no es suya). El front debe decidir por finca con esto, no con el rol de la cuenta. Sale del grupo de la finca (el rol que tienes en él) o, si es personal, de ser su dueño (admin de ella); el admin de la plataforma es admin de todas (`demeter/services/acceso.py`). **Cada cuenta solo ve sus fincas y las de sus grupos: el resto da 404**, y un lector del grupo que intenta editar recibe 403. Las alertas sin `parcel_id` y el dashboard sin `parcel_id` (primera finca visible) también se limitan a las visibles. También lo llevan el detalle, el dashboard (`parcel`), la creación y el resto de respuestas de una finca |
@@ -82,10 +76,10 @@ la API no usa cookies. `*` abre la API a cualquier origen; úsalo solo para prue
 | GET `/api/groups/{id}` | miembro | El grupo con `members: [{user_id, username, role, email?}]`. El correo (`email`) solo lo ve un admin del grupo. 404 si no eres miembro |
 | PATCH `/api/groups/{id}/members/{user_id}` | admin del grupo | **Cambiar el rol** de un miembro: `{"role": "admin"|"tecnico"|"lector"}` → el grupo. 403 si no eres admin del grupo; 404 si esa persona no está; **409 si es el último admin** y se le baja (un grupo conserva siempre un administrador); 422 si el rol no vale |
 | DELETE `/api/groups/{id}/members/{user_id}` | admin del grupo, o uno mismo | **Sacar a alguien o salirse** (`user_id` = tu id): 204. Un admin saca a cualquiera; el resto solo a sí mismo (403 si no). 409 si es el último admin. Las fincas siguen siendo del grupo y quien sale deja de verlas |
-| POST `/api/groups/{id}/invitations` | admin del grupo | **Invitar**: `{"role"?: "tecnico", "email"?}` → 201 `{id, code, url, role, email, created_at, expires_at}`. El `code` es de **un solo uso** y caduca a los 7 días; `url` es el enlace (`{DEMETER_PUBLIC_URL}/unirse?codigo=…`) para repartirlo como se quiera. Con `email`, solo la cuenta con ese correo puede aceptarla y, si hay SMTP, se le envía el enlace. 403 si no eres admin del grupo; 404 si no eres miembro; 422 si el rol o el correo no valen |
+| POST `/api/groups/{id}/invitations` | admin del grupo | **Invitar**: `{"role"?: "tecnico", "email"?}` → 201 `{id, code, url, role, email, created_at, expires_at}`. El `code` es de **un solo uso** y caduca a los 7 días; `url` es el enlace (`{DEMETER_PUBLIC_URL}/unirse?codigo=…`) para repartirlo como se quiera. Con `email`, solo la cuenta con ese correo puede aceptarla (el enlace no se envía: se reparte a mano). 403 si no eres admin del grupo; 404 si no eres miembro; 422 si el rol o el correo no valen |
 | GET `/api/groups/{id}/invitations` | admin del grupo | Las invitaciones **vigentes** (sin usar, anular ni caducar), las nuevas primero |
 | DELETE `/api/groups/{id}/invitations/{invitation_id}` | admin del grupo | **Anular** una invitación vigente: 204 (404 si no existe o ya no estaba vigente) |
-| POST `/api/invitations/accept` | sesión | **Aceptar**: `{"code"}` → el grupo, con tu rol. Hace falta el **correo verificado** (403). 404 si el código no vale (no existe, caducó, se anuló, ya se usó o es de otro correo: no se dice cuál); 409 si ya estás en el grupo (y el código no se gasta) |
+| POST `/api/invitations/accept` | sesión | **Aceptar**: `{"code"}` → el grupo, con tu rol.  404 si el código no vale (no existe, caducó, se anuló, ya se usó o es de otro correo: no se dice cuál); 409 si ya estás en el grupo (y el código no se gasta) |
 | POST `/api/parcels` | tecnico | **Añadir parcela**: `{"name", "location", "crop", "boundary"?, "latitude"?, "longitude"?, "group_id"?}` → 201 con la parcela (activa, propietario = quien la crea). Con `group_id` la finca es del grupo (404 si no eres miembro o no existe, 403 si eres lector en él); sin él es personal. **El centro y los m² los calcula el servidor** del contorno (centro de masas); con contorno, un centro enviado se ignora. Sin contorno hay que dar `latitude` y `longitude`. No crea sensores ni depósitos. 409 si ya tienes una parcela **activa** con ese nombre (sin mirar mayúsculas ni espacios de más; una de baja libera el nombre); 422 si falta el contorno y el centro, el contorno no encierra superficie o los datos no valen; 403 si eres lector |
 | PUT `/api/parcels/{id}/group` | dueño + admin/técnico del grupo | **Pasar una finca personal a un grupo**: `{"group_id"}` → la finca (ya con `grupo_id` y `grupo_nombre`). Desde ese momento la ven los miembros del grupo, cada uno con su rol; el propietario no cambia. **Solo en un sentido**: una finca que ya es de un grupo da **409** y no se puede volver a hacer personal. 403 si no eres el propietario o eres lector en el grupo; 404 si no ves la finca o el grupo no existe o no eres miembro; 409 también si ya hay una finca activa con ese nombre en el grupo (cámbiale el nombre antes) o si la finca está de baja |
 | PATCH `/api/parcels/{id}` | admin | Dar de baja o reactivar (`{"is_active": false}`), con todos sus sensores. Reactivar da 409 si ya usas ese nombre en otra parcela activa. **409** al reactivarla si otra parcela activa del mismo propietario ya usa su nombre |
@@ -95,7 +89,7 @@ la API no usa cookies. `*` abre la API a cualquier origen; úsalo solo para prue
 | PATCH `/api/sensors/{id}` | tecnico (admin y técnico; el lector recibe 403) | **Nombre** (`description`, hasta 100 caracteres; `null` o vacío lo quita) / umbrales / colocar en el mapa / activar. Solo cambia lo enviado; `null` vacía el campo; el mínimo debe ser menor que el máximo |
 | GET `/api/sensors/{id}/data?from&to&since&limit` | lector | Lecturas de la BD, de antigua a reciente. `from` y `to` (ISO 8601, **ambas incluidas**; sin zona = UTC; `from` > `to` da 422) y/o `since` (excluida). Con más de `limit` (1–1000, 100 por defecto) salen las más recientes de la ventana. Un lector no ve las de un sensor de baja |
 | GET `/api/sensors/{id}/history?range=24h\|7d\|30d` | lector | Histórico **agregado** para las gráficas: por tramo (10 min, 1 h o 6 h, alineados al reloj) mínimo, media, máximo y nº de lecturas, de antiguo a reciente, **sin los tramos vacíos** (un hueco es un hueco en los datos). Trae `summary` del rango (`min`, `avg`, `max`, `count`; `null` sin datos) y los umbrales, para enseñar «cómo fue la semana» junto a los límites. Sobre 600 000 lecturas tarda unos 45 ms |
-| POST `/api/sensors/{id}/data` | `X-API-Key` | Ingesta en vivo. `timestamp` opcional (si falta, hora de llegada; si viene, entre 24 h atrás y 5 min por delante, o 422). Repetida: `stored=false, duplicate=true`. Guarda la lectura y evalúa las alertas en una sola transacción; una lectura atrasada o de un sensor de baja se guarda pero no alerta. **El valor debe estar dentro del rango físico del tipo** (422 si no y no se guarda nada): temperatura -50 a 100 ºC; humedad del suelo y del ambiente y nivel de depósito 0 a 100 %; luminosidad 0 a 200 klx; **pH 0 a 14**. **`battery` opcional** (0 a 100, % de batería del sensor): quien no la manda no se entera; fuera de rango, 422 y no se guarda nada. Se guarda con la lectura, sale en `last` de cada sensor del dashboard y viaja en el evento `reading`. `GET /sensors/{id}/data` **no** la devuelve (conserva los cinco campos del reto). Tras guardar, avisa por WebSocket (`/ws/parcels/{id}`) y, si hay SMTP configurado, por correo a los administradores y técnicos (ver «Avisos por correo») |
+| POST `/api/sensors/{id}/data` | `X-API-Key` | Ingesta en vivo. `timestamp` opcional (si falta, hora de llegada; si viene, entre 24 h atrás y 5 min por delante, o 422). Repetida: `stored=false, duplicate=true`. Guarda la lectura y evalúa las alertas en una sola transacción; una lectura atrasada o de un sensor de baja se guarda pero no alerta. **El valor debe estar dentro del rango físico del tipo** (422 si no y no se guarda nada): temperatura -50 a 100 ºC; humedad del suelo y del ambiente y nivel de depósito 0 a 100 %; luminosidad 0 a 200 klx; **pH 0 a 14**. **`battery` opcional** (0 a 100, % de batería del sensor): quien no la manda no se entera; fuera de rango, 422 y no se guarda nada. Se guarda con la lectura, sale en `last` de cada sensor del dashboard y viaja en el evento `reading`. `GET /sensors/{id}/data` **no** la devuelve (conserva los cinco campos del reto). Tras guardar, avisa por WebSocket (`/ws/parcels/{id}`) y se ve en la app (ver «Avisos de alertas») |
 | POST `/api/sensors/{id}/data/batch` | `X-API-Key` | Carga de histórico: `{"readings": [{timestamp, value}, …]}`, 1 a 1000 por llamada, todo o nada, horas de 2000 en adelante. **No genera alertas**. Devuelve `received`, `stored`, `duplicates`. Una sola lectura fuera del rango físico rechaza todo el lote (422). No avisa por WebSocket |
 | GET `/api/ingest/sensors` | `X-API-Key` **y** sesión | **A qué se puede mandar lecturas**: `{"parcels": [{id, name, location, crop, sensors: [{id, type, unit, description, threshold_low, threshold_high}]}]}`. Las fincas activas **que la cuenta de la sesión puede editar** (las suyas y las de sus grupos donde es admin o técnico; el admin de plataforma, todas) y, de cada una, **solo sus sensores activos** (el código `id` es al que se manda en `POST /sensors/{id}/data`). Es para una app que emite lecturas, como la del móvil: en vez de llevar los códigos escritos, pregunta qué fincas tiene la cuenta y manda solo a lo que tiene cada una, también a los sensores que se den de alta desde el editor. Pide la clave de ingesta **y** `Authorization: Bearer` (de `POST /auth/login`): con una sola de las dos da 401. La clave sigue siendo una para todos (el envío `POST /sensors/{id}/data` solo la pide a ella). Solo trae lo necesario para emitir: sin coordenadas, superficies ni contornos |
 | GET `/api/dashboard?parcel_id=` | lector | Desde la BD: por sensor, último valor, `status` (`ok`/`LOW`/`HIGH`/`offline`/`sin_datos`) y `recent` (últimos 20 valores); `effective_low`, `effective_high` y `threshold_source` (`sensor`/`cultivo`) dicen con qué umbral se calculó el `status`: el del sensor si es propio (`custom_thresholds`) y, si no, el rango del cultivo plantado donde está; las 5 alertas más recientes (activas primero); `unread_alerts` = todas las sin leer de la parcela. `weather` es el clima real (o `null` si no se pudo obtener) y `water` sigue siendo de ejemplo hasta el endpoint de agua |
@@ -197,7 +191,7 @@ Hay que ejecutar `reflex db migrate` (o `python -m demeter.db.reset_demo`) para 
 
 ## IP y límites de intentos
 
-Los límites (login, registro, recuperar contraseña…) cuentan por IP. La interfaz llama a la API desde la misma
+Los límites (login, registro…) cuentan por IP. La interfaz llama a la API desde la misma
 máquina y reenvía la IP real del navegador en `X-Forwarded-For`; la API **solo la acepta si la petición llega
 desde `localhost`**. Desde fuera la cabecera se ignora, así que no sirve para saltarse el límite. Detrás de un
 proxy hay que revisarlo. Qué hace cada pantalla de cuenta: `docs/cuenta-interfaz.md`.
@@ -235,21 +229,10 @@ proxy hay que revisarlo. Qué hace cada pantalla de cuenta: `docs/cuenta-interfa
 - Para una demo sin wifi: abrir la app **una vez con internet** antes, para que quede guardado.
 - Cambiar de servidor (p. ej. para pruebas): variable `DEMETER_WEATHER_URL`.
 
-## Avisos por correo
+## Avisos de alertas
 
-Con `DEMETER_SMTP_HOST` configurado, cada alerta que se **abre** (lectura fuera de umbral por la ingesta, o
-sensor sin señal por el vigilante de `OFFLINE`) genera un correo con el diseño de la app (HTML con logo,
-más versión de texto):
-
-- **Agrupado:** las alertas que llegan juntas van en un solo correo, ordenadas por finca.
-- **Sin repetir:** la misma alerta (sensor + tipo) no vuelve a avisar hasta pasados `DEMETER_ALERT_EMAIL_COOLDOWN_MIN`
-  minutos (60 por defecto; la cuenta vive en memoria).
-- **Destinatarios:** `DEMETER_ALERT_EMAILS` (lista separada por comas) o, si no existe, los administradores y
-  técnicos activos con el correo verificado. Cada persona recibe su propio correo. Se saltan las direcciones
-  de ejemplo (`@demeter.example`, `example.com`…).
-- La ingesta no espera al servidor SMTP (el correo sale después de responder) y un fallo de correo nunca
-  rompe la ingesta. Los correos de cuenta (verificación, cambio de correo, restablecer contraseña) usan las
-  mismas plantillas (`demeter/services/correo_html.py`).
+Demeter **no envía correos**. Cada alerta que se abre (lectura fuera de umbral por la ingesta, o sensor sin
+señal por el vigilante de `OFFLINE`) se publica por WebSocket (evento `alert`) y se ve en `/alertas` y en el panel.
 
 ## WebSocket por parcela (eventos)
 
@@ -325,14 +308,14 @@ Tabla propuesta: `id`, `parcel_id` (FK), `zone_id` (FK, nulo), `start_at`, `minu
 `created_by` (FK usuarios), `created_at`, `closed_at` (nulo), `closed_by` (FK, nulo). Todas las fechas
 con zona horaria (UTC). `is_due` no se guarda: la API lo calcula.
 
-## Cuentas y roles: crear cuenta, verificar el correo y entrar con Google
+## Cuentas y roles: crear cuenta y entrar con Google
 
 **Reglas que valen para las tres formas de entrar** (contraseña, cuenta nueva, Google):
 
 | Cómo se crea la cuenta | Rol al crearla | Correo |
 |---|---|---|
 | Un admin (`POST /users`) | el que elija el admin | verificado (el admin responde) |
-| Registro propio (`POST /auth/register`) | **`lector`** | sin verificar hasta abrir el enlace |
+| Registro propio (`POST /auth/register`) | **`lector`** | vale al momento (no hay verificación por correo) |
 | Primera vez con Google (`POST /auth/google`) | **`lector`** | verificado por Google |
 | Los 3 usuarios del seed | `admin`, `tecnico`, `lector` | verificados |
 
@@ -343,25 +326,20 @@ con zona horaria (UTC). `is_due` no se guarda: la API lo calcula.
   Google con el correo de otra persona no entra en su cuenta: si ese correo ya tiene cuenta con
   contraseña, 409. La única forma de unir las dos es con la sesión iniciada (`/auth/google/link`),
   que prueba que controlas ambas. Un usuario que solo entra con Google no tiene contraseña.
-- **No se revela qué correos tienen cuenta:** el registro y el reenvío responden igual exista o no.
-- **Tokens con propósito.** El enlace de verificación es un token firmado que lleva el id y
-  `purpose: verify-email`; **no sirve como token de sesión** (la API lo rechaza), solo para verificar.
+- **No se revela qué correos tienen cuenta:** el registro responde igual exista o no.
 - **El registro puede cerrarse** (`DEMETER_REGISTRATION=0`): entonces solo un admin crea cuentas y Google
   tampoco crea cuentas nuevas (las existentes siguen entrando).
 
 **Flujo de la interfaz**
 1. Al cargar, `GET /auth/config`: enseñar «Crear cuenta» si `registration_enabled`, y el botón de Google
    (con `google_client_id`) si `google_enabled`.
-2. **Crear cuenta:** `POST /auth/register` → mensaje «revisa tu correo». Una página `/verificar?token=…`
-   llama a `POST /auth/verify-email`, guarda el `access_token` y entra. «No me ha llegado»:
-   `POST /auth/resend-verification`.
+2. **Crear cuenta:** `POST /auth/register` → «Cuenta creada», y ya se puede entrar con el login.
 3. **Google:** el botón de Google da un `credential` (el ID token) → `POST /auth/google`. Si responde 409,
    decir «ya tienes cuenta con ese correo: entra con tu contraseña y enlaza Google desde tu perfil».
-4. Un login con 403 = «verifica tu correo» (con enlace a reenviar). Con 429, «espera unos minutos».
+4. Un login con 429 = «espera unos minutos».
 
-**Configuración** (`.env.example`): `DEMETER_PUBLIC_URL` (la dirección de los enlaces),
-`DEMETER_REGISTRATION`, `DEMETER_REQUIRE_VERIFIED_EMAIL`, `DEMETER_SMTP_*` (sin `DEMETER_SMTP_HOST` el
-correo no sale: **el enlace aparece en el registro del servidor**, útil en desarrollo) y
+**Configuración** (`.env.example`): `DEMETER_PUBLIC_URL` (la dirección de los enlaces de invitación),
+`DEMETER_REGISTRATION` y
 `DEMETER_GOOGLE_CLIENT_ID` (el ID de cliente OAuth de Google Cloud; sin él no hay Google). Para Google
 hay que crear en Google Cloud un «ID de cliente de OAuth» de tipo *Aplicación web* y poner en «Orígenes
 autorizados» la dirección de la web (p. ej. `http://localhost:3000`). Dependencia nueva: `pyjwt[crypto]`
@@ -375,41 +353,18 @@ autorizados» la dirección de la web (p. ej. `http://localhost:3000`). Dependen
 |---|---|---|
 | Ver y cambiar **su** nombre de usuario y correo | sí (`PATCH /users/me`) | sí |
 | Cambiar **su** contraseña | sí (`POST /users/me/password`) | sí |
-| Recuperar la contraseña si la olvida | sí (`/auth/forgot-password`) | sí |
 | Eliminar **su** cuenta | sí (`DELETE /users/me`, confirmando) | sí, salvo el último admin o con parcelas |
 | Ver la lista de usuarios, buscar y filtrar | no | sí |
 | Cambiar rol, dar de baja, renombrar o cambiar el correo de otro | no | sí (`PATCH /users/{id}`) |
 | Eliminar a otro | no | sí (`DELETE /users/{id}`) |
-| Enviar a otro el enlace para cambiar su contraseña | no | sí |
 
 **Baja o eliminar.** La *baja* (`PATCH is_active: false`) bloquea la cuenta pero se puede **deshacer** y
 conserva todo: es lo normal. *Eliminar* borra la cuenta **para siempre**. No se elimina a quien tenga
 parcelas (hay que pasarlas o borrarlas antes) ni al último admin activo, y nadie se elimina a sí
 mismo con la ruta de admin.
 
-**Sesiones.** El token de sesión lleva una huella de la contraseña (`pv`). Al **cambiar o restablecer la
+**Sesiones.** El token de sesión lleva una huella de la contraseña (`pv`). Al **cambiar la
 contraseña** la huella cambia y **todas las sesiones anteriores dejan de valer**, también las de los
 WebSockets; quien cambia la contraseña recibe un token nuevo. Al **eliminar** o **dar de baja** una cuenta,
 sus sesiones dejan de valer al instante.
 
-**Correos** (todos por `DEMETER_SMTP_*`; sin él, el enlace sale en el registro del servidor): verificar la
-cuenta (`/verificar`), confirmar un correo nuevo (`/confirmar-correo`) y restablecer la contraseña
-(`/restablecer`). Los tres son tokens firmados con propósito, que **no valen como sesión**, y la interfaz
-necesita una página para cada uno que llame a su ruta con el `token` del enlace.
-
-## Probar el correo (SMTP) antes de la demo
-
-El correo (verificar la cuenta, confirmar un correo nuevo, restablecer la contraseña) solo sale de verdad
-si hay un servidor SMTP configurado. Con Gmail:
-
-1. En la cuenta de Google, activa la **verificación en 2 pasos** y crea una **contraseña de aplicación**
-   (Seguridad → Verificación en 2 pasos → Contraseñas de aplicaciones). Son 16 letras; valen con o sin espacios.
-2. Copia `.env.example` a `.env` y rellena `DEMETER_SMTP_HOST=smtp.gmail.com`, `DEMETER_SMTP_PORT=587`,
-   `DEMETER_SMTP_USER`, `DEMETER_SMTP_PASSWORD` y `DEMETER_PUBLIC_URL` (la dirección de la web, que va en los
-   enlaces). La app lee el `.env` al arrancar; `.env` no se sube a git.
-3. Comprueba que sale **antes** de la demo: `python -m demeter.services.correo tu-correo@ejemplo.com`. Enseña la
-   configuración (sin la contraseña), manda un mensaje de verdad y, si falla, dice por qué (contraseña de
-   aplicación incorrecta, servidor inalcanzable, destinatario rechazado). Termina con 0 si salió y 1 si no.
-
-Sin `DEMETER_SMTP_HOST` el correo **no sale**: el enlace aparece en el registro del servidor. Para una
-demo sin internet, `DEMETER_REQUIRE_VERIFIED_EMAIL=0` evita depender del correo.

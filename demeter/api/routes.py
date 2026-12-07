@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import (
-    APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response, WebSocket,
+    APIRouter, Depends, Header, HTTPException, Query, Request, Response, WebSocket,
     WebSocketDisconnect, WebSocketException,
 )
 
@@ -33,12 +33,12 @@ from demeter.api.auth import (
 from demeter.api.geo import polygon_area_m2, polygon_centroid
 from demeter.api.ranges import out_of_range
 from demeter.api.security import (
-    create_purpose_token, decode_purpose_token, hash_password, password_version, verify_password,
+    hash_password, verify_password,
 )
 from demeter.db import conexion, cultivos
 from demeter.db import repositorio as repo
 from demeter.services.alert_rules import card_status
-from demeter.services import avisos_correo, correo, correo_html, eventos, google_auth, limite
+from demeter.services import eventos, google_auth, limite
 from demeter.services import export as export_service
 from demeter.services import history as history_service
 from demeter.services import weather as weather_service
@@ -99,24 +99,18 @@ def registration_enabled() -> bool:
     return _env_flag("DEMETER_REGISTRATION", True)
 
 
-def verification_required() -> bool:
-    return _env_flag("DEMETER_REQUIRE_VERIFIED_EMAIL", False)
-
-
 LOGIN_ATTEMPTS = (10, 300.0)  # intentos fallidos por IP y usuario, en 5 min
 REGISTER_ATTEMPTS = (5, 3600.0)  # cuentas nuevas por IP, en 1 h
-RESEND_ATTEMPTS = (3, 3600.0)  # reenvíos del correo por IP y correo, en 1 h
 GOOGLE_ATTEMPTS = (30, 60.0)  # entradas con Google por IP, en 1 min
-VERIFY_TOKEN_MINUTES = 48 * 60
 DEFAULT_ROLE = "lector"  # etiqueta de toda cuenta nueva (registro o Google). Ya no limita nada: editar depende del rol en cada finca (todo el mundo es admin de las suyas)
 
 
 @router.get("/auth/config", response_model=s.AuthConfig, tags=["auth"])
 def auth_config():
-    """Qué formas de entrar hay (público): crear cuenta, verificar el correo, entrar con Google."""
+    """Qué formas de entrar hay (público): crear cuenta y entrar con Google."""
     client_id = google_auth.client_id()
     return s.AuthConfig(
-        registration_enabled=registration_enabled(), email_verification_required=verification_required(),
+        registration_enabled=registration_enabled(),
         google_enabled=bool(client_id), google_client_id=client_id or None,
     )
 
@@ -126,8 +120,7 @@ def login(body: s.LoginRequest, request: Request, store: UserStore = Depends(get
     """Devuelve un token JWT (caduca en 60 min). Ejemplo: ``admin`` / ``demo1234``.
 
     Se puede entrar con el nombre de usuario o con el correo. Tras 10 fallos seguidos (misma IP y
-    mismo usuario) se bloquea 5 min (429). Si la cuenta aún no tiene el correo verificado y se pide
-    verificarlo, 403 (solo tras acertar la contraseña, para no revelar qué cuentas existen).
+    mismo usuario) se bloquea 5 min (429). 
     """
     key = f"login|{_client_ip(request)}|{body.username.strip().lower()}"
     if limite.too_many(key, *LOGIN_ATTEMPTS):
@@ -137,32 +130,20 @@ def login(body: s.LoginRequest, request: Request, store: UserStore = Depends(get
         limite.record(key, LOGIN_ATTEMPTS[1])
         raise HTTPException(401, "Usuario o contraseña incorrectos")
     limite.reset(key)
-    if verification_required() and not user.email_verified:
-        raise HTTPException(403, "Tienes que verificar tu correo: busca el enlace que te enviamos")
     return session_for(store, user)
 
 
-# ---------------------------------------------------------------- crear cuenta y verificar el correo
-
-_REGISTERED = "Si el correo es nuevo, te hemos enviado un enlace para verificarlo."
-
-
-def _verification_mail(user_id: int, username: str, email: str) -> None:
-    token = create_purpose_token("verify-email", user_id, VERIFY_TOKEN_MINUTES, email=email)
-    base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
-    mail = correo_html.verificacion(username, f"{base}/verificar?token={token}")
-    correo.send(email, mail.asunto, mail.texto, html=mail.html)
+# ---------------------------------------------------------------- crear cuenta
 
 
 @router.post("/auth/register", response_model=s.RegisterResult, status_code=202, tags=["auth"])
-def register(body: s.RegisterRequest, request: Request, background: BackgroundTasks):
-    """Crea una cuenta nueva con rol ``lector`` (un admin la sube de rol) y envía el enlace de verificación.
+def register(body: s.RegisterRequest, request: Request):
+    """Crea una cuenta nueva con rol ``lector`` (un admin la sube de rol). Vale al momento: no se envía ningún correo.
 
     - Nombre de usuario ya cogido: 409. Se guarda en minúsculas.
     - Correo ya usado: **la misma respuesta 202** de siempre y no se crea nada (no se revela qué correos
       tienen cuenta).
     - Máximo 5 cuentas por hora y por IP (429). Con ``DEMETER_REGISTRATION=0`` el registro está cerrado (403).
-    - Por defecto la cuenta vale al momento; con ``DEMETER_REQUIRE_VERIFIED_EMAIL=1`` no se puede entrar sin verificar el correo.
     """
     if not registration_enabled():
         raise HTTPException(403, "El registro está cerrado: pide a un administrador que te cree la cuenta")
@@ -171,54 +152,21 @@ def register(body: s.RegisterRequest, request: Request, background: BackgroundTa
         raise HTTPException(429, "Demasiadas cuentas nuevas desde esta conexión. Prueba más tarde")
     limite.record(key, REGISTER_ATTEMPTS[1])
     username = body.username.lower()
-    required = verification_required()
-    result = s.RegisterResult(message=_REGISTERED if required else "Cuenta creada. Ya puedes entrar.",
-                              verification_required=required)
+    result = s.RegisterResult(message="Cuenta creada. Ya puedes entrar.")
     if repo.get_user_by_username(username) is not None:
         raise HTTPException(409, "Ese nombre de usuario ya existe")
     try:
         user = repo.create_user(
             username=username, email=body.email, role=DEFAULT_ROLE,
-            password_hash=hash_password(body.password), email_verified=not required,
+            password_hash=hash_password(body.password), email_verified=True,
             requested_role=body.requested_role,  # solo «tecnico»; el rol sigue siendo lector
         )
     except repo.AlreadyExistsError as e:
         if "username" in str(e):
             raise HTTPException(409, "Ese nombre de usuario ya existe")
         return result  # el correo ya tenía cuenta: misma respuesta, sin crear ni enviar nada
-    if required:
-        background.add_task(_verification_mail, user.id, user.username, user.email)
+    repo.join_demo_group(user.id)  # la cuenta nueva ve la «Parcela por defecto» (lectora del grupo Demo)
     return result
-
-
-@router.post("/auth/resend-verification", response_model=s.RegisterResult, status_code=202, tags=["auth"])
-def resend_verification(body: s.EmailRequest, request: Request, background: BackgroundTasks):
-    """Vuelve a enviar el enlace a una cuenta sin verificar. Responde igual exista o no la cuenta (3 por hora)."""
-    key = f"resend|{_client_ip(request)}|{body.email.lower()}"
-    if limite.too_many(key, *RESEND_ATTEMPTS):
-        raise HTTPException(429, "Ya te lo hemos enviado varias veces. Revisa el correo (y el spam)")
-    limite.record(key, RESEND_ATTEMPTS[1])
-    row = repo.get_user_by_email(body.email)
-    if row is not None and row.is_active and not row.email_verified:
-        background.add_task(_verification_mail, row.id, row.username, row.email)
-    return s.RegisterResult(message=_REGISTERED, verification_required=True)
-
-
-@router.post("/auth/verify-email", response_model=s.LoginResponse, tags=["auth"])
-def verify_email(body: s.TokenRequest):
-    """Verifica el correo con el token del enlace y **abre sesión** (el token prueba que controla el buzón).
-
-    Vale 48 h y solo para ese correo: si la cuenta cambió de correo, o el token está caducado o
-    manipulado, 400. Repetirlo con una cuenta ya verificada también vale.
-    """
-    claims = decode_purpose_token(body.token, "verify-email")
-    row = repo.get_user(claims["sub"]) if claims else None
-    if row is None or not row.is_active or claims.get("email") != row.email:
-        raise HTTPException(400, "El enlace no es válido o ha caducado. Pide uno nuevo")
-    if not row.email_verified:
-        repo.update_user(row.id, {"email_verified": True})
-        row = repo.get_user(row.id)
-    return session_for(get_user_store(), DbUserStore._stored(row).user)
 
 
 # ---------------------------------------------------------------- entrar con Google
@@ -275,8 +223,9 @@ def login_google(body: s.GoogleLoginRequest, request: Request):
                 409, "Ya hay una cuenta con ese correo. Entra con tu contraseña y enlaza Google desde tu perfil"
             )
         try:
-            repo.create_user(username=_unique_username(email), email=email, role=DEFAULT_ROLE,
-                             google_sub=claims["sub"], email_verified=True)
+            nueva = repo.create_user(username=_unique_username(email), email=email, role=DEFAULT_ROLE,
+                                     google_sub=claims["sub"], email_verified=True)
+            repo.join_demo_group(nueva.id)
         except repo.AlreadyExistsError:
             raise HTTPException(409, "No se pudo crear la cuenta: el nombre o el correo ya existen")
         row = repo.get_user_by_google_sub(claims["sub"])
@@ -354,35 +303,15 @@ def create_user(body: s.UserCreate, _: s.User = ADMIN):
 
 # --- «mi cuenta»: lo declarado aquí va ANTES de /users/{user_id}, para que «me» no se tome por un id
 
-_EMAIL_CHANGE_MESSAGE = "Si el correo es nuevo, te hemos enviado un enlace para confirmarlo. Hasta abrirlo no cambia."
-
-
-def _email_change_mail(user: s.User, new_email: str) -> None:
-    token = create_purpose_token("change-email", user.id, VERIFY_TOKEN_MINUTES, email=new_email, old=user.email or "")
-    base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
-    mail = correo_html.cambio_correo(user.username, f"{base}/confirmar-correo?token={token}")
-    correo.send(new_email, mail.asunto, mail.texto, html=mail.html)
-
-
-def _reset_mail(row) -> None:
-    token = create_purpose_token("reset-password", row.id, 60, pv=password_version(row.password_hash))
-    base = os.environ.get("DEMETER_PUBLIC_URL", "http://localhost:3000").rstrip("/")
-    mail = correo_html.restablecer(row.username, f"{base}/restablecer?token={token}")
-    correo.send(row.email, mail.asunto, mail.texto, html=mail.html)
-
-
 @router.patch("/users/me", response_model=s.ProfileResult, tags=["usuarios"])
-def update_me(body: s.ProfileUpdate, request: Request, background: BackgroundTasks, user: s.User = ANY):
+def update_me(body: s.ProfileUpdate, user: s.User = ANY):
     """Cambia tu nombre de usuario o tu correo (solo lo enviado).
 
     - **Nombre:** se cambia al momento (en minúsculas); 409 si otro ya lo usa.
-    - **Correo:** no cambia hasta que abras el enlace que se envía **al correo nuevo** (así nadie se
-      queda con un correo equivocado ni se apropia de uno ajeno). Responde igual exista ya o no ese
-      correo. Mientras tanto sigue valiendo el actual.
+    - **Correo:** se cambia al momento; 409 si otra cuenta ya lo usa.
     - El rol y el estado no se cambian aquí: son cosa de un admin.
     """
     changes = body.model_dump(exclude_unset=True)
-    pending = False
     if changes.get("username") and changes["username"].lower() != user.username:
         try:
             user = repo.set_username(user.id, changes["username"].lower()) or user
@@ -390,14 +319,11 @@ def update_me(body: s.ProfileUpdate, request: Request, background: BackgroundTas
             raise HTTPException(409, "Ese nombre de usuario ya existe")
     new_email = (changes.get("email") or "").strip().lower()
     if new_email and new_email != (user.email or ""):
-        key = f"email-change|{user.id}"
-        if limite.too_many(key, *RESEND_ATTEMPTS):
-            raise HTTPException(429, "Has pedido cambiar el correo demasiadas veces. Prueba más tarde")
-        limite.record(key, RESEND_ATTEMPTS[1])
-        pending = True
-        if repo.get_user_by_email(new_email) is None:  # si ya es de otra cuenta, no se envía nada (y no se avisa)
-            background.add_task(_email_change_mail, user, new_email)
-    return s.ProfileResult(user=user, email_change_pending=pending, message=_EMAIL_CHANGE_MESSAGE if pending else "")
+        try:
+            user = repo.set_email(user.id, new_email, email_verified=True) or user
+        except repo.AlreadyExistsError:
+            raise HTTPException(409, "Ese correo ya lo usa otra cuenta")
+    return s.ProfileResult(user=user)
 
 
 @router.post("/users/me/password", response_model=s.LoginResponse, tags=["usuarios"])
@@ -464,18 +390,6 @@ def delete_me(body: s.DeleteAccount, user: s.User = ANY):
     _delete_account(user.id)
 
 
-@router.post("/users/{user_id}/password-reset", response_model=s.MessageResult, status_code=202, tags=["usuarios"])
-def admin_send_password_reset(user_id: int, background: BackgroundTasks, _: s.User = ADMIN):
-    """Envía al usuario el enlace para elegir una contraseña nueva (solo admin). El admin no la ve ni la elige."""
-    row = repo.get_user(user_id)
-    if row is None:
-        raise HTTPException(404, "Usuario no encontrado")
-    if not row.is_active:
-        raise HTTPException(409, "El usuario está dado de baja")
-    background.add_task(_reset_mail, row)
-    return s.MessageResult(message="Enlace enviado al correo del usuario.")
-
-
 @router.patch("/users/{user_id}", response_model=s.User, tags=["usuarios"])
 def update_user(user_id: int, body: s.UserUpdate, admin: s.User = ADMIN):
     """Cambia el rol, la baja, el nombre de usuario o el correo de un usuario (solo admin). Solo lo enviado.
@@ -533,56 +447,6 @@ def delete_user(user_id: int, admin: s.User = ADMIN):
     _delete_account(user_id)
 
 
-# ---------------------------------------------------------------- recuperar la contraseña y confirmar un correo nuevo
-
-
-@router.post("/auth/forgot-password", response_model=s.RegisterResult, status_code=202, tags=["auth"])
-def forgot_password(body: s.EmailRequest, request: Request, background: BackgroundTasks):
-    """Envía el enlace para elegir una contraseña nueva. Responde igual exista o no la cuenta (3 por hora)."""
-    key = f"forgot|{_client_ip(request)}|{body.email.lower()}"
-    if limite.too_many(key, *RESEND_ATTEMPTS):
-        raise HTTPException(429, "Ya te lo hemos enviado varias veces. Revisa el correo (y el spam)")
-    limite.record(key, RESEND_ATTEMPTS[1])
-    row = repo.get_user_by_email(body.email)
-    if row is not None and row.is_active:
-        background.add_task(_reset_mail, row)
-    return s.RegisterResult(message="Si hay una cuenta con ese correo, te hemos enviado un enlace.",
-                            verification_required=False)
-
-
-@router.post("/auth/reset-password", response_model=s.MessageResult, tags=["auth"])
-def reset_password(body: s.ResetPassword, request: Request):
-    """Pone la contraseña nueva con el token del enlace del correo. **Solo sirve una vez** (el token lleva la
-    huella de la contraseña vieja) y cierra todas las sesiones abiertas. También da el correo por verificado:
-    quien lo abre controla ese buzón. 400 si está caducado, ya usado o manipulado."""
-    key = f"reset|{_client_ip(request)}"
-    if limite.too_many(key, 10, 900.0):
-        raise HTTPException(429, "Demasiados intentos. Espera unos minutos")
-    claims = decode_purpose_token(body.token, "reset-password")
-    row = repo.get_user(claims["sub"]) if claims else None
-    if row is None or not row.is_active or claims.get("pv") != password_version(row.password_hash):
-        limite.record(key, 900.0)
-        raise HTTPException(400, "El enlace no es válido o ya se usó. Pide uno nuevo")
-    repo.update_user(row.id, {"password_hash": hash_password(body.new_password), "email_verified": True})
-    return s.MessageResult(message="Contraseña cambiada. Ya puedes entrar con la nueva.")
-
-
-@router.post("/auth/confirm-email-change", response_model=s.User, tags=["auth"])
-def confirm_email_change(body: s.TokenRequest):
-    """Confirma el correo nuevo con el token del enlace que se envió a ese correo. Lo deja verificado.
-    400 si está caducado, manipulado, o si mientras tanto la cuenta cambió de correo; 409 si otro usuario
-    ya tiene ese correo."""
-    claims = decode_purpose_token(body.token, "change-email")
-    row = repo.get_user(claims["sub"]) if claims else None
-    if row is None or not row.is_active or claims.get("old") != row.email:
-        raise HTTPException(400, "El enlace no es válido o ha caducado")
-    try:
-        user = repo.set_email(row.id, claims["email"], email_verified=True)
-    except repo.AlreadyExistsError:
-        raise HTTPException(409, "Ese correo ya lo usa otra cuenta")
-    return user
-
-
 @router.delete("/auth/google/link", response_model=s.User, tags=["auth"])
 def unlink_google(user: s.User = ANY):
     """Quita el enlace de tu cuenta con Google. Solo si la cuenta tiene contraseña: si no, te quedarías
@@ -591,7 +455,7 @@ def unlink_google(user: s.User = ANY):
     if row is None or not row.google_sub:
         raise HTTPException(409, "Tu cuenta no está enlazada a Google")
     if not row.password_hash:
-        raise HTTPException(409, "Tu cuenta solo entra con Google: crea antes una contraseña (recuperar contraseña)")
+        raise HTTPException(409, "Tu cuenta solo entra con Google: crea antes una contraseña")
     return repo.update_user(user.id, {"google_sub": None})
 
 
@@ -780,19 +644,13 @@ def _invitacion_out(inv: repo.Invitation) -> s.Invitation:
 @router.post("/groups/{group_id}/invitations", response_model=s.Invitation, status_code=201, tags=["grupos"])
 def create_invitation(group_id: int, body: s.InvitationCreate, user: s.User = ANY):
     """Invita a alguien al grupo. **Solo un admin del grupo.** Devuelve un código de un solo uso (caduca a los
-    7 días) y el enlace para aceptarlo: se reparte como se quiera. Con ``email`` solo esa cuenta puede aceptarla
-    y, si hay SMTP, se le envía el enlace por correo."""
+    7 días) y el enlace para aceptarlo: se reparte como se quiera. Con ``email`` solo esa cuenta puede aceptarla.
+    """
     _admin_del_grupo(user, group_id)
     if body.email is not None and "@" not in body.email:
         raise HTTPException(422, "El correo no parece válido")
     inv = repo.create_invitation(group_id, user.id, body.role, body.email)
     out = _invitacion_out(inv)
-    if inv.email:
-        grupo = repo.get_group(group_id)
-        correo.send(inv.email, f"{user.username} te invita al grupo «{grupo.name}» en Demeter",
-                    f"{user.username} te ha invitado al grupo «{grupo.name}» como {inv.role}.\n\n"
-                    f"Entra con este enlace (con tu cuenta de este correo, ya verificado): {out.url}\n"
-                    f"Caduca el {inv.expires_at:%d/%m/%Y}.")
     return out
 
 
@@ -813,11 +671,8 @@ def revoke_invitation(group_id: int, invitation_id: int, user: s.User = ANY):
 
 @router.post("/invitations/accept", response_model=s.GroupDetail, tags=["grupos"])
 def accept_invitation(body: s.InvitationAccept, user: s.User = ANY):
-    """Acepta una invitación con su código: entras en el grupo con el rol de la invitación. Hace falta el correo
-    verificado (403). 404 si el código no vale (no existe, caducó, se anuló, ya se usó o es de otro correo);
+    """Acepta una invitación con su código: entras en el grupo con el rol de la invitación. 404 si el código no vale (no existe, caducó, se anuló, ya se usó o es de otro correo);
     409 si ya estás en el grupo."""
-    if not user.email_verified:
-        raise HTTPException(403, "Verifica tu correo antes de aceptar una invitación")
     try:
         grupo, rol = repo.accept_invitation(body.code.strip(), user.id)
     except repo.NotFoundError:
@@ -1153,7 +1008,7 @@ def ingest_catalog(x_api_key: Optional[str] = Header(default=None), user: s.User
 
 
 @router.post("/sensors/{sensor_id}/data", response_model=s.IngestResult, tags=["ingesta"])
-def ingest(sensor_id: str, body: s.ReadingIn, background: BackgroundTasks,
+def ingest(sensor_id: str, body: s.ReadingIn,
            x_api_key: Optional[str] = Header(default=None)):
     """Entrada de lecturas en vivo (cabecera ``X-API-Key``).
 
@@ -1167,8 +1022,7 @@ def ingest(sensor_id: str, body: s.ReadingIn, background: BackgroundTasks,
     - La lectura y sus alertas se guardan en una sola transacción. Solo una lectura nueva y no
       atrasada puede abrir o cerrar alertas (lo decide el motor de alertas).
     - Una vez guardada, se avisa por WebSocket (``/ws/parcels/{id}``) con un evento ``reading`` y un
-      evento ``alert`` por cada alerta que se haya abierto. Si hay SMTP configurado, también se avisa
-      por correo (agrupado y sin repetir; ver ``services/avisos_correo.py``).
+      evento ``alert`` por cada alerta que se haya abierto.
     """
     _check_ingest_key(x_api_key)
     now = datetime.now(timezone.utc)
@@ -1183,7 +1037,6 @@ def ingest(sensor_id: str, body: s.ReadingIn, background: BackgroundTasks,
     if problem:
         raise HTTPException(422, problem)
     events = []
-    nuevas = []
     with conexion.open_session() as session:
         try:
             result = repo.save_reading(sensor_id, when, body.value, session=session, battery=body.battery)
@@ -1196,12 +1049,9 @@ def ingest(sensor_id: str, body: s.ReadingIn, background: BackgroundTasks,
                                     type=sensor.type, unit=sensor.unit, battery=body.battery)
                 events = [{"type": "reading", "data": reading.model_dump(mode="json")}]
                 events += [_alert_event(row) for row in opened]
-                nuevas = [avisos_correo.AlertaNueva.de(row) for row in opened]
         session.commit()
     for event in events:  # después del commit: quien escucha ya puede leer la lectura de la BD
         eventos.publish(sensor.parcel_id, {**event, "parcel_id": sensor.parcel_id})
-    if nuevas:  # el correo sale después de responder: la ingesta no espera al servidor SMTP
-        background.add_task(avisos_correo.avisar, nuevas)
     return result
 
 

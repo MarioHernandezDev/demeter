@@ -193,40 +193,6 @@ def test_parcel_group(db):
 
 
 # ---------------------------------------------------------------------------------------
-# A quién avisar: destinatarios_de_finca
-# ---------------------------------------------------------------------------------------
-
-
-def nombres(usuarios) -> list[str]:
-    return [u.username for u in usuarios]
-
-
-def test_destinatarios_de_una_finca_de_grupo_son_los_admin_y_tecnicos_del_grupo_no_los_lectores(db):
-    g = grupo_con("ana", beto="lector", cris="tecnico")
-    f = finca("ana", grupo=g)
-    assert nombres(repo.destinatarios_de_finca(f)) == ["ana", "cris"]
-
-
-def test_destinatarios_de_una_finca_personal_es_su_propietario(db):
-    assert nombres(repo.destinatarios_de_finca(finca("beto"))) == ["beto"]  # aunque sea lector en la plataforma
-
-
-def test_el_admin_de_la_plataforma_no_recibe_los_avisos_de_fincas_que_no_son_suyas(db):
-    g = grupo_con("ana")
-    assert "admin" not in nombres(repo.destinatarios_de_finca(finca("ana", grupo=g)))
-    assert "admin" not in nombres(repo.destinatarios_de_finca(finca("ana", "Personal")))
-
-
-def test_destinatarios_descarta_las_cuentas_de_baja(db):
-    g = grupo_con("ana", baja="tecnico")
-    assert nombres(repo.destinatarios_de_finca(finca("ana", grupo=g))) == ["ana"]
-
-
-def test_destinatarios_de_una_finca_inexistente_es_una_lista_vacia(db):
-    assert repo.destinatarios_de_finca(9999) == []
-
-
-# ---------------------------------------------------------------------------------------
 # Grupos y miembros
 # ---------------------------------------------------------------------------------------
 

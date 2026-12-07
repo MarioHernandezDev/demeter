@@ -29,7 +29,7 @@ from demeter.state.ui import UIState
 REFRESCO_S = 10  # cada cuánto se mira si hay alertas nuevas
 ULTIMAS = 20  # cuántas alertas recientes se piden cada vez
 # Pantallas sin sesión: ahí no se vigila (y la vigilancia se para al llegar a una de ellas).
-PUBLICAS = {"", "/", "/login", "/registro", "/recuperar", "/restablecer", "/verificar", "/confirmar-correo", "/salir"}
+PUBLICAS = {"", "/", "/login", "/registro", "/salir"}
 ESTADO_SNAP = {"LOW": "LOW", "HIGH": "HIGH", "OFFLINE": "offline"}
 
 

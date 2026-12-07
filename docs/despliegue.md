@@ -111,7 +111,7 @@ sudo nginx -t && sudo nginx -s reload
 sudo supervisorctl reread && sudo supervisorctl update
 ```
 
-Sin correo configurado (SMTP), las cuentas nuevas no reciben el enlace de verificación (sale en `demeter.log`).
+Demeter no envía correos: las cuentas nuevas valen al momento y las alertas se ven solo en la app.
 
 ## Cuidado
 

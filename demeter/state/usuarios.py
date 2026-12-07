@@ -33,7 +33,6 @@ def _fila(u: dict, yo: str) -> dict[str, str]:
         "email": u.get("email") or "",
         "role": u.get("role", "lector"),
         "activo": "1" if u.get("is_active", True) else "0",
-        "verificado": "1" if u.get("email_verified") else "0",
         "yo": "1" if u.get("username", "") == yo else "0",
         # «Quiero ser técnico»: solo la tiene un lector que lo pidió al registrarse y aún no ha recibido respuesta
         "solicita": "1" if u.get("requested_role") == "tecnico" else "0",
@@ -225,13 +224,6 @@ class UsuariosState(rx.State):
         async for x in self._llamar("DELETE", f"/api/users/{int(user_id)}", None, "Usuario eliminado."):
             yield x
 
-    @rx.event
-    async def enviar_enlace(self, user_id: str):
-        """Manda al usuario el enlace para elegir contraseña nueva. El admin no la ve ni la elige."""
-        async for x in self._llamar("POST", f"/api/users/{int(user_id)}/password-reset", None,
-                                    "Enlace enviado al correo del usuario."):
-            yield x
-
     # ------------------------------------------------------------------ nuevo usuario
 
     @rx.event
@@ -241,7 +233,7 @@ class UsuariosState(rx.State):
 
     @rx.event
     async def crear(self, form: dict):
-        """Formulario «Nuevo usuario» (``username``, ``email``, ``password``, ``role``). Sale verificado."""
+        """Formulario «Nuevo usuario» (``username``, ``email``, ``password``, ``role``). """
         usuario = (form.get("username") or "").strip()
         correo = (form.get("email") or "").strip().lower()
         clave = form.get("password") or ""

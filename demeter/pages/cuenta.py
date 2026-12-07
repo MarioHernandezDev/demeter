@@ -1,8 +1,8 @@
-"""Pantallas de cuenta: registro, recuperar contraseña, verificar el correo y «mi cuenta».
+"""Pantallas de cuenta: registro y «mi cuenta».
 
 Todo lo que hacen sale de ``CuentaState`` (``demeter/state/cuenta.py``). Su aspecto sigue al resto de la app:
 
-- ``/registro``, ``/recuperar``, ``/restablecer``, ``/verificar`` y ``/confirmar-correo`` usan la **escena del
+- ``/registro`` usa la **escena del
   login** (fondo Aurora, Demetreo y caja de cristal), igual que entrar: ``login.acceso``.
 - ``/cuenta`` es una pantalla de la app, como el panel: misma cabecera, tarjetas sobre ``papel-2`` y los
   colores del tema (``assets/app/cuenta.css``).
@@ -10,10 +10,6 @@ Todo lo que hacen sale de ``CuentaState`` (``demeter/state/cuenta.py``). Su aspe
 | Ruta                  | Quién la abre                             | Sesión |
 |-----------------------|-------------------------------------------|--------|
 | ``/registro``         | «Crear cuenta» del login                  | no     |
-| ``/recuperar``        | «¿Has olvidado tu contraseña?» del login  | no     |
-| ``/restablecer``      | enlace del correo de recuperar            | no     |
-| ``/verificar``        | enlace del correo de bienvenida           | no     |
-| ``/confirmar-correo`` | enlace del correo de «cambiar correo»     | no     |
 | ``/cuenta``           | el nombre de usuario de la barra          | sí     |
 """
 
@@ -134,89 +130,6 @@ def registro() -> rx.Component:
     )
 
 
-# ---------------------------------------------------------------- recuperar y restablecer
-
-@rx.page(route="/recuperar", title="Recuperar contraseña · Demeter", on_load=CuentaState.abrir_recuperar)
-def recuperar() -> rx.Component:
-    formulario = _form(
-        CuentaState.pedir_recuperacion,
-        _campo("Correo de tu cuenta", "pl4-username", "email", "email", "email"),
-        _error(),
-        _boton("Enviarme el enlace", "Enviando…"),
-    )
-    return acceso(
-        "Recuperar acceso",
-        _titulo("¿Olvidaste tu ", "contraseña?"),
-        _ayuda("Escribe el correo de tu cuenta y te enviamos un enlace para elegir otra. Vale 1 hora."),
-        rx.cond(CuentaState.hecho, rx.fragment(_aviso(), _ayuda("Revisa también la carpeta de spam.")), formulario),
-        saludo="Tranquilo, lo arreglamos",
-        pie=_pie(_volver("Volver a entrar", "/login")),
-        caja=450,
-    )
-
-
-@rx.page(route="/restablecer", title="Nueva contraseña · Demeter", on_load=CuentaState.abrir)
-def restablecer() -> rx.Component:
-    formulario = _form(
-        CuentaState.restablecer,
-        _campo("Contraseña nueva", "pl4-password", "password", "password", "new-password", extra=_mostrar()),
-        _ayuda(f"De {PASSWORD_MIN} a {PASSWORD_MAX} caracteres."),
-        _campo("Repite la contraseña", "res-password2", "password2", "password", "new-password"),
-        _error(),
-        _boton("Cambiar contraseña", "Guardando…"),
-    )
-    return acceso(
-        "Recuperar acceso",
-        _titulo("Elige una ", "contraseña nueva."),
-        rx.cond(CuentaState.hecho, rx.fragment(_aviso(), _boton_enlace("Entrar", "/login")), formulario),
-        rx.cond(CuentaState.error != "", _enlace("Pedir otro enlace", "/recuperar")),
-        saludo="¡Casi lo tienes!",
-        pie=_pie(_volver("Volver a entrar", "/login")),
-        caja=535,
-    )
-
-
-# ---------------------------------------------------------------- verificar y confirmar el correo
-
-@rx.page(route="/verificar", title="Verificar correo · Demeter", on_load=CuentaState.verificar_correo)
-def verificar() -> rx.Component:
-    """Con ``?token=`` verifica solo y te lleva al panel. Sin él (o con un enlace caducado), ofrece reenviarlo."""
-    reenviar = _form(
-        CuentaState.reenviar_verificacion,
-        _ayuda("¿No te llegó el correo, o el enlace caducó? Te enviamos otro."),
-        _campo("Correo con el que te registraste", "pl4-username", "email", "email", "email"),
-        _error(),
-        _boton("Enviarme otro enlace", "Enviando…"),
-    )
-    return acceso(
-        "Tu correo",
-        _titulo("Verifica tu ", "correo."),
-        rx.cond(
-            CuentaState.loading,
-            _ayuda("Comprobando el enlace…"),
-            rx.cond(CuentaState.hecho, _aviso(), reenviar),
-        ),
-        saludo="Un momento, compruebo tu enlace",
-        pie=_pie(_volver("Volver a entrar", "/login")),
-        caja=390,
-    )
-
-
-@rx.page(route="/confirmar-correo", title="Confirmar correo · Demeter", on_load=CuentaState.confirmar_cambio_correo)
-def confirmar_correo() -> rx.Component:
-    return acceso(
-        "Tu cuenta",
-        _titulo("Confirma tu ", "correo nuevo."),
-        rx.cond(CuentaState.loading, _ayuda("Comprobando el enlace…")),
-        _error(),
-        _aviso(),
-        rx.cond(CuentaState.loading, rx.fragment(), _boton_enlace("Ir a entrar", "/login")),
-        saludo="Un momento, compruebo tu enlace",
-        pie=_pie(_volver("Volver al inicio", "/")),
-        caja=365,
-    )
-
-
 # ---------------------------------------------------------------- mi cuenta (pantalla de la app)
 
 ROLES = {"admin": "Administrador", "tecnico": "Técnico", "lector": "Lector"}
@@ -273,11 +186,6 @@ def _cabecera() -> rx.Component:
         rx.el.div(
             rx.el.span(rx.el.i(), rol, class_name="pd-estado"),
             rx.cond(
-                CuentaState.perfil_verificado,
-                rx.el.span(rx.el.i(), "Correo verificado", class_name="pd-estado"),
-                rx.el.span(rx.el.i(), "Correo sin verificar", class_name="pd-estado warn"),
-            ),
-            rx.cond(
                 CuentaState.perfil_solicitud,
                 rx.el.span(rx.el.i(), "Pediste ser técnico · pendiente de revisión", class_name="pd-estado warn",
                            role="status"),
@@ -303,12 +211,6 @@ def _contenido_cuenta() -> rx.Component:
         rx.el.form(
             _campo_app("Usuario", "cta-username", "username", default_value=CuentaState.perfil_usuario),
             _campo_app("Correo", "cta-email", "email", "email", default_value=CuentaState.perfil_correo),
-            rx.cond(
-                CuentaState.correo_pendiente,
-                rx.el.p("Falta confirmar el correo nuevo: abre el enlace que te hemos enviado. Mientras, sigue "
-                        "valiendo el actual.", class_name="cu-help"),
-                rx.el.p("Si cambias el correo, te enviamos un enlace al nuevo para confirmarlo.", class_name="cu-help"),
-            ),
             _boton_app("Guardar cambios", "Guardando…"),
             on_submit=CuentaState.guardar_perfil, class_name="cu-form", no_validate=True,
             # Se vuelve a crear cuando llegan los datos (y si cambia la cuenta): así los campos nunca se quedan
