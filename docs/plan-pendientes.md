@@ -9,7 +9,7 @@ Cada fase es un PR. Se marca `[x]` al fusionarse en main.
 - [ ] Probar el diálogo en móvil.
 
 ## Fase 2 — Crear parcela
-- [ ] Poder borrar las líneas dibujadas (deshacer / borrar vértice).
+- [x] Poder borrar las líneas dibujadas (deshacer / borrar vértice).
 - [x] Si falla al crear («hay un tree fuera de la parcela») no quedarse atascado: mostrar el error y dejar volver a editar.
 
 ## Fase 3 — Zoom con la rueda en el 3D
