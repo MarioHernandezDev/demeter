@@ -210,6 +210,17 @@ porque un clon nuevo no trae ni base de datos ni interfaz compilada.
 | 6 | Crear la finca Los Cerros | en **otra terminal**, con el entorno activado: `python -m demeter.db.finca_demo --dias 7` | unos 40 s |
 | 7 | Opcional: lecturas en directo | en otra terminal: `python -m simulator --rapido` | — |
 
+**Para la demo en directo**, antes del paso 5 añade estas dos líneas al `.env` (son de configuración, no de código):
+
+```ini
+DEMETER_DEMO=1                      # la pantalla de entrada enseña el usuario de demo
+DEMETER_REQUIRE_VERIFIED_EMAIL=0    # las cuentas nuevas valen al momento, sin verificar el correo
+```
+
+Sin `DEMETER_SMTP_HOST` no sale ningún correo (ni de verificación ni de alertas), así que no estorba. Si quieres que
+lleguen avisos por correo, copia a mano tu `.env` privado con el SMTP (no va en el repo). Si cambias el `.env` con la app
+en marcha, párala y vuelve a lanzar `reflex run`.
+
 Cuando `reflex run` diga que está listo, abre <http://localhost:3000> y entra con el usuario administrador del seed (usuario y
 contraseña en la lista `USERS` de [`demeter/db/seed.py`](demeter/db/seed.py)). El paso 6 pide esa misma contraseña. Para tener
 30 días de lecturas en Los Cerros en vez de 7, quita `--dias 7` (tarda unos 2 minutos).
