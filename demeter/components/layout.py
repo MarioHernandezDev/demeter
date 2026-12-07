@@ -49,12 +49,12 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion("/ajustes", "Ajustes", "settings"),
 )
 
-# Enlaces de la barra de la portada. «Gemelo» y «API» bajan a su sección; Panel y Cultivos llevan a la app
+# Enlaces de la barra de la portada. «Gemelo» y «API» bajan a su sección; Panel y Parcelas llevan a la app
 # (sin sesión, require_login manda antes al login y luego vuelve) y «Código» sale a GitHub.
 REPO = "https://github.com/MarioHernandezDev/demeter"
 ANCLAS_PORTADA: tuple[tuple[str, str], ...] = (
     ("/dashboard", "Panel"),
-    ("/parcelas", "Cultivos"),
+    ("/parcelas", "Parcelas"),  # «Cultivos» es /parcelas/cultivos (#228)
     ("#gemelo", "Gemelo"),
     ("#api", "API"),
     (REPO, "Código"),
