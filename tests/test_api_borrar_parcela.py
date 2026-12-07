@@ -105,3 +105,11 @@ def test_una_parcela_sin_contorno_tambien_se_borra():
         "name": "Temporal", "location": "Motril", "crop": "mango", "latitude": 36.75, "longitude": -3.53}).json()
     assert borrar(mia["id"], "Temporal", role="tecnico").status_code == 204
     assert cuenta(Parcel, Parcel.id == mia["id"]) == 0
+
+
+def test_avisa_por_websocket(monkeypatch):
+    from demeter.services import eventos
+    avisos = []
+    monkeypatch.setattr(eventos, "publish", lambda pid, ev: avisos.append((pid, ev)))
+    assert borrar(1, nombre(1)).status_code == 204
+    assert avisos == [(1, {"type": "deleted", "parcel_id": 1})]

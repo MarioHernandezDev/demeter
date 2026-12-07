@@ -511,6 +511,12 @@ class ParcelaState(rx.State):
                     evento = await asyncio.wait_for(sub.queue.get(), timeout=REFRESCO_S)
                 except asyncio.TimeoutError:
                     evento = None
+                if evento and evento.get("type") == "deleted":
+                    async with self:
+                        if self._vigia != mia:
+                            return
+                    yield [rx.redirect("/parcelas"), rx.toast.warning("Alguien ha eliminado esta parcela.")]
+                    return
                 es_lectura = bool(evento) and evento.get("type") == "reading"
                 async with self:
                     if self._vigia != mia or pagina(self.router.url.path) != "/dashboard":

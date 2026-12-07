@@ -763,12 +763,14 @@ def delete_parcel(parcel_id: int, body: s.ParcelDelete, user: s.User = EDITOR):
 
     - Un admin puede borrar cualquiera (también las dadas de baja); un técnico, solo las suyas (403).
     - ``confirm`` tiene que ser el nombre de la parcela (422 si no coincide): evita borrar la que no es.
+    - Avisa por WebSocket (``{"type": "deleted", "parcel_id": 1}``) a quien la tenga abierta.
     """
     parcel = _deletable_parcel(parcel_id, user)
     if body.confirm.strip().casefold() != parcel.name.strip().casefold():
         raise HTTPException(422, "Para eliminarla escribe exactamente el nombre de la parcela")
     if not repo.delete_parcel(parcel_id):
         raise HTTPException(404, "Parcela no encontrada")
+    eventos.publish(parcel_id, {"type": "deleted", "parcel_id": parcel_id})
 
 
 @router.patch("/parcels/{parcel_id}", response_model=s.Parcel, tags=["parcelas"])
@@ -1282,6 +1284,7 @@ async def parcel_events_ws(
       guardada por la ingesta, ``{"type": "reading", "parcel_id": 1, "data": <Reading>}`` y, por cada
       alerta que esa lectura abre, ``{"type": "alert", "parcel_id": 1, "data": <Alert>}``. Llegan
       en cuanto la ingesta guarda (milisegundos), no por sondeo.
+    - Si alguien borra la parcela llega ``{"type": "deleted", "parcel_id": 1}`` y después se cierra (1008).
     - No se retransmiten el histórico (``/data/batch``) ni los sensores dados de baja.
     - Si el cliente manda ``ping`` responde ``{"type": "pong"}``.
     - Se cierra con el código 1008 si el token falta o no vale, si la parcela no existe o no se puede

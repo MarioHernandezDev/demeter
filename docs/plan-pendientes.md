@@ -5,7 +5,7 @@ Cada fase es un PR. Se marca `[x]` al fusionarse en main.
 ## Fase 1 — Borrar parcela
 - [x] Traer `feature/borrar-parcela` (commit ab03892, DELETE `/api/parcels/{id}` + botón con confirmación) a main; tiene conflictos con main.
 - [ ] Decidir: ¿se conservan lecturas y alertas históricas al borrar? (hoy: lo que haga `repositorio.py` de la rama).
-- [ ] Evento WebSocket de parcela borrada (no existe).
+- [x] Evento WebSocket `deleted` al borrar; el panel abierto vuelve a Parcelas con un aviso.
 - [ ] Probar el diálogo en móvil.
 
 ## Fase 2 — Crear parcela
