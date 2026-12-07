@@ -30,6 +30,25 @@ def _fila(g) -> rx.Component:
     )
 
 
+def _recibida(i) -> rx.Component:
+    return rx.el.li(
+        rx.el.div(
+            rx.el.strong(i["grupo"]),
+            rx.el.span(rx.cond(i["de"] != "", "Te invita " + i["de"] + " · ", ""), "como " + i["rol"] +
+                       " · caduca el " + i["caduca"], class_name="us-correo"),
+            class_name="us-info",
+        ),
+        rx.el.div(
+            rx.el.button("Aceptar", type="button", on_click=S.aceptar_recibida(i["code"]), disabled=S.ocupado,
+                         class_name="pill pill--ink pill--s"),
+            rx.el.button("Rechazar", type="button", on_click=S.rechazar_recibida(i["id"]), disabled=S.ocupado,
+                         class_name="pill pill--s us-eliminar"),
+            class_name="us-acc",
+        ),
+        class_name="us-fila",
+    )
+
+
 def _bloque(titulo: str, ayuda: str, *hijos, **kw) -> rx.Component:
     """Un apartado del grupo abierto: título, una línea que dice para qué sirve y su contenido."""
     return rx.el.div(
@@ -134,7 +153,8 @@ def _invitar() -> rx.Component:
         S.grupo["es_admin"] == "1",
         _bloque(
             "Invitar a una persona",
-            "Crea un enlace para que alguien se una al grupo con el rol que elijas.",
+            "Escribe el usuario o el correo de alguien que ya tenga cuenta y la invitación le llegará a su pantalla Grupos. "
+            "También puedes crear un enlace para repartirlo tú.",
             rx.el.form(
                 rx.el.div(
                     rx.el.label("Rol", html_for="gr-rol"),
@@ -146,12 +166,12 @@ def _invitar() -> rx.Component:
                     class_name="cu-field",
                 ),
                 rx.el.div(
-                    rx.el.label("Correo (opcional)", html_for="gr-email"),
-                    rx.el.input(id="gr-email", name="email", type="email", auto_complete="off"),
+                    rx.el.label("Usuario o correo (opcional)", html_for="gr-email"),
+                    rx.el.input(id="gr-email", name="email", type="text", auto_complete="off"),
                     class_name="cu-field",
                 ),
-                rx.el.p("El enlace sirve una sola vez y caduca a los 7 días. Con correo, solo esa cuenta puede "
-                        "aceptarlo. Admin: gestiona el grupo; Técnico: edita fincas; Lector: solo ve.", class_name="cu-help"),
+                rx.el.p("Con usuario o correo, la invitación llega a esa cuenta y solo ella puede aceptarla; sin él, "
+                        "es un enlace que sirve una sola vez. Caduca a los 7 días. Admin: gestiona el grupo; Técnico: edita fincas; Lector: solo ve.", class_name="cu-help"),
                 rx.el.button(rx.cond(S.ocupado, "Creando…", "Crear invitación"), type="submit", disabled=S.ocupado,
                              class_name="pill pill--ink cu-btn"),
                 on_submit=S.invitar, class_name="cu-form", no_validate=True,
@@ -160,6 +180,9 @@ def _invitar() -> rx.Component:
             rx.cond(
                 S.invitacion.length() > 0,
                 rx.el.div(
+                    rx.cond(S.invitacion["para"] != "",
+                            rx.el.p("Invitación enviada a ", rx.el.strong(S.invitacion["para"]),
+                                    ": la verá en su pantalla Grupos.", class_name="us-correo")),
                     rx.el.p("Enlace: ", rx.el.code(S.invitacion["url"]), class_name="us-correo"),
                     rx.el.p("Código: ", rx.el.code(S.invitacion["code"]), class_name="us-correo"),
                     rx.el.button(
@@ -295,6 +318,16 @@ def _contenido() -> rx.Component:
             class_name="pd-cab",
         ),
         rx.cond(S.error != "", rx.el.div(rx.el.p(S.error, class_name="cu-err", role="alert"), class_name="cu-msg")),
+        rx.cond(
+            S.recibidas.length() > 0,
+            rx.el.section(
+                rx.el.h2("Invitaciones recibidas"),
+                rx.el.p("Te han invitado a estos grupos. Demeter no envía correos: las invitaciones llegan aquí.",
+                        class_name="cu-help"),
+                rx.el.ul(rx.foreach(S.recibidas, _recibida), class_name="us-lista", role="status"),
+                class_name="cu-card",
+            ),
+        ),
         rx.el.section(
             rx.el.h2("Mis grupos"),
             rx.cond(

@@ -22,7 +22,7 @@
 [![Docker](https://img.shields.io/badge/despliegue-Docker-2496ED?logo=docker&logoColor=white)](#con-docker)
 
 **[Ver la app en línea](https://demeter.ieszaidinvergeles.es/sites/demeter/)** ·
-**[Ponerla en marcha](#instalación-paso-a-paso)** ·
+**[Ponerla en marcha](#instalación-rápida-un-solo-golpe)** ·
 **[Capturas](#capturas)** ·
 **[App del móvil](#ejecución-en-local)** ·
 **[La API](#la-api-ejemplos-con-curl)** ·
@@ -47,7 +47,7 @@ publicado en GitHub.
 1. [🥑 Qué hace](#qué-hace)
 2. [📸 Capturas](#capturas)
 3. [🧰 Tecnologías](#tecnologías)
-4. [🛠️ Instalación paso a paso](#instalación-paso-a-paso)
+4. [⚡ Instalación rápida](#instalación-rápida-un-solo-golpe) · [🛠️ paso a paso](#instalación-paso-a-paso)
 5. [▶️ Ejecución en local](#ejecución-en-local)
 6. [🌳 Ver la demo completa](#ver-la-demo-completa)
 7. [⏱️ De cero a la app con datos](#de-cero-a-la-app-con-datos-resumen-para-una-demo-en-directo)
@@ -142,6 +142,28 @@ flowchart LR
     G["🌳 Gemelo 3D<br>relieve del IGN"] --> A
     A --> M["🚨 Alertas · 💧 Riego · 📈 Predicción"]
 ```
+
+## Instalación rápida (un solo golpe)
+
+Si no quieres ir paso a paso, hay un script que hace **todo lo de la instalación** y arranca la app: crea el entorno
+virtual, instala las dependencias, crea el `.env` y lanza `reflex run`. Solo necesitas tener antes **Python 3.12** y
+**git** (en Windows, también **Node.js**; el script te lo dice si falta). Descarga el código y ejecuta el de tu sistema:
+
+| Sistema | Qué hacer |
+|---|---|
+| 🪟 **Windows 10/11** | Clona el repositorio y **haz doble clic en `iniciar.bat`** (o, en una terminal, `.\iniciar.bat`) |
+| 🍎 **macOS** | `./iniciar.sh` |
+| 🐧 **Linux** (Ubuntu, Debian, Arch, CachyOS…) | `./iniciar.sh` |
+
+```bash
+git clone https://github.com/MarioHernandezDev/demeter.git
+cd demeter
+./iniciar.sh                       # en Windows: iniciar.bat
+```
+
+La primera vez tarda unos minutos (Reflex baja sus herramientas y compila la interfaz). Cuando termine, entra en
+<http://localhost:3000> con `admin` / `demo1234`: la base de datos, la «Parcela por defecto» y los sensores simulados
+se preparan solos. Las veces siguientes arranca en segundos. Si prefieres hacerlo a mano, sigue con el paso a paso.
 
 ## Instalación paso a paso
 

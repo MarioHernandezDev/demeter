@@ -111,9 +111,10 @@ class AvisosState(rx.State):
                 if not token:
                     return
                 try:
-                    recientes, sin_leer = await asyncio.gather(
+                    recientes, sin_leer, invitaciones = await asyncio.gather(
                         api.get("/api/alerts", token, {"limit": ULTIMAS}),
                         api.contar("/api/alerts", token, {"unread_only": "true"}),
+                        api.get("/api/invitations", token),
                     )
                     tope = max((int(a["id"]) for a in recientes), default=0)
                     nuevas = nuevas_desde(recientes, ultimo) if ultimo >= 0 else []  # lo que ya había no es nuevo
@@ -136,7 +137,9 @@ class AvisosState(rx.State):
                     if aviso:
                         self.aviso_id, self.aviso_k, self.aviso_t = aviso["id"], aviso["k"], aviso["t"]
                         self.aviso_s, self.aviso_href = aviso["s"], aviso["href"]
-                    (await self.get_state(UIState)).alertas_sin_leer = max(0, int(sin_leer))
+                    ui = await self.get_state(UIState)
+                    ui.alertas_sin_leer = max(0, int(sin_leer))
+                    ui.invitaciones_pendientes = len(invitaciones)
                 await asyncio.sleep(REFRESCO_S)
         finally:
             async with self:

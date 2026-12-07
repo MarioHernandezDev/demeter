@@ -2108,6 +2108,57 @@ def accept_invitation(code: str, user_id: int) -> tuple[GroupRef, str]:
         return GroupRef(group.id, group.name), row.role
 
 
+@dataclass(frozen=True)
+class PendingInvitation:
+    """Una invitación vigente dirigida a mi correo: lo que ve quien la recibe en la app (sin SMTP)."""
+
+    id: int
+    group_id: int
+    group_name: str
+    code: str
+    role: str
+    invited_by: str
+    expires_at: datetime
+
+
+def pending_invitations_for(user_id: int) -> list[PendingInvitation]:
+    """Las invitaciones vigentes atadas al correo de esta cuenta, las más nuevas primero.
+
+    Es la «bandeja de entrada» de la app: como Demeter no envía correos, una invitación hecha con el correo (o el
+    usuario) de alguien le llega aquí. Las invitaciones sin correo (solo enlace) no aparecen: no van a nadie.
+    """
+    now = datetime.now(timezone.utc)
+    with conexion.open_session() as session:
+        user = _active_user(session, user_id)
+        if user is None or not user.email:
+            return []
+        rows = session.exec(select(GroupInvitation).where(GroupInvitation.email == user.email.lower())
+                            .order_by(GroupInvitation.id.desc())).all()
+        out = []
+        for r in rows:
+            if not _usable(r, now) or session.get(GroupMember, (r.group_id, user_id)) is not None:
+                continue
+            group, by = session.get(Group, r.group_id), session.get(User, r.created_by)
+            out.append(PendingInvitation(r.id, r.group_id, group.name if group else "", r.code, r.role,
+                                         by.username if by else "", _as_utc(r.expires_at)))
+        return out
+
+
+def decline_invitation(invitation_id: int, user_id: int) -> bool:
+    """«Rechazar»: anula una invitación vigente dirigida a mi correo. ``False`` si no existe o no es mía."""
+    now = datetime.now(timezone.utc)
+    with conexion.open_session() as session:
+        user = _active_user(session, user_id)
+        row = session.get(GroupInvitation, invitation_id)
+        if (user is None or not user.email or not _usable(row, now)
+                or row.email != user.email.lower()):
+            return False
+        row.revoked_at = now
+        session.add(row)
+        session.commit()
+        return True
+
+
 def remove_member(group_id: int, user_id: int) -> bool:
     """Saca a una persona del grupo. ``False`` si no estaba. ``LastAdminError`` si es el último ``admin``.
 

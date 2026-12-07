@@ -84,6 +84,8 @@ def _enlace(s: Seccion, activa: str) -> rx.Component:
         # Los scripts del prototipo leen y actualizan [data-unread]; por eso se pinta
         # siempre, vacío cuando no hay alertas.
         hijos.append(rx.el.b(UIState.texto_alertas, data_unread=""))
+    if s.ruta == "/grupos":
+        hijos.append(rx.el.b(UIState.texto_invitaciones))  # invitaciones recibidas sin contestar
     # view_transition: React Router cambia de página dentro de document.startViewTransition, y carga.css
     # anima el cambio (la pastilla de la sección activa se desliza y la página nueva entra enfocándose).
     return rx.el.a(*hijos, href=s.ruta, aria_current="page" if s.ruta == activa else None, view_transition=True,

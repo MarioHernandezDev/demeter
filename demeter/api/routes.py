@@ -645,9 +645,15 @@ def create_invitation(group_id: int, body: s.InvitationCreate, user: s.User = AN
     7 días) y el enlace para aceptarlo: se reparte como se quiera. Con ``email`` solo esa cuenta puede aceptarla.
     """
     _admin_del_grupo(user, group_id)
-    if body.email is not None and "@" not in body.email:
+    email = body.email
+    if body.username and body.username.strip():
+        invitada = repo.get_user_by_username(body.username.strip())
+        if invitada is None or not invitada.is_active or not invitada.email:
+            raise HTTPException(404, "No hay ninguna cuenta con ese usuario")
+        email = invitada.email
+    if email is not None and "@" not in email:
         raise HTTPException(422, "El correo no parece válido")
-    inv = repo.create_invitation(group_id, user.id, body.role, body.email)
+    inv = repo.create_invitation(group_id, user.id, body.role, email)
     out = _invitacion_out(inv)
     return out
 
@@ -664,6 +670,24 @@ def revoke_invitation(group_id: int, invitation_id: int, user: s.User = ANY):
     """Anula una invitación vigente. Solo un admin del grupo."""
     _admin_del_grupo(user, group_id)
     if not repo.revoke_invitation(group_id, invitation_id):
+        raise HTTPException(404, "Invitación no encontrada")
+
+
+@router.get("/invitations", response_model=list[s.PendingInvitation], tags=["grupos"])
+def my_invitations(user: s.User = ANY):
+    """Las invitaciones a grupos que me han hecho con mi correo o mi usuario y siguen vigentes.
+
+    Demeter no envía correos: las invitaciones **llegan aquí**, a la pantalla Grupos. Se aceptan con
+    ``POST /api/invitations/accept`` (con su ``code``) o se rechazan con ``POST /api/invitations/{id}/decline``."""
+    return [s.PendingInvitation(id=i.id, group_id=i.group_id, group_name=i.group_name, code=i.code, role=i.role,
+                                invited_by=i.invited_by, expires_at=i.expires_at)
+            for i in repo.pending_invitations_for(user.id)]
+
+
+@router.post("/invitations/{invitation_id}/decline", status_code=204, tags=["grupos"])
+def decline_invitation(invitation_id: int, user: s.User = ANY):
+    """Rechaza una invitación que me han hecho con mi correo. 404 si no existe o no es mía."""
+    if not repo.decline_invitation(invitation_id, user.id):
         raise HTTPException(404, "Invitación no encontrada")
 
 
