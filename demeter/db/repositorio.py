@@ -1994,24 +1994,6 @@ def add_member(group_id: int, user_id: int, role: str) -> Membership:
         return Membership(user_id, user.username, role)
 
 
-def join_demo_group(user_id: int, name: str = "Demo") -> bool:
-    """Mete a una cuenta recién creada como **lectora** en el grupo de la demo, si existe.
-
-    Así quien entra por primera vez ve la «Parcela por defecto» (y las fincas de ejemplo del seed) y no una app vacía.
-    Si no hay un grupo con ese nombre (una instalación sin seed) o la cuenta ya está dentro, no hace nada.
-    ``True`` si la ha metido.
-    """
-    with conexion.open_session() as session:
-        group = session.exec(select(Group).where(Group.name == name).order_by(Group.id)).first()
-        if group is None or session.get(User, user_id) is None:
-            return False
-        if session.get(GroupMember, (group.id, user_id)) is not None:
-            return False
-        session.add(GroupMember(group_id=group.id, user_id=user_id, role="lector"))
-        session.commit()
-        return True
-
-
 def set_member_role(group_id: int, user_id: int, role: str) -> Membership | None:
     """Cambia el rol de una persona DENTRO del grupo. ``None`` si no está en él.
 
@@ -2124,6 +2106,57 @@ def accept_invitation(code: str, user_id: int) -> tuple[GroupRef, str]:
         group = session.get(Group, row.group_id)
         session.commit()
         return GroupRef(group.id, group.name), row.role
+
+
+@dataclass(frozen=True)
+class PendingInvitation:
+    """Una invitación vigente dirigida a mi correo: lo que ve quien la recibe en la app (sin SMTP)."""
+
+    id: int
+    group_id: int
+    group_name: str
+    code: str
+    role: str
+    invited_by: str
+    expires_at: datetime
+
+
+def pending_invitations_for(user_id: int) -> list[PendingInvitation]:
+    """Las invitaciones vigentes atadas al correo de esta cuenta, las más nuevas primero.
+
+    Es la «bandeja de entrada» de la app: como Demeter no envía correos, una invitación hecha con el correo (o el
+    usuario) de alguien le llega aquí. Las invitaciones sin correo (solo enlace) no aparecen: no van a nadie.
+    """
+    now = datetime.now(timezone.utc)
+    with conexion.open_session() as session:
+        user = _active_user(session, user_id)
+        if user is None or not user.email:
+            return []
+        rows = session.exec(select(GroupInvitation).where(GroupInvitation.email == user.email.lower())
+                            .order_by(GroupInvitation.id.desc())).all()
+        out = []
+        for r in rows:
+            if not _usable(r, now) or session.get(GroupMember, (r.group_id, user_id)) is not None:
+                continue
+            group, by = session.get(Group, r.group_id), session.get(User, r.created_by)
+            out.append(PendingInvitation(r.id, r.group_id, group.name if group else "", r.code, r.role,
+                                         by.username if by else "", _as_utc(r.expires_at)))
+        return out
+
+
+def decline_invitation(invitation_id: int, user_id: int) -> bool:
+    """«Rechazar»: anula una invitación vigente dirigida a mi correo. ``False`` si no existe o no es mía."""
+    now = datetime.now(timezone.utc)
+    with conexion.open_session() as session:
+        user = _active_user(session, user_id)
+        row = session.get(GroupInvitation, invitation_id)
+        if (user is None or not user.email or not _usable(row, now)
+                or row.email != user.email.lower()):
+            return False
+        row.revoked_at = now
+        session.add(row)
+        session.commit()
+        return True
 
 
 def remove_member(group_id: int, user_id: int) -> bool:

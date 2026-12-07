@@ -112,3 +112,47 @@ def test_si_se_borra_a_quien_la_acepto_el_codigo_no_vuelve_a_valer(mundo):
     assert repo.delete_user(diego) is True  # accepted_by queda vacío (SET NULL)
     assert _aceptar(codigo, "elena").status_code == 404
     assert client.get(f"/api/groups/{mundo['grupo']}/invitations", headers=_auth("beto")).json() == []
+
+
+# --- Bandeja de invitaciones: como no hay SMTP, la invitación llega a la pantalla Grupos de quien la recibe ---
+
+def _bandeja(quien):
+    return client.get("/api/invitations", headers=_auth(quien))
+
+
+def test_la_invitacion_con_correo_llega_a_la_bandeja_y_se_acepta_desde_ahi(mundo):
+    _cuenta("diego")
+    assert _bandeja("diego").json() == []
+    _invitar(mundo, role="lector", email="diego@example.com")
+    recibidas = _bandeja("diego").json()
+    assert len(recibidas) == 1
+    assert recibidas[0]["group_name"] == "Cooperativa" and recibidas[0]["role"] == "lector"
+    assert recibidas[0]["invited_by"] == "beto"
+    assert _aceptar(recibidas[0]["code"], "diego").status_code == 200
+    assert _bandeja("diego").json() == []  # ya no está pendiente
+
+
+def test_se_puede_invitar_por_usuario_y_llega_a_esa_cuenta(mundo):
+    _cuenta("diego")
+    _cuenta("elena")
+    assert _invitar(mundo, username="diego").status_code == 201
+    assert len(_bandeja("diego").json()) == 1
+    assert _bandeja("elena").json() == []  # solo le llega a quien se invitó
+    assert _invitar(mundo, username="nadie").status_code == 404
+
+
+def test_rechazar_la_quita_de_la_bandeja_y_el_codigo_deja_de_valer(mundo):
+    _cuenta("diego")
+    _cuenta("elena")
+    inv = _invitar(mundo, email="diego@example.com").json()
+    assert client.post(f"/api/invitations/{inv['id']}/decline", headers=_auth("elena")).status_code == 404  # no es suya
+    assert client.post(f"/api/invitations/{inv['id']}/decline", headers=_auth("diego")).status_code == 204
+    assert _bandeja("diego").json() == []
+    assert _aceptar(inv["code"], "diego").status_code == 404
+
+
+def test_una_invitacion_solo_con_enlace_no_aparece_en_ninguna_bandeja(mundo):
+    _cuenta("diego")
+    _invitar(mundo)
+    assert _bandeja("diego").json() == []
+    assert client.get("/api/invitations").status_code == 401

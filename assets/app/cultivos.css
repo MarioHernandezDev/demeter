@@ -1,6 +1,6 @@
 /* Cultivos (/parcelas/cultivos). Se apoya en cuenta.css (tarjetas, mensajes), usuarios.css (campos) y datos.css (tabla). */
 
-.cv-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 18px; align-items: start; }
+.cv-cuerpo { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .cv-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .cv-lista--cat { max-height: 420px; overflow: auto; }
 .cv-opcion { display: grid; gap: 2px; width: 100%; text-align: left; padding: 10px 14px; border-radius: 12px; cursor: pointer;
@@ -24,3 +24,76 @@
   background: transparent; font: 15px var(--dm-fuente-sans); }
 
 @media (max-width: 860px) { .cv-cuerpo { grid-template-columns: 1fr; } }
+
+/* ---- Catálogo ampliado: tarjetas con dibujo, filtros, calendario, plagas y compañeros ---- */
+.cv-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.cv-cab h2 { margin: 0; }
+.cv-stats { display: flex; flex-wrap: wrap; gap: 8px; }
+.cv-stat { font: 500 12px var(--dm-fuente-mono); letter-spacing: .04em; padding: 5px 12px; border-radius: 99px;
+  background: var(--dm-papel-2, var(--dm-papel)); border: 1px solid var(--dm-linea); color: var(--dm-tinta-suave); }
+
+.cv-filtros { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.cv-filtros--cat { max-height: 118px; overflow: auto; padding-bottom: 2px; }
+.cv-filtro { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 99px; cursor: pointer;
+  border: 1px solid var(--dm-linea); background: var(--dm-papel); color: var(--dm-tinta); font: 14px var(--dm-fuente-sans);
+  transition: background .15s, border-color .15s, transform .1s; }
+.cv-filtro:hover { border-color: var(--dm-tinta); }
+.cv-filtro:active { transform: scale(.97); }
+.cv-filtro[aria-pressed="true"] { background: var(--dm-tinta); border-color: var(--dm-tinta); color: var(--dm-papel); }
+.cv-filtro__n { font: 500 11px var(--dm-fuente-mono); opacity: .65; }
+.cv-filtro--epoca { border-style: dashed; }
+.cv-filtro--quitar { border-color: transparent; color: var(--dm-acento); text-decoration: underline; background: transparent; }
+.cv-filtro:focus-visible, .cv-tarjeta:focus-visible { outline: 2px solid var(--dm-tinta); outline-offset: 2px; }
+
+.cv-izq { min-width: 0; }
+.cv-rejilla { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; max-height: 760px; overflow: auto;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); padding-right: 4px; }
+.cv-tarjeta { position: relative; display: grid; justify-items: start; align-content: start; gap: 2px; width: 100%; height: 100%;
+  min-height: 118px; padding: 12px; border-radius: 16px; cursor: pointer; text-align: left;
+  border: 1px solid var(--dm-linea); background: var(--dm-papel); color: var(--dm-tinta); font: 15px var(--dm-fuente-sans);
+  transition: transform .15s, box-shadow .15s, border-color .15s; }
+.cv-tarjeta:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(18, 24, 26, .1); border-color: var(--dm-tinta-suave); }
+.cv-tarjeta[aria-pressed="true"] { border-color: var(--dm-tinta); box-shadow: inset 0 0 0 1px var(--dm-tinta); }
+.cv-tarjeta strong { font-size: 15px; line-height: 1.2; }
+.cv-tarjeta em { font-size: 12px; color: var(--dm-tinta-suave); line-height: 1.25; }
+.cv-ico { font-size: 30px; line-height: 1; margin-bottom: 4px; }
+.cv-badges { position: absolute; top: 8px; right: 8px; display: flex; gap: 2px; }
+.cv-badge { font-size: 14px; }
+
+.cv-ficha { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+.cv-ficha__cab { display: flex; align-items: center; gap: 14px; }
+.cv-ficha__ico { font-size: 52px; line-height: 1; }
+.cv-cat { display: inline-block; margin-top: 6px; font: 500 12px var(--dm-fuente-sans); padding: 3px 10px; border-radius: 99px;
+  background: var(--dm-papel-2, var(--dm-papel)); border: 1px solid var(--dm-linea); }
+.cv-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.cv-dato { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--dm-linea); }
+.cv-dato strong { font-size: 18px; }
+.cv-nota { font-size: 12px; color: var(--dm-tinta-suave); }
+
+.cv-calendario { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+.cv-mes { display: grid; justify-items: center; gap: 2px; padding: 6px 0; border-radius: 10px; border: 1px solid var(--dm-linea); font-size: 11px; }
+.cv-mes__n { font: 500 10px var(--dm-fuente-mono); text-transform: uppercase; color: var(--dm-tinta-suave); }
+.cv-mes__i { min-height: 16px; font-size: 11px; line-height: 1.2; text-align: center; }
+.cv-mes--siembra { background: rgba(60, 140, 90, .16); border-color: rgba(60, 140, 90, .45); }
+.cv-mes--cosecha { background: rgba(200, 120, 30, .16); border-color: rgba(200, 120, 30, .45); }
+.cv-mes--ambos { background: linear-gradient(135deg, rgba(60, 140, 90, .2) 50%, rgba(200, 120, 30, .2) 50%); border-color: var(--dm-tinta-suave); }
+.cv-mes.is-actual { outline: 2px solid var(--dm-tinta); outline-offset: 1px; }
+
+.cv-enfs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cv-enf { display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--dm-linea); }
+.cv-enf > div { display: grid; gap: 2px; }
+.cv-enf__i { font-size: 22px; line-height: 1.2; }
+.cv-enf__tipo { margin-left: 8px; font: 500 10px var(--dm-fuente-mono); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--dm-tinta-suave); }
+.cv-enf__consejo { font-size: 14px; }
+
+.cv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cv-chip { padding: 4px 12px; border-radius: 99px; font-size: 13px; border: 1px solid var(--dm-linea); }
+.cv-chips--bien .cv-chip { background: rgba(60, 140, 90, .12); border-color: rgba(60, 140, 90, .4); }
+.cv-chips--mal .cv-chip { background: rgba(179, 58, 18, .1); border-color: rgba(179, 58, 18, .4); }
+
+.cv-vacio { display: grid; justify-items: center; gap: 8px; padding: 24px 16px; text-align: center; border-radius: 14px;
+  border: 1px dashed var(--dm-linea); }
+.cv-vacio__img { height: 130px; width: auto; }
+
+@media (max-width: 860px) { .cv-ficha { position: static; max-height: none; } .cv-rejilla { max-height: 520px; } }

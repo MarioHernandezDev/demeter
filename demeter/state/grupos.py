@@ -24,6 +24,9 @@ class GruposState(rx.State):
     ocupado: bool = False
     error: str = ""
 
+    # Invitaciones que me han hecho (llegan a la app, sin correo): id, código, grupo, rol, quién y caducidad dd/mm.
+    recibidas: list[dict[str, str]] = []
+
     # El grupo abierto (``/grupos?grupo=ID``): 0 = ninguno.
     grupo_id: int = 0
     grupo: dict[str, str] = {}  # nombre y rol (con su etiqueta)
@@ -170,7 +173,61 @@ class GruposState(rx.State):
             {"id": str(g["id"]), "nombre": g.get("name", ""), "rol": ROL_ETIQUETA.get(g.get("mi_rol", ""), "")}
             for g in lista
         ]
+        try:  # la bandeja de invitaciones: si falla no se rompe la pantalla, solo no hay bandeja
+            pendientes = await api.get("/api/invitations", auth.token)
+        except api.ApiError:
+            pendientes = []
+        self.recibidas = [
+            {"id": str(i["id"]), "code": i.get("code", ""), "grupo": i.get("group_name", ""),
+             "rol": ROL_ETIQUETA.get(i.get("role", ""), ""), "de": i.get("invited_by", ""),
+             "caduca": datetime.fromisoformat(i["expires_at"]).strftime("%d/%m")}
+            for i in pendientes
+        ]
         return None
+
+    @rx.event
+    async def aceptar_recibida(self, codigo: str):
+        """«Aceptar» de una invitación recibida: entro en el grupo y se abre."""
+        auth = await self.get_state(AuthState)
+        self.error = ""
+        self.ocupado = True
+        yield
+        try:
+            detalle = await api.send("POST", "/api/invitations/accept", auth.token, json={"code": codigo})
+        except api.ApiError as e:
+            self.ocupado = False
+            if e.caducada:
+                yield AuthState.sesion_caducada
+                return
+            self.error = mensaje_error(e, {404: "Esa invitación ya no vale.", 409: "Ya estás en ese grupo."})
+            sesion = await self._recargar(auth)
+            if sesion is not None:
+                yield sesion
+            return
+        self.ocupado = False
+        yield rx.redirect(f"/grupos?grupo={detalle['id']}")
+
+    @rx.event
+    async def rechazar_recibida(self, invitacion_id: str):
+        """«Rechazar»: anula la invitación y desaparece de la bandeja."""
+        if not invitacion_id.isdigit():
+            return
+        auth = await self.get_state(AuthState)
+        self.error = ""
+        self.ocupado = True
+        yield
+        try:
+            await api.send("POST", f"/api/invitations/{invitacion_id}/decline", auth.token)
+        except api.ApiError as e:
+            if e.caducada:
+                self.ocupado = False
+                yield AuthState.sesion_caducada
+                return
+            self.error = mensaje_error(e, {404: "Esa invitación ya no está."})
+        sesion = await self._recargar(auth)
+        self.ocupado = False
+        if sesion is not None:
+            yield sesion
 
     @rx.event
     async def crear(self, form: dict):
@@ -203,7 +260,8 @@ class GruposState(rx.State):
     async def invitar(self, form: dict):
         """Formulario «Invitar» (``role`` y ``email`` opcional): crea un enlace de un solo uso."""
         rol = form.get("role") or "tecnico"
-        correo = (form.get("email") or "").strip()
+        destino = (form.get("email") or "").strip()  # «usuario o correo»
+        correo = destino
         self.error_invitacion = ""
         if rol not in ROL_ETIQUETA or self.grupo.get("es_admin") != "1":
             return  # el botón no existe para quien no es admin; la API lo vuelve a comprobar
@@ -212,18 +270,19 @@ class GruposState(rx.State):
         yield
         try:
             nueva = await api.send("POST", f"/api/groups/{self.grupo_id}/invitations", auth.token,
-                                   json={"role": rol, **({"email": correo} if correo else {})})
+                                   json={"role": rol, **({("email" if "@" in destino else "username"): destino} if destino else {})})
         except api.ApiError as e:
             self.ocupado = False
             if e.caducada:
                 yield AuthState.sesion_caducada
                 return
             self.error_invitacion = mensaje_error(
-                e, {422: "Ese correo no es válido.", 403: "Solo un admin del grupo puede invitar."})
+                e, {422: "Ese correo no es válido.", 404: "No hay ninguna cuenta con ese usuario.",
+                    403: "Solo un admin del grupo puede invitar."})
             return
         self.ocupado = False
         self.copiado = False
-        self.invitacion = {"url": nueva.get("url", ""), "code": nueva.get("code", "")}
+        self.invitacion = {"url": nueva.get("url", ""), "code": nueva.get("code", ""), "para": destino}
         sesion = await self._recargar_invitaciones(auth)
         if sesion is not None:
             yield sesion
