@@ -32,7 +32,7 @@ def test_cada_tipo_de_sensor_tiene_recomendado_y_cuadra_con_el_seed():
 
 
 @pytest.mark.parametrize("cambiado,valido,fase,texto", [
-    (False, True, "", "Cambia el mínimo o el máximo y pulsa Guardar."),
+    (False, True, "", "Cambia el nombre, el mínimo o el máximo y pulsa Guardar."),
     (True, False, "", "Corrige el valor marcado para poder guardar."),
     (True, True, "", "Tienes cambios sin guardar."),
     (True, True, "guardando", ""),
