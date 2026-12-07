@@ -645,6 +645,51 @@ def set_parcel_group(parcel_id: int, group_id: int) -> s.ParcelDetail | None:
         return _parcel_detail(row)
 
 
+def parcel_footprint(parcel_id: int) -> dict[str, int]:
+    """Lo que se perdería al borrar la parcela: sensores, lecturas, alertas, riegos y elementos."""
+    with conexion.open_session() as session:
+        cuenta = lambda model, *where: session.exec(select(func.count()).select_from(model).where(*where)).one()  # noqa: E731
+        sensores = session.exec(select(Sensor.id).where(Sensor.parcel_id == parcel_id)).all()
+        return {
+            "sensors": len(sensores),
+            "readings": cuenta(SensorData, SensorData.sensor_id.in_(sensores)) if sensores else 0,
+            "alerts": cuenta(Alert, Alert.sensor_id.in_(sensores)) if sensores else 0,
+            "irrigations": cuenta(Irrigation, Irrigation.parcel_id == parcel_id),
+            "elements": cuenta(TerrainElement, TerrainElement.parcel_id == parcel_id),
+            "zones": cuenta(Zone, Zone.parcel_id == parcel_id),
+            "tanks": cuenta(Tank, Tank.parcel_id == parcel_id),
+            "transactions": cuenta(Transaction, Transaction.parcel_id == parcel_id),
+        }
+
+
+def delete_parcel(parcel_id: int) -> bool:
+    """Borra una parcela **de verdad**, con todo lo suyo. **No se puede deshacer.**
+
+    Para algo reversible está la baja (``set_parcel_active``, decisión 24). Esto borra, en una sola
+    transacción y en el orden que piden las claves foráneas: alertas y lecturas de sus sensores, sus
+    riegos, depósitos, sensores, zonas, elementos del terreno (gemelo digital incluido), movimientos
+    económicos y, por último, la parcela. O se borra todo o nada. ``True`` si la borró, ``False`` si
+    no existía.
+    """
+    with conexion.open_session() as session:
+        row = session.get(Parcel, parcel_id)
+        if row is None:
+            return False
+        sensores = session.exec(select(Sensor.id).where(Sensor.parcel_id == parcel_id)).all()
+        if sensores:
+            session.exec(delete(Alert).where(Alert.sensor_id.in_(sensores)))
+            session.exec(delete(SensorData).where(SensorData.sensor_id.in_(sensores)))
+        session.exec(delete(Irrigation).where(Irrigation.parcel_id == parcel_id))  # antes que las zonas
+        session.exec(delete(Tank).where(Tank.parcel_id == parcel_id))  # antes que los sensores de nivel
+        session.exec(delete(Sensor).where(Sensor.parcel_id == parcel_id))
+        session.exec(delete(Zone).where(Zone.parcel_id == parcel_id))
+        session.exec(delete(TerrainElement).where(TerrainElement.parcel_id == parcel_id))
+        session.exec(delete(Transaction).where(Transaction.parcel_id == parcel_id))
+        session.delete(row)
+        session.commit()
+        return True
+
+
 def set_parcel_active(parcel_id: int, active: bool) -> s.Parcel | None:
     """Da de baja (``False``) o reactiva (``True``) una parcela Y TODOS sus sensores.
 
