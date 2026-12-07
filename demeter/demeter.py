@@ -14,6 +14,7 @@ import reflex as rx
 import demeter.pages  # noqa: F401  (registra todas las rutas con @rx.page)
 from demeter.api.app import api
 from demeter.components import tema
+from demeter.components.layout import aviso_conexion
 from demeter.despliegue import llamadas_internas, quitar_prefijo
 from demeter.theme import GOOGLE_FONTS, css_global
 
@@ -27,3 +28,5 @@ app = rx.App(
     head_components=[rx.el.style(css_global()), *tema.cabeza()],
     html_lang="es",
 )
+# El aviso de conexión en español en lugar del de Reflex, en el mismo hueco de la envoltura de la app (#224).
+app.app_wraps[(5, "Overlay")] = lambda stateful: aviso_conexion() if stateful else None

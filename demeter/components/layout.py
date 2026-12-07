@@ -158,6 +158,29 @@ def _aviso_real() -> rx.Component:
     )
 
 
+def aviso_conexion() -> rx.Component:
+    """Sustituye al aviso de Reflex («Cannot connect to server: websocket error…», en inglés y técnico) (#224).
+
+    Sale tras dos fallos seguidos, como el de Reflex, y se quita solo al volver la conexión.
+    """
+    from reflex_components_core.core.banner import has_too_many_connection_errors
+
+    return rx.cond(
+        has_too_many_connection_errors,
+        rx.el.div(
+            "Se ha perdido la conexión con el servidor. Reintentando…",
+            role="status",
+            style={
+                "position": "fixed", "top": "calc(var(--dm-barra-alto) + 8px)", "left": "50%",
+                "transform": "translateX(-50%)", "z_index": "9999", "max_width": "calc(100vw - 32px)",
+                "padding": "10px 18px", "border_radius": "999px", "background": "var(--dm-tinta)",
+                "color": "var(--dm-papel)", "font_size": "14px", "text_align": "center",
+                "box_shadow": "0 6px 20px rgba(0, 0, 0, .18)",
+            },
+        ),
+    )
+
+
 def layout(*contenido: rx.Component, activa: str = "", barra: Barra = "app") -> rx.Component:
     """Barra superior + contenido (+ pestañas en móvil en las páginas con sesión).
 
