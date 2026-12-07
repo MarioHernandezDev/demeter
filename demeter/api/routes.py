@@ -100,7 +100,7 @@ def registration_enabled() -> bool:
 
 
 def verification_required() -> bool:
-    return _env_flag("DEMETER_REQUIRE_VERIFIED_EMAIL", True)
+    return _env_flag("DEMETER_REQUIRE_VERIFIED_EMAIL", False)
 
 
 LOGIN_ATTEMPTS = (10, 300.0)  # intentos fallidos por IP y usuario, en 5 min
@@ -162,7 +162,7 @@ def register(body: s.RegisterRequest, request: Request, background: BackgroundTa
     - Correo ya usado: **la misma respuesta 202** de siempre y no se crea nada (no se revela qué correos
       tienen cuenta).
     - Máximo 5 cuentas por hora y por IP (429). Con ``DEMETER_REGISTRATION=0`` el registro está cerrado (403).
-    - Sin verificar el correo no se puede entrar (``DEMETER_REQUIRE_VERIFIED_EMAIL=0`` lo desactiva).
+    - Por defecto la cuenta vale al momento; con ``DEMETER_REQUIRE_VERIFIED_EMAIL=1`` no se puede entrar sin verificar el correo.
     """
     if not registration_enabled():
         raise HTTPException(403, "El registro está cerrado: pide a un administrador que te cree la cuenta")

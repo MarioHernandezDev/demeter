@@ -211,17 +211,18 @@ porque un clon nuevo no trae ni base de datos ni interfaz compilada.
 |---|---|---|---|
 | 1 | Descargar el código | `git clone https://github.com/MarioHernandezDev/demeter.git` y `cd demeter` | segundos |
 | 2 | Activar el entorno (ya instalado) | el comando de tu terminal del [paso 2](#instalación-paso-a-paso); si el entorno es nuevo, además `pip install -r requirements.txt` | segundos (con dependencias nuevas, 1-3 min) |
-| 3 | Crear la configuración **de la demo** | `cp .env.demo .env` (en Windows: `copy .env.demo .env`) | segundos |
+| 3 | Crear la configuración | `cp .env.example .env` (en Windows: `copy .env.example .env`) | segundos |
 | 4 | Base de datos, seed y lecturas | `python -m demeter.db.reset_demo --si --historico 7` | unos segundos |
 | 5 | Arrancar la app (**déjala abierta**) | `reflex run` | **1-3 min** la primera vez de un clon nuevo (compila la interfaz) |
 | 6 | Crear la finca Los Cerros | en **otra terminal**, con el entorno activado: `python -m demeter.db.finca_demo --dias 7` | unos 40 s |
 | 7 | Opcional: lecturas en directo | en otra terminal: `python -m simulator --rapido` | — |
 
-**Sobre el `.env.demo`:** es `.env.example` con dos cambios, ya hechos dentro del repo: `DEMETER_DEMO=1` (la pantalla de
+**Sobre el `.env`:** `.env.example` ya viene preparado para la demo en local, sin tocar nada: `DEMETER_DEMO=1` (la pantalla de
 entrada enseña la cuenta de prueba) y `DEMETER_REQUIRE_VERIFIED_EMAIL=0` (las cuentas nuevas valen al momento, sin verificar el
 correo). Sin `DEMETER_SMTP_HOST` no sale ningún correo (ni de verificación ni de alertas): las alertas se ven en `/alertas` y
 en el panel. Para recibir correos hay que configurar un SMTP propio en el `.env` (ver [Configuración](#configuración)); no
-hace falta para probar la app. Si cambias el `.env` con la app en marcha, párala y vuelve a lanzar `reflex run`.
+hace falta para probar la app. En un servidor real, pon `DEMETER_DEMO=0` y `DEMETER_REQUIRE_VERIFIED_EMAIL=1`. Si cambias el
+`.env` con la app en marcha, párala y vuelve a lanzar `reflex run`.
 
 Cuando `reflex run` diga que está listo, abre <http://localhost:3000> y entra con el usuario administrador del seed (usuario y
 contraseña en la lista `USERS` de [`demeter/db/seed.py`](demeter/db/seed.py)). El paso 6 pide esa misma contraseña. Para tener
@@ -376,7 +377,7 @@ una). Las principales:
 | `DEMETER_JWT_SECRET` | Secreto que firma los tokens de sesión |
 | `DEMETER_PUBLIC_URL` | Dirección pública de la web (va en el enlace del correo de verificación) |
 | `DEMETER_REGISTRATION` | `1` registro abierto, `0` solo un administrador crea cuentas |
-| `DEMETER_REQUIRE_VERIFIED_EMAIL` | `1` exige verificar el correo para entrar |
+| `DEMETER_REQUIRE_VERIFIED_EMAIL` | `1` exige verificar el correo para entrar. Por defecto `0`: la cuenta nueva vale al momento (sin SMTP no hay correo que verificar) |
 | `DEMETER_SMTP_*` | Correo saliente, para verificar cuentas y avisar de alertas (opcional) |
 | `DEMETER_GOOGLE_CLIENT_ID` | Entrar con Google (opcional) |
 | `DEMETER_DEMO` | Modo presentación; apagado por defecto |
