@@ -39,7 +39,8 @@ Un agricultor o un técnico puede ver en una sola web cómo está su parcela y q
   agua que queda en los depósitos, con simulación del efecto y riego programable.
 - **Gemelo digital 3D:** el terreno de la finca con su relieve, los bancales y los árboles, y los sensores colocados donde
   están.
-- **Agua y economía:** depósitos con su reparto por sectores, ingresos y gastos de la finca.
+- **Agua y economía:** depósitos con su reparto por sectores, ingresos y gastos de la finca, el coste estimado del riego de
+  hoy y unas **recomendaciones** (agua que queda, sensores que faltan, gasto de agua que sube) calculadas con lo que ya sabe la app.
 - **Predicción a 24 h** de cada sensor, previsión del tiempo y tareas propias de la parcela con su día.
 - **Tres roles:** el lector ve; el técnico edita terreno, umbrales y riegos; el administrador lo puede todo, también los
   usuarios.

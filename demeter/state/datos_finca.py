@@ -42,6 +42,8 @@ class DatosFincaState(rx.State):
     riego: dict[str, Any] = {}
     graficas: list[dict[str, Any]] = []
     cobertura: dict[str, Any] = {}
+    agua_estimada: dict[str, Any] = {}
+    consejos: list[dict[str, str]] = []
 
     periodo: str = "todo"
     economia: dict[str, Any] = {}
@@ -50,6 +52,8 @@ class DatosFincaState(rx.State):
     ocupado: bool = False
 
     _movimientos: list[dict[str, Any]] = []
+    _riego_api: dict[str, Any] | None = None
+    _plan_api: dict[str, Any] | None = None
 
     @rx.var
     def indice(self) -> int:
@@ -106,11 +110,14 @@ class DatosFincaState(rx.State):
         self.cobertura = vista.vista_cobertura(cobertura)
         self.graficas = [vista.grafica_prediccion(p or {}, x) for x, p in zip(activos, preds)]
         self._movimientos = movimientos or []
+        self._riego_api, self._plan_api = riego, cobertura
+        self.agua_estimada = vista.vista_agua_estimada(riego)
         self._pintar_economia()
         return None
 
     def _pintar_economia(self):
         self.economia = vista.vista_economia(self._movimientos, self.periodo)
+        self.consejos = vista.recomendaciones(self._riego_api, self._plan_api, self._movimientos)
 
     def _fallo(self, exc: api.ApiError):
         self.cargando = False

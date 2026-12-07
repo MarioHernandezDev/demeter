@@ -57,7 +57,7 @@ La solución, sacada del vídeo de referencia (panel de cristal con riel lateral
 | **Sensores** | Las tarjetas de sensor y el histórico del elegido (24 h / 7 d / 30 d, «Exportar CSV ↓») | `_tarjetas` y `_grafica` (ya estaban). Con `&sensor=h001` en la URL el bloque se abre aquí. |
 | **Predicción** | Cobertura de los sensores de suelo y las 24 h de cada sensor | Antes en Insights |
 | **Riego** | Los 4 factores del consejo, el horario por zonas y el agua (depósitos y reparto) | Factores y zonas, de Insights; agua, `_agua` (ya estaba) |
-| **Economía** | Ingresos, gastos, saldo, desglose, movimientos y «+ Apuntar» | Antes en Insights |
+| **Economía** | Ingresos, gastos, saldo, desglose, movimientos, «+ Apuntar», el agua estimada de hoy y **Recomendaciones** (`vista.recomendaciones`: autonomía del depósito, lluvia, sensores que faltan, gasto de agua que sube) | Antes en Insights |
 
 Las secciones que ya tenía el panel llegan como argumentos de `datos_finca(hoy=…, sensores=…, agua=…)`,
 así `datos_finca.py` no importa `panel_parcela.py` (que es quien lo usa) y no hay import circular.

@@ -8,6 +8,8 @@ navegador (``tests/test_datos_finca_vista.py``):
 - :func:`vista_riego`: el consejo de riego con su porqué y el horario por zonas.
 - :func:`vista_cobertura`: cuánto de la finca vigilan los sensores de suelo (idea #57).
 - :func:`vista_economia`: ingresos, gastos, saldo y movimientos de un periodo (idea #58).
+- :func:`vista_agua_estimada` y :func:`recomendaciones`: lo que cuesta el riego de hoy y qué conviene hacer
+  (juntan el consejo de riego, la cobertura de sensores y los movimientos; todo estimado, nada inventado).
 """
 
 from __future__ import annotations
@@ -239,3 +241,100 @@ def vista_economia(movimientos: list[dict[str, Any]], periodo: str = "todo", hoy
         "categorias": categorias, "movimientos": lista,
         "vacio": "No hay movimientos en este periodo." if not lista else "",
     }
+
+
+# ---------------------------------------------------------------- agua estimada y recomendaciones
+
+PRECIO_AGUA_M3 = 0.60  # €/m³: precio de referencia del agua de riego (orientativo; cada comunidad de regantes pone el suyo)
+
+
+def vista_agua_estimada(advice: dict[str, Any] | None) -> dict[str, Any]:
+    """Lo que costaría el riego que se aconseja hoy, a ``PRECIO_AGUA_M3``. Es una estimación, no un gasto apuntado.
+
+    Con ``wait``/``skip`` la API da 0 litros: no hay riego que costar y se dice tal cual.
+    """
+    litros = float((advice or {}).get("total_liters") or 0)
+    base = {"precio": f"{num(PRECIO_AGUA_M3, 2)} €/m³"}
+    if not advice:
+        return {**base, "hay": False, "hoy": "", "mes": "", "texto": "Sin consejo de riego no se puede estimar el gasto de agua."}
+    if litros <= 0:
+        return {**base, "hay": False, "hoy": euros(0), "mes": "",
+                "texto": "Hoy no toca regar: el gasto de agua estimado de hoy es 0 €."}
+    hoy = litros / 1000 * PRECIO_AGUA_M3
+    return {**base, "hay": True, "hoy": euros(hoy), "mes": euros(hoy * 30),
+            "texto": f"Regar hoy ({num(litros)} L) costaría unos {euros(hoy)}; si todos los días fueran así, unos {euros(hoy * 30)} al mes."}
+
+
+def _gasto_agua(movimientos: list[dict[str, Any]], desde: date, hasta: date) -> float:
+    total = 0.0
+    for m in movimientos:
+        cuando = _fecha(m.get("occurred_on", ""))
+        if cuando and desde <= cuando <= hasta and m.get("kind") == "expense" and m.get("category") == "agua":
+            total += m["amount"]
+    return total
+
+
+def recomendaciones(
+    advice: dict[str, Any] | None, plan: dict[str, Any] | None, movimientos: list[dict[str, Any]], hoy: date | None = None,
+) -> list[dict[str, str]]:
+    """Qué conviene hacer, en frases listas para mostrar: ``[{"tono": "ok|aviso|info", "titulo", "texto"}]``.
+
+    Solo usa lo que la app ya sabe: el consejo de riego (agua disponible, lluvia), el plan de sensores (cobertura) y
+    los movimientos apuntados. Nada de precios de productos: lo que no se puede saber no se aconseja.
+    """
+    hoy = hoy or datetime.now(ZONA).date()
+    out: list[dict[str, str]] = []
+
+    # --- agua
+    if advice:
+        litros = float(advice.get("total_liters") or 0)
+        disponible = float(advice.get("available_l") or 0)
+        accion = advice.get("action")
+        if accion == "irrigate" and not advice.get("enough_water", True):
+            falta = max(0.0, litros - disponible)
+            out.append({"tono": "aviso", "titulo": "Falta agua para regar hoy",
+                        "texto": f"El riego pide {num(litros)} L y hay {num(disponible)} L: faltan unos {num(falta)} L. Llena el depósito o riega por turnos."})
+        elif accion == "irrigate" and litros > 0 and disponible > 0:
+            dias = disponible / litros
+            tono = "aviso" if dias < 3 else "ok"
+            out.append({"tono": tono, "titulo": "Autonomía del depósito",
+                        "texto": f"Con el agua de ahora ({num(disponible)} L) y el riego de hoy, alcanza para unos {num(dias, 1)} días. "
+                                 + ("Conviene rellenar pronto." if dias < 3 else "Vas bien.")})
+        elif accion == "skip":
+            out.append({"tono": "ok", "titulo": "Va a llover: no riegues",
+                        "texto": "Se espera lluvia. Aprovecha para no gastar agua y dejar el depósito como está."})
+        nivel = (advice.get("factors") or {}).get("tank_level_pct")
+        if nivel is not None and nivel < 25 and accion != "irrigate":
+            out.append({"tono": "aviso", "titulo": "Depósito bajo",
+                        "texto": f"El depósito está al {num(nivel)} %. Planifica rellenarlo antes del próximo riego."})
+
+    # --- sensores
+    if plan and plan.get("proposals"):
+        n = len(plan["proposals"])
+        antes, despues = plan.get("coverage_before_pct", 0), plan.get("coverage_after_pct", 0)
+        out.append({"tono": "info", "titulo": f"Faltan sensores de suelo: vigilas el {num(antes)} % de la finca",
+                    "texto": f"El plan propone {n} posici{'ones' if n != 1 else 'ón'} (en la sección Predicción) para llegar al "
+                             f"{num(despues)} %. Empieza por las primeras: son las que más superficie ganan."})
+    elif plan and plan.get("coverage_after_pct", 0) > 0:
+        out.append({"tono": "ok", "titulo": "Sensores bien repartidos",
+                    "texto": "Los sensores de suelo ya cubren lo que hace falta: no necesitas comprar más."})
+
+    # --- dinero
+    if not movimientos:
+        out.append({"tono": "info", "titulo": "Apunta tus gastos",
+                    "texto": "Aún no hay movimientos. Con «+ Apuntar» en Economía verás ingresos, gastos y saldo, y podré avisarte si el agua se encarece."})
+    else:
+        este_mes = hoy.replace(day=1)
+        fin_anterior = este_mes - timedelta(days=1)
+        ahora = _gasto_agua(movimientos, este_mes, hoy)
+        antes = _gasto_agua(movimientos, fin_anterior.replace(day=1), fin_anterior)
+        if antes > 0 and ahora > antes * 1.2:
+            out.append({"tono": "aviso", "titulo": "El gasto de agua sube",
+                        "texto": f"Este mes llevas {euros(ahora)} en agua frente a {euros(antes)} el mes pasado "
+                                 f"(+{100 * (ahora - antes) / antes:.0f} %). Revisa fugas o riegos de más."})
+        saldo = sum(m["amount"] if m.get("kind") == "income" else -m["amount"] for m in movimientos
+                    if (c := _fecha(m.get("occurred_on", ""))) and este_mes <= c <= hoy)
+        if saldo < 0:
+            out.append({"tono": "aviso", "titulo": "Saldo negativo este mes",
+                        "texto": f"Este mes gastas más de lo que ingresas ({euros(saldo)})."})
+    return out

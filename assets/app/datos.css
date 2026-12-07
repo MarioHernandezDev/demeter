@@ -155,3 +155,14 @@ html.dark .df-seg__b[aria-pressed="true"] { background: #eef1f0; color: #12181a;
   .df-g__svg, .df-barra i { animation: none; }
   .df__marca, .df__b, .df-tile, .df-card { transition: none; }
 }
+
+/* recomendaciones (Economía) */
+.df-recom { margin-bottom: 14px; }
+.df-consejos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.df-consejo { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--p-r2, 10px); border-left: 3px solid var(--dm-linea); background: var(--dm-papel-2); }
+.df-consejo b { font-weight: 600; }
+.df-consejo span { font-size: 13.5px; color: var(--dm-tinta-suave); line-height: 1.45; }
+.df-consejo--ok { border-left-color: var(--dm-ok); }
+.df-consejo--aviso { border-left-color: #c8841a; }
+.df-consejo--info { border-left-color: var(--dm-acento); }
+.df-recom + .df-tiles { margin-top: 0; }
