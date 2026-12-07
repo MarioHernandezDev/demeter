@@ -124,6 +124,28 @@ def cuerpo_elementos(elementos: list[dict], tipos: tuple[str, ...] = TIPOS_ELEME
     }
 
 
+def dentro_de(elementos: list[dict], boundary: dict, margen: float = 0.0002) -> list[dict]:
+    """Los elementos con todos sus puntos en la caja del contorno (+~20 m), la misma regla que el servidor
+    (``gemelo_parcela._validar``): uno fuera hace fallar todo el guardado con un 422."""
+    try:
+        ring = boundary["coordinates"][0]
+    except (KeyError, IndexError, TypeError):
+        return elementos
+    w, e_ = min(p[0] for p in ring) - margen, max(p[0] for p in ring) + margen
+    s_, n = min(p[1] for p in ring) - margen, max(p[1] for p in ring) + margen
+
+    def puntos(g):
+        c = g.get("coordinates")
+        return [c] if g.get("type") == "Point" else c[0] if g.get("type") == "Polygon" else c
+
+    def ok(el):
+        try:
+            return all(w <= p[0] <= e_ and s_ <= p[1] <= n for p in puntos(el["geometry"]))
+        except (KeyError, IndexError, TypeError):
+            return True  # geometría rara: que la valide el servidor
+    return [el for el in elementos if ok(el)]
+
+
 MARCO_MIN_M, MARCO_MAX_M = 1.0, 20.0  # marco de plantación razonable (m)
 
 
@@ -1404,6 +1426,10 @@ class ParcelaNuevaState(rx.State):
             r = await api.send("PUT", f"/api/parcels/{int(self.creada_id)}/terreno", token, body, timeout=TIMEOUT_DETECCION_S)
         except api.ApiError as exc:
             return None, exc
+        dentro = dentro_de(self.elementos, self.boundary)
+        if len(dentro) < len(self.elementos):
+            self.aviso = f"He quitado {len(self.elementos) - len(dentro)} elemento(s) que quedaban fuera de la parcela."
+            self.elementos = dentro
         try:
             await api.send(
                 "PUT", f"/api/parcels/{int(self.creada_id)}/elementos?tipos={','.join(TIPOS_ELEMENTOS)}",
