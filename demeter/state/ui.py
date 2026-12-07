@@ -17,6 +17,15 @@ class UIState(rx.State):
     # pantallas con sesión, la vigilancia de alertas del layout (``state/avisos.py``) cada 10 s.
     alertas_sin_leer: int = 2
 
+    # Invitaciones a grupos que me han hecho y no he contestado (las pone la vigilancia de ``avisos.py``).
+    invitaciones_pendientes: int = 0
+
+    @rx.var
+    def texto_invitaciones(self) -> str:
+        """La burbuja del icono «Grupos»: nada si no hay invitaciones."""
+        n = self.invitaciones_pendientes
+        return "" if n <= 0 else "9+" if n > 9 else str(n)
+
     @rx.event
     def poner_alertas(self, n: int):
         """Lo llaman otras páginas: ``yield UIState.poner_alertas(n)``."""

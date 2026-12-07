@@ -63,6 +63,7 @@ CALCULATE = {
     ("DELETE", "/api/groups/{group_id}/members/{member_id}"),  # el permiso se mira dentro: rol en el grupo
     ("POST", "/api/groups/{group_id}/invitations"), ("DELETE", "/api/groups/{group_id}/invitations/{invitation_id}"),
     ("POST", "/api/invitations/accept"),
+    ("POST", "/api/invitations/{invitation_id}/decline"),
     ("POST", "/api/parcels/{parcel_id}/irrigation/simulate"), ("POST", "/api/auth/google/link"),
     ("DELETE", "/api/auth/google/link"), ("PATCH", "/api/users/me"), ("POST", "/api/users/me/password"),
     ("DELETE", "/api/users/me"),

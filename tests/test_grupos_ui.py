@@ -123,7 +123,7 @@ def test_invitar_manda_rol_y_correo_y_enseña_enlace_y_codigo(estado):
     object.__setattr__(estado, "respuesta", {"id": 1, "code": "ABC123", "url": "http://x/unirse?codigo=ABC123"})
     correr(S.invitar, estado, {"role": "lector", "email": " a@x.es "})
     assert estado.llamadas == [("POST", "/api/groups/7/invitations", "tok", {"role": "lector", "email": "a@x.es"})]
-    assert estado.invitacion == {"url": "http://x/unirse?codigo=ABC123", "code": "ABC123"}
+    assert estado.invitacion == {"url": "http://x/unirse?codigo=ABC123", "code": "ABC123", "para": "a@x.es"}
     correr(S.marcar_copiado, estado)
     assert estado.copiado
 
@@ -432,3 +432,10 @@ def test_al_pasar_una_finca_aparece_en_las_del_grupo(estado):
     object.__setattr__(estado, "respuesta", {"id": 1})
     correr(S.pasar_finca, estado)
     assert [f["nombre"] for f in estado.fincas_grupo] == ["Huerta"] and estado.candidatas == []
+
+
+def test_invitar_con_un_usuario_sin_arroba_manda_username(estado):
+    _abierto(estado)
+    object.__setattr__(estado, "respuesta", {"id": 1, "code": "C", "url": "http://x/unirse?codigo=C"})
+    correr(S.invitar, estado, {"role": "lector", "email": "diego"})
+    assert estado.llamadas == [("POST", "/api/groups/7/invitations", "tok", {"role": "lector", "username": "diego"})]

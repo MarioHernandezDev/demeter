@@ -256,6 +256,8 @@ class InvitationCreate(BaseModel):
 
     role: Literal["admin", "tecnico", "lector"] = "tecnico"
     email: Optional[str] = Field(default=None, max_length=254, description="Si se da, solo esa cuenta puede aceptarla")
+    username: Optional[str] = Field(default=None, max_length=100,
+                                    description="Alternativa al correo: el usuario de una cuenta que ya existe")
 
 
 class Invitation(BaseModel):
@@ -267,6 +269,18 @@ class Invitation(BaseModel):
     role: Literal["admin", "tecnico", "lector"]
     email: Optional[str] = None
     created_at: datetime
+    expires_at: datetime
+
+
+class PendingInvitation(BaseModel):
+    """Una invitación que he recibido (llega a la app, no por correo)."""
+
+    id: int
+    group_id: int
+    group_name: str
+    code: str
+    role: Literal["admin", "tecnico", "lector"]
+    invited_by: str
     expires_at: datetime
 
 
