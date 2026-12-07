@@ -187,6 +187,7 @@ html.dark .aj {
 .aj-err:empty { display: none; }
 
 .aj-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.aj-acc:has(> .aj-guardado:empty:only-child) { display: none; } /* sin cambios no queda una línea vacía en la tarjeta (#229) */
 .aj-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: var(--a-r2); font: 560 13.5px var(--f-ui); cursor: pointer; white-space: nowrap;
   transition: transform var(--d2) var(--ease-out), background-color var(--d2) var(--ease-out), opacity var(--d2) var(--ease-out), box-shadow var(--d2) var(--ease-out); }
 .aj-btn::after { content: ""; position: absolute; inset: -2px 0; }
