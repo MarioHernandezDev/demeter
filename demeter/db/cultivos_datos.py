@@ -1,7 +1,7 @@
 """Datos iniciales del catálogo de cultivos (issue #173, parte b).
 
 Un solo sitio con los cultivos, sus rangos y su Kc, para que los usen la migración que rellena el catálogo
-(``alembic/versions/b91e5d3a7c42_...``), el ``reset_demo`` y las pruebas, sin copiar 34 cultivos en tres
+(``alembic/versions/b91e5d3a7c42_...``), el ``reset_demo`` y las pruebas, sin copiar el catálogo en tres
 sitios que acabarían diciendo cosas distintas.
 
 **AVISO: son valores ORIENTATIVOS.** Los he puesto de conocimiento general (el Kc, a partir de las tablas
@@ -63,6 +63,16 @@ _CITRICO = "Cítrico"
 _FRUTAL = "Frutal y cultivo leñoso"
 _HORTALIZA = "Hortícola"
 _INDUSTRIAL = "Cultivo industrial"
+_HUESO = "Frutal de hueso"
+_PEPITA = "Frutal de pepita"
+_SECO = "Fruto seco"
+_ROJOS = "Frutos rojos"
+_HOJA = "Hortaliza de hoja"
+_COL = "Col y crucífera"
+_RAIZ = "Hortaliza de raíz, bulbo o tallo"
+_LEGUMINOSA = "Leguminosa"
+_CEREAL = "Cereal y forraje"
+_AROMATICA = "Aromática y medicinal"
 
 # Orden: los de la Costa Tropical primero. Columnas: nombre, científico, Kc, temperatura, humedad del suelo,
 # humedad ambiente, grupo. El Kc de aguacate, mango, chirimoya y tomate es el de ``CROP_KC``
@@ -105,7 +115,87 @@ CULTIVOS: tuple[CultivoDato, ...] = (
     CultivoDato("Espinaca", "Spinacia oleracea", 1.00, (0, 26), (35, 70), (40, 85), _HORTALIZA),
     CultivoDato("Brócoli", "Brassica oleracea var. italica", 1.05, (2, 28), (35, 70), (40, 85), _HORTALIZA),
     CultivoDato("Coliflor", "Brassica oleracea var. botrytis", 1.05, (2, 28), (35, 70), (40, 85), _HORTALIZA),
+    # --- Ampliación del catálogo (orientativos, como los demás). Los frutales subtropicales y otros leñosos
+    CultivoDato("Chumbera", "Opuntia ficus-indica", 0.50, (-2, 42), (10, 45), (20, 80), _SUBTROPICAL),
+    CultivoDato("Higuera", "Ficus carica", 0.70, (-8, 40), (20, 55), (25, 80), _FRUTAL),
+    CultivoDato("Granado", "Punica granatum", 0.75, (-8, 42), (20, 55), (25, 80), _FRUTAL),
+    CultivoDato("Palmera datilera", "Phoenix dactylifera", 0.90, (-3, 45), (20, 55), (15, 75), _SUBTROPICAL),
+    CultivoDato("Maracuyá", "Passiflora edulis", 0.90, (8, 36), (30, 65), (45, 90), _SUBTROPICAL),
+    CultivoDato("Pitaya", "Hylocereus undatus", 0.60, (8, 38), (15, 50), (40, 85), _SUBTROPICAL),
+    CultivoDato("Feijoa", "Acca sellowiana", 0.80, (-8, 36), (25, 60), (35, 85), _SUBTROPICAL),
+    CultivoDato("Kiwi", "Actinidia deliciosa", 1.05, (-10, 36), (35, 70), (45, 90), _FRUTAL),
+    CultivoDato("Macadamia", "Macadamia integrifolia", 0.80, (0, 36), (28, 60), (40, 90), _SUBTROPICAL),
+    CultivoDato("Pomelo", "Citrus x paradisi", 0.70, (0, 38), (25, 60), (30, 85), _CITRICO),
+    CultivoDato("Lima", "Citrus aurantiifolia", 0.70, (3, 38), (25, 60), (35, 85), _CITRICO),
+    # --- Frutales de hueso y de pepita
+    CultivoDato("Melocotonero", "Prunus persica", 0.90, (-15, 38), (25, 60), (30, 80), _HUESO),
+    CultivoDato("Albaricoquero", "Prunus armeniaca", 0.85, (-15, 38), (22, 58), (30, 80), _HUESO),
+    CultivoDato("Ciruelo", "Prunus domestica", 0.90, (-15, 36), (25, 60), (30, 80), _HUESO),
+    CultivoDato("Cerezo", "Prunus avium", 0.90, (-15, 34), (28, 62), (35, 85), _HUESO),
+    CultivoDato("Manzano", "Malus domestica", 0.95, (-15, 34), (28, 62), (35, 85), _PEPITA),
+    CultivoDato("Peral", "Pyrus communis", 0.95, (-15, 34), (28, 62), (35, 85), _PEPITA),
+    CultivoDato("Membrillo", "Cydonia oblonga", 0.90, (-15, 36), (25, 60), (30, 85), _PEPITA),
+    # --- Frutos secos
+    CultivoDato("Nogal", "Juglans regia", 1.05, (-15, 36), (28, 62), (35, 85), _SECO),
+    CultivoDato("Avellano", "Corylus avellana", 0.90, (-15, 34), (28, 62), (40, 90), _SECO),
+    CultivoDato("Pistachero", "Pistacia vera", 0.80, (-10, 42), (15, 50), (20, 75), _SECO),
+    CultivoDato("Castaño", "Castanea sativa", 0.90, (-15, 34), (30, 65), (40, 90), _SECO),
+    CultivoDato("Algarrobo", "Ceratonia siliqua", 0.65, (-4, 42), (15, 50), (20, 80), _SECO),
+    # --- Frutos rojos
+    CultivoDato("Arándano", "Vaccinium corymbosum", 0.85, (-15, 32), (35, 70), (45, 90), _ROJOS),
+    CultivoDato("Frambuesa", "Rubus idaeus", 0.85, (-15, 32), (35, 70), (45, 90), _ROJOS),
+    # --- Hortalizas de fruto
+    CultivoDato("Calabaza", "Cucurbita maxima", 0.95, (8, 36), (30, 65), (40, 85), _HORTALIZA),
+    CultivoDato("Guindilla", "Capsicum frutescens", 1.00, (10, 38), (25, 60), (35, 80), _HORTALIZA),
+    # --- Hortalizas de hoja
+    CultivoDato("Acelga", "Beta vulgaris var. cicla", 1.00, (0, 30), (35, 70), (40, 85), _HOJA),
+    CultivoDato("Rúcula", "Eruca vesicaria", 0.95, (0, 28), (35, 70), (40, 85), _HOJA),
+    CultivoDato("Escarola", "Cichorium endivia", 1.00, (-2, 28), (35, 70), (40, 85), _HOJA),
+    CultivoDato("Apio", "Apium graveolens", 1.05, (2, 28), (40, 75), (45, 90), _HOJA),
+    CultivoDato("Canónigo", "Valerianella locusta", 0.90, (-8, 25), (35, 70), (45, 90), _HOJA),
+    # --- Coles y crucíferas
+    CultivoDato("Col", "Brassica oleracea var. capitata", 1.05, (-2, 28), (35, 70), (40, 85), _COL),
+    CultivoDato("Col rizada", "Brassica oleracea var. sabellica", 1.00, (-8, 28), (35, 70), (40, 85), _COL),
+    CultivoDato("Coles de Bruselas", "Brassica oleracea var. gemmifera", 1.05, (-5, 26), (35, 70), (40, 85), _COL),
+    CultivoDato("Lombarda", "Brassica oleracea var. capitata f. rubra", 1.05, (-2, 28), (35, 70), (40, 85), _COL),
+    CultivoDato("Nabo", "Brassica rapa subsp. rapa", 0.95, (-2, 28), (30, 65), (40, 85), _COL),
+    CultivoDato("Rábano", "Raphanus sativus", 0.90, (0, 28), (35, 70), (40, 85), _COL),
+    # --- Raíz, bulbo y tallo
+    CultivoDato("Remolacha", "Beta vulgaris", 1.05, (0, 30), (30, 65), (35, 85), _RAIZ),
+    CultivoDato("Puerro", "Allium porrum", 1.05, (-5, 30), (30, 65), (40, 85), _RAIZ),
+    CultivoDato("Boniato", "Ipomoea batatas", 1.05, (10, 38), (25, 60), (40, 85), _RAIZ),
+    CultivoDato("Espárrago", "Asparagus officinalis", 0.95, (-5, 36), (25, 60), (35, 80), _RAIZ),
+    CultivoDato("Alcachofa", "Cynara cardunculus var. scolymus", 0.95, (-3, 34), (30, 65), (40, 85), _RAIZ),
+    CultivoDato("Hinojo", "Foeniculum vulgare", 1.00, (0, 32), (28, 62), (35, 80), _RAIZ),
+    # --- Leguminosas
+    CultivoDato("Haba", "Vicia faba", 1.00, (-5, 28), (30, 65), (40, 85), _LEGUMINOSA),
+    CultivoDato("Guisante", "Pisum sativum", 1.00, (-3, 28), (30, 65), (40, 85), _LEGUMINOSA),
+    CultivoDato("Garbanzo", "Cicer arietinum", 0.90, (0, 34), (20, 55), (30, 80), _LEGUMINOSA),
+    CultivoDato("Lenteja", "Lens culinaris", 0.90, (-2, 32), (20, 55), (30, 80), _LEGUMINOSA),
+    CultivoDato("Alfalfa", "Medicago sativa", 0.95, (-10, 38), (25, 60), (30, 85), _LEGUMINOSA),
+    # --- Cereales y forrajes
+    CultivoDato("Trigo", "Triticum aestivum", 1.05, (-10, 34), (25, 60), (30, 85), _CEREAL),
+    CultivoDato("Cebada", "Hordeum vulgare", 1.00, (-10, 34), (25, 60), (30, 85), _CEREAL),
+    CultivoDato("Avena", "Avena sativa", 1.00, (-10, 32), (25, 60), (35, 85), _CEREAL),
+    CultivoDato("Arroz", "Oryza sativa", 1.20, (12, 38), (60, 95), (50, 95), _CEREAL),
+    CultivoDato("Sorgo", "Sorghum bicolor", 1.00, (8, 40), (20, 55), (25, 80), _CEREAL),
+    # --- Industriales
+    CultivoDato("Girasol", "Helianthus annuus", 1.05, (2, 38), (25, 60), (30, 80), _INDUSTRIAL),
+    CultivoDato("Algodón", "Gossypium hirsutum", 1.10, (12, 42), (25, 60), (30, 80), _INDUSTRIAL),
+    CultivoDato("Remolacha azucarera", "Beta vulgaris subsp. vulgaris", 1.05, (0, 32), (30, 65), (35, 85), _INDUSTRIAL),
+    # --- Aromáticas y medicinales
+    CultivoDato("Albahaca", "Ocimum basilicum", 1.00, (10, 35), (30, 65), (40, 85), _AROMATICA),
+    CultivoDato("Romero", "Salvia rosmarinus", 0.55, (-10, 40), (12, 45), (20, 75), _AROMATICA),
+    CultivoDato("Tomillo", "Thymus vulgaris", 0.60, (-12, 40), (12, 45), (20, 75), _AROMATICA),
+    CultivoDato("Orégano", "Origanum vulgare", 0.60, (-10, 38), (12, 45), (20, 75), _AROMATICA),
+    CultivoDato("Menta", "Mentha spicata", 1.00, (-5, 34), (40, 75), (45, 90), _AROMATICA),
+    CultivoDato("Perejil", "Petroselinum crispum", 0.90, (-3, 30), (30, 65), (40, 85), _AROMATICA),
+    CultivoDato("Cilantro", "Coriandrum sativum", 0.90, (0, 30), (30, 65), (35, 85), _AROMATICA),
+    CultivoDato("Lavanda", "Lavandula angustifolia", 0.60, (-12, 38), (12, 45), (20, 75), _AROMATICA),
+    CultivoDato("Salvia", "Salvia officinalis", 0.65, (-8, 38), (12, 45), (20, 75), _AROMATICA),
+    CultivoDato("Manzanilla", "Matricaria chamomilla", 0.85, (-5, 32), (25, 60), (30, 80), _AROMATICA),
 )
+
 
 
 def sembrar_catalogo(session: Session) -> dict[str, int]:

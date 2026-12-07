@@ -67,7 +67,7 @@ Un agricultor o un técnico puede ver en una sola web cómo está su finca y qu�
 Y además:
 
 - **Umbrales por sensor y por cultivo:** cada sensor puede tener su umbral, o seguir el margen del cultivo plantado.
-- **Catálogo de 34 cultivos** con sus márgenes de aviso por tipo de sensor. Los valores son **orientativos** (márgenes de
+- **Catálogo de 101 cultivos** en 14 categorías, con sus márgenes de aviso por tipo de sensor, calendario de siembra y cosecha, enfermedades y plagas a vigilar y buenos compañeros. Los valores son **orientativos** (márgenes de
   aviso, no el óptimo agronómico) y no están validados por un agrónomo. Ver [catálogo de cultivos](docs/catalogo-cultivos.md).
 - **Tres roles:** el lector ve; el técnico edita terreno, umbrales y riegos; el administrador lo puede todo, también los
   usuarios.
@@ -216,15 +216,29 @@ cp .env.example .env               # en Windows: copy .env.example .env
 Todas las variables tienen un valor por defecto que sirve en local, así que puedes dejarlo tal cual. El `.env` no se sube
 a git. Si vas a poner la app en un servidor, lee antes [Configuración](#configuración).
 
-**4. Crea la base de datos y los datos de ejemplo**
+**4. No hay nada más que preparar**
+
+Con `DEMETER_DEMO=1` (viene en `.env.example`), la **primera vez que arrancas la app** se crea sola la base de datos: las
+tablas, los datos de ejemplo (3 fincas, 14 sensores y 3 usuarios), 7 días de lecturas y la **«Parcela por defecto»** con su
+gemelo 3D. No hace falta ningún comando de base de datos. Tarda alrededor de un minuto y la terminal avisa con
+«Demeter: demo lista». Si la base de datos ya tiene usuarios, no se toca.
+
+Los tres usuarios de ejemplo (administrador, técnico y lector) **solo valen en local**; su usuario y su contraseña están en
+la lista `USERS` de [`demeter/db/seed.py`](demeter/db/seed.py) y la pantalla de entrada enseña la cuenta de prueba.
+
+<details>
+<summary>¿Prefieres hacerlo a mano (por ejemplo, en un servidor)?</summary>
+
+Con `DEMETER_DEMO=0` la app no prepara nada sola. Entonces:
 
 ```bash
 reflex db migrate                  # crea las tablas
-python -m demeter.db.seed          # 3 fincas, 14 sensores y 3 usuarios de ejemplo
+python -m demeter.db.seed          # 3 fincas, 14 sensores, 3 usuarios de ejemplo y el catálogo de cultivos
 ```
 
-El seed crea tres usuarios de ejemplo (administrador, técnico y lector). Su usuario y su contraseña, que **solo valen en
-local**, están en la lista `USERS` de [`demeter/db/seed.py`](demeter/db/seed.py).
+Para la demo completa con la «Parcela por defecto», mira [Ver la demo completa](#ver-la-demo-completa).
+
+</details>
 
 ## Ejecución en local
 
@@ -235,25 +249,33 @@ reflex run
 - La interfaz queda en <http://localhost:3000>.
 - La API queda en <http://localhost:8000>, y su documentación interactiva en <http://localhost:8000/docs>.
 
-La primera vez tarda un poco más porque compila la interfaz. Para parar la aplicación, `Ctrl+C`.
+La primera vez tarda un poco más: compila la interfaz (1-3 min) y prepara la demo (alrededor de 1 min más; espera al aviso
+«Demeter: demo lista» en la terminal antes de entrar). Para parar la aplicación, `Ctrl+C`.
+
+**Las lecturas se mueven solas.** `.env.example` trae `DEMETER_SIMULADOR=1`: al arrancar, la app lanza también los sensores
+simulados (en modo rápido: un día en 24 minutos) para el seed y para la «Parcela por defecto», sin abrir otra terminal. Se
+paran al cerrar la app. Si no los quieres, pon `DEMETER_SIMULADOR=0` en el `.env`.
+
+**La app del móvil de sensores** (la página que manda lecturas como si fuera un sensor) también arranca sola, con
+`DEMETER_MOVIL=1`, en <http://localhost:8080>. En sus ajustes ⚙ pon la dirección del servidor (`http://localhost:8000`), la
+clave de ingesta (`DEMETER_INGEST_KEY`, en el `.env`) y entra con una cuenta de Demeter. Para abrirla desde el móvil, en la
+misma wifi, añade la dirección del portátil a `DEMETER_CORS_ORIGINS`. Si la usas, pon `DEMETER_SIMULADOR=0` para que el
+simulador no pise sus lecturas. Más detalle en [movil/README.md](movil/README.md).
 
 **Cada vez que bajes cambios nuevos**, ejecuta antes `reflex db migrate`: van entrando migraciones y, si te la saltas, la
 API responde 503 o falla con un error de columna que no existe.
 
 ## Ver la demo completa
 
-El seed deja fincas con sensores, pero sin lecturas, gemelo ni riego. Para ver el panel con datos, y con la
-«Parcela por defecto» ya hecha (gemelo 3D, árboles, riego, depósito y sensores):
+Con `reflex run` ya tienes la demo: la «Parcela por defecto» (gemelo 3D, árboles, riego, depósito y sensores) se crea sola y
+los sensores se mueven en directo. Esta sección es para **volver a empezar de cero** o cargar más histórico:
 
 ```bash
-# 1. Con la aplicación cerrada: rehace la base de datos con 30 días de lecturas inventadas y crea la Parcela por defecto
+# Con la aplicación cerrada: rehace la base de datos con 30 días de lecturas inventadas y crea la Parcela por defecto
 python -m demeter.db.reset_demo --si --historico
 
-# 2. Arranca la aplicación (déjala abierta)
+# Arranca la aplicación (déjala abierta)
 reflex run
-
-# 3. Opcional, en otra terminal: que las lecturas se muevan en directo
-python -m simulator --rapido
 ```
 
 - `reset_demo` **borra la base de datos** que indique `DEMETER_DATABASE_URL` (por defecto `data/demeter.db`) y la deja como
@@ -273,22 +295,21 @@ porque un clon nuevo no trae ni base de datos ni interfaz compilada.
 | 1 | Descargar el código | `git clone https://github.com/MarioHernandezDev/demeter.git` y `cd demeter` | segundos |
 | 2 | Activar el entorno (ya instalado) | el comando de tu terminal del [paso 2](#instalación-paso-a-paso); si el entorno es nuevo, además `pip install -r requirements.txt` | segundos (con dependencias nuevas, 1-3 min) |
 | 3 | Crear la configuración | `cp .env.example .env` (en Windows: `copy .env.example .env`) | segundos |
-| 4 | Base de datos, seed, lecturas y «Parcela por defecto» | `python -m demeter.db.reset_demo --si --historico 7` | 10-60 s (el gemelo 3D baja el relieve) |
-| 5 | Arrancar la app (**déjala abierta**) | `reflex run` | **1-3 min** la primera vez de un clon nuevo (compila la interfaz) |
-| 6 | Opcional: lecturas en directo | en otra terminal, con el entorno activado: `python -m simulator --rapido` | — |
+| 4 | Arrancar la app (**déjala abierta**) | `reflex run` | **2-4 min** la primera vez de un clon nuevo: compila la interfaz (1-3 min) y prepara sola la base de datos, los datos de ejemplo y la «Parcela por defecto» (~1 min) |
+| 5 | Opcional | usar otra terminal solo si quieres un simulador distinto (`python -m simulator --rapido --escenario helada --en 3 --dura 10`): el normal ya arranca con la app | — |
 
 **Sobre el `.env`:** `.env.example` ya viene preparado para la demo en local, sin tocar nada: `DEMETER_DEMO=1` (la pantalla de
-entrada enseña la cuenta de prueba). Demeter no envía correos: las cuentas nuevas valen al momento y las alertas se ven en
-`/alertas` y en el panel. En un servidor real, pon `DEMETER_DEMO=0`. Si cambias el `.env` con la app en marcha, párala y
+entrada enseña la cuenta de prueba) y `DEMETER_SIMULADOR=1` (los sensores se mueven solos). Demeter no envía correos: las cuentas nuevas valen al momento y las alertas se ven en
+`/alertas` y en el panel. En un servidor real, pon `DEMETER_DEMO=0` (con eso la app no prepara ni simula nada sola). Si cambias el `.env` con la app en marcha, párala y
 vuelve a lanzar `reflex run`.
 
 Cuando `reflex run` diga que está listo, abre <http://localhost:3000> y entra con el usuario administrador del seed (usuario y
 contraseña en la lista `USERS` de [`demeter/db/seed.py`](demeter/db/seed.py)). Para tener 30 días de lecturas en vez de 7,
-usa `--historico` a secas en el paso 4.
+rehaz la base de datos con `python -m demeter.db.reset_demo --si --historico` (ver [Ver la demo completa](#ver-la-demo-completa)).
 
 La **Parcela por defecto** es la finca de ejemplo: 9.600 m² de aguacate con gemelo 3D, 222 árboles, dos sectores de riego,
-tubería y mangueras, un depósito de 40.000 L y 5 sensores. Está en el grupo «Demo», y **toda cuenta nueva entra en ese grupo
-como lectora**: quien se registra por primera vez ve esa finca (solo para mirar) y no una app vacía. Sus datos están en
+tubería y mangueras, un depósito de 40.000 L y 5 sensores. Está en el grupo «Demo», con las cuentas de prueba. **Una cuenta recién creada no ve ninguna finca** hasta que alguien
+la invite a un grupo. Sus datos están en
 [`demeter/db/fincas_demo/parcela_por_defecto.json`](demeter/db/fincas_demo/parcela_por_defecto.json). El depósito (la balsa)
 lleva un sensor de nivel que indica cómo de lleno está. Si hace falta volver a crearla en una base que ya tiene datos:
 `python -m demeter.db.finca_demo` (con la app en marcha).
@@ -444,7 +465,9 @@ una). Las principales:
 | `DEMETER_PUBLIC_URL` | Dirección pública de la web (va en el enlace de las invitaciones a un grupo) |
 | `DEMETER_REGISTRATION` | `1` registro abierto, `0` solo un administrador crea cuentas |
 | `DEMETER_GOOGLE_CLIENT_ID` | Entrar con Google (opcional) |
-| `DEMETER_DEMO` | Modo presentación; apagado por defecto |
+| `DEMETER_DEMO` | Modo demo: la entrada enseña la cuenta de prueba y, con la base de datos vacía, `reflex run` la prepara sola (datos de ejemplo y «Parcela por defecto»). Apagado por defecto; en un servidor, déjalo a 0 |
+| `DEMETER_SIMULADOR` | Con `1` (y el modo demo encendido), `reflex run` lanza también los sensores simulados en modo rápido |
+| `DEMETER_MOVIL` | Con `1` (y el modo demo encendido), `reflex run` sirve también la app del móvil de sensores en el puerto 8080 |
 
 > **Importante en un servidor:** los valores de ejemplo del `.env` son solo para local. Antes de publicar la app, cambia
 > `DEMETER_INGEST_KEY` y `DEMETER_JWT_SECRET` por valores largos y aleatorios, y no subas nunca tu `.env` a git.
@@ -493,7 +516,7 @@ demeter/
 | [Arquitectura](docs/arquitectura.md) | Cómo encajan las piezas |
 | [Contrato de la API](docs/api-contrato.md) | Rutas, entradas y salidas |
 | [Modelo de datos](docs/modelo-datos.md) | Tablas y decisiones de diseño |
-| [Catálogo de cultivos](docs/catalogo-cultivos.md) | Los 34 cultivos y sus márgenes de aviso |
+| [Catálogo de cultivos](docs/catalogo-cultivos.md) | Los 101 cultivos, su ficha y sus márgenes de aviso |
 | [Alertas](docs/alertas-contrato.md) | Cómo se abren y se cierran |
 | [Simulador y escenarios](docs/simulador-escenarios.md) | Provocar crisis en directo |
 | [Demo](docs/demo/README.md) | Guion, plan B y finca de demostración |

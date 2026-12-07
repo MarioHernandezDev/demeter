@@ -1994,24 +1994,6 @@ def add_member(group_id: int, user_id: int, role: str) -> Membership:
         return Membership(user_id, user.username, role)
 
 
-def join_demo_group(user_id: int, name: str = "Demo") -> bool:
-    """Mete a una cuenta recién creada como **lectora** en el grupo de la demo, si existe.
-
-    Así quien entra por primera vez ve la «Parcela por defecto» (y las fincas de ejemplo del seed) y no una app vacía.
-    Si no hay un grupo con ese nombre (una instalación sin seed) o la cuenta ya está dentro, no hace nada.
-    ``True`` si la ha metido.
-    """
-    with conexion.open_session() as session:
-        group = session.exec(select(Group).where(Group.name == name).order_by(Group.id)).first()
-        if group is None or session.get(User, user_id) is None:
-            return False
-        if session.get(GroupMember, (group.id, user_id)) is not None:
-            return False
-        session.add(GroupMember(group_id=group.id, user_id=user_id, role="lector"))
-        session.commit()
-        return True
-
-
 def set_member_role(group_id: int, user_id: int, role: str) -> Membership | None:
     """Cambia el rol de una persona DENTRO del grupo. ``None`` si no está en él.
 
