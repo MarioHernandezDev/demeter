@@ -315,6 +315,28 @@ class ParcelCreate(BaseModel):
         return self
 
 
+class ParcelDelete(BaseModel):
+    """Cuerpo de ``DELETE /api/parcels/{id}``: el nombre de la parcela, escrito para confirmar que se quiere
+    borrar para siempre (sin mirar mayúsculas ni espacios de los extremos)."""
+
+    confirm: str = Field(min_length=1, max_length=100)
+
+
+class ParcelFootprint(BaseModel):
+    """Lo que se perdería al borrar una parcela (``GET /api/parcels/{id}/delete-preview``)."""
+
+    parcel_id: int
+    name: str
+    sensors: int = 0
+    readings: int = 0
+    alerts: int = 0
+    irrigations: int = 0
+    elements: int = 0
+    zones: int = 0
+    tanks: int = 0
+    transactions: int = 0
+
+
 class ParcelUpdate(BaseModel):
     """Cuerpo de ``PATCH /api/parcels/{id}`` (solo admin). Dar de baja no borra nada.
 
@@ -997,6 +1019,7 @@ class IrrigationZone(BaseModel):
     start_at: datetime
     duration_min: int
     reason: str = ""
+    liters_per_tree: Optional[float] = None  # litros / árboles dibujados en la zona; nulo sin árboles
 
 
 class IrrigationFactors(BaseModel):
@@ -1029,6 +1052,7 @@ class IrrigationSimulation(BaseModel):
     minutes: float
     liters: float  # minutos × caudal
     mm: float  # litros por m² (1 L/m² = 1 mm)
+    liters_per_tree: Optional[float] = None  # litros / árboles dibujados en las zonas; nulo sin árboles
     moisture_before_pct: Optional[float] = None  # humedad del suelo ahora; nulo si no hay lectura
     moisture_after_pct: Optional[float] = None  # estimada tras regar
     moisture_gain_pct: float  # puntos de humedad que subiría

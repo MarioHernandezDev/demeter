@@ -347,6 +347,15 @@ def _bancales() -> rx.Component:
             _cuerpo_bancales(detectar, a_mano),
         ),
         rx.cond(S.aviso != "", rx.el.p(S.aviso, class_name="pn-error", role="alert")),
+        rx.cond(
+            S.muros_auto.length() > 0,
+            rx.el.label(
+                rx.el.input(type="checkbox", checked=S.compartir, on_change=S.set_compartir),
+                " Compartir mis correcciones para mejorar el detector de bancales "
+                "(se guardan los muros, la ortofoto y el relieve de esta parcela)",
+                class_name="pn-falta",
+            ),
+        ),
         _acciones(
             rx.cond(
                 (S.n_muros == 0) & (S.elementos.length() == 0),
@@ -662,7 +671,7 @@ def _cuerpo_arboles() -> rx.Component:
         rx.el.div(
             rx.el.button(
                 rx.cond(S.buscando_arboles, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(BRILLO)),
-                rx.cond(S.buscando_arboles, "Buscando copas…", "Detectar en la ortofoto"),
+                rx.cond(S.buscando_arboles, rx.cond(S.paso_arboles != "", S.paso_arboles + "…", "Buscando copas…"), "Detectar en la ortofoto"),
                 type="button", on_click=S.detectar_arboles, disabled=S.ocupado, class_name="pn-btn pn-btn--verde",
                 title="Busca las copas de los árboles en la foto aérea y pone uno en cada una",
             ),

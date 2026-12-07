@@ -168,8 +168,22 @@ según prefiera el equipo).
 | 2 | Motor en la app | Paquete `demeter/gemelo/`, router `/api/gemelo`, caché IGN, tests con ortofoto/MDT de fixture (sin red) | `pytest` pasa offline; la demo sigue funcionando | ✅ |
 | 3 | Editor de bancales | Paso ④ completo: detectar, revisar, dibujar, borrar, imán, deshacer | Corregir una parcela real en < 5 min sin leer instrucciones | ✅ |
 | 4 | Gemelo 3D y guardado | Paso ⑤⑥, `regiones.py`, `PUT /terreno`, «Editar gemelo» desde el panel | Se guarda, se recarga y se ve igual | ✅ |
-| 5 | Base para entrenar | Consentimiento, `POST /ejemplos`, registro de versiones del modelo (§5) | Cada corrección aceptada queda guardada como ejemplo |  |
+| 5 | Base para entrenar | Consentimiento, `POST /ejemplos`, registro de versiones del modelo (§5) | Cada corrección aceptada queda guardada como ejemplo | ✅ |
 | 6 | Pulido | Móvil, modo oscuro, accesibilidad, rendimiento (< 3 s detección si se puede), textos | Revisión en móvil real y Lighthouse sin errores de accesibilidad |  |
+
+### Notas de la fase 5 (hecha)
+
+- Consentimiento por guardado: casilla «Compartir mis correcciones…» en el paso Bancales (sale si hubo detección,
+  desmarcada por defecto). Con ella marcada, tras «Guardar y ver en 3D» se llama a
+  `POST /api/parcels/{id}/gemelo/ejemplos` (422 sin `consentimiento: true`).
+- El ejemplo se guarda con `demeter.gemelo.dataset.guardar_ejemplo` en `rutas.ejemplos()` (mismo formato que
+  `demo/gemelo/dataset/`) y su índice en la tabla `gemelo_examples` (migración `f7a1c3e9d2b5`): parcela, usuario,
+  fecha, carpeta, versión del modelo, muros detectados/guardados/añadidos/borrados y hectáreas. Si el IGN no
+  responde se guardan igual las cifras (carpeta nula): la métrica «correcciones por hectárea» no se pierde.
+- Modelos versionados: `data/gemelo/modelos/vN/modelo_rf.joblib` y el fichero `modelos/activo` con la versión
+  («v3»); `/detectar` devuelve esa versión en `modelo`. Sin `activo`, todo sigue como antes.
+- Borrar una parcela borra también sus ejemplos del índice (los ficheros en disco se quedan).
+- Pendiente (§5.4-5): página «Detector» de admin con F1 por versión y reentrenar en segundo plano.
 
 ### Notas de la fase 4 (hecha)
 

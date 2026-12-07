@@ -15,7 +15,7 @@ import demeter.pages  # noqa: F401  (registra todas las rutas con @rx.page)
 from demeter.api.app import api
 from demeter.components import tema
 from demeter.components.layout import aviso_conexion
-from demeter.despliegue import llamadas_internas, quitar_prefijo
+from demeter.despliegue import llamadas_internas, quitar_prefijo, ruta
 from demeter.theme import GOOGLE_FONTS, css_global
 
 # En el servidor, las llamadas de la app a su propia API van por 127.0.0.1 (ver despliegue.py).
@@ -25,7 +25,9 @@ app = rx.App(
     # quitar_prefijo: con DEMETER_RUTA_BASE, /sites/demeter/api/... llega como /api/... (ver despliegue.py)
     api_transformer=[api, quitar_prefijo],
     stylesheets=[GOOGLE_FONTS],
-    head_components=[rx.el.style(css_global()), *tema.cabeza()],
+    head_components=[rx.el.style(css_global()), *tema.cabeza(),
+        rx.el.link(rel="icon", type="image/png", href=ruta("/marca/favicon.png")),
+    ],
     html_lang="es",
 )
 # El aviso de conexión en español en lugar del de Reflex, en el mismo hueco de la envoltura de la app (#224).

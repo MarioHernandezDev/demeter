@@ -120,6 +120,15 @@ export function Gemelo3D({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     controls.maxPolarAngle = Math.PI * 0.49;
+    controls.zoomToCursor = true; // la rueda acerca hacia donde está el ratón, no al centro
+    // la rueda encima de la etiqueta de un sensor también hace zoom (si no, hace scroll de la página)
+    const marco = el.parentElement;
+    const rueda = (e) => {
+      if (!e.target.closest?.(".tw__pin")) return;
+      e.preventDefault();
+      renderer.domElement.dispatchEvent(new WheelEvent("wheel", e));
+    };
+    marco.addEventListener("wheel", rueda, { passive: false });
     // panel: luz neutra (maqueta gris clara); editor: cielo y suelo verdoso, para la ortofoto
     const cielo = panel ? new THREE.HemisphereLight(0xffffff, 0xd8dcdd, 2.2) : new THREE.HemisphereLight(0xffffff, 0x5a6b3a, 1.15);
     scene.add(cielo);
@@ -158,7 +167,7 @@ export function Gemelo3D({
     bucle();
     t3.current = { renderer, scene, camera, controls, mesh: null, bordes: null, exag: 1, cielo, sol };
     return () => {
-      vivo = false; ro.disconnect(); controls.dispose();
+      vivo = false; ro.disconnect(); controls.dispose(); marco.removeEventListener("wheel", rueda);
       const m = t3.current?.mesh;
       if (m) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); }
       const b = t3.current?.bordes;

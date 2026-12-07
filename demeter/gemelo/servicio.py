@@ -141,7 +141,9 @@ def modelo_activo() -> str | None:
 
     if not modelo.MODELO_PATH.exists():
         return None
-    return modelo.MODELO_PATH.stem
+    # versionado: «v3» (la carpeta); el modelo suelto de antes se llama por su fichero
+    padre = modelo.MODELO_PATH.parent.name
+    return padre if padre.startswith("v") and padre[1:].isdigit() else modelo.MODELO_PATH.stem
 
 
 def capacidades(bbox_utm: tuple[float, float, float, float]) -> dict:
@@ -409,7 +411,7 @@ def ortofoto_escena_jpeg(rej, ancho: int = 2048, calidad: int = 86) -> bytes:
 
 
 # ---------------------------------------------------------------------------------- árboles (fase 7b)
-def detectar_arboles(boundary: dict, separacion_m: float | None = None) -> dict:
+def detectar_arboles(boundary: dict, separacion_m: float | None = None, progreso=None) -> dict:
     """Árboles dentro del contorno, buscando las copas en la ortofoto PNOA.
 
     ``{"arboles": [{"coordinates": [lon, lat], "conf": 0..1}], "segundos"}``, de más a menos seguros."""
@@ -419,11 +421,14 @@ def detectar_arboles(boundary: dict, separacion_m: float | None = None) -> dict:
 
     from demeter.gemelo import arboles, deteccion
 
+    avisa = progreso or (lambda _paso, _p: None)
     bbox, poly = zona(boundary)
     x0, y0, x1, y1 = bbox
     t = time.time()
     with _Turno():
+        avisa("Descargando la ortofoto", 0.1)
         img = _ign(deteccion.ortho, x0, y0, x1, y1, px=arboles.PX)
+        avisa("Buscando las copas", 0.6)
         alto, ancho = img.shape[:2]
         im = Image.new("1", (ancho, alto), 0)
         ImageDraw.Draw(im).polygon([((x - x0) / arboles.PX, (y1 - y) / arboles.PX) for x, y in poly], fill=1)

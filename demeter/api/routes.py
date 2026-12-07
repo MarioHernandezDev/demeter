@@ -45,7 +45,7 @@ from demeter.services import weather as weather_service
 from demeter.services.forecast import predict_sensor
 from demeter.services import riego_simulacion, riegos
 from demeter.services import sensor_placement
-from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, point_in_polygon, recommend
+from demeter.services.irrigation import DEFAULT_FLOW_L_MIN, point_in_polygon, recommend, trees_in
 from demeter.models import Planting, Zone
 from demeter.services import acceso, umbrales
 from demeter.services.alerts import evaluar_lectura, umbrales_de_la_finca
@@ -738,6 +738,41 @@ def get_parcel(parcel_id: int, user: s.User = ANY):
     return _visible_parcel(parcel_id, user)[0]
 
 
+def _deletable_parcel(parcel_id: int, user: s.User) -> s.ParcelDetail:
+    """La parcela, si ``user`` puede borrarla: un admin cualquiera; un técnico, solo las suyas."""
+    parcel, _ = _visible_parcel(parcel_id, user)
+    if user.role == "admin":
+        return parcel
+    if user.role == "tecnico" and repo.parcel_owner(parcel_id) == user.id:
+        return parcel
+    raise HTTPException(403, "Solo un admin o el técnico propietario puede eliminar esta parcela")
+
+
+@router.get("/parcels/{parcel_id}/delete-preview", response_model=s.ParcelFootprint, tags=["parcelas"])
+def parcel_delete_preview(parcel_id: int, user: s.User = EDITOR):
+    """Qué se borraría con ``DELETE /parcels/{id}``: para enseñarlo en la confirmación."""
+    parcel = _deletable_parcel(parcel_id, user)
+    return s.ParcelFootprint(parcel_id=parcel_id, name=parcel.name, **repo.parcel_footprint(parcel_id))
+
+
+@router.delete("/parcels/{parcel_id}", status_code=204, tags=["parcelas"])
+def delete_parcel(parcel_id: int, body: s.ParcelDelete, user: s.User = EDITOR):
+    """Elimina una parcela **para siempre**, con sus sensores, lecturas, alertas, riegos, zonas,
+    depósitos, elementos del terreno y movimientos. **No se puede deshacer** (para algo reversible,
+    la baja: ``PATCH /parcels/{id}``).
+
+    - Un admin puede borrar cualquiera (también las dadas de baja); un técnico, solo las suyas (403).
+    - ``confirm`` tiene que ser el nombre de la parcela (422 si no coincide): evita borrar la que no es.
+    - Avisa por WebSocket (``{"type": "deleted", "parcel_id": 1}``) a quien la tenga abierta.
+    """
+    parcel = _deletable_parcel(parcel_id, user)
+    if body.confirm.strip().casefold() != parcel.name.strip().casefold():
+        raise HTTPException(422, "Para eliminarla escribe exactamente el nombre de la parcela")
+    if not repo.delete_parcel(parcel_id):
+        raise HTTPException(404, "Parcela no encontrada")
+    eventos.publish(parcel_id, {"type": "deleted", "parcel_id": parcel_id})
+
+
 @router.patch("/parcels/{parcel_id}", response_model=s.Parcel, tags=["parcelas"])
 def update_parcel(parcel_id: int, body: s.ParcelUpdate, user: s.User = ADMIN):
     """Da de baja o reactiva una parcela y, con ella, todos sus sensores.
@@ -1249,6 +1284,7 @@ async def parcel_events_ws(
       guardada por la ingesta, ``{"type": "reading", "parcel_id": 1, "data": <Reading>}`` y, por cada
       alerta que esa lectura abre, ``{"type": "alert", "parcel_id": 1, "data": <Alert>}``. Llegan
       en cuanto la ingesta guarda (milisegundos), no por sondeo.
+    - Si alguien borra la parcela llega ``{"type": "deleted", "parcel_id": 1}`` y después se cierra (1008).
     - No se retransmiten el histórico (``/data/batch``) ni los sensores dados de baja.
     - Si el cliente manda ``ping`` responde ``{"type": "pong"}``.
     - Se cierra con el código 1008 si el token falta o no vale, si la parcela no existe o no se puede
@@ -1483,6 +1519,7 @@ def irrigation_advice(parcel_id: int, user: s.User = ANY):
         parcel_id, terrain.zones if terrain else [], soil, weather.forecast if weather else [],
         repo.tanks(parcel_id), datetime.now(timezone.utc), latitude=parcel.latitude,
         agua_red=parcel.water_source == "red", soil_type=parcel.soil_type,
+        elements=terrain.elements if terrain else (),
     )
 
 
@@ -1541,6 +1578,7 @@ def simulate_irrigation(parcel_id: int, body: s.IrrigationSimulationIn, user: s.
         parcel_id=parcel_id, zone_id=zones[0].id if len(zones) == 1 else None,
         zone_name=zones[0].name if len(zones) == 1 else "Todas las zonas de cultivo",
         area_m2=round(area, 1), minutes=sim.minutes, liters=sim.liters, mm=sim.mm,
+        liters_per_tree=round(sim.liters / arboles, 1) if (arboles := sum(trees_in(z, terrain.elements) for z in zones)) else None,
         moisture_before_pct=sim.moisture_before_pct, moisture_after_pct=sim.moisture_after_pct,
         moisture_gain_pct=sim.moisture_gain_pct, target_pct=sim.target_pct,
         suggested_minutes=sim.suggested_minutes, available_l=sim.available_l,

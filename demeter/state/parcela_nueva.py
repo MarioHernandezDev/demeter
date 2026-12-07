@@ -17,6 +17,7 @@ funciones sueltas para poder probarlas sin servidor.
 
 from __future__ import annotations
 
+import asyncio
 import math
 
 import reflex as rx
@@ -122,6 +123,28 @@ def cuerpo_elementos(elementos: list[dict], tipos: tuple[str, ...] = TIPOS_ELEME
             if e.get("type") in tipos and isinstance(e.get("geometry"), dict)
         ]
     }
+
+
+def dentro_de(elementos: list[dict], boundary: dict, margen: float = 0.0002) -> list[dict]:
+    """Los elementos con todos sus puntos en la caja del contorno (+~20 m), la misma regla que el servidor
+    (``gemelo_parcela._validar``): uno fuera hace fallar todo el guardado con un 422."""
+    try:
+        ring = boundary["coordinates"][0]
+    except (KeyError, IndexError, TypeError):
+        return elementos
+    w, e_ = min(p[0] for p in ring) - margen, max(p[0] for p in ring) + margen
+    s_, n = min(p[1] for p in ring) - margen, max(p[1] for p in ring) + margen
+
+    def puntos(g):
+        c = g.get("coordinates")
+        return [c] if g.get("type") == "Point" else c[0] if g.get("type") == "Polygon" else c
+
+    def ok(el):
+        try:
+            return all(w <= p[0] <= e_ and s_ <= p[1] <= n for p in puntos(el["geometry"]))
+        except (KeyError, IndexError, TypeError):
+            return True  # geometría rara: que la valide el servidor
+    return [el for el in elementos if ok(el)]
 
 
 MARCO_MIN_M, MARCO_MAX_M = 1.0, 20.0  # marco de plantación razonable (m)
@@ -500,6 +523,10 @@ class ParcelaNuevaState(rx.State):
     ajustando: bool = False
     detectado: bool = False
     n_auto: int = 0  # muros que encontró la última detección (para el aviso)
+    # fase 5 del gemelo: lo que propuso la detección, para compartirlo (con permiso) frente a lo corregido
+    muros_auto: list[dict] = []
+    modelo_det: str = ""
+    compartir: bool = False
     detectado_ahora: bool = False  # se ha detectado en esta sesión (no cuentan los muros ya guardados)
     dibujar_pedido: int = 0  # al subir, el editor activa la herramienta Dibujar
     pendiente_pct: float = -1.0  # pendiente media de la parcela (%); −1 = no se sabe (fase 5b)
@@ -564,6 +591,7 @@ class ParcelaNuevaState(rx.State):
     depositos: list[dict] = []  # filas del editor: id (None si es nuevo), name, litros (texto), level_sensor_id
     depositos_guardados: dict[str, dict] = {}  # id → lo que hay en la API
     buscando_arboles: bool = False
+    paso_arboles: str = ""  # «Descargando la ortofoto (10 %)»: progreso del trabajo en segundo plano
 
     # ---------------------------------------------------------------- derivados
     @rx.var
@@ -1150,6 +1178,8 @@ class ParcelaNuevaState(rx.State):
         # se conservan los muros dibujados a mano: la detección solo sustituye a la anterior
         manuales = [m for m in self.muros if m.get("origen") == "manual"]
         auto = muros_de_deteccion(r)
+        self.muros_auto = [{"coordinates": m["coordinates"], "conf": m.get("conf", 1.0)} for m in auto]
+        self.modelo_det = r.get("modelo") or ""
         self._mandar(auto + manuales)
         self.detectando = False
         self.detectado = True
@@ -1337,31 +1367,46 @@ class ParcelaNuevaState(rx.State):
             self.rellenar_todo_pedido += 1
             self.guardado = False
 
-    @rx.event
+    @rx.event(background=True)
     async def detectar_arboles(self):
-        """«Detectar árboles en la ortofoto»: copas encontradas por el servidor, sin repetir las que ya hay."""
-        if self.ocupado or not self.boundary:
-            return
-        self.buscando_arboles = True
-        self.aviso = ""
-        yield
-        token = (await self.get_state(AuthState)).token
-        body = {"boundary": self.boundary, "separacion_m": max(1.5, min(10.0, round(self.marco_entre * 0.75, 1)))}
+        """«Detectar árboles en la ortofoto»: un trabajo en segundo plano en el servidor (``job_id``); mientras
+        tanto la pantalla sigue viva y enseña el progreso. Copas nuevas, sin repetir las que ya hay."""
+        async with self:
+            if self.ocupado or not self.boundary:
+                return
+            self.buscando_arboles = True
+            self.aviso, self.paso_arboles = "", "Empezando"
+            token = (await self.get_state(AuthState)).token
+            body = {"boundary": self.boundary, "separacion_m": max(1.5, min(10.0, round(self.marco_entre * 0.75, 1)))}
         try:
-            r = await api.send("POST", "/api/gemelo/arboles", token, body, timeout=TIMEOUT_DETECCION_S)
+            job = (await api.send("POST", "/api/gemelo/arboles/trabajos", token, body))["job_id"]
+            fin = asyncio.get_running_loop().time() + TIMEOUT_DETECCION_S
+            while True:
+                t = await api.get(f"/api/gemelo/trabajos/{job}", token)
+                if t["estado"] != "en_curso" or asyncio.get_running_loop().time() > fin:
+                    break
+                async with self:
+                    self.paso_arboles = f"{t['paso']} ({round(t['progreso'] * 100)} %)"
+                await asyncio.sleep(0.5)
         except api.ApiError as exc:
-            self.buscando_arboles = False
-            siguiente = self._fallo(exc, "buscar los árboles")
+            async with self:
+                self.buscando_arboles, self.paso_arboles = False, ""
+                siguiente = self._fallo(exc, "buscar los árboles")
             if siguiente:
                 yield siguiente
             return
-        puntos = [a["coordinates"] for a in r.get("arboles") or []]
-        self.elementos, n = anadir_arboles(self.elementos, puntos, self.cultivo_parcela)
-        self.elementos_entrada = self.elementos
-        self.version_elementos += 1
-        self.buscando_arboles = False
+        async with self:
+            self.buscando_arboles, self.paso_arboles = False, ""
+            if t["estado"] != "listo":
+                self.aviso = t.get("error") or "La detección está tardando demasiado: vuelve a intentarlo."
+                return
+            puntos = [a["coordinates"] for a in (t.get("resultado") or {}).get("arboles") or []]
+            self.elementos, n = anadir_arboles(self.elementos, puntos, self.cultivo_parcela)
+            self.elementos_entrada = self.elementos
+            self.version_elementos += 1
+            if n:
+                self.guardado = False
         if n:
-            self.guardado = False
             yield rx.toast.success(f"{n} árboles encontrados en la ortofoto: revisa y borra los que sobren")
         else:
             yield rx.toast.info("No he encontrado árboles nuevos en la ortofoto")
@@ -1404,6 +1449,10 @@ class ParcelaNuevaState(rx.State):
             r = await api.send("PUT", f"/api/parcels/{int(self.creada_id)}/terreno", token, body, timeout=TIMEOUT_DETECCION_S)
         except api.ApiError as exc:
             return None, exc
+        dentro = dentro_de(self.elementos, self.boundary)
+        if len(dentro) < len(self.elementos):
+            self.aviso = f"He quitado {len(self.elementos) - len(dentro)} elemento(s) que quedaban fuera de la parcela."
+            self.elementos = dentro
         try:
             await api.send(
                 "PUT", f"/api/parcels/{int(self.creada_id)}/elementos?tipos={','.join(TIPOS_ELEMENTOS)}",
@@ -1509,6 +1558,23 @@ class ParcelaNuevaState(rx.State):
         return None
 
     @rx.event
+    def set_compartir(self, valor: bool):
+        self.compartir = bool(valor)
+
+    async def _compartir(self):
+        """Manda la corrección para entrenar el detector. Si falla, no molesta: el gemelo ya está guardado."""
+        token = (await self.get_state(AuthState)).token
+        body = {"consentimiento": True, "modelo": self.modelo_det or None, "muros_auto": self.muros_auto,
+                **cuerpo_terreno(self.muros, [])}
+        body.pop("alturas", None)
+        try:
+            await api.send("POST", f"/api/parcels/{int(self.creada_id)}/gemelo/ejemplos", token, body,
+                           timeout=TIMEOUT_DETECCION_S)
+            self.muros_auto = []  # ya compartida: no se manda dos veces
+        except api.ApiError:
+            pass
+
+    @rx.event
     async def guardar_y_ver(self):
         """«Guardar y ver en 3D»: guarda los muros en la parcela y abre el visor."""
         if self.ocupado or not self.creada_id:
@@ -1527,6 +1593,8 @@ class ParcelaNuevaState(rx.State):
                 yield siguiente
             return
         self.paso = "gemelo"
+        if self.compartir and self.muros_auto:
+            await self._compartir()
         # el borrador de muros del navegador ya está guardado en la parcela
         yield rx.call_script(f"try{{localStorage.removeItem('demeter_bancales_{int(self.creada_id)}')}}catch(e){{}}")
         yield rx.toast.success(f"Gemelo guardado: {self.n_bancales} bancales")

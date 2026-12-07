@@ -35,6 +35,8 @@ ADMIN = {
 # Rutas que escriben en una finca: ya no depende del rol de la cuenta sino del rol EN ESA FINCA. El lector del
 # grupo Demo recibe 403 (la ve pero no la edita) o 404 (el recurso no existe o no es suyo), nunca un 2xx.
 EDITOR = {
+    ("DELETE", "/api/parcels/{parcel_id}"), ("GET", "/api/parcels/{parcel_id}/delete-preview"),
+    ("POST", "/api/parcels/{parcel_id}/gemelo/ejemplos"),
     ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
     ("PUT", "/api/parcels/{parcel_id}/terreno"),
     ("POST", "/api/parcels/{parcel_id}/sensors"),
@@ -57,7 +59,7 @@ EDITOR = {
 # admin de las suyas; en un grupo se comprueba su rol en él).
 CALCULATE = {
     ("POST", "/api/parcels"), ("POST", "/api/gemelo/detectar"), ("POST", "/api/gemelo/ajustar"),
-    ("POST", "/api/gemelo/arboles"), ("POST", "/api/gemelo/sensores-recomendados"),
+    ("POST", "/api/gemelo/arboles"), ("POST", "/api/gemelo/arboles/trabajos"), ("POST", "/api/gemelo/sensores-recomendados"),
     ("PUT", "/api/parcels/{parcel_id}/group"),  # solo el dueño y admin/técnico del grupo; se mira dentro
     ("POST", "/api/groups"), ("PATCH", "/api/groups/{group_id}/members/{member_id}"),
     ("DELETE", "/api/groups/{group_id}/members/{member_id}"),  # el permiso se mira dentro: rol en el grupo
@@ -151,7 +153,7 @@ def test_la_ingesta_no_acepta_un_token_de_usuario(method, path):
     assert call(method, path, auth("admin")).status_code == 401
 
 
-@pytest.mark.parametrize("method,path", [r for r in all_routes() if r[0] == "GET" and r not in PUBLIC | ADMIN | INGEST_KEY])
+@pytest.mark.parametrize("method,path", [r for r in all_routes() if r[0] == "GET" and r not in PUBLIC | ADMIN | INGEST_KEY | EDITOR])
 def test_un_lector_puede_leer_todo_lo_que_es_de_lectura(method, path):
     # 404: ese id no existe (o no hay MDT02); 503: clima sin internet; 502: IGN sin internet;
     # 422 solo en el gemelo 3D: la parcela del seed no tiene un contorno que sirva para hacerlo

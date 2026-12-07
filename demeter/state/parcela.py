@@ -101,6 +101,14 @@ class ParcelaState(rx.State):
     guardando_tarea: bool = False
     hoy_iso: str = ""  # día de hoy en la finca: el que propone el formulario
 
+    # Eliminar la parcela (DELETE /api/parcels/{id}): diálogo de confirmación
+    borrar_abierto: bool = False
+    borrar_previa: dict[str, int] = {}  # lo que se perdería (sensores, lecturas, riegos…)
+    borrar_nombre: str = ""  # el nombre de la parcela, que hay que escribir para confirmar
+    borrar_escrito: str = ""
+    borrando: bool = False
+    borrar_error: str = ""
+
     # ---- agua (módulo 6a)
     agua_hay: bool = False
     agua_total: str = ""
@@ -139,6 +147,7 @@ class ParcelaState(rx.State):
     riego_suficiente: bool = True
     riego_despues: str = ""  # humedad estimada tras regar (simulación); "" sin simular
     riego_sim_litros: str = ""
+    riego_por_arbol: str = ""  # «unos 40 L por árbol» de la simulación; vacío sin árboles dibujados
     riego_sim_aviso: str = ""
     riego_simulando: bool = False
     programando: bool = False
@@ -203,6 +212,11 @@ class ParcelaState(rx.State):
                 return t
         return vista.TarjetaSensor(id="", nombre="", descripcion="", valor="—", unidad="", estado="",
                                    etiqueta="", clase="wait", hora="", margen="")
+
+    @rx.var
+    def esperando(self) -> bool:
+        """Ningún sensor ha mandado nada aún: un solo «Esperando datos» en vez de uno por tarjeta (#229)."""
+        return bool(self.tarjetas) and all(t.estado == "sin_datos" for t in self.tarjetas)
 
     @rx.var
     def tipos_capa(self) -> list[dict[str, str]]:
@@ -320,6 +334,80 @@ class ParcelaState(rx.State):
         async for paso in self._cargar_historia():
             yield paso
 
+    # ---------------------------------------------------------------- eliminar la parcela
+    @rx.var
+    def borrar_coincide(self) -> bool:
+        return bool(self.borrar_nombre) and self.borrar_escrito.strip().casefold() == self.borrar_nombre.strip().casefold()
+
+    @rx.var
+    def borrar_resumen(self) -> list[str]:
+        """Lo que se pierde, en frases cortas (solo lo que hay)."""
+        p = self.borrar_previa
+        partes = [
+            (p.get("sensors", 0), "sensor", "sensores"), (p.get("readings", 0), "lectura", "lecturas"),
+            (p.get("alerts", 0), "alerta", "alertas"), (p.get("irrigations", 0), "riego", "riegos"),
+            (p.get("elements", 0), "elemento del gemelo (muros, bancales, árboles…)", "elementos del gemelo (muros, bancales, árboles…)"),
+            (p.get("zones", 0), "zona", "zonas"), (p.get("tanks", 0), "depósito", "depósitos"),
+            (p.get("transactions", 0), "movimiento de costes", "movimientos de costes"),
+        ]
+        return [f"{n:,}".replace(",", ".") + " " + (uno if n == 1 else varios) for n, uno, varios in partes if n]
+
+    @rx.event
+    async def abrir_borrar(self):
+        """Abre la confirmación con lo que se va a perder (403 si no es suya ni es admin)."""
+        if not self.pid:
+            return
+        self.borrar_abierto = True
+        self.borrar_escrito = ""
+        self.borrar_error = ""
+        self.borrar_previa = {}
+        yield
+        token = (await self.get_state(AuthState)).token
+        try:
+            r = await api.get(f"/api/parcels/{int(self.pid)}/delete-preview", token)
+        except api.ApiError as exc:
+            if exc.caducada:
+                yield AuthState.sesion_caducada
+                return
+            self.borrar_error = exc.detail or "No se puede eliminar esta parcela."
+            return
+        self.borrar_nombre = str(r.get("name") or "")
+        self.borrar_previa = {k: int(v) for k, v in r.items() if isinstance(v, int) and k != "parcel_id"}
+
+    @rx.event
+    def cerrar_borrar(self):
+        if not self.borrando:
+            self.borrar_abierto = False
+
+    @rx.event
+    def escribir_borrar(self, valor: str):
+        self.borrar_escrito = valor[:100]
+        self.borrar_error = ""
+
+    @rx.event
+    async def borrar_parcela(self):
+        if self.borrando or not self.borrar_coincide or not self.pid:
+            return
+        self.borrando = True
+        self.borrar_error = ""
+        yield
+        token = (await self.get_state(AuthState)).token
+        nombre = self.borrar_nombre
+        try:
+            await api.send("DELETE", f"/api/parcels/{int(self.pid)}", token, {"confirm": self.borrar_escrito})
+        except api.ApiError as exc:
+            self.borrando = False
+            if exc.caducada:
+                yield AuthState.sesion_caducada
+                return
+            self.borrar_error = exc.detail or "No se ha podido eliminar la parcela."
+            return
+        self.borrando = False
+        self.borrar_abierto = False
+        self.pid = 0
+        yield rx.toast.success(f"«{nombre}» se ha eliminado")
+        yield rx.redirect("/parcelas")
+
     @rx.event
     async def marcar_tarea(self, alerta_id: int, hecha: bool, propia_id: int = 0):
         """Tachar (o destachar) una tarea: marca su alerta como leída, como «Hoy toca» de Parcelas.
@@ -423,6 +511,12 @@ class ParcelaState(rx.State):
                     evento = await asyncio.wait_for(sub.queue.get(), timeout=REFRESCO_S)
                 except asyncio.TimeoutError:
                     evento = None
+                if evento and evento.get("type") == "deleted":
+                    async with self:
+                        if self._vigia != mia:
+                            return
+                    yield [rx.redirect("/parcelas"), rx.toast.warning("Alguien ha eliminado esta parcela.")]
+                    return
                 es_lectura = bool(evento) and evento.get("type") == "reading"
                 async with self:
                     if self._vigia != mia or pagina(self.router.url.path) != "/dashboard":
@@ -481,7 +575,7 @@ class ParcelaState(rx.State):
         except ValueError:
             return
         self._riego_tocado = True
-        self.riego_sim_litros = ""
+        self.riego_sim_litros = self.riego_por_arbol = ""
         self.riego_despues = ""
 
     @rx.event
@@ -509,6 +603,7 @@ class ParcelaState(rx.State):
         self.riego_simulando = False
         self.riego_sim_aviso = "; ".join(r.get("warnings") or [])
         self.riego_sim_litros = vista.num(r.get("liters"))
+        self.riego_por_arbol = vista.num(r["liters_per_tree"]) if r.get("liters_per_tree") is not None else ""
         despues = r.get("moisture_after_pct")
         self.riego_despues = "" if despues is None else f"{vista.num(despues)} %"
         if r.get("moisture_before_pct") is not None:
@@ -731,7 +826,7 @@ class ParcelaState(rx.State):
         self._boundary, self._muros = None, []
         self._riego_tocado = False
         self.riego_hay = False
-        self.riego_despues = self.riego_sim_litros = self.riego_sim_aviso = ""
+        self.riego_despues = self.riego_sim_litros = self.riego_sim_aviso = self.riego_por_arbol = ""
         self._vigia += 1  # la tarea de «en directo» anterior se para
         self.en_vivo = False
 

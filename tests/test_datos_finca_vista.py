@@ -206,3 +206,21 @@ def test_recomienda_apuntar_si_no_hay_movimientos_y_avisa_si_el_agua_sube_o_el_s
     assert "El gasto de agua sube" in titulos(sube) and "Saldo negativo este mes" in titulos(sube)
     igual = recomendaciones(None, None, [mov("expense", "agua", 400, 5, 11), mov("expense", "agua", 410, 3), mov("income", "venta", 900, 4)], HOY)
     assert "El gasto de agua sube" not in titulos(igual) and "Saldo negativo este mes" not in titulos(igual)
+
+
+def test_resumen_24h_por_tipo_con_huecos_y_sin_lecturas():
+    from demeter.state.datos_finca_vista import resumen_24h
+    p = lambda t, mn, av, mx, n: {"time": t, "min": mn, "avg": av, "max": mx, "count": n}  # noqa: E731
+    sensores = [{"type": "temperatura", "unit": "°C"}, {"type": "temperatura", "unit": "°C"}, {"type": "humedad_suelo", "unit": "%"}]
+    historias = [
+        {"points": [p("2026-12-07T05:00:00Z", 2.0, 4.0, 6.0, 10), p("2026-12-07T13:00:00Z", 15.0, 18.0, 21.0, 10)]},
+        {"points": [p("2026-12-07T14:00:00Z", 16.0, 20.0, 23.0, 20)]},
+        None,  # falló la petición: ese tipo no sale
+    ]
+    filas = resumen_24h(sensores, historias)
+    assert len(filas) == 1
+    f = filas[0]
+    assert f["min"].startswith("2") and f["max"].startswith("23")
+    assert f["media"].startswith("15,5") or f["media"].startswith("15.5")  # (4·10 + 18·10 + 20·20) / 40
+    assert f["min_hora"] and f["max_hora"]
+    assert resumen_24h([], []) == []

@@ -217,7 +217,7 @@ def _tarjeta(t: TarjetaSensor) -> rx.Component:
     return rx.el.button(
         rx.el.div(
             rx.el.span(t.nombre, class_name="kick"),
-            rx.el.span(rx.el.i(), t.etiqueta, class_name="dt-sen__st"),
+            rx.cond(~S.esperando, rx.el.span(rx.el.i(), t.etiqueta, class_name="dt-sen__st")),
             class_name="dt-sen__h",
         ),
         rx.el.p(t.valor, rx.el.small(t.unidad), class_name="dt-sen__v"),
@@ -278,7 +278,11 @@ def _tarjetas() -> rx.Component:
         ),
         rx.cond(
             S.hay_sensores,
-            rx.el.div(rx.foreach(S.tarjetas, _tarjeta), class_name="dt-sens"),
+            rx.fragment(
+                rx.cond(S.esperando, rx.el.p(
+                    "Esperando datos: los sensores aún no han enviado lecturas.", class_name="dt-vacio__txt", role="status")),
+                rx.el.div(rx.foreach(S.tarjetas, _tarjeta), class_name="dt-sens"),
+            ),
             rx.el.div(
                 rx.el.p("Sin sensores", class_name="kick"),
                 rx.el.p("Esta parcela todavía no tiene sensores.", class_name="dt-vacio__txt"),
@@ -592,6 +596,11 @@ def _lectura() -> rx.Component:
                 rx.el.a("Editar gemelo", href="/parcelas/nueva?editar=" + S.pid.to_string(), class_name="pd-gemelo",
                         title="Revisar los bancales y ver la finca en 3D"),
             ),
+            rx.cond(
+                S.puede_marcar & (S.pid > 0),
+                rx.el.button("Eliminar parcela", type="button", on_click=S.abrir_borrar, class_name="pd-gemelo pd-borrar",
+                             title="Eliminar esta parcela para siempre"),
+            ),
             rx.cond(S.actualizado != "", rx.el.small("Actualizado ", S.actualizado, class_name="mono")),
             class_name="ro__meta",
         ),
@@ -736,7 +745,9 @@ def _riego() -> rx.Component:
             rx.el.p(S.riego_kick, rx.cond(S.riego_accion != "", rx.fragment(" · ", S.riego_accion)), class_name="kick"),
             rx.cond(
                 S.riego_litros != "",
-                rx.el.p("Aplica ", rx.el.b(S.riego_litros, " L"), " en ", rx.el.b(S.riego_minutos, " min"), class_name="irr__t"),
+                rx.el.p("Aplica ", rx.el.b(S.riego_litros, " L"), " en ", rx.el.b(S.riego_minutos, " min"),
+                        rx.cond(S.riego_por_arbol != "", rx.fragment(" · unos ", rx.el.b(S.riego_por_arbol, " L"), " por árbol")),
+                        class_name="irr__t"),
                 rx.el.p("Riego de ", rx.el.b(S.riego_minutos, " min"), class_name="irr__t"),
             ),
             rx.el.input(
@@ -849,6 +860,51 @@ def _contenido() -> rx.Component:
     )
 
 
+def _borrar() -> rx.Component:
+    """Confirmación de «Eliminar parcela»: lo que se pierde, «no se deshace» y escribir su nombre."""
+    return rx.cond(
+        S.borrar_abierto,
+        rx.el.div(
+            rx.el.div(
+                rx.el.h2("¿Seguro? Esto no se deshace", id="borrar-titulo"),
+                rx.cond(
+                    S.borrar_nombre != "",
+                    rx.fragment(
+                        rx.el.p("Vas a eliminar ", rx.el.b("«", S.borrar_nombre, "»"), " para siempre, con todo lo suyo:"),
+                        rx.cond(
+                            S.borrar_resumen.length() > 0,
+                            rx.el.ul(rx.foreach(S.borrar_resumen, lambda x: rx.el.li(x)), class_name="pd-borrar__lista"),
+                            rx.el.p("No tiene sensores, lecturas ni gemelo guardados.", class_name="pd-borrar__nota"),
+                        ),
+                        rx.el.p("Si solo quieres dejar de verla, un administrador puede darla de baja: eso sí se puede deshacer.",
+                                class_name="pd-borrar__nota"),
+                        rx.el.label(
+                            rx.el.span("Escribe el nombre de la parcela para confirmar"),
+                            rx.el.input(value=S.borrar_escrito, on_change=S.escribir_borrar, placeholder=S.borrar_nombre,
+                                        auto_complete="off", auto_focus=True, aria_label="Nombre de la parcela"),
+                            class_name="pd-borrar__campo",
+                        ),
+                    ),
+                    rx.cond(S.borrar_error == "", rx.el.p("Comprobando lo que tiene la parcela…")),
+                ),
+                rx.cond(S.borrar_error != "", rx.el.p(S.borrar_error, class_name="pd-borrar__error", role="alert")),
+                rx.el.div(
+                    rx.el.button("Cancelar", type="button", on_click=S.cerrar_borrar, disabled=S.borrando, class_name="pd-borrar__btn"),
+                    rx.el.button(
+                        rx.cond(S.borrando, "Eliminando…", "Eliminar para siempre"),
+                        type="button", on_click=S.borrar_parcela, disabled=~S.borrar_coincide | S.borrando,
+                        class_name="pd-borrar__btn pd-borrar__btn--peligro",
+                    ),
+                    class_name="pd-borrar__acciones",
+                ),
+                class_name="pd-borrar__caja",
+                role="alertdialog", aria_modal="true", aria_labelledby="borrar-titulo",
+            ),
+            class_name="pd-borrar__fondo",
+        ),
+    )
+
+
 def panel() -> rx.Component:
     """El ``<main>`` del panel con sus hojas y su arranque (para meterlo en ``layout()``)."""
     return rx.fragment(
@@ -856,5 +912,6 @@ def panel() -> rx.Component:
         rx.el.link(rel="stylesheet", href=ruta("/app/parcela.css")),
         rx.el.link(rel="stylesheet", href=ruta("/app/datos.css")),
         rx.el.main(_contenido(), id="top"),
+        _borrar(),
         prototipo.preparar("app has-tabs p-panel datos-reales", scripts=("mascota.js", "cuenta.js")),
     )
