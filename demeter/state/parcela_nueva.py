@@ -17,6 +17,7 @@ funciones sueltas para poder probarlas sin servidor.
 
 from __future__ import annotations
 
+import asyncio
 import math
 
 import reflex as rx
@@ -590,6 +591,7 @@ class ParcelaNuevaState(rx.State):
     depositos: list[dict] = []  # filas del editor: id (None si es nuevo), name, litros (texto), level_sensor_id
     depositos_guardados: dict[str, dict] = {}  # id → lo que hay en la API
     buscando_arboles: bool = False
+    paso_arboles: str = ""  # «Descargando la ortofoto (10 %)»: progreso del trabajo en segundo plano
 
     # ---------------------------------------------------------------- derivados
     @rx.var
@@ -1365,31 +1367,46 @@ class ParcelaNuevaState(rx.State):
             self.rellenar_todo_pedido += 1
             self.guardado = False
 
-    @rx.event
+    @rx.event(background=True)
     async def detectar_arboles(self):
-        """«Detectar árboles en la ortofoto»: copas encontradas por el servidor, sin repetir las que ya hay."""
-        if self.ocupado or not self.boundary:
-            return
-        self.buscando_arboles = True
-        self.aviso = ""
-        yield
-        token = (await self.get_state(AuthState)).token
-        body = {"boundary": self.boundary, "separacion_m": max(1.5, min(10.0, round(self.marco_entre * 0.75, 1)))}
+        """«Detectar árboles en la ortofoto»: un trabajo en segundo plano en el servidor (``job_id``); mientras
+        tanto la pantalla sigue viva y enseña el progreso. Copas nuevas, sin repetir las que ya hay."""
+        async with self:
+            if self.ocupado or not self.boundary:
+                return
+            self.buscando_arboles = True
+            self.aviso, self.paso_arboles = "", "Empezando"
+            token = (await self.get_state(AuthState)).token
+            body = {"boundary": self.boundary, "separacion_m": max(1.5, min(10.0, round(self.marco_entre * 0.75, 1)))}
         try:
-            r = await api.send("POST", "/api/gemelo/arboles", token, body, timeout=TIMEOUT_DETECCION_S)
+            job = (await api.send("POST", "/api/gemelo/arboles/trabajos", token, body))["job_id"]
+            fin = asyncio.get_running_loop().time() + TIMEOUT_DETECCION_S
+            while True:
+                t = await api.get(f"/api/gemelo/trabajos/{job}", token)
+                if t["estado"] != "en_curso" or asyncio.get_running_loop().time() > fin:
+                    break
+                async with self:
+                    self.paso_arboles = f"{t['paso']} ({round(t['progreso'] * 100)} %)"
+                await asyncio.sleep(0.5)
         except api.ApiError as exc:
-            self.buscando_arboles = False
-            siguiente = self._fallo(exc, "buscar los árboles")
+            async with self:
+                self.buscando_arboles, self.paso_arboles = False, ""
+                siguiente = self._fallo(exc, "buscar los árboles")
             if siguiente:
                 yield siguiente
             return
-        puntos = [a["coordinates"] for a in r.get("arboles") or []]
-        self.elementos, n = anadir_arboles(self.elementos, puntos, self.cultivo_parcela)
-        self.elementos_entrada = self.elementos
-        self.version_elementos += 1
-        self.buscando_arboles = False
+        async with self:
+            self.buscando_arboles, self.paso_arboles = False, ""
+            if t["estado"] != "listo":
+                self.aviso = t.get("error") or "La detección está tardando demasiado: vuelve a intentarlo."
+                return
+            puntos = [a["coordinates"] for a in (t.get("resultado") or {}).get("arboles") or []]
+            self.elementos, n = anadir_arboles(self.elementos, puntos, self.cultivo_parcela)
+            self.elementos_entrada = self.elementos
+            self.version_elementos += 1
+            if n:
+                self.guardado = False
         if n:
-            self.guardado = False
             yield rx.toast.success(f"{n} árboles encontrados en la ortofoto: revisa y borra los que sobren")
         else:
             yield rx.toast.info("No he encontrado árboles nuevos en la ortofoto")

@@ -21,7 +21,7 @@ Cada fase es un PR. Se marca `[x]` al fusionarse en main.
 
 ## Fase 5 — Riego y detección
 - [x] Litros por árbol para el riego y el simulador.
-- [ ] Detección de árboles en segundo plano: `job_id` y progreso por WebSocket.
+- [x] Detección de árboles en segundo plano: `job_id`, `GET /api/gemelo/trabajos/{id}` y progreso por WebSocket (`…/ws`).
 
 ## Fase 6 — Gemelo digital
 - [x] Fase 5 del gemelo: consentimiento, `POST /ejemplos`, versiones del modelo y correcciones por hectárea.

@@ -24,12 +24,14 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query, Response
+import asyncio
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, WebSocket, WebSocketDisconnect, WebSocketException
 from pydantic import BaseModel, Field
 
 from demeter.api import schemas
-from demeter.api.auth import ANY, EDITOR
-from demeter.gemelo import servicio
+from demeter.api.auth import ANY, EDITOR, UserStore, get_user_store, user_from_token
+from demeter.gemelo import servicio, trabajos
 
 router = APIRouter(prefix="/api/gemelo", tags=["gemelo"])
 
@@ -147,6 +149,76 @@ def detectar_arboles(body: ArbolesBody, _: schemas.User = EDITOR):
         return servicio.detectar_arboles(body.boundary.model_dump(), body.separacion_m)
     except _ERRORES as e:
         raise _http(e)
+
+
+class TrabajoLanzado(BaseModel):
+    job_id: str
+
+
+class Trabajo(BaseModel):
+    """Estado de un trabajo en segundo plano. ``resultado`` solo con ``estado = listo``."""
+
+    job_id: str
+    estado: Literal["en_curso", "listo", "error"]
+    progreso: float = Field(description="0..1")
+    paso: str
+    resultado: ArbolesDetectados | None = None
+    error: str | None = None
+
+
+def _texto_error(e: Exception) -> str:
+    try:
+        return _http(e).detail
+    except Exception:  # noqa: BLE001 — _http relanza lo que no conoce
+        return "No se ha podido terminar la detección."
+
+
+def _trabajo(job_id: str, t: dict) -> Trabajo:
+    return Trabajo(job_id=job_id, **{k: t[k] for k in ("estado", "progreso", "paso", "resultado", "error")})
+
+
+@router.post("/arboles/trabajos", response_model=TrabajoLanzado, status_code=202)
+def lanzar_arboles(body: ArbolesBody, user: schemas.User = EDITOR):
+    """Como ``/arboles`` pero en segundo plano: devuelve un ``job_id`` al momento. El progreso se consulta en
+    ``GET /api/gemelo/trabajos/{job_id}`` o se escucha en ``/api/gemelo/trabajos/{job_id}/ws?token=...``."""
+    servicio.zona(body.boundary.model_dump())  # contorno imposible o demasiado grande: 422 ya, no en el trabajo
+    job_id = trabajos.lanzar(user.id, servicio.detectar_arboles, _texto_error, body.boundary.model_dump(), body.separacion_m)
+    return TrabajoLanzado(job_id=job_id)
+
+
+@router.get("/trabajos/{job_id}", response_model=Trabajo)
+def ver_trabajo(job_id: str, user: schemas.User = ANY):
+    """Estado de un trabajo propio (404 si no existe o es de otra persona)."""
+    t = trabajos.ver(job_id, user.id)
+    if t is None:
+        raise HTTPException(404, "Trabajo no encontrado")
+    return _trabajo(job_id, t)
+
+
+@router.websocket("/trabajos/{job_id}/ws")
+async def trabajo_ws(websocket: WebSocket, job_id: str, token: str = Query(default=""),
+                     store: UserStore = Depends(get_user_store)):
+    """Progreso de un trabajo en directo: un mensaje (como ``GET /trabajos/{id}``) cada vez que cambia; se cierra
+    al terminar. 1008 si el token no vale o el trabajo no es suyo."""
+    user = user_from_token(token, store)
+    if user is None or trabajos.ver(job_id, user.id) is None:
+        raise WebSocketException(code=1008, reason="Trabajo no encontrado")
+    await websocket.accept()
+    visto = None
+    try:
+        while True:
+            t = trabajos.ver(job_id, user.id)
+            if t is None:
+                break
+            if t["cambiado"] != visto:
+                visto = t["cambiado"]
+                await websocket.send_json(_trabajo(job_id, t).model_dump(mode="json"))
+            if t["estado"] != "en_curso":
+                break
+            await asyncio.sleep(0.25)
+        await websocket.close()
+    except WebSocketDisconnect:
+        return
 
 
 class ZonaRecomendar(BaseModel):

@@ -671,7 +671,7 @@ def _cuerpo_arboles() -> rx.Component:
         rx.el.div(
             rx.el.button(
                 rx.cond(S.buscando_arboles, rx.el.span(class_name="pn-girando", aria_hidden="true"), _icono(BRILLO)),
-                rx.cond(S.buscando_arboles, "Buscando copas…", "Detectar en la ortofoto"),
+                rx.cond(S.buscando_arboles, rx.cond(S.paso_arboles != "", S.paso_arboles + "…", "Buscando copas…"), "Detectar en la ortofoto"),
                 type="button", on_click=S.detectar_arboles, disabled=S.ocupado, class_name="pn-btn pn-btn--verde",
                 title="Busca las copas de los árboles en la foto aérea y pone uno en cada una",
             ),
