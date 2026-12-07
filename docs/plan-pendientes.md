@@ -29,7 +29,7 @@ Cada fase es un PR. Se marca `[x]` al fusionarse en main.
 - [ ] Decisión 7 del plan: qué hacer con `demo/gemelo/`.
 
 ## Fase 7 — Entrega (sin código)
-- [ ] Comprobar los READMEs (`README.md`, `apk/`, `movil/`, `alembic/`).
+- [x] Comprobar los READMEs (`README.md`, `apk/`, `movil/`, `alembic/`): rutas, comandos, opciones y cifras del seed cuadran con el código (7/12).
 - [ ] Decidir quién manda el enlace de la entrega.
 
 ## Ya en el código (solo confirmar)
