@@ -15,9 +15,8 @@ from demeter.state.usuarios import ROL_ETIQUETA, ROLES, UsuariosState as S
 from demeter.despliegue import ruta
 
 AYUDA_ROLES = (
-    ("Administrador", "todo, incluida la gestión de usuarios"),
-    ("Técnico", "edita el terreno y los umbrales, marca alertas y programa riegos"),
-    ("Lector", "solo ve; es el rol de toda cuenta nueva (puede pedir ser técnico al registrarse)"),
+    ("Administrador", "gestiona las cuentas de la plataforma (esta página)"),
+    ("Técnico y lector", "solo son una etiqueta: no cambian lo que la persona puede hacer"),
 )
 
 
@@ -219,12 +218,15 @@ def _contenido() -> rx.Component:
             class_name="cu-card",
         ),
         rx.el.section(
-            rx.el.h2("Qué puede hacer cada rol"),
+            rx.el.h2("Roles de cuenta y roles de finca"),
             rx.el.dl(
                 *[rx.fragment(rx.el.dt(r), rx.el.dd(d)) for r, d in AYUDA_ROLES],
                 class_name="us-roles",
             ),
-            rx.el.p("Toda cuenta que se registra empieza como lector. Al cambiar un rol, vale al instante: no hace falta "
+            rx.el.p("Lo que cada persona puede hacer en una finca depende de su rol en ella o en su grupo: administrador "
+                    "(todo, incluido invitar), técnico (edita el terreno y los umbrales, marca alertas y programa riegos) "
+                    "o lector (solo ve). Quien crea una finca es su administrador.", class_name="cu-help"),
+            rx.el.p("Toda cuenta nueva empieza con la etiqueta lector. Al cambiar un rol, vale al instante: no hace falta "
                     "que la persona vuelva a entrar.", class_name="cu-help"),
             class_name="cu-card",
         ),

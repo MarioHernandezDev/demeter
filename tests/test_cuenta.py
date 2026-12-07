@@ -426,8 +426,9 @@ def test_mi_cuenta_avisa_de_la_solicitud_pendiente_solo_a_un_lector(estado):
     assert not estado.perfil_solicitud  # aprobada: ya no hay nada pendiente
 
 
-def test_el_registro_tiene_la_casilla_con_el_nombre_que_lee_el_estado():
+def test_el_registro_ya_no_pide_ser_tecnico():
+    # El rol de cuenta ya no da permisos (van por finca), así que pedir «técnico» al registrarse confundía (#222).
     from demeter.pages import cuenta as paginas
 
     html = str(paginas.registro())
-    assert 'name:"requested_role"' in html and 'type:"checkbox"' in html and '"tecnico"' in html
+    assert 'name:"requested_role"' not in html and "Quiero ser técnico" not in html
