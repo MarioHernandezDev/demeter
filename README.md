@@ -24,6 +24,7 @@
 **[Ver la app en línea](https://demeter.ieszaidinvergeles.es/sites/demeter/)** ·
 **[Ponerla en marcha](#instalación-paso-a-paso)** ·
 **[Capturas](#capturas)** ·
+**[App del móvil](#ejecución-en-local)** ·
 **[La API](#la-api-ejemplos-con-curl)** ·
 **[Documentación](#documentación)**
 
@@ -76,7 +77,7 @@ Y además:
 - **Tres roles:** el lector ve; el técnico edita terreno, umbrales y riegos; el administrador lo puede todo, también los
   usuarios.
 - **Exportación** de las lecturas a CSV (también para Excel) y un asistente de ayuda dentro de la app.
-- **App del móvil** (web y APK para Android) que manda lecturas como si fuera un sensor, para probar la demo en directo.
+- **App del móvil de sensores** (web y APK para Android): manda lecturas a la API como si el móvil fuera un sensor, y se ven al momento en el panel. Con `reflex run` ya arranca sola en <http://localhost:8080> ([cómo usarla](#ejecución-en-local)), ideal para enseñar la demo en directo.
 
 ## Capturas
 
