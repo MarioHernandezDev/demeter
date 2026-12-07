@@ -47,19 +47,6 @@ def _campo(etiqueta: str, id_: str, nombre: str, tipo: str = "text", auto: str =
     )
 
 
-def _casilla(texto: str, id_: str, nombre: str, valor: str, ayuda: str) -> rx.Component:
-    """Casilla de la escena de acceso. Marcada, el formulario manda ``nombre=valor``; sin marcar, no manda nada."""
-    return rx.el.div(
-        rx.el.label(
-            rx.el.input(type="checkbox", id=id_, name=nombre, value=valor, class_name="pl-check__box",
-                        aria_describedby=id_ + "-ayuda"),
-            rx.el.span(texto), html_for=id_, class_name="pl-check",
-        ),
-        rx.el.p(ayuda, id=id_ + "-ayuda", class_name="pl-help"),
-        class_name="pl-field",
-    )
-
-
 def _mostrar() -> rx.Component:
     """«Mostrar» de la contraseña: lo gestiona ``demetreo.js`` (cambia el tipo y la pose de Demetreo)."""
     return rx.el.button(
@@ -129,8 +116,6 @@ def registro() -> rx.Component:
         _campo("Contraseña", "pl4-password", "password", "password", "new-password", extra=_mostrar()),
         _ayuda(f"De {PASSWORD_MIN} a {PASSWORD_MAX} caracteres."),
         _campo("Repite la contraseña", "reg-password2", "password2", "password", "new-password"),
-        _casilla("Quiero ser técnico", "reg-tecnico", "requested_role", "tecnico",
-                 "Pedirlo no da el permiso: un administrador lo revisa y te contesta."),
         _error(),
         _boton("Crear cuenta", "Creando…"),
     )
@@ -142,7 +127,7 @@ def registro() -> rx.Component:
         "Cuenta nueva",
         _titulo("Crea tu ", "cuenta."),
         rx.cond(~CuentaState.registro_abierto, cerrado, rx.cond(CuentaState.hecho, hecho, formulario)),
-        _ayuda("Tu cuenta empieza en solo lectura: un administrador te cambia el rol cuando haga falta (o cuando lo pidas)."),
+        _ayuda("Lo que puedes hacer va por finca: eres administrador de las que crees y, en las de un grupo, tienes el rol que te den al invitarte."),
         saludo="¡Bienvenido a Demeter!",
         pie=_pie(rx.el.span("¿Ya tienes cuenta?"), _volver("Entrar", "/login", flecha=False)),
         caja=720,
@@ -236,9 +221,10 @@ def confirmar_correo() -> rx.Component:
 
 ROLES = {"admin": "Administrador", "tecnico": "Técnico", "lector": "Lector"}
 ROL_AYUDA = {
-    "admin": "Puedes todo: crear parcelas, cambiar umbrales y gestionar usuarios.",
-    "tecnico": "Puedes editar el terreno y los umbrales, marcar alertas y programar riegos.",
-    "lector": "Solo puedes ver. Pide a un administrador que te dé más permisos si los necesitas.",
+    # El rol de la cuenta solo distingue al admin de la plataforma; lo demás depende del rol en cada finca o grupo.
+    "admin": "Administras la plataforma: gestionas las cuentas de todos. En cada finca, tu rol es el de esa finca.",
+    "tecnico": "Lo que puedes hacer depende de tu rol en cada finca o grupo: administrador, técnico o lector.",
+    "lector": "Lo que puedes hacer depende de tu rol en cada finca o grupo: administrador, técnico o lector.",
 }
 
 
