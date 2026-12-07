@@ -178,12 +178,17 @@ def _campo_nombre(f) -> rx.Component:
 def _acciones(f) -> rx.Component:
     """Guardar, Restablecer y lo que dice la API. Solo para quien puede editar."""
     guardando = _txt(f["fase"]) == "guardando"
+    # «Guardar» y su pista solo en la tarjeta que se está tocando: en todas a la vez se repetían (#229).
+    activa = f["cambiado"].to(bool) | (_txt(f["fase"]) != "")
     return rx.el.div(
-        rx.el.button(
-            rx.cond(guardando, "Guardando…", "Guardar"),
-            type="submit",
-            disabled=~f["puede_guardar"].to(bool) | guardando,
-            class_name="aj-btn aj-btn--tinta",
+        rx.cond(
+            activa,
+            rx.el.button(
+                rx.cond(guardando, "Guardando…", "Guardar"),
+                type="submit",
+                disabled=~f["puede_guardar"].to(bool) | guardando,
+                class_name="aj-btn aj-btn--tinta",
+            ),
         ),
         rx.cond(
             f["cambiado"].to(bool) & ~guardando,
@@ -203,7 +208,7 @@ def _acciones(f) -> rx.Component:
             role="status",
             class_name="aj-guardado",
         ),
-        rx.cond(_txt(f["pista"]) != "", rx.el.p(_txt(f["pista"]), class_name="aj-pista")),
+        rx.cond(activa & (_txt(f["pista"]) != ""), rx.el.p(_txt(f["pista"]), class_name="aj-pista")),
         class_name="aj-acc",
     )
 
