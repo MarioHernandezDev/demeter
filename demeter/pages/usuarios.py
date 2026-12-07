@@ -178,7 +178,7 @@ def _filtros() -> rx.Component:
 
 def _contenido() -> rx.Component:
     return rx.fragment(
-        volver("/ajustes", "Volver a ajustes"),
+        volver(),  # como Mi cuenta y Ajustes: las tres salen al mapa (#231)
         rx.el.header(
             rx.el.div(
                 rx.el.h1("Usuarios"),
