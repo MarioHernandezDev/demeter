@@ -29,8 +29,9 @@ reflex run                         # interfaz en http://localhost:3000, API en h
 
   `reset_demo` **borra la base de datos** que apunte `DEMETER_DATABASE_URL` (por defecto `data/demeter.db`). Cierra
   `reflex run` antes.
-- **Una finca de demostración completa** (aguacate en Salobreña, con 3D, árboles, riego, sensores y 30 días de lecturas), para
-  usarla con la app del móvil: `python -m demeter.db.finca_demo` con Demeter en marcha. Ver [demo/finca-los-cerros.md](demo/finca-los-cerros.md).
+- **Una finca de demostración completa**, la «Parcela por defecto» (aguacate en Salobreña, con 3D, árboles, riego, sensores y
+  lecturas): la crea `reset_demo` sola. Para crearla en una base que ya tiene datos: `python -m demeter.db.finca_demo` con
+  Demeter en marcha. Ver [demo/finca-los-cerros.md](demo/finca-los-cerros.md).
 - Con Docker, todo en uno: `docker compose up --build` (web y API en <http://localhost:3000>; el simulador, aparte: `docker compose --profile simulador up`).
 
 ## 2. Después de bajar cambios de `main`
@@ -65,8 +66,7 @@ lance a mano.
 - **Migraciones:** una sola cabeza. Quien añada una la cuelga de la última de `main` (`python -m alembic heads` debe
   dar una). Dos ramas con migración nueva a la vez acaban en dos cabezas.
 - **El puerto de la API:** con `reflex run`, la API está en el **8000**; con Docker, todo va por el **3000**.
-- **Correos de verdad:** si tu `.env` tiene `DEMETER_SMTP_HOST`, una alerta que se abra manda un correo real. Para
-  probar sin enviar nada, deja `DEMETER_SMTP_HOST=` vacío. Sin simulador en marcha, la vigilancia abre una alerta
+- **Vigilancia OFFLINE:** sin simulador en marcha, la vigilancia abre una alerta
   `OFFLINE` a los 10 min en cada sensor (`DEMETER_SIN_VIGILANCIA=1` la apaga mientras pruebas).
 - **La clave de ingesta** de los sensores es `demo-ingest-key` por defecto: solo vale en local. En un servidor
   público hay que cambiarla (`DEMETER_INGEST_KEY`).

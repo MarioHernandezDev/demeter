@@ -178,9 +178,8 @@ def test_la_app_registra_todas_las_rutas():
 
 
 def test_solo_son_publicas_la_portada_el_login_y_las_pantallas_de_cuenta():
-    """Las de cuenta se abren sin sesión: registrarse, recuperar la contraseña y los enlaces de los correos."""
-    assert PUBLIC_ROUTES == {"/", LOGIN_ROUTE, "/registro", "/recuperar", "/restablecer", "/verificar",
-                             "/confirmar-correo"}
+    """Sin sesión solo se abre registrarse (no hay enlaces de correo que tengan que abrirse desde fuera)."""
+    assert PUBLIC_ROUTES == {"/", LOGIN_ROUTE, "/registro"}
 
 
 @pytest.mark.parametrize(

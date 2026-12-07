@@ -1,6 +1,6 @@
 """Lee el fichero ``.env`` (variables de configuración) sin dependencias.
 
-Se llama al arrancar (``rxconfig.py``) y desde el comando de prueba del correo, así que basta con copiar
+Se llama al arrancar (``rxconfig.py``) así que basta con copiar
 ``.env.example`` a ``.env`` y rellenarlo. **No pisa** lo que ya esté definido en el entorno (lo que se
 escribe en la terminal manda sobre el fichero). ``.env`` no se sube a git.
 

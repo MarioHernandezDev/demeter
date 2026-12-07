@@ -1903,32 +1903,6 @@ def visible_parcel_ids(user_id: int, include_inactive: bool = False) -> list[int
     return [a.parcel_id for a in visible_parcels(user_id, include_inactive)]
 
 
-def destinatarios_de_finca(parcel_id: int) -> list[s.User]:
-    """A quién avisar de lo que pasa en la finca (alertas por correo).
-
-    - Finca de un grupo: los miembros con rol ``admin`` o ``tecnico`` en el grupo (el lector mira, no actúa).
-    - Finca personal: su propietario.
-
-    Solo cuentas activas. NO filtra por correo verificado ni descarta direcciones de ejemplo: eso es cosa de
-    ``avisos_correo``, que ya lo hace. Un administrador de la plataforma que no esté en el grupo (ni sea el
-    dueño) NO sale aquí: ver todas las fincas no es lo mismo que querer los avisos de todas. Finca inexistente:
-    lista vacía.
-    """
-    with conexion.open_session() as session:
-        parcel = session.get(Parcel, parcel_id)
-        if parcel is None:
-            return []
-        if parcel.group_id is None:
-            query = select(User).where(User.id == parcel.owner_id)
-        else:
-            query = (
-                select(User)
-                .join(GroupMember, GroupMember.user_id == User.id)
-                .where(GroupMember.group_id == parcel.group_id, GroupMember.role.in_(("admin", "tecnico")))
-            )
-        return [_user(u) for u in session.exec(query.where(User.is_active).order_by(User.id))]
-
-
 def group_role(user_id: int, group_id: int) -> str | None:
     """El rol de la persona EN EL GRUPO, o ``None`` si no está (o el grupo no existe, o la cuenta está de baja).
 

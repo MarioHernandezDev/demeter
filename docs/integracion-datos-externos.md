@@ -98,48 +98,21 @@ La app externa **no tiene que calcular nada**: al guardar la lectura, el servido
    (con histéresis) y no duplica la que ya está abierta.
 2. Cierra la alerta `OFFLINE` del sensor si la tenía.
 3. Avisa **en directo** a las pantallas abiertas (WebSocket) con la lectura y la alerta.
-4. Si el servidor tiene SMTP configurado, **envía un correo** con el diseño de la app (ver «Avisos por correo» en
-   `docs/api-contrato.md`).
 
-Un sensor que **deja de mandar lecturas** durante 10 min abre una alerta `OFFLINE` por sí solo (también con
-correo). Para probarlo basta con que la app deje de enviar a un sensor.
+Un sensor que **deja de mandar lecturas** durante 10 min abre una alerta `OFFLINE` por sí solo. Para probarlo basta con que la app deje de enviar a un sensor.
 
 ## 5. Cómo hacer que la simulación sea útil
 
 - **Cadencia realista.** Una lectura por sensor cada 10–60 s sobra. Más rápido llena la base de datos sin
   aportar nada. Para ponerse al día de golpe con datos pasados, usar el histórico:
   `POST /api/sensors/{id}/data/batch` con `{"readings": [{"timestamp": ..., "value": ...}, ...]}` (hasta 1000 por
-  llamada, todo o nada). **El histórico no genera alertas ni correos.**
+  llamada, todo o nada). **El histórico no genera alertas.**
 - **Datos creíbles.** Una curva suave con algo de ruido (temperatura que sube de día y baja de noche, humedad del
   suelo que cae poco a poco y sube tras un riego) se ve mucho mejor en las gráficas que valores aleatorios
   saltando de 5 a 95.
 - **Provocar alertas a propósito.** Un modo «incidente» que empuje un sensor fuera de umbral unos minutos (p. ej.
-  `h001` a 15 %) y luego lo devuelva a la normalidad prueba la alerta, el correo y su cierre.
+  `h001` a 15 %) y luego lo devuelva a la normalidad prueba la alerta y su cierre.
 - **Probar el OFFLINE.** Parar el envío de un sensor 10–11 min.
 - **No inventar sensores.** Hoy los sensores salen del seed (`demeter/db/seed.py`); si la app necesita más, se
   añaden ahí y se avisa al equipo. Mandar a un código que no existe da 404.
 - **No mezclar con datos de verdad.** Si algún día hay sensores reales, que la app externa solo simule los suyos.
-
-## 6. Probar los avisos por correo
-
-En el `.env` del servidor (ver `.env.example`):
-
-```
-DEMETER_SMTP_HOST=smtp.gmail.com
-DEMETER_SMTP_PORT=587
-DEMETER_SMTP_USER=demeterapp26@gmail.com
-DEMETER_SMTP_PASSWORD=<contraseña de aplicación>     # la tiene quien lleve el correo; no va al repo
-DEMETER_ALERT_EMAILS=tu-correo@ejemplo.com           # a quién avisar
-DEMETER_ALERT_EMAIL_COOLDOWN_MIN=1                   # para pruebas; por defecto 60
-```
-
-Sin `DEMETER_ALERT_EMAILS`, el aviso va a los administradores y técnicos con el correo verificado, y las cuentas
-de la demo (`@demeter.example`) no cuentan porque esas direcciones no existen. La misma alerta (sensor + tipo)
-no vuelve a avisar hasta pasada la cooldown; las que llegan a la vez van en un solo correo, agrupadas por finca.
-
-Comprobar que el correo sale, antes de nada: `python -m demeter.services.correo tu-correo@ejemplo.com`.
-
-## 7. Resumen de una línea
-
-`POST /api/sensors/{codigo}/data` + cabecera `X-API-Key` + `{"value": n}`; el resto (alertas, pantalla en directo,
-correo) lo hace Demeter.

@@ -65,7 +65,7 @@ distintos, se indica en la sección 6.
   contraseña).
 - Nuevo `google_sub`, único y opcional: identificador de la cuenta de Google.
 - `email` pasa a ser obligatorio y único, y se guarda siempre en minúsculas.
-- Nuevo `email_verified`, falso hasta que se pulsa el enlace del correo.
+- Nuevo `email_verified` (hoy siempre verdadero: no hay verificación por correo).
 - Una restricción de la base de datos exige que cada usuario tenga contraseña
   o cuenta de Google.
 - Las otras ocho tablas no cambian.
@@ -362,7 +362,7 @@ Personas que pueden entrar en la aplicación.
 | `id` | entero | Sí | Identificador único (clave primaria) |
 | `username` | texto | Sí | Nombre con el que se inicia sesión. Único y **sin el carácter `@`**. Quien entra con Google recibe uno generado a partir de su correo |
 | `email` | texto | Sí | Correo. Único y siempre en minúsculas, para que `Ana@x.com` y `ana@x.com` no sean dos cuentas |
-| `email_verified` | booleano | Sí | Falso hasta que la persona pulsa el enlace del correo. Es independiente de `is_active` |
+| `email_verified` | booleano | Sí | Hoy siempre verdadero (no hay verificación por correo; el campo se conserva). Es independiente de `is_active` |
 | `password_hash` | texto | No | Contraseña cifrada con bcrypt. Nunca en claro. Vacío si solo entra con Google |
 | `google_sub` | texto | No | Identificador de su cuenta de Google. Único. Vacío si no usa Google |
 | `role` | texto | Sí | `admin`, `tecnico` o `lector` |
@@ -573,7 +573,7 @@ aceptar. Las aceptadas, anuladas y caducadas se quedan en la tabla (no se borran
 - «Gastada» se decide con `accepted_at`, no con `accepted_by`: este queda vacío (`SET NULL`) si se borra la cuenta de quien
   aceptó, y no por eso el código vuelve a valer.
 - Un código que no existe, caducó, se anuló, se usó o es de otro correo falla igual (`NotFoundError`): no
-  se le dice a nadie por qué. La API además pide el correo verificado de quien acepta.
+  se le dice a nadie por qué.
 
 ## 4. Tablas del terreno 3D
 

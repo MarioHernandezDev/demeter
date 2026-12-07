@@ -83,6 +83,22 @@ class HttpApi:
             raise ErrorFinca(f"No se puede conectar con {self.base} ({getattr(e, 'reason', e)})") from e
 
 
+class ApiLocal:
+    """La misma API, pero dentro de este proceso y sin servidor (``TestClient``): así ``reset_demo`` deja la
+    «Parcela por defecto» hecha al desplegar, sin tener la app arrancada ni un comando aparte."""
+
+    def __init__(self):
+        from fastapi.testclient import TestClient
+
+        from demeter.api.app import api
+
+        self._cliente = TestClient(api)
+
+    def pedir(self, metodo: str, ruta: str, cuerpo=None, cabeceras: dict | None = None) -> tuple[int, object]:
+        r = self._cliente.request(metodo, ruta, json=cuerpo, headers=cabeceras or {})
+        return r.status_code, _json(r.content)
+
+
 def _json(crudo: bytes):
     try:
         return json.loads(crudo)
@@ -267,6 +283,21 @@ def crear_finca(
             api.pedir("PATCH", f"/api/parcels/{creada['id']}", {"is_active": False}, sesion)
         raise
     return r
+
+
+def crear_parcela_por_defecto(dias: int = 7, con_terreno: bool = True, avisar=lambda texto: None) -> Resumen:
+    """Crea la «Parcela por defecto» en la base de datos de este proceso, como administrador del seed.
+
+    Es lo que hace ``reset_demo`` tras el seed: la finca sale con el resto de la app. No duplica si ya está.
+    Sin internet no hay relieve del IGN: la finca se crea igual, sin gemelo 3D (queda en ``avisos``).
+    """
+    from demeter.api.routes import INGEST_KEY
+    from demeter.db.seed import DEMO_PASSWORD
+
+    return crear_finca(
+        ApiLocal(), cargar_datos(FINCAS["parcela_por_defecto"]), "admin", DEMO_PASSWORD, INGEST_KEY,
+        dias=dias, con_terreno=con_terreno, avisar=avisar,
+    )
 
 
 # ---------------------------------------------------------------------------------------

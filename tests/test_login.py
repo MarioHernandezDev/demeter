@@ -101,10 +101,10 @@ def test_el_aguacate_y_su_carrera_escalan_con_la_altura_de_la_ventana():
     assert "padding-top: calc(var(--barra) + 40px - var(--sube) + var(--av) * .68);" in css  # hueco: barra + salto
 
 
-def test_las_salidas_del_login_van_en_una_fila():
-    """«Crear cuenta» y «¿Has olvidado tu contraseña?» comparten fila para no alargar la caja (y dejar el aguacate grande)."""
+def test_el_login_enlaza_con_crear_cuenta_y_ya_no_con_recuperar():
+    """No hay correo: ni «¿Has olvidado tu contraseña?» ni reenviar la verificación."""
     html = str(pagina.login())
-    assert "pl4__alt" in html and 'to:"/registro"' in html and 'to:"/recuperar"' in html
+    assert 'to:"/registro"' in html and "/recuperar" not in html and "/verificar" not in html
 
 
 def test_cada_pantalla_de_acceso_declara_el_alto_de_su_caja_y_el_css_lo_conoce():
@@ -115,8 +115,7 @@ def test_cada_pantalla_de_acceso_declara_el_alto_de_su_caja_y_el_css_lo_conoce()
 
     css = (ASSETS / "login" / "login.css").read_text(encoding="utf-8")
     conocidas = set(re.findall(r"\.pl-caja-(\d+) \{ --caja: \1px; \}", css))
-    pantallas = [pagina.login, paginas.registro, paginas.recuperar, paginas.restablecer, paginas.verificar,
-                 paginas.confirmar_correo]
+    pantallas = [pagina.login, paginas.registro]
     for pantalla in pantallas:
         usadas = set(re.findall(r"pl-caja-(\d+)", str(pantalla())))
         assert usadas and usadas <= conocidas, f"{pantalla.__name__}: {usadas} no está en login.css ({conocidas})"

@@ -178,7 +178,6 @@ def test_unirse_acepta_y_lleva_al_grupo(estado, monkeypatch):
 
 
 @pytest.mark.parametrize("status,texto,enlace", [
-    (403, "Antes de unirte, verifica tu correo.", "/cuenta"),
     (404, "El código no vale o ha caducado. Pide una invitación nueva.", "/grupos"),
     (409, "Ya estás en este grupo.", "/grupos"),
 ])
@@ -229,8 +228,8 @@ def test_unirse_con_exito_limpia_la_invitacion_pendiente(estado, monkeypatch):
     assert auth.invitacion == ""
 
 
-@pytest.mark.parametrize("status,queda", [(403, "ABC"), (404, ""), (409, "")])
-def test_unirse_con_error_solo_conserva_la_invitacion_si_falta_verificar(estado, monkeypatch, status, queda):
+@pytest.mark.parametrize("status,queda", [(404, ""), (409, "")])
+def test_unirse_con_error_se_olvida_la_invitacion(estado, monkeypatch, status, queda):
     object.__setattr__(estado, "respuesta", cliente_api.ApiError(status, "x"))
     u = _unirse(estado, monkeypatch, {"codigo": "ABC"})
     auth = _con_auth(u, invitacion="ABC")
@@ -241,12 +240,12 @@ def test_unirse_con_error_solo_conserva_la_invitacion_si_falta_verificar(estado,
 def test_tras_entrar_va_a_la_invitacion_pendiente_salvo_que_haya_next(monkeypatch):
     a = AuthState(_reflex_internal_init=True)
     object.__setattr__(a, "invitacion", "X Y")
-    _con_url(monkeypatch, AuthState, "/verificar", {})
+    _con_url(monkeypatch, AuthState, "/login", {})
     assert a._next_route() == "/unirse?codigo=X%20Y"
     _con_url(monkeypatch, AuthState, "/login", {"next": "/grupos"})
     assert a._next_route() == "/grupos"
     object.__setattr__(a, "invitacion", "")
-    _con_url(monkeypatch, AuthState, "/verificar", {})
+    _con_url(monkeypatch, AuthState, "/login", {})
     assert a._next_route() == HOME_AFTER_LOGIN
 
 

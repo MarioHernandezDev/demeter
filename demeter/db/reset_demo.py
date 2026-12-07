@@ -18,9 +18,9 @@ Qué NO hace, a propósito:
 - No borra la carpeta ``data/``, solo el fichero de la base de datos (y los que SQLite deja
   pegados a él). En esa carpeta viven también ``clima_cache.json`` (el clima sin internet) y
   ``data/gemelo/``, que no son de la base de datos y no se pueden volver a generar sin conexión.
-- No crea la finca de demostración «Los Cerros» (gemelo 3D, árboles, riego): ``demeter.db.finca_demo`` habla con
-  la API y necesita la aplicación EN MARCHA, y este comando necesita la aplicación PARADA (con la base abierta
-  Windows no deja borrarla). Por eso, al terminar, solo IMPRIME los pasos que quedan (issue #131).
+- Al terminar crea la «Parcela por defecto» (gemelo 3D, árboles, riego, balsa, sensores y lecturas) con la API en
+  este mismo proceso (``demeter.db.finca_demo.ApiLocal``): no hace falta la aplicación en marcha. El gemelo 3D baja
+  el relieve del IGN; sin internet la finca sale igual, sin gemelo, y se avisa.
 - No toca ninguna base de datos que no sea un fichero SQLite (si alguien apuntara
   ``DEMETER_DATABASE_URL`` a un servidor, esto se niega a borrar nada).
 """
@@ -43,6 +43,9 @@ class ResetError(Exception):
 # Ficheros que SQLite puede dejar junto a la base de datos según su modo de diario. Si se borra
 # solo el ``.db`` y se queda un ``-wal`` viejo, la base nueva podría arrancar con restos de la anterior.
 _SUFIJOS_SQLITE = ("-journal", "-wal", "-shm")
+
+
+DIAS_PARCELA = 7  # días de lecturas de la «Parcela por defecto» como mínimo
 
 
 def sqlite_file(url: str) -> Path:
@@ -126,12 +129,32 @@ def historico_database(dias: int) -> int:
     return cargar(dias)
 
 
+def parcela_por_defecto_database(dias: int) -> None:
+    """Crea la «Parcela por defecto» (árboles, riego, balsa, sensores, gemelo 3D y ``dias`` de lecturas).
+
+    Va al final: usa la API en este mismo proceso (``finca_demo.ApiLocal``) y necesita el seed hecho. El gemelo 3D
+    baja el relieve del IGN: sin internet la finca sale igual, sin gemelo, y se avisa."""
+    from demeter.db import finca_demo
+
+    try:
+        r = finca_demo.crear_parcela_por_defecto(dias=dias)
+    except finca_demo.ErrorFinca as error:
+        raise ResetError(
+            f"La base de datos está creada y sembrada, pero ha fallado la «Parcela por defecto»: {error}"
+        ) from error
+    print(f"«Parcela por defecto» lista: {r.arboles} árboles, {r.tuberias} tuberías, la balsa «{r.deposito}», "
+          f"{len(r.sensores)} sensores y {r.lecturas} lecturas.")
+    for aviso in r.avisos:
+        print("Aviso:", aviso)
+
+
 def reset(
     url: str,
     *,
     migrate: Callable[[], None] = migrate_database,
     seed_fn: Callable[[], dict[str, int]] = seed_database,
     historico_fn: Callable[[int], int] = historico_database,
+    parcela_fn: Callable[[int], None] | None = None,
     dias_historico: int = 0,
 ) -> dict[str, int]:
     """Borra la base de datos, la migra y la rellena, en ese orden. Devuelve lo que creó el seed.
@@ -155,6 +178,8 @@ def reset(
                 f"La base de datos está creada y sembrada, pero ha fallado el histórico: {error}\n"
                 "Se puede repetir sin rehacer nada con: python -m simulator.historico"
             ) from error
+    if parcela_fn is not None:  # la última: necesita el seed (cuentas y grupo) y no la toca el histórico
+        parcela_fn(max(dias_historico, DIAS_PARCELA))
     return creados
 
 
@@ -179,17 +204,10 @@ def _dias(n: int) -> str:
 
 
 def pasos_siguientes() -> list[str]:
-    """Las líneas que se le enseñan al usuario al terminar: qué hacer para ver la demo COMPLETA.
-
-    El seed deja 3 fincas con sensores, pero sin gemelo ni riego, y la finca que sí los tiene (Los Cerros) se
-    crea con ``finca_demo`` a través de la API. Esos dos comandos no se pueden encadenar aquí dentro (uno
-    necesita la app parada y el otro en marcha), así que se explican. Es una función aparte, y no un
-    ``print`` suelto en ``main``, para poder probar el texto sin ejecutar nada."""
+    """Las líneas que se le enseñan al usuario al terminar. Es una función aparte, y no un ``print`` suelto en
+    ``main``, para poder probar el texto sin ejecutar nada."""
     return [
-        "Para ver la demo completa (el gemelo 3D y el consejo de riego con datos), faltan dos pasos:",
-        "  1. Arranca la aplicación (en otra terminal):   reflex run",
-        "  2. Con la aplicación en marcha, crea la finca Los Cerros:   python -m demeter.db.finca_demo",
-        "     (con Docker, añade --api http://localhost:3000; tarda unos 2 minutos; sin internet se salta el gemelo 3D)",
+        "Ya solo falta arrancar la aplicación (en otra terminal):   reflex run",
         "  Opcional, para que las lecturas se muevan en directo:   python -m simulator --rapido",
     ]
 
@@ -200,6 +218,7 @@ def main(
     migrate: Callable[[], None] = migrate_database,
     seed_fn: Callable[[], dict[str, int]] = seed_database,
     historico_fn: Callable[[int], int] = historico_database,
+    parcela_fn: Callable[[int], None] | None = None,
 ) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m demeter.db.reset_demo",
@@ -221,6 +240,8 @@ def main(
             parser.error(f"--historico tiene que estar entre 1 y {MAX_DIAS} días")
         dias_historico = args.historico
 
+    if parcela_fn is None:
+        parcela_fn = parcela_por_defecto_database  # se busca al llamar (no al definir): las pruebas lo cambian
     url = conexion.database_url()
     try:
         ruta = sqlite_file(url)
@@ -230,7 +251,7 @@ def main(
         print(f"Rehaciendo {ruta} ...")
         creados = reset(
             url, migrate=migrate, seed_fn=seed_fn,
-            historico_fn=historico_fn, dias_historico=dias_historico,
+            historico_fn=historico_fn, parcela_fn=parcela_fn, dias_historico=dias_historico,
         )
     except ResetError as error:
         print(f"Error: {error}")

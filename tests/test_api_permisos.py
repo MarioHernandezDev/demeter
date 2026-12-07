@@ -23,17 +23,13 @@ client = TestClient(api)
 
 PUBLIC = {
     ("GET", "/api/health"), ("POST", "/api/auth/login"), ("GET", "/api/auth/config"),
-    ("POST", "/api/auth/register"), ("POST", "/api/auth/resend-verification"),
-    ("POST", "/api/auth/verify-email"), ("POST", "/api/auth/google"),
-    ("POST", "/api/auth/forgot-password"), ("POST", "/api/auth/reset-password"),
-    ("POST", "/api/auth/confirm-email-change"),
+    ("POST", "/api/auth/register"), ("POST", "/api/auth/google"),
 }
 INGEST_KEY = {("POST", "/api/sensors/{sensor_id}/data"), ("POST", "/api/sensors/{sensor_id}/data/batch"),
               ("GET", "/api/ingest/sensors")}
 ADMIN = {
     ("GET", "/api/users"), ("POST", "/api/users"), ("PATCH", "/api/users/{user_id}"),
     ("PATCH", "/api/parcels/{parcel_id}"), ("DELETE", "/api/users/{user_id}"),
-    ("POST", "/api/users/{user_id}/password-reset"),
     ("GET", "/api/groups/{group_id}/invitations"),  # en realidad: admin DEL GRUPO; aquí basta con que lector y técnico del seed reciban 403
 }
 # Rutas que escriben en una finca: ya no depende del rol de la cuenta sino del rol EN ESA FINCA. El lector del

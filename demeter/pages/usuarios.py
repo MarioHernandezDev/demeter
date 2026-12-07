@@ -1,4 +1,4 @@
-"""``/usuarios``: gestión de usuarios para administradores (rol, baja, eliminar, crear, enlace de contraseña).
+"""``/usuarios``: gestión de usuarios para administradores (rol, baja, eliminar, crear).
 
 Pantalla de la app, con el aspecto del panel y de «Mi cuenta» (``assets/app/usuarios.css`` sobre ``cuenta.css``).
 Toda la lógica está en ``UsuariosState``. Solo la ve un admin: el estado redirige al resto, y la API responde 403
@@ -59,7 +59,6 @@ def _fila(u) -> rx.Component:
             ),
             rx.el.div(
                 rx.el.span(u["email"]),
-                rx.cond(u["verificado"] == "1", _chip("verificado"), _chip("sin verificar", "us-chip--aviso")),
                 class_name="us-correo",
             ),
             class_name="us-info",
@@ -82,11 +81,6 @@ def _fila(u) -> rx.Component:
                     rx.el.button("Descartar", type="button", on_click=S.descartar_solicitud(u["id"]),
                                  disabled=S.ocupado, class_name="pill pill--s"),
                 ),
-            ),
-            rx.cond(
-                ~de_baja,
-                rx.el.button("Enviar enlace de contraseña", type="button", on_click=S.enviar_enlace(u["id"]),
-                             disabled=S.ocupado, class_name="pill pill--s"),
             ),
             rx.cond(
                 de_baja,
@@ -135,8 +129,8 @@ def _nuevo() -> rx.Component:
             class_name="cu-field",
         ),
         rx.el.p(
-            f"La contraseña tiene de {PASSWORD_MIN} a {PASSWORD_MAX} caracteres. La cuenta sale con el correo ya "
-            "verificado; avisa a la persona de que puede cambiar la contraseña desde «Mi cuenta» o pedir un enlace.",
+            f"La contraseña tiene de {PASSWORD_MIN} a {PASSWORD_MAX} caracteres. Avisa a la persona "
+            "de que puede cambiarla desde «Mi cuenta».",
             class_name="cu-help",
         ),
         rx.el.div(

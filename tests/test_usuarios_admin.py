@@ -90,7 +90,7 @@ def test_un_admin_carga_la_lista_con_su_propia_fila_marcada(estado):
     correr(S.cargar, estado)
     assert [u["username"] for u in estado.usuarios] == ["admin", "ana", "luis"]
     assert estado.usuarios[0]["yo"] == "1" and estado.usuarios[1]["yo"] == "0"
-    assert estado.usuarios[2]["activo"] == "0" and estado.usuarios[1]["verificado"] == "0"
+    assert estado.usuarios[2]["activo"] == "0"
     assert estado.llamadas[0] == ("GET", "/api/users", "tok", {"limit": 500})
 
 
@@ -170,13 +170,9 @@ def test_baja_y_reactivar_mandan_is_active(estado):
     assert estado.aviso == "Usuario reactivado."
 
 
-def test_eliminar_y_enviar_enlace(estado):
+def test_eliminar(estado):
     correr(S.eliminar, estado, "2")
     assert escrituras(estado) == [("DELETE", "/api/users/2", "tok", None)] and estado.aviso == "Usuario eliminado."
-    estado.llamadas.clear()
-    correr(S.enviar_enlace, estado, "2")
-    assert escrituras(estado) == [("POST", "/api/users/2/password-reset", "tok", None)]
-    assert "Enlace enviado" in estado.aviso
 
 
 def test_eliminar_a_quien_tiene_parcelas_explica_el_motivo(estado):
@@ -254,7 +250,7 @@ def test_la_pantalla_tiene_los_controles_que_usa_el_estado():
     from demeter.pages import usuarios as pagina
 
     html = str(pagina.usuarios())
-    for pieza in ("cambiar_rol", "alternar_baja", "eliminar", "enviar_enlace", "alternar_creando", "set_q",
+    for pieza in ("cambiar_rol", "alternar_baja", "eliminar", "alternar_creando", "set_q",
                   "limpiar_filtros"):
         assert pieza in html, pieza
     # el formulario de «Nuevo usuario» manda los campos que lee ``crear`` (``name``: no se pueden renombrar)

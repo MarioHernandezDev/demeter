@@ -35,11 +35,8 @@ from demeter.state.types import LoginResponse, Role
 LOGIN_ROUTE = "/login"
 HOME_AFTER_LOGIN = "/parcelas"  # la vista principal; al panel se entra eligiendo una parcela
 # Páginas que se ven sin sesión. Todo lo demás exige haber entrado.
-# ``/registro``, ``/recuperar``, ``/restablecer``, ``/verificar`` y ``/confirmar-correo`` son las
-# pantallas de cuenta (demeter/pages/cuenta.py); los tres últimos son los destinos de los enlaces de
-# los correos, que se abren sin sesión (o desde otro navegador).
-PUBLIC_ROUTES = frozenset({"/", LOGIN_ROUTE, "/registro", "/recuperar", "/restablecer", "/verificar",
-                           "/confirmar-correo"})
+# ``/registro`` es la pantalla de cuenta sin sesión (demeter/pages/cuenta.py).
+PUBLIC_ROUTES = frozenset({"/", LOGIN_ROUTE, "/registro"})
 
 
 def _detalle(resp: httpx.Response) -> str:

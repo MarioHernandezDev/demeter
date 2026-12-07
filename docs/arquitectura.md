@@ -28,11 +28,9 @@ flowchart LR
         SVC["Servicios<br/>alertas · clima · predicción · riego"]
         REPO["Repositorio<br/>demeter/db/repositorio.py"]
         VIG["Vigilancia OFFLINE<br/>cada 60 s"]
-        COR["Correo<br/>cuentas y avisos"]
     end
     DB[("SQLite<br/>data/demeter.db")]
     OM["Open-Meteo<br/>(clima real)"]
-    SMTP["Servidor SMTP<br/>(opcional)"]
     NAV[Navegador]
 
     P -- "POST /api/sensors/{id}/data<br/>X-API-Key" --> API
@@ -44,11 +42,8 @@ flowchart LR
     WS --> REPO
     SVC --> REPO
     VIG --> SVC
-    SVC --> COR
-    API --> COR
     REPO --> DB
     SVC -- "coordenadas" --> OM
-    COR -- "si hay DEMETER_SMTP_HOST" --> SMTP
 ```
 
 ## 2. Capas y quién es dueño de qué
@@ -57,7 +52,7 @@ flowchart LR
 |---|---|---|---|
 | Interfaz | `demeter/pages`, `demeter/components`, `demeter/state`, `demeter/theme.py` | Páginas Reflex y sesión del usuario. Hablan con la API por HTTP, nunca con la BD | Nieto (las pantallas de cuenta y `/usuarios`: Alex) |
 | API | `demeter/api` | Rutas REST, validación (`schemas.py`), login y roles (`auth.py`, `security.py`), WebSocket | Alex |
-| Servicios | `demeter/services` | Reglas de negocio: motor de alertas, clima, predicción a 24 h, recomendador de riego, correo (cuentas y avisos de alertas) | Luna (alertas), Mario H. (predicción, riego), Alex (clima, correo) |
+| Servicios | `demeter/services` | Reglas de negocio: motor de alertas, clima, predicción a 24 h, recomendador de riego | Luna (alertas), Mario H. (predicción, riego), Alex (clima) |
 | Repositorio | `demeter/db/repositorio.py` | Único sitio que consulta la BD para la API. Devuelve esquemas de la API, no filas | David |
 | Modelos y BD | `demeter/models`, `demeter/db/conexion.py`, `seed.py`, `alembic/` | Tablas SQLModel, migraciones, datos de ejemplo | David |
 
@@ -97,9 +92,7 @@ Si la BD no está preparada, las rutas que la usan responden **503** con lo que 
    sensor (`demeter/api/ranges.py`): una lectura imposible da 422 y no entra en la BD.
 6. Tras el `commit`, la ingesta avisa a los clientes conectados a `/ws/parcels/{id}` con un evento
    `reading` y un `alert` por cada alerta abierta (`demeter/services/eventos.py`, en memoria).
-   Si hay SMTP configurado, las alertas **abiertas** salen también por correo
-   (`demeter/services/avisos_correo.py`): un solo correo por tanda y finca, con cooldown por alerta
-   y sin esperar al servidor de correo (un fallo de correo nunca rompe la ingesta).
+   Demeter no envía correos: las alertas se ven en la app.
 7. El panel pide `GET /api/dashboard` o, mejor, abre `/ws/dashboard` y recibe el resumen cada vez
    que cambia algo.
 
@@ -139,19 +132,17 @@ lecturas igual que los demás, por `POST /api/sensors/{codigo}/data` con la clav
   comparada en tiempo constante. Un token de usuario, aunque sea de admin, no vale para ingerir.
 - **WebSocket:** el navegador no puede poner cabeceras, así que el JWT va en la URL; se cierra
   con código 1008 si el token no vale, caduca o el usuario es dado de baja.
-- **Gestión de usuarios:** cada uno cambia su nombre, correo (con confirmación en el correo nuevo) y
+- **Gestión de usuarios:** cada uno cambia su nombre, correo y
   contraseña, y puede eliminar su cuenta; un admin los lista, edita, da de baja y elimina. Cambiar la
   contraseña cierra las demás sesiones (el token lleva una huella de la contraseña).
 - **Cuentas nuevas:** el registro propio y Google crean siempre `lector`; solo un admin sube de rol.
-  Google se identifica por su `sub`, nunca por el correo. El enlace de verificación es un token
-  con propósito que no vale como sesión. Login y registro tienen límite de intentos (en memoria).
+  Google se identifica por su `sub`, nunca por el correo. Las cuentas valen al momento (no hay
+  verificación por correo). Login y registro tienen límite de intentos (en memoria).
 - **Solicitud de rol:** al registrarse se puede marcar «Quiero ser técnico» (`users.requested_role`,
   solo `tecnico`). No da ningún permiso: el admin la ve en `/usuarios`, la aprueba (cambia el rol) o
   la descarta. Quien la hizo ve el aviso en «Mi cuenta».
-- **Pantallas de cuenta y usuarios:** `/registro`, `/recuperar`, `/restablecer`, `/verificar`,
-  `/confirmar-correo` y `/cuenta` (cualquier usuario) y `/usuarios` (solo admin: crear, cambiar el
-  rol, dar de baja, eliminar y mandar el enlace para elegir contraseña; el admin nunca ve ni elige
-  contraseñas). Los tres destinos de los correos son públicos a propósito. Detalle en
+- **Pantallas de cuenta y usuarios:** `/registro`, `/cuenta` (cualquier usuario) y `/usuarios` (solo
+  admin: crear, cambiar el rol, dar de baja y eliminar). Detalle en
   [cuenta-interfaz.md](cuenta-interfaz.md).
 - **IP del cliente:** el límite de intentos usa la IP real del navegador, que la interfaz reenvía en
   `X-Forwarded-For`; la API solo hace caso a esa cabecera si la petición llega desde `localhost`.
@@ -169,8 +160,8 @@ lecturas igual que los demás, por `POST /api/sensors/{codigo}/data` con la clav
   la API responde 503 / `weather: null` en vez de un valor de ejemplo.
 - **El repositorio devuelve esquemas de la API** y abre una sesión por llamada, salvo si quien llama
   le pasa la suya para hacer varias cosas en una transacción (lectura + alertas).
-- **El correo avisa solo al abrir una alerta**, no al cerrarla. El histórico no avisa. Se descartó
-  Telegram: el correo ya cubre el aviso fuera de la app, sin depender de un servicio más.
+- **Las alertas se ven solo en la app.** No hay correo (ni verificación, ni recuperar contraseña por
+  correo, ni avisos): la demo funciona con solo el repositorio, sin servicios externos. El histórico no abre alertas.
 - **Dos WebSockets, dos usos.** `/ws/parcels/{id}` manda **eventos sueltos** (`reading`, `alert`) y
   la ingesta avisa por dentro en cuanto guarda, sin sondeo (milisegundos). `/ws/dashboard` manda el
   **resumen completo** y mira la BD cada 2 s, enviando solo si cambió algo. Los avisos van en memoria
@@ -188,8 +179,7 @@ lecturas igual que los demás, por `POST /api/sensors/{codigo}/data` con la clav
 | WebSocket del dashboard y eventos por parcela | **BD** |
 | Clima y previsión (24 h y 7 días) | **Real** (Open-Meteo; caché en memoria y en disco, sirve el último conocido hasta 48 h sin internet) |
 | Login y usuarios (alta, roles, baja) | **BD** (`DbUserStore`); entrada por usuario o por correo |
-| Registro, verificación y recuperación por correo, solicitud de rol, `/usuarios` | **BD** + SMTP si está configurado (sin él, el enlace sale en el registro del servidor) |
-| Avisos de alertas por correo | **Real** con `DEMETER_SMTP_HOST`; sin él no se envía nada y la alerta se ve en la app |
+| Registro, solicitud de rol, `/usuarios` | **BD** (sin correos: la cuenta vale al momento) |
 | Predicción a 24 h y consejo de riego | **BD** + clima real (cálculo de Mario H. sobre lecturas, zonas, depósitos y previsión guardados) |
 | Terreno, zonas, elementos (árboles, invernaderos, tuberías), sensores del editor, depósitos y agua, costes | **BD** |
 
@@ -208,11 +198,8 @@ predicción 404, consejo `wait`). Lo que llena la base de datos es el simulador 
 | `DEMETER_INGEST_KEY` | Clave de los sensores (`X-API-Key`) | `demo-ingest-key` |
 | `DEMETER_JWT_SECRET` | Firma de los tokens | aleatorio al arrancar |
 | `DEMETER_JWT_MINUTES` | Duración del token | `60` |
-| `DEMETER_PUBLIC_URL` | Dirección de la web (enlaces del correo) | `http://localhost:3000` |
+| `DEMETER_PUBLIC_URL` | Dirección de la web (enlaces de invitación) | `http://localhost:3000` |
 | `DEMETER_REGISTRATION` | `0` cierra el registro propio y la creación de cuentas por Google | `1` |
-| `DEMETER_REQUIRE_VERIFIED_EMAIL` | `0` deja entrar sin verificar el correo | `1` |
-| `DEMETER_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM` | Correo saliente; sin host el enlace sale en el registro | no definidas |
-| `DEMETER_ALERT_EMAILS`, `DEMETER_ALERT_EMAIL_COOLDOWN_MIN` | Quién recibe el correo de las alertas y cada cuántos minutos puede repetirse la misma | admins y técnicos verificados; `60` |
 | `DEMETER_GOOGLE_CLIENT_ID` | ID de cliente OAuth de Google; sin él no hay «Entrar con Google» | no definida |
 | `DEMETER_DEMO` | `1` enseña la cuenta de prueba en el login (solo para la presentación) | `0` |
 | `DEMETER_WEATHER_URL` | Servidor del clima | Open-Meteo |
@@ -232,7 +219,6 @@ la fixture `datos_ejemplo`. La cobertura de `demeter/api` es superior al 95 %.
   procesos en el WebSocket.
 - **Claves de ingesta:** hoy hay una global. El plan es una clave por dispositivo (placa) y un
   endpoint por lotes por dispositivo; la placa pertenecería a una parcela.
-- **Cuentas:** registro con correo (con verificación), recuperación de contraseña, login con Google,
-  «Mi cuenta» y la gestión de usuarios ya están en la API y en la interfaz. El correo solo sale por
-  SMTP si se configura, y la cooldown de los avisos vive en memoria (al reiniciar se vuelve a avisar).
+- **Cuentas:** registro, login con Google, «Mi cuenta» y la gestión de usuarios ya están en la API y en la
+  interfaz. No hay correos: ni verificación, ni recuperar contraseña por correo, ni avisos de alertas.
 - **Compartir parcelas** entre usuarios (visores o miembros): pendiente de decidir con el equipo.

@@ -17,7 +17,9 @@ tenga unos sensores a los que mandar lecturas con sentido.
 
 ## Crearla
 
-Con Demeter en marcha (`reflex run`, o Docker) y desde la raíz del repositorio:
+**Sale sola** al desplegar: `python -m demeter.db.reset_demo --si --historico 7` la crea con el resto de la app (con la API
+en el mismo proceso, sin la app en marcha). Lo que sigue es para crearla a mano en una base que ya tiene datos, con
+Demeter en marcha (`reflex run`, o Docker) y desde la raíz del repositorio:
 
 ```bash
 python -m demeter.db.finca_demo                                    # con reflex run (API en el 8000)
@@ -34,7 +36,7 @@ Docker o contra el servidor del instituto, y pasa por las mismas comprobaciones.
 
 - **No duplica:** si ya hay una finca activa con ese nombre, no hace nada.
 - **Si falla a medias**, la deja de baja (con un administrador) para poder repetirlo.
-- **`reset_demo` la borra** junto con toda la base de datos. Después hay que volver a lanzar este comando.
+- **`reset_demo` la borra** junto con toda la base de datos y la vuelve a crear.
 - **El gemelo 3D** necesita internet (el relieve del IGN). Sin internet se salta ese paso y la finca funciona igual; se genera
   después al abrir «Editar gemelo» en el panel de la finca. `--sin-gemelo` lo omite a propósito.
 - Sus sensores **no los emite el simulador** (solo emite los del seed): los alimenta la app del móvil. Sin eso, a los 10 minutos

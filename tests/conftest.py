@@ -9,7 +9,7 @@ from demeter.api import sample_data as d
 from demeter.api import schemas as s
 from demeter.db import conexion, repositorio as repo, seed
 from demeter.models import Sensor, SensorData
-from demeter.services import correo, limite, weather
+from demeter.services import limite, weather
 
 
 # bcrypt es lento a propósito: en las pruebas se usa el mínimo de rondas (4) y el hash de
@@ -103,15 +103,10 @@ def datos_ejemplo(api_db):
 
 @pytest.fixture(autouse=True)
 def cuentas_limpias(monkeypatch):
-    """Sin límites de intentos ni correos de otras pruebas, y sin SMTP ni Google configurados."""
+    """Sin límites de intentos de otras pruebas y sin Google configurado."""
     limite.clear()
-    correo.OUTBOX.clear()
-    for nombre in ("DEMETER_SMTP_HOST", "DEMETER_GOOGLE_CLIENT_ID", "DEMETER_REGISTRATION", "DEMETER_PUBLIC_URL"):
+    for nombre in ("DEMETER_GOOGLE_CLIENT_ID", "DEMETER_REGISTRATION", "DEMETER_PUBLIC_URL"):
         monkeypatch.delenv(nombre, raising=False)
-    # Por defecto la app NO exige verificar el correo (demo en local, sin SMTP). Las pruebas del flujo de verificación
-    # lo activan aquí; las que lo quieren apagado ya ponen "0", y ``test_por_defecto_no_se_exige_verificar_el_correo``
-    # comprueba el valor por defecto de verdad.
-    monkeypatch.setenv("DEMETER_REQUIRE_VERIFIED_EMAIL", "1")
     yield
     limite.clear()
 

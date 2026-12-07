@@ -240,16 +240,14 @@ def cerrar_alertas_sensor(session: Session, sensor_id: str,
 # ------------------------------------------------------------------ tarea periódica
 
 
-def _comprobar_y_guardar() -> list:
-    """Abre las OFFLINE que toquen y devuelve una copia de ellas (``AlertaNueva``): tras el ``commit`` las
-    filas caducan y ya no se pueden leer fuera de la sesión."""
+def _comprobar_y_guardar() -> list[str]:
+    """Abre las OFFLINE que toquen y devuelve los ``sensor_id`` (tras el ``commit`` las filas caducan)."""
     from demeter.db.conexion import open_session
-    from demeter.services.avisos_correo import AlertaNueva
 
     with open_session() as session:
-        copias = [AlertaNueva.de(a) for a in comprobar_offline(session)]
+        ids = [a.sensor_id for a in comprobar_offline(session)]
         session.commit()
-        return copias
+        return ids
 
 
 async def vigilar_offline(cada: float = OFFLINE_CHECK_EVERY.total_seconds()) -> None:
@@ -261,10 +259,7 @@ async def vigilar_offline(cada: float = OFFLINE_CHECK_EVERY.total_seconds()) -> 
         try:
             abiertas = await asyncio.to_thread(_comprobar_y_guardar)
             if abiertas:
-                log.info("OFFLINE: %s", ", ".join(a.sensor_id for a in abiertas))
-                from demeter.services.avisos_correo import avisar
-
-                await asyncio.to_thread(avisar, abiertas)
+                log.info("OFFLINE: %s", ", ".join(abiertas))
         except Exception:  # noqa: BLE001 - la vigilancia no debe morir
             log.exception("Fallo al comprobar sensores offline")
         await asyncio.sleep(cada)

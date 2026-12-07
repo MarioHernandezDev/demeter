@@ -101,7 +101,6 @@ class AuthConfig(BaseModel):
     lee para enseñar u ocultar «Crear cuenta» y «Entrar con Google»."""
 
     registration_enabled: bool
-    email_verification_required: bool
     google_enabled: bool
     google_client_id: Optional[str] = None  # el de la app en Google Cloud (no es secreto)
 
@@ -117,23 +116,10 @@ class RegisterRequest(BaseModel):
 
 
 class RegisterResult(BaseModel):
-    """Respuesta de ``POST /api/auth/register`` y ``/resend-verification``. **Siempre la misma**, exista o
-    no ya el correo, para no revelar qué correos tienen cuenta."""
+    """Respuesta de ``POST /api/auth/register``. **Siempre la misma**, exista o no ya el correo, para no
+    revelar qué correos tienen cuenta."""
 
     message: str
-    verification_required: bool
-
-
-class TokenRequest(BaseModel):
-    """Cuerpo de ``POST /api/auth/verify-email``: el token del enlace que llegó por correo."""
-
-    token: str = Field(min_length=10, max_length=2000)
-
-
-class EmailRequest(BaseModel):
-    """Cuerpo de ``POST /api/auth/resend-verification``."""
-
-    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)
 
 
 class GoogleLoginRequest(BaseModel):
@@ -172,12 +158,9 @@ class ProfileUpdate(BaseModel):
 
 
 class ProfileResult(BaseModel):
-    """Respuesta de ``PATCH /api/users/me``. El nombre se cambia al momento; el correo **no**: se envía un
-    enlace al correo nuevo y no cambia hasta abrirlo (``email_change_pending``)."""
+    """Respuesta de ``PATCH /api/users/me``: el nombre y el correo se cambian al momento."""
 
     user: User
-    email_change_pending: bool = False
-    message: str = ""
 
 
 class PasswordChange(BaseModel):
@@ -193,13 +176,6 @@ class DeleteAccount(BaseModel):
 
     password: Optional[str] = Field(default=None, max_length=200)
     confirm: Optional[str] = Field(default=None, max_length=100)
-
-
-class ResetPassword(BaseModel):
-    """Cuerpo de ``POST /api/auth/reset-password``: el token del enlace y la contraseña nueva."""
-
-    token: str = Field(min_length=10, max_length=2000)
-    new_password: str = Field(min_length=8, max_length=72)
 
 
 class MessageResult(BaseModel):

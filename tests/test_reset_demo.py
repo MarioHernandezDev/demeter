@@ -13,6 +13,15 @@ from demeter.db import conexion, reset_demo, seed
 from demeter.models import Parcel, User
 
 
+_PARCELA_REAL = reset_demo.parcela_por_defecto_database
+
+
+@pytest.fixture(autouse=True)
+def sin_parcela_por_defecto(monkeypatch):
+    """La «Parcela por defecto» (API en proceso, gemelo con relieve de internet) tiene sus propias pruebas."""
+    monkeypatch.setattr(reset_demo, "parcela_por_defecto_database", lambda dias: None)
+
+
 @pytest.fixture
 def base(monkeypatch, tmp_path):
     """Una carpeta de datos de mentira con la base de datos y otros ficheros que NO deben tocarse."""
@@ -340,16 +349,10 @@ def test_main_con_historico_de_verdad_deja_la_base_con_lecturas_y_sensores_con_s
 # --- los pasos siguientes (issue #131)
 
 
-def test_pasos_siguientes_nombran_los_dos_comandos_en_orden():
-    """La app primero (``reflex run``) y después la finca (``finca_demo``): al revés, la finca no encontraría la API."""
+def test_pasos_siguientes_solo_piden_arrancar_la_app():
+    """La finca ya está hecha: ya no hay que lanzar ``finca_demo`` aparte."""
     texto = "\n".join(reset_demo.pasos_siguientes())
-    assert "reflex run" in texto and "python -m demeter.db.finca_demo" in texto
-    assert texto.index("reflex run") < texto.index("python -m demeter.db.finca_demo")
-
-
-def test_pasos_siguientes_avisan_de_docker_y_de_que_tarda():
-    texto = "\n".join(reset_demo.pasos_siguientes())
-    assert "--api http://localhost:3000" in texto and "2 minutos" in texto
+    assert "reflex run" in texto and "finca_demo" not in texto
 
 
 def test_los_comandos_de_los_pasos_existen_de_verdad():
@@ -363,7 +366,7 @@ def test_los_comandos_de_los_pasos_existen_de_verdad():
 def test_main_al_terminar_bien_enseña_los_pasos_siguientes(base, capsys):
     assert reset_demo.main(["--si"], migrate=_crear_tablas) == 0
     salida = capsys.readouterr().out
-    assert "reflex run" in salida and "python -m demeter.db.finca_demo" in salida
+    assert "reflex run" in salida and "finca_demo" not in salida
     assert salida.index("Listo.") < salida.index("reflex run")  # después del resumen, no antes
 
 
@@ -379,3 +382,30 @@ def test_main_si_se_cancela_no_enseña_los_pasos_siguientes(base, monkeypatch, c
     monkeypatch.setattr("builtins.input", lambda _p: "no")
     assert reset_demo.main([], migrate=_sin_preguntar, seed_fn=_sin_preguntar) == 1
     assert "finca_demo" not in capsys.readouterr().out
+
+
+# --- la «Parcela por defecto» sale con el despliegue
+
+
+def test_reset_crea_la_parcela_por_defecto_despues_del_historico_y_con_al_menos_7_dias(base):
+    orden = []
+    reset_demo.reset(
+        conexion.database_url(), migrate=lambda: orden.append("migrar"), seed_fn=lambda: orden.append("seed") or {},
+        historico_fn=lambda d: orden.append(f"historico{d}") or 1, parcela_fn=lambda d: orden.append(f"parcela{d}"),
+        dias_historico=2,
+    )
+    assert orden == ["migrar", "seed", "historico2", "parcela7"]
+
+
+def test_la_parcela_por_defecto_se_crea_de_verdad_dentro_del_grupo_demo(base, monkeypatch):
+    from demeter.api.security import hash_password
+    from demeter.db import finca_demo
+
+    monkeypatch.setattr(seed, "hash_password", hash_password)  # el login de la API necesita la huella de verdad
+    monkeypatch.setattr(reset_demo, "parcela_por_defecto_database", _PARCELA_REAL)
+    real = finca_demo.crear_parcela_por_defecto
+    monkeypatch.setattr(finca_demo, "crear_parcela_por_defecto", lambda dias: real(dias=1, con_terreno=False))
+    assert reset_demo.main(["--si"], migrate=_crear_tablas) == 0
+    with Session(conexion.get_engine()) as session:
+        parcela = session.exec(select(Parcel).where(Parcel.name == "Parcela por defecto")).one()
+        assert parcela.group_id is not None and parcela.is_active
