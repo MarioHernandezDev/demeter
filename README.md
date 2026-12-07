@@ -67,7 +67,7 @@ Un agricultor o un técnico puede ver en una sola web cómo está su finca y qu�
 Y además:
 
 - **Umbrales por sensor y por cultivo:** cada sensor puede tener su umbral, o seguir el margen del cultivo plantado.
-- **Catálogo de 34 cultivos** con sus márgenes de aviso por tipo de sensor. Los valores son **orientativos** (márgenes de
+- **Catálogo de 101 cultivos** en 14 categorías, con sus márgenes de aviso por tipo de sensor, calendario de siembra y cosecha, enfermedades y plagas a vigilar y buenos compañeros. Los valores son **orientativos** (márgenes de
   aviso, no el óptimo agronómico) y no están validados por un agrónomo. Ver [catálogo de cultivos](docs/catalogo-cultivos.md).
 - **Tres roles:** el lector ve; el técnico edita terreno, umbrales y riegos; el administrador lo puede todo, también los
   usuarios.
@@ -287,8 +287,8 @@ contraseña en la lista `USERS` de [`demeter/db/seed.py`](demeter/db/seed.py)). 
 usa `--historico` a secas en el paso 4.
 
 La **Parcela por defecto** es la finca de ejemplo: 9.600 m² de aguacate con gemelo 3D, 222 árboles, dos sectores de riego,
-tubería y mangueras, un depósito de 40.000 L y 5 sensores. Está en el grupo «Demo», y **toda cuenta nueva entra en ese grupo
-como lectora**: quien se registra por primera vez ve esa finca (solo para mirar) y no una app vacía. Sus datos están en
+tubería y mangueras, un depósito de 40.000 L y 5 sensores. Está en el grupo «Demo», con las cuentas de prueba. **Una cuenta recién creada no ve ninguna finca** hasta que alguien
+la invite a un grupo. Sus datos están en
 [`demeter/db/fincas_demo/parcela_por_defecto.json`](demeter/db/fincas_demo/parcela_por_defecto.json). El depósito (la balsa)
 lleva un sensor de nivel que indica cómo de lleno está. Si hace falta volver a crearla en una base que ya tiene datos:
 `python -m demeter.db.finca_demo` (con la app en marcha).
@@ -493,7 +493,7 @@ demeter/
 | [Arquitectura](docs/arquitectura.md) | Cómo encajan las piezas |
 | [Contrato de la API](docs/api-contrato.md) | Rutas, entradas y salidas |
 | [Modelo de datos](docs/modelo-datos.md) | Tablas y decisiones de diseño |
-| [Catálogo de cultivos](docs/catalogo-cultivos.md) | Los 34 cultivos y sus márgenes de aviso |
+| [Catálogo de cultivos](docs/catalogo-cultivos.md) | Los 101 cultivos, su ficha y sus márgenes de aviso |
 | [Alertas](docs/alertas-contrato.md) | Cómo se abren y se cierran |
 | [Simulador y escenarios](docs/simulador-escenarios.md) | Provocar crisis en directo |
 | [Demo](docs/demo/README.md) | Guion, plan B y finca de demostración |

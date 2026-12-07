@@ -13,6 +13,7 @@ from datetime import date
 import reflex as rx
 
 from demeter.models.sensores import UNIDAD_POR_TIPO
+from demeter.services import fichas_cultivo as fc
 from demeter.state import api
 from demeter.state.auth import AuthState
 from demeter.state.cuenta import mensaje_error
@@ -36,6 +37,68 @@ def filtrar(cultivos: list[dict[str, str]], q: str) -> list[dict[str, str]]:
     """Los cultivos cuyo nombre (o nombre científico) contiene lo escrito."""
     q = normalizar(q)
     return [c for c in cultivos if not q or q in normalizar(c["name"]) or q in normalizar(c["scientific_name"])]
+
+
+def filtrar_catalogo(cultivos: list[dict[str, str]], q: str = "", categoria: str = "", epoca: str = "") -> list[dict[str, str]]:
+    """Búsqueda por texto, por categoría (``""`` = todas) y por época: ``siembra`` o ``cosecha`` este mes."""
+    salida = filtrar(cultivos, q)
+    if categoria:
+        salida = [c for c in salida if c.get("cat") == categoria]
+    if epoca in ("siembra", "cosecha"):
+        salida = [c for c in salida if c.get(epoca + "_ahora") == "1"]
+    return salida
+
+
+def datos_de_lista(c: dict, mes: int) -> dict[str, str]:
+    """Una tarjeta del catálogo: lo de la API más el icono, la categoría y si toca sembrar o cosechar este mes."""
+    f = fc.ficha(c["name"])
+    return {
+        "id": str(c["id"]), "name": c["name"], "scientific_name": c.get("scientific_name") or "",
+        "icono": f.icono if f else "🌱",
+        "cat": f.categoria if f else "",
+        "cat_nombre": fc.CATEGORIAS[f.categoria][1] if f else "",
+        "siembra_ahora": "1" if f and mes in f.siembra else "",
+        "cosecha_ahora": "1" if f and mes in f.cosecha else "",
+    }
+
+
+def categorias_con_cuenta(cultivos: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Las pestañas de categoría, en su orden, con cuántos cultivos tiene cada una (las vacías no salen)."""
+    cuenta: dict[str, int] = {}
+    for c in cultivos:
+        cuenta[c.get("cat", "")] = cuenta.get(c.get("cat", ""), 0) + 1
+    return [{"key": k, "icono": i, "nombre": n, "n": str(cuenta[k])} for k, (i, n) in fc.CATEGORIAS.items() if k in cuenta]
+
+
+def calendario(f: fc.Ficha | None, mes: int) -> list[dict[str, str]]:
+    """Los 12 meses con lo que toca en cada uno (``siembra``, ``cosecha``, ``ambos`` o vacío) y cuál es el actual."""
+    filas = []
+    for n, nombre in enumerate(fc.MESES, start=1):
+        siembra, cosecha = bool(f and n in f.siembra), bool(f and n in f.cosecha)
+        filas.append({
+            "mes": nombre, "estado": "ambos" if siembra and cosecha else "siembra" if siembra else "cosecha" if cosecha else "",
+            "actual": "1" if n == mes else "",
+        })
+    return filas
+
+
+def ficha_ampliada(nombre: str, kc: float | None, mes: int) -> dict:
+    """Todo lo que la pantalla añade a la ficha de un cultivo: categoría, calendario, plagas, compañeros y agua."""
+    f = fc.ficha(nombre)
+    agua = fc.agua_orientativa(kc)
+    cat = fc.CATEGORIAS[f.categoria] if f else ("🌱", "")
+    return {
+        "icono": f.icono if f else "🌱",
+        "cat_nombre": f"{cat[0]} {cat[1]}".strip() if f else "",
+        "calendario": calendario(f, mes),
+        "enfermedades": [
+            {"icono": e.icono, "nombre": e.nombre, "tipo": e.tipo, "favorece": e.favorece, "consejo": e.consejo}
+            for e in (fc.ENFERMEDADES[k] for k in (f.enfermedades if f else ()))
+        ],
+        "companeros": list(f.companeros) if f else [],
+        "evitar": list(f.evitar) if f else [],
+        "agua": {k: f"{v:.1f}".replace(".", ",") for k, v in agua.items()} if agua else {},
+    }
 
 
 def texto_limite(valor: float | None, sensor_type: str) -> str:
@@ -101,6 +164,14 @@ def error_terminar(e: api.ApiError) -> str:
 class CultivosState(rx.State):
     cultivos: list[dict[str, str]] = []
     q: str = ""
+    categoria: str = ""  # "" = todas
+    epoca: str = ""  # "", "siembra" o "cosecha" (este mes)
+    mes_actual: int = 1
+    calendario: list[dict[str, str]] = []
+    enfermedades: list[dict[str, str]] = []
+    companeros: list[str] = []
+    evitar: list[str] = []
+    agua: dict[str, str] = {}
     elegido: str = ""  # id del cultivo cuya ficha se ve
     ficha: dict[str, str] = {}
     margenes: list[dict[str, str]] = []
@@ -123,7 +194,40 @@ class CultivosState(rx.State):
 
     @rx.var
     def visibles(self) -> list[dict[str, str]]:
-        return filtrar(self.cultivos, self.q)
+        return filtrar_catalogo(self.cultivos, self.q, self.categoria, self.epoca)
+
+    @rx.var
+    def categorias(self) -> list[dict[str, str]]:
+        return categorias_con_cuenta(self.cultivos)
+
+    @rx.var
+    def total(self) -> int:
+        return len(self.cultivos)
+
+    @rx.var
+    def n_siembra(self) -> int:
+        return sum(1 for c in self.cultivos if c.get("siembra_ahora") == "1")
+
+    @rx.var
+    def n_cosecha(self) -> int:
+        return sum(1 for c in self.cultivos if c.get("cosecha_ahora") == "1")
+
+    @rx.var
+    def nombre_mes(self) -> str:
+        return ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+                "noviembre", "diciembre")[self.mes_actual - 1]
+
+    @rx.event
+    def set_categoria(self, clave: str):
+        self.categoria = "" if self.categoria == clave else clave
+
+    @rx.event
+    def set_epoca(self, valor: str):
+        self.epoca = "" if self.epoca == valor else valor
+
+    @rx.event
+    def limpiar_filtros(self):
+        self.q, self.categoria, self.epoca = "", "", ""
 
     @rx.event
     def set_q(self, valor: str):
@@ -167,8 +271,8 @@ class CultivosState(rx.State):
         yield
         try:
             lista = await api.get("/api/crops", auth.token)
-            self.cultivos = [{"id": str(c["id"]), "name": c["name"], "scientific_name": c.get("scientific_name") or ""}
-                             for c in lista]
+            self.mes_actual = date.today().month
+            self.cultivos = [datos_de_lista(c, self.mes_actual) for c in lista]
             pedido = consulta.get("cultivo", "")
             if pedido.isdigit():
                 await self._abrir(auth.token, pedido)
@@ -189,6 +293,7 @@ class CultivosState(rx.State):
         except api.ApiError as e:
             if e.no_encontrado:
                 self.elegido, self.ficha, self.margenes = "", {}, []
+                self.calendario, self.enfermedades, self.companeros, self.evitar, self.agua = [], [], [], [], {}
                 return
             raise
         self.elegido = id_
@@ -198,6 +303,10 @@ class CultivosState(rx.State):
             "description": c.get("description") or "",
         }
         self.margenes = filas_margenes(c.get("ranges", []))
+        extra = ficha_ampliada(c["name"], c.get("kc"), self.mes_actual)
+        self.ficha["icono"], self.ficha["cat_nombre"] = extra["icono"], extra["cat_nombre"]
+        self.calendario, self.enfermedades = extra["calendario"], extra["enfermedades"]
+        self.companeros, self.evitar, self.agua = extra["companeros"], extra["evitar"], extra["agua"]
 
     async def _recargar_finca(self, token: str):
         try:

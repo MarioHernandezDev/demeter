@@ -28,8 +28,8 @@ from simulator.escenarios import ESCENARIOS
 # ------------------------------------------------------------------ 1. los datos
 
 
-def test_hay_entre_30_y_50_cultivos():
-    assert 30 <= len(datos.CULTIVOS) <= 50
+def test_hay_entre_100_y_150_cultivos():
+    assert 100 <= len(datos.CULTIVOS) <= 150
 
 
 def test_ningun_cultivo_se_repite_ni_siquiera_normalizado():

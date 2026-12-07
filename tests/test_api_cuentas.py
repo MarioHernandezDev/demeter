@@ -169,14 +169,14 @@ def test_una_cuenta_nueva_solo_lee_y_un_admin_la_sube_de_rol_al_instante():
     registrar()
     token = login("marta", NUEVO["password"]).json()["access_token"]
     h = {"Authorization": f"Bearer {token}"}
-    # nace como lectora del grupo Demo: ve las fincas de ejemplo, pero solo para mirar
-    assert all(f["mi_rol"] == "lector" for f in client.get("/api/parcels", headers=h).json())
+    # nace sin grupo: no ve ninguna finca hasta que alguien la invite
+    assert client.get("/api/parcels", headers=h).json() == []
     cambio = {"threshold_high": 40}
-    assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code == 403  # lector: solo lee
+    assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code in (403, 404)  # sin grupo: no la ve
     assert client.get("/api/users", headers=h).status_code == 403
     uid = repo.get_user_by_username("marta").id
     client.patch(f"/api/users/{uid}", json={"role": "tecnico"}, headers=auth())
-    repo.set_member_role(repo.parcel_group(1).id, uid, "tecnico")  # y en el grupo, técnico
+    repo.add_member(repo.parcel_group(1).id, uid, "tecnico")  # la invitan al grupo como técnica
     assert client.post("/api/parcels/1/zones", headers=h, json={"name": "Z", "type": "crop", "boundary": {
         "type": "Polygon", "coordinates": [[[0, 0], [0, 0.001], [0.001, 0.001], [0, 0]]]}}).status_code == 201
     assert client.patch("/api/sensors/t001", json=cambio, headers=h).status_code == 200  # técnico: ya puede con los umbrales
@@ -345,17 +345,12 @@ def test_el_limitador_cuenta_por_ventana_y_se_puede_reiniciar(monkeypatch):
     assert not limite.too_many("k", 1, 60)
 
 
-def test_la_cuenta_nueva_entra_en_el_grupo_demo_como_lectora_y_ve_las_fincas_de_ejemplo():
-    """Quien se registra por primera vez no ve una app vacía: ve las fincas del grupo Demo, solo para mirar."""
+def test_la_cuenta_nueva_no_ve_ninguna_finca_hasta_que_la_inviten_a_un_grupo():
+    """Quien se registra no ve las fincas de nadie: solo las de los grupos a los que le inviten."""
     assert registrar().status_code == 202
-    token = login("marta", NUEVO["password"]).json()["access_token"]
-    fincas = client.get("/api/parcels", headers={"Authorization": f"Bearer {token}"}).json()
-    assert fincas, "la cuenta nueva no ve ninguna finca"
-    assert all(f["grupo_nombre"] == "Demo" and f["mi_rol"] == "lector" and f["puede_editar"] is False for f in fincas)
-
-
-def test_unirse_al_grupo_demo_no_hace_nada_si_no_hay_grupo_o_ya_esta_dentro():
-    nuevo = repo.create_user(username="sola", email="sola@correo.es", role="lector", password_hash="x", email_verified=True)
-    assert repo.join_demo_group(nuevo.id) is True
-    assert repo.join_demo_group(nuevo.id) is False  # ya está
-    assert repo.join_demo_group(nuevo.id, name="No existe") is False
+    h = {"Authorization": f"Bearer {login('marta', NUEVO['password']).json()['access_token']}"}
+    assert client.get("/api/parcels", headers=h).json() == []
+    assert client.get("/api/parcels/1", headers=h).status_code in (403, 404)
+    repo.add_member(repo.parcel_group(1).id, repo.get_user_by_username("marta").id, "lector")  # la invitan
+    fincas = client.get("/api/parcels", headers=h).json()
+    assert fincas and all(f["mi_rol"] == "lector" and f["puede_editar"] is False for f in fincas)

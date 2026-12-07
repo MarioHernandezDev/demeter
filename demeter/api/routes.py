@@ -165,7 +165,6 @@ def register(body: s.RegisterRequest, request: Request):
         if "username" in str(e):
             raise HTTPException(409, "Ese nombre de usuario ya existe")
         return result  # el correo ya tenía cuenta: misma respuesta, sin crear ni enviar nada
-    repo.join_demo_group(user.id)  # la cuenta nueva ve la «Parcela por defecto» (lectora del grupo Demo)
     return result
 
 
@@ -225,7 +224,6 @@ def login_google(body: s.GoogleLoginRequest, request: Request):
         try:
             nueva = repo.create_user(username=_unique_username(email), email=email, role=DEFAULT_ROLE,
                                      google_sub=claims["sub"], email_verified=True)
-            repo.join_demo_group(nueva.id)
         except repo.AlreadyExistsError:
             raise HTTPException(409, "No se pudo crear la cuenta: el nombre o el correo ya existen")
         row = repo.get_user_by_google_sub(claims["sub"])
