@@ -1,47 +1,74 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/marca/logo-blanco.png">
+  <img src="assets/marca/logo-negro.png" alt="Logotipo de Demeter" height="96">
+</picture>
+
 # Demeter
 
-**Monitorización en tiempo real de los sensores de una parcela agrícola**, con alertas, consejo de riego y gemelo digital en 3D.
-Proyecto del concurso **Agrotech 2026**, hecho con software libre: Python y [Reflex](https://reflex.dev), una API REST con
-FastAPI, base de datos SQLite, control de versiones con git y código publicado en GitHub.
+### El gemelo digital de tu finca de aguacates
 
-**En línea:** <https://demeter.ieszaidinvergeles.es/sites/demeter/>
+**Sensores en tiempo real · alertas · consejo de riego · terreno en 3D**
+
+<img src="assets/login/img/demetreo-3.webp" alt="Demetreo, la mascota de Demeter: un aguacate con corona de laurel" height="170">
+
+[![CI](https://github.com/MarioHernandezDev/demeter/actions/workflows/ci.yml/badge.svg)](https://github.com/MarioHernandezDev/demeter/actions/workflows/ci.yml)
+[![Licencia GPL v3](https://img.shields.io/badge/licencia-GPL%20v3-b33a12)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org)
+[![Reflex](https://img.shields.io/badge/interfaz-Reflex-5646ED)](https://reflex.dev)
+[![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![SQLite](https://img.shields.io/badge/datos-SQLite-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org)
+[![Docker](https://img.shields.io/badge/despliegue-Docker-2496ED?logo=docker&logoColor=white)](#con-docker)
+
+**[Ver la app en línea](https://demeter.ieszaidinvergeles.es/sites/demeter/)** ·
+**[Ponerla en marcha](#instalación-paso-a-paso)** ·
+**[Capturas](#capturas)** ·
+**[La API](#la-api-ejemplos-con-curl)** ·
+**[Documentación](#documentación)**
+
+<br>
+
+![Panel de la Parcela por defecto: gemelo 3D de la finca de aguacates, sensores, previsión y consejo de riego](docs/capturas/gemelo.webp)
+
+</div>
+
+Proyecto del concurso **Agrotech 2026** (II Reto Agrotech Startup), hecho con software libre: Python y
+[Reflex](https://reflex.dev), una API REST con FastAPI, base de datos SQLite, control de versiones con git y código
+publicado en GitHub.
 
 ## Índice
 
-1. [Qué hace](#qué-hace)
-2. [Capturas](#capturas)
-3. [Tecnologías](#tecnologías)
-4. [Instalación paso a paso](#instalación-paso-a-paso)
-5. [Ejecución en local](#ejecución-en-local)
-6. [Ver la demo completa](#ver-la-demo-completa)
-7. [De cero a la app con datos](#de-cero-a-la-app-con-datos-resumen-para-una-demo-en-directo)
-8. [Con Docker](#con-docker)
-9. [El simulador de sensores](#el-simulador-de-sensores)
-10. [La API: ejemplos con curl](#la-api-ejemplos-con-curl)
-11. [Configuración](#configuración)
-12. [Pruebas](#pruebas)
-13. [Estructura del proyecto](#estructura-del-proyecto)
-14. [Documentación](#documentación)
-15. [Equipo y licencia](#equipo-y-licencia)
+1. [🥑 Qué hace](#qué-hace)
+2. [📸 Capturas](#capturas)
+3. [🧰 Tecnologías](#tecnologías)
+4. [🛠️ Instalación paso a paso](#instalación-paso-a-paso)
+5. [▶️ Ejecución en local](#ejecución-en-local)
+6. [🌳 Ver la demo completa](#ver-la-demo-completa)
+7. [⏱️ De cero a la app con datos](#de-cero-a-la-app-con-datos-resumen-para-una-demo-en-directo)
+8. [🐳 Con Docker](#con-docker)
+9. [📡 El simulador de sensores](#el-simulador-de-sensores)
+10. [🔌 La API: ejemplos con curl](#la-api-ejemplos-con-curl)
+11. [⚙️ Configuración](#configuración)
+12. [🧪 Pruebas](#pruebas)
+13. [🗂️ Estructura del proyecto](#estructura-del-proyecto)
+14. [📚 Documentación](#documentación)
+15. [👥 Equipo y licencia](#equipo-y-licencia)
 
 ## Qué hace
 
-Un agricultor o un técnico puede ver en una sola web cómo está su parcela y qué tiene que hacer hoy.
+Un agricultor o un técnico puede ver en una sola web cómo está su finca y qué tiene que hacer hoy.
 
-- **Sensores en tiempo real:** temperatura, humedad del suelo, humedad ambiente, luminosidad y nivel del depósito. Cada
-  lectura que llega actualiza el panel al momento, sin recargar.
-- **Alertas:** se abren cuando una lectura sale de su umbral o cuando un sensor deja de enviar datos, y se cierran solas
-  cuando el valor vuelve a la normalidad. Se ven en la app (`/alertas` y el panel); Demeter no envía correos.
+| | | |
+|---|---|---|
+| 📡 **Sensores en directo**<br>Temperatura, humedad del suelo y ambiente, luminosidad y nivel del depósito. Cada lectura actualiza el panel al momento, sin recargar. | 🚨 **Alertas**<br>Se abren cuando una lectura sale de su umbral o un sensor deja de enviar datos, y se cierran solas al volver a la normalidad. Se ven en la app; Demeter no envía correos. | 💧 **Consejo de riego**<br>Cuántos litros y minutos regar hoy según la humedad del suelo, la previsión de lluvia y el agua de los depósitos, con simulación del efecto y riego programable. |
+| 🌳 **Gemelo digital 3D**<br>El terreno de la finca con su relieve, los bancales y los árboles, y los sensores colocados donde están. | 📈 **Predicción a 24 h**<br>La evolución probable de cada sensor, la previsión del tiempo y las tareas de la parcela con su día. | 💶 **Agua y economía**<br>Depósitos con su reparto por sectores, ingresos y gastos, el coste estimado del riego de hoy y unas recomendaciones calculadas con lo que ya sabe la app. |
+
+Y además:
+
 - **Umbrales por sensor y por cultivo:** cada sensor puede tener su umbral, o seguir el margen del cultivo plantado.
 - **Catálogo de 34 cultivos** con sus márgenes de aviso por tipo de sensor. Los valores son **orientativos** (márgenes de
   aviso, no el óptimo agronómico) y no están validados por un agrónomo. Ver [catálogo de cultivos](docs/catalogo-cultivos.md).
-- **Consejo de riego:** cuántos litros y cuántos minutos regar hoy según la humedad del suelo, la previsión de lluvia y el
-  agua que queda en los depósitos, con simulación del efecto y riego programable.
-- **Gemelo digital 3D:** el terreno de la finca con su relieve, los bancales y los árboles, y los sensores colocados donde
-  están.
-- **Agua y economía:** depósitos con su reparto por sectores, ingresos y gastos de la finca, el coste estimado del riego de
-  hoy y unas **recomendaciones** (agua que queda, sensores que faltan, gasto de agua que sube) calculadas con lo que ya sabe la app.
-- **Predicción a 24 h** de cada sensor, previsión del tiempo y tareas propias de la parcela con su día.
 - **Tres roles:** el lector ve; el técnico edita terreno, umbrales y riegos; el administrador lo puede todo, también los
   usuarios.
 - **Exportación** de las lecturas a CSV (también para Excel) y un asistente de ayuda dentro de la app.
@@ -49,23 +76,47 @@ Un agricultor o un técnico puede ver en una sola web cómo está su parcela y q
 
 ## Capturas
 
-![Panel de la finca con su gemelo digital en 3D](docs/capturas/01-finca-gemelo.png)
+Todas son de la **Parcela por defecto**, la finca de ejemplo que trae la demo (9.600 m² de aguacate), con datos inventados.
 
-*Panel de la finca: gemelo 3D con árboles, sensores y consejo de riego.*
+### Mapa de fincas
 
-![Consejo de riego del día](docs/capturas/02-riego.png)
+![Mapa con todas las fincas, su estado y las últimas 24 horas](docs/capturas/mapa.webp)
 
-*Consejo de riego del día.*
+*Todas las fincas en un mapa, ordenadas por urgencia, con su estado de un vistazo y la línea de tiempo de las últimas 24 horas.*
 
-![Datos de la finca: sensores, histórico y riego](docs/capturas/03-datos-finca.png)
+### Datos de la finca
 
-*Datos de la finca: sensores, histórico, riego y agua.*
+| | |
+|---|---|
+| ![Consejo de riego del día: humedad, lluvia, depósitos y reparto del agua por sectores](docs/capturas/riego.webp) | ![Predicción a 24 horas de cada sensor, con su margen de error](docs/capturas/prediccion.webp) |
+| *Riego de hoy: humedad, lluvia, depósitos y reparto del agua por sectores.* | *Predicción a 24 h de cada sensor, con la sombra del margen de error.* |
+| ![Economía de la finca: recomendaciones, ingresos, gastos y movimientos](docs/capturas/economia.webp) | ![Alertas de las fincas con su estado y filtros](docs/capturas/alertas.webp) |
+| *Economía: recomendaciones, ingresos, gastos y movimientos.* | *Alertas: activas y resueltas, con filtros por finca y tipo.* |
 
-![Avisos de las fincas](docs/capturas/04-alertas.png)
+### Cultivos, grupos y acceso
 
-*Alertas: avisos activos y resueltos, con filtros por finca y tipo.*
+| | | |
+|---|---|---|
+| ![Catálogo de cultivos con los márgenes de aviso del aguacate](docs/capturas/cultivos.webp) | ![Grupos de la finca y sus miembros](docs/capturas/grupos.webp) | ![Pantalla de entrada con Demetreo](docs/capturas/login.webp) |
+| *Catálogo de cultivos y sus márgenes.* | *Grupos y permisos.* | *Entrada, con Demetreo.* |
 
 ## Tecnologías
+
+<div align="center">
+
+[![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org)
+[![Reflex](https://img.shields.io/badge/Reflex-5646ED?style=for-the-badge)](https://reflex.dev)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org)
+[![NumPy](https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white)](https://numpy.org)
+[![SciPy](https://img.shields.io/badge/SciPy-8CAAE6?style=for-the-badge&logo=scipy&logoColor=white)](https://scipy.org)
+[![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)](https://pytest.org)
+[![Ruff](https://img.shields.io/badge/Ruff-D7FF64?style=for-the-badge&logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
+[![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/features/actions)
+[![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com)
+[![nginx](https://img.shields.io/badge/nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)](https://nginx.org)
+
+</div>
 
 | Parte | Tecnología |
 |---|---|
@@ -75,6 +126,17 @@ Un agricultor o un técnico puede ver en una sola web cómo está su parcela y q
 | Gemelo digital | NumPy, SciPy y Pillow sobre el relieve y la ortofoto del IGN |
 | Pruebas y calidad | pytest y ruff, en GitHub Actions (Linux y Windows) |
 | Despliegue | Docker, o nginx y supervisor en un servidor |
+
+### Cómo encajan las piezas
+
+```mermaid
+flowchart LR
+    S["📡 Sensores<br>simulador · móvil · APK"] -- "lecturas con<br>X-API-Key" --> A["⚙️ API<br>FastAPI"]
+    A <--> D[("🗄️ SQLite<br>SQLModel + Alembic")]
+    A -- "WebSocket<br>lecturas y alertas" --> U["🖥️ Interfaz<br>Reflex · 3D"]
+    G["🌳 Gemelo 3D<br>relieve del IGN"] --> A
+    A --> M["🚨 Alertas · 💧 Riego · 📈 Predicción"]
+```
 
 ## Instalación paso a paso
 
@@ -442,13 +504,25 @@ demeter/
 
 Equipo **Agrotech 2026**, con el reparto de trabajo de [`.github/CODEOWNERS`](.github/CODEOWNERS):
 
-- [@AlejandroSD2006](https://github.com/AlejandroSD2006): API y arquitectura
-- [@DavidMC-35](https://github.com/DavidMC-35): base de datos, simulador y README
-- [@N13T4C0](https://github.com/N13T4C0): interfaz y presentación
-- [@mlunlop](https://github.com/mlunlop): alertas, dashboard y calidad
-- [@MarioHernandezDev](https://github.com/MarioHernandezDev): repositorio, CI, Docker e insights
+<table align="center">
+  <tr>
+    <td align="center"><a href="https://github.com/AlejandroSD2006"><img src="https://github.com/AlejandroSD2006.png?size=96" width="96" alt="AlejandroSD2006"><br><sub><b>@AlejandroSD2006</b></sub></a><br>API y arquitectura</td>
+    <td align="center"><a href="https://github.com/DavidMC-35"><img src="https://github.com/DavidMC-35.png?size=96" width="96" alt="DavidMC-35"><br><sub><b>@DavidMC-35</b></sub></a><br>Base de datos, simulador y README</td>
+    <td align="center"><a href="https://github.com/N13T4C0"><img src="https://github.com/N13T4C0.png?size=96" width="96" alt="N13T4C0"><br><sub><b>@N13T4C0</b></sub></a><br>Interfaz y presentación</td>
+    <td align="center"><a href="https://github.com/mlunlop"><img src="https://github.com/mlunlop.png?size=96" width="96" alt="mlunlop"><br><sub><b>@mlunlop</b></sub></a><br>Alertas, dashboard y calidad</td>
+    <td align="center"><a href="https://github.com/MarioHernandezDev"><img src="https://github.com/MarioHernandezDev.png?size=96" width="96" alt="MarioHernandezDev"><br><sub><b>@MarioHernandezDev</b></sub></a><br>Repositorio, CI, Docker e insights</td>
+  </tr>
+</table>
 
 Software libre bajo la licencia **GNU GPL v3**. Ver [LICENSE](LICENSE).
 
 > Los datos de la demo (lecturas, fincas y cultivos) son inventados o de ejemplo, y los márgenes del catálogo de cultivos son
 > orientativos. No sustituyen el consejo de un técnico agrícola.
+
+<div align="center">
+
+<img src="assets/login/img/demetreo-4.webp" alt="Demetreo saltando de alegría" height="110">
+
+*Hecho con 🥑 para el II Reto Agrotech Startup.*
+
+</div>
