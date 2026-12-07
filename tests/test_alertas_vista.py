@@ -106,7 +106,7 @@ def test_contar_y_frase():
 
 
 def test_textos_cuando_no_hay_nada():
-    assert v.vacio("todas", False)[0] == "Todo en orden"
+    assert v.vacio("todas", False)[0] == "Sin alertas"  # «Todo en orden» ya lo dice el pie (#230)
     assert v.vacio("sin_ver", True)[0] == "Lo has visto todo"
     assert v.vacio("todas", True)[0] == "Nada con estos filtros"
 

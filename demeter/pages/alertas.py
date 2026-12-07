@@ -123,7 +123,7 @@ def _filtros() -> rx.Component:
             rx.cond(S.hay_filtros, rx.el.button("Quitar filtros", type="button", on_click=S.quitar_filtros,
                                                 class_name="avs-btn avs-btn--linea")),
             rx.cond(
-                S.puede_marcar,
+                S.puede_marcar & (S.cuentas["todas"] > 0),  # sin ninguna alerta no hay nada que marcar (#230)
                 rx.el.button(
                     _ic("check"), "Marcar todas como vistas", type="button", on_click=S.marcar_todas,
                     disabled=(S.cuentas["sin_ver"] == 0) | S.ocupado, class_name="avs-btn avs-btn--tinta avs-todas",
@@ -223,7 +223,7 @@ def _lista() -> rx.Component:
             rx.el.div(
                 rx.el.p(S.vacio_titulo, class_name="avs-vacio__t"),
                 rx.el.p(S.vacio_texto, class_name="avs-vacio__s"),
-                rx.cond(S.estado != "todas", rx.el.button("Ver todas las alertas", type="button",
+                rx.cond((S.estado != "todas") & (S.cuentas["todas"] > 0), rx.el.button("Ver todas las alertas", type="button",
                                                           on_click=S.poner_estado("todas"), class_name="avs-btn avs-btn--linea")),
                 class_name="avs-vacio",
             ),
@@ -240,7 +240,9 @@ def _contenido() -> rx.Component:
             class_name="avs-aviso",
         )),
         _cifras(),
-        rx.cond(~S.cargando & ~S.puede_marcar, rx.el.p(NOTA_LECTOR, class_name="avs-nota", role="note")),
+        # sin alertas no hay nada que marcar: la nota de permisos sobra (#230)
+        rx.cond(~S.cargando & ~S.puede_marcar & (S.cuentas["todas"] > 0),
+                rx.el.p(NOTA_LECTOR, class_name="avs-nota", role="note")),
         _filtros(),
         # key = filtro actual: al cambiarlo React re-monta la lista y se repite el fundido de entrada (.avs-entra)
         rx.el.div(_lista(), key=S.estado + "|" + S.finca + "|" + S.tipo, class_name="avs-entra"),
