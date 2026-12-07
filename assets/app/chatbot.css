@@ -79,6 +79,8 @@ html body:has(.dm-chatfab) .mpeek { right: 96px; }
     left: 0; right: 0; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); width: auto;
     max-height: calc(100dvh - 130px - env(safe-area-inset-bottom, 0px)); border-radius: 24px 24px 0 0; border-bottom: 0;
   }
+  /* el aviso de Demetreo del mapa se queda a la izquierda del botón y no pasa por debajo (#226) */
+  html body:has(.dm-chatfab) .parc-pie { max-width: calc(100% - 84px); }
   html body:has(.dm-chatfab) .mpeek { right: 8px; bottom: calc(76px + 64px + env(safe-area-inset-bottom, 0px)); }
 }
 

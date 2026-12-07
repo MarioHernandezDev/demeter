@@ -43,6 +43,8 @@ html.dark .parc .maplibregl-ctrl-attrib-button { filter: invert(1); }
   .pm-tag__tallo { align-self: center; }
   .pm-tag:not(.is-open, .is-hl) :is(.pm-tag__nombre, .pm-tag__dato) { display: none; }
   .pm-tag.is-open .pm-tag__pill, .pm-tag.is-hl .pm-tag__pill { padding-right: 12px; }
+  /* abajo la tapan la hoja y las pestañas (#226): la atribución de OSM sube bajo la barra de búsqueda, a la izquierda */
+  .parc .maplibregl-ctrl-bottom-right { top: 64px; bottom: auto; }
 }
 /* capas con valor (humedad, depósitos, riego): el dato manda, se lee más fuerte */
 .pm-tag.is-valor .pm-tag__dato { color: var(--p-tinta); font-weight: 650; font-size: 12.5px; }
