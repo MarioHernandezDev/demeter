@@ -83,3 +83,26 @@ def test_parar_simuladores_termina_los_procesos(monkeypatch):
     arranque._procesos.append(p)
     arranque.parar_simuladores()
     assert p.terminado and not arranque._procesos
+
+
+def test_la_app_del_movil_se_sirve_con_el_servidor_web_de_python(monkeypatch):
+    lanzados = []
+    monkeypatch.setattr(arranque.subprocess, "Popen", lambda cmd, **kw: lanzados.append(cmd) or object())
+    monkeypatch.setenv("DEMETER_MOVIL_PUERTO", "8099")
+    antes = len(arranque._procesos)
+    assert arranque.lanzar_app_movil() is True
+    assert lanzados[0][1:4] == ["-m", "http.server", "8099"] and lanzados[0][-1].endswith("movil")
+    del arranque._procesos[antes:]  # no dejar procesos falsos para las demás pruebas
+
+
+def test_el_hilo_lanza_la_app_del_movil_solo_si_se_pide(monkeypatch):
+    llamadas = []
+    monkeypatch.setattr(arranque, "lanzar_app_movil", lambda: llamadas.append("movil"))
+    monkeypatch.setattr(arranque, "preparar_demo", lambda: False)
+    monkeypatch.setenv("DEMETER_SIMULADOR", "0")
+    monkeypatch.setenv("DEMETER_MOVIL", "0")
+    arranque._hilo()
+    assert llamadas == []
+    monkeypatch.setenv("DEMETER_MOVIL", "1")
+    arranque._hilo()
+    assert llamadas == ["movil"]

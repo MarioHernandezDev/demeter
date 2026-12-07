@@ -256,6 +256,12 @@ La primera vez tarda un poco más: compila la interfaz (1-3 min) y prepara la de
 simulados (en modo rápido: un día en 24 minutos) para el seed y para la «Parcela por defecto», sin abrir otra terminal. Se
 paran al cerrar la app. Si no los quieres, pon `DEMETER_SIMULADOR=0` en el `.env`.
 
+**La app del móvil de sensores** (la página que manda lecturas como si fuera un sensor) también arranca sola, con
+`DEMETER_MOVIL=1`, en <http://localhost:8080>. En sus ajustes ⚙ pon la dirección del servidor (`http://localhost:8000`), la
+clave de ingesta (`DEMETER_INGEST_KEY`, en el `.env`) y entra con una cuenta de Demeter. Para abrirla desde el móvil, en la
+misma wifi, añade la dirección del portátil a `DEMETER_CORS_ORIGINS`. Si la usas, pon `DEMETER_SIMULADOR=0` para que el
+simulador no pise sus lecturas. Más detalle en [movil/README.md](movil/README.md).
+
 **Cada vez que bajes cambios nuevos**, ejecuta antes `reflex db migrate`: van entrando migraciones y, si te la saltas, la
 API responde 503 o falla con un error de columna que no existe.
 
@@ -461,6 +467,7 @@ una). Las principales:
 | `DEMETER_GOOGLE_CLIENT_ID` | Entrar con Google (opcional) |
 | `DEMETER_DEMO` | Modo demo: la entrada enseña la cuenta de prueba y, con la base de datos vacía, `reflex run` la prepara sola (datos de ejemplo y «Parcela por defecto»). Apagado por defecto; en un servidor, déjalo a 0 |
 | `DEMETER_SIMULADOR` | Con `1` (y el modo demo encendido), `reflex run` lanza también los sensores simulados en modo rápido |
+| `DEMETER_MOVIL` | Con `1` (y el modo demo encendido), `reflex run` sirve también la app del móvil de sensores en el puerto 8080 |
 
 > **Importante en un servidor:** los valores de ejemplo del `.env` son solo para local. Antes de publicar la app, cambia
 > `DEMETER_INGEST_KEY` y `DEMETER_JWT_SECRET` por valores largos y aleatorios, y no subas nunca tu `.env` a git.

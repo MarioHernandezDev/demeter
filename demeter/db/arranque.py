@@ -7,7 +7,9 @@ Quien clona el repositorio y ejecuta ``reflex run`` no tiene que lanzar nada má
    tiene tablas o está vacía), la migra, la siembra, carga 7 días de lecturas y crea la «Parcela por defecto».
    Es lo mismo que ``python -m demeter.db.reset_demo --si --historico 7``, pero sin borrar nada: si la base ya
    tiene usuarios, no toca nada.
-2. Si ``DEMETER_SIMULADOR=1``, lanza los simuladores de sensores (``--rapido``) para que las lecturas se muevan en
+2. Si ``DEMETER_MOVIL=1``, sirve la app del móvil de sensores (``movil/``) en ``http://localhost:8080`` (puerto
+   ``DEMETER_MOVIL_PUERTO``). Para que pueda llamar a la API, ``.env.example`` trae ``DEMETER_CORS_ORIGINS``.
+3. Si ``DEMETER_SIMULADOR=1``, lanza los simuladores de sensores (``--rapido``) para que las lecturas se muevan en
    directo: el de los sensores del seed y el de los de la «Parcela por defecto». Se paran con la app.
 
 Nunca se ejecuta en las pruebas ni en un servidor (``DEMETER_DEMO`` apagado). Si falla algo, lo cuenta por la
@@ -111,6 +113,20 @@ def lanzar_simuladores() -> None:
     print(f"Demeter: sensores simulados en directo ({len(orden)} simuladores). Se paran al cerrar la app.", flush=True)
 
 
+def lanzar_app_movil() -> bool:
+    """Sirve la carpeta ``movil/`` con el servidor web de Python, en otro proceso. ``False`` si no existe la carpeta."""
+    carpeta = Path(__file__).resolve().parents[2] / "movil"
+    if not (carpeta / "index.html").exists():
+        return False
+    puerto = os.environ.get("DEMETER_MOVIL_PUERTO", "8080").strip() or "8080"
+    _procesos.append(subprocess.Popen(
+        [sys.executable, "-m", "http.server", puerto, "--directory", str(carpeta)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ))
+    print(f"Demeter: app del móvil de sensores en http://localhost:{puerto} (clave de ingesta: DEMETER_INGEST_KEY).", flush=True)
+    return True
+
+
 def parar_simuladores() -> None:
     while _procesos:
         proceso = _procesos.pop()
@@ -120,6 +136,8 @@ def parar_simuladores() -> None:
 
 def _hilo() -> None:
     try:
+        if _activo("DEMETER_MOVIL"):
+            lanzar_app_movil()
         preparar_demo()
         if _activo("DEMETER_SIMULADOR"):
             lanzar_simuladores()
