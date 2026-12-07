@@ -3,28 +3,29 @@
 Cada fase es un PR. Se marca `[x]` al fusionarse en main.
 
 ## Fase 1 — Borrar parcela
-- [ ] Traer `feature/borrar-parcela` (commit ab03892, DELETE `/api/parcels/{id}` + botón con confirmación) a main; tiene conflictos con main.
+- [x] Traer `feature/borrar-parcela` (commit ab03892, DELETE `/api/parcels/{id}` + botón con confirmación) a main; tiene conflictos con main.
 - [ ] Decidir: ¿se conservan lecturas y alertas históricas al borrar? (hoy: lo que haga `repositorio.py` de la rama).
 - [ ] Evento WebSocket de parcela borrada (no existe).
 - [ ] Probar el diálogo en móvil.
 
 ## Fase 2 — Crear parcela
 - [ ] Poder borrar las líneas dibujadas (deshacer / borrar vértice).
-- [ ] Si falla al crear («hay un tree fuera de la parcela») no quedarse atascado: mostrar el error y dejar volver a editar.
+- [x] Si falla al crear («hay un tree fuera de la parcela») no quedarse atascado: mostrar el error y dejar volver a editar.
 
 ## Fase 3 — Zoom con la rueda en el 3D
-- [ ] `assets/gemelo/vista3d.jsx`: revisar `OrbitControls` (zoom con rueda) — caso que contó David.
+- [x] `assets/gemelo/vista3d.jsx`: revisar `OrbitControls` (zoom con rueda) — caso que contó David.
 
 ## Fase 4 — Datos y rendimiento
-- [ ] #177 Resumen de 24 h (mín/media/máx) en «Datos de la finca».
+- [x] #177 Resumen de 24 h (mín/media/máx) en «Datos de la finca».
 - [ ] #225 Primera carga lenta del panel, y su parte de #229.
 
 ## Fase 5 — Riego y detección
-- [ ] Litros por árbol para el riego y el simulador.
+- [x] Litros por árbol para el riego y el simulador.
 - [ ] Detección de árboles en segundo plano: `job_id` y progreso por WebSocket.
 
 ## Fase 6 — Gemelo digital
-- [ ] Fases 5 y 6 de `docs/plan-gemelo-digital.md` (consentimiento, POST /ejemplos, versiones, rendimiento y accesibilidad) y medir cuánto corrige la gente.
+- [x] Fase 5 del gemelo: consentimiento, `POST /ejemplos`, versiones del modelo y correcciones por hectárea.
+- [ ] Fase 6 del gemelo: móvil, modo oscuro, accesibilidad y rendimiento (revisión en móvil real y Lighthouse).
 - [ ] Decisión 7 del plan: qué hacer con `demo/gemelo/`.
 
 ## Fase 7 — Entrega (sin código)

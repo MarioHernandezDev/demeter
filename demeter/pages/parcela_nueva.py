@@ -347,6 +347,15 @@ def _bancales() -> rx.Component:
             _cuerpo_bancales(detectar, a_mano),
         ),
         rx.cond(S.aviso != "", rx.el.p(S.aviso, class_name="pn-error", role="alert")),
+        rx.cond(
+            S.muros_auto.length() > 0,
+            rx.el.label(
+                rx.el.input(type="checkbox", checked=S.compartir, on_change=S.set_compartir),
+                " Compartir mis correcciones para mejorar el detector de bancales "
+                "(se guardan los muros, la ortofoto y el relieve de esta parcela)",
+                class_name="pn-falta",
+            ),
+        ),
         _acciones(
             rx.cond(
                 (S.n_muros == 0) & (S.elementos.length() == 0),

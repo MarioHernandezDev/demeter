@@ -27,7 +27,7 @@ from sqlmodel import Session, select
 from demeter.api import schemas as s
 from demeter.db import conexion
 from demeter.models import (
-    Alert, Group, GroupInvitation, GroupMember, Irrigation, Parcel, Planting, Sensor, SensorData, Tank, Task, TerrainElement,
+    Alert, GemeloExample, Group, GroupInvitation, GroupMember, Irrigation, Parcel, Planting, Sensor, SensorData, Tank, Task, TerrainElement,
     Transaction, User, Zone,
 )
 from demeter.models.grupos import ROLES_DE_GRUPO
@@ -685,6 +685,9 @@ def delete_parcel(parcel_id: int) -> bool:
         session.exec(delete(Zone).where(Zone.parcel_id == parcel_id))
         session.exec(delete(TerrainElement).where(TerrainElement.parcel_id == parcel_id))
         session.exec(delete(Transaction).where(Transaction.parcel_id == parcel_id))
+        session.exec(delete(Task).where(Task.parcel_id == parcel_id))
+        session.exec(delete(Planting).where(Planting.parcel_id == parcel_id))
+        session.exec(delete(GemeloExample).where(GemeloExample.parcel_id == parcel_id))
         session.delete(row)
         session.commit()
         return True
@@ -1351,6 +1354,15 @@ def create_element(parcel_id: int, body: s.ElementCreate) -> s.TerrainElement:
         session.add(row)
         session.commit()
         return _element(row)
+
+
+def add_gemelo_example(**campos) -> int:
+    """Guarda el índice de un ejemplo del gemelo (``GemeloExample``) y devuelve su id."""
+    with conexion.open_session() as session:
+        row = GemeloExample(**campos)
+        session.add(row)
+        session.commit()
+        return row.id
 
 
 def replace_elements(parcel_id: int, types: tuple[str, ...], elements: list[s.ElementCreate]) -> list[s.TerrainElement]:

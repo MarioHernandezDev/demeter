@@ -141,7 +141,9 @@ def modelo_activo() -> str | None:
 
     if not modelo.MODELO_PATH.exists():
         return None
-    return modelo.MODELO_PATH.stem
+    # versionado: «v3» (la carpeta); el modelo suelto de antes se llama por su fichero
+    padre = modelo.MODELO_PATH.parent.name
+    return padre if padre.startswith("v") and padre[1:].isdigit() else modelo.MODELO_PATH.stem
 
 
 def capacidades(bbox_utm: tuple[float, float, float, float]) -> dict:

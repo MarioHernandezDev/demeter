@@ -9,7 +9,8 @@ variable de entorno, sin tocar código:
 | ``DEMETER_MDT02_DIR``      | ``<raíz>/mdt02``                  | hojas GeoTIFF del MDT02 (relieve fino, 2 m)     |
 | ``DEMETER_GEMELO_CACHE``   | ``<raíz>/cache``                  | ortofotos y MDT ya descargados del IGN          |
 | ``DEMETER_GEMELO_PARAMS``  | ``<raíz>/params.json``            | parámetros ajustados del detector (ajustar.py)  |
-| ``DEMETER_GEMELO_MODELO``  | ``<raíz>/modelos/modelo_rf.joblib``| modelo activo (Random Forest, opcional)         |
+| ``DEMETER_GEMELO_MODELO``  | ``<raíz>/modelos/modelo_rf.joblib``| modelo activo (Random Forest, opcional); si existe |
+|                            |                                   | ``modelos/activo`` (p. ej. «v3»), el de ``modelos/v3/`` |
 | ``DEMETER_DATASET``        | ``<raíz>/ejemplos``               | ejemplos etiquetados para evaluar y entrenar    |
 
 La demo (``demo/gemelo/``) apunta estas variables a sus propias carpetas antes de importar el
@@ -50,7 +51,13 @@ def params() -> Path:
 
 
 def modelo() -> Path:
-    return _ruta("DEMETER_GEMELO_MODELO", raiz() / "modelos" / "modelo_rf.joblib")
+    """Modelo activo. Versionado (§5.3 del plan): ``modelos/vN/modelo_rf.joblib`` + ``metricas.json``, y el
+    fichero ``modelos/activo`` dice qué ``vN`` se usa (volver atrás = cambiar esa línea)."""
+    modelos = raiz() / "modelos"
+    activo = modelos / "activo"
+    version = activo.read_text(encoding="utf-8").strip() if activo.is_file() else ""
+    defecto = modelos / version / "modelo_rf.joblib" if version else modelos / "modelo_rf.joblib"
+    return _ruta("DEMETER_GEMELO_MODELO", defecto)
 
 
 def ejemplos() -> Path:

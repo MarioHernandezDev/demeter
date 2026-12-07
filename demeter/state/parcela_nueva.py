@@ -522,6 +522,10 @@ class ParcelaNuevaState(rx.State):
     ajustando: bool = False
     detectado: bool = False
     n_auto: int = 0  # muros que encontró la última detección (para el aviso)
+    # fase 5 del gemelo: lo que propuso la detección, para compartirlo (con permiso) frente a lo corregido
+    muros_auto: list[dict] = []
+    modelo_det: str = ""
+    compartir: bool = False
     detectado_ahora: bool = False  # se ha detectado en esta sesión (no cuentan los muros ya guardados)
     dibujar_pedido: int = 0  # al subir, el editor activa la herramienta Dibujar
     pendiente_pct: float = -1.0  # pendiente media de la parcela (%); −1 = no se sabe (fase 5b)
@@ -1172,6 +1176,8 @@ class ParcelaNuevaState(rx.State):
         # se conservan los muros dibujados a mano: la detección solo sustituye a la anterior
         manuales = [m for m in self.muros if m.get("origen") == "manual"]
         auto = muros_de_deteccion(r)
+        self.muros_auto = [{"coordinates": m["coordinates"], "conf": m.get("conf", 1.0)} for m in auto]
+        self.modelo_det = r.get("modelo") or ""
         self._mandar(auto + manuales)
         self.detectando = False
         self.detectado = True
@@ -1535,6 +1541,23 @@ class ParcelaNuevaState(rx.State):
         return None
 
     @rx.event
+    def set_compartir(self, valor: bool):
+        self.compartir = bool(valor)
+
+    async def _compartir(self):
+        """Manda la corrección para entrenar el detector. Si falla, no molesta: el gemelo ya está guardado."""
+        token = (await self.get_state(AuthState)).token
+        body = {"consentimiento": True, "modelo": self.modelo_det or None, "muros_auto": self.muros_auto,
+                **cuerpo_terreno(self.muros, [])}
+        body.pop("alturas", None)
+        try:
+            await api.send("POST", f"/api/parcels/{int(self.creada_id)}/gemelo/ejemplos", token, body,
+                           timeout=TIMEOUT_DETECCION_S)
+            self.muros_auto = []  # ya compartida: no se manda dos veces
+        except api.ApiError:
+            pass
+
+    @rx.event
     async def guardar_y_ver(self):
         """«Guardar y ver en 3D»: guarda los muros en la parcela y abre el visor."""
         if self.ocupado or not self.creada_id:
@@ -1553,6 +1576,8 @@ class ParcelaNuevaState(rx.State):
                 yield siguiente
             return
         self.paso = "gemelo"
+        if self.compartir and self.muros_auto:
+            await self._compartir()
         # el borrador de muros del navegador ya está guardado en la parcela
         yield rx.call_script(f"try{{localStorage.removeItem('demeter_bancales_{int(self.creada_id)}')}}catch(e){{}}")
         yield rx.toast.success(f"Gemelo guardado: {self.n_bancales} bancales")

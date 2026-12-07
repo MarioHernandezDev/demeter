@@ -50,6 +50,28 @@ class TerrenoGuardar(BaseModel):
     alturas: list[CotaFija] = Field(default_factory=list, max_length=500)
 
 
+class MuroDetectadoIn(BaseModel):
+    coordinates: list[list[float]] = Field(min_length=2)
+    conf: float = 1.0
+
+
+class EjemploGuardar(BaseModel):
+    """Cuerpo de ``POST /api/parcels/{id}/gemelo/ejemplos``: lo detectado frente a lo guardado."""
+
+    consentimiento: bool = Field(description="La persona acepta compartir su corrección para entrenar el detector")
+    modelo: str | None = None  # la versión que devolvió /api/gemelo/detectar
+    muros_auto: list[MuroDetectadoIn] = Field(max_length=500)
+    muros: list[MuroGuardar] = Field(max_length=500)
+
+
+class EjemploGuardado(BaseModel):
+    id: int
+    guardado_en_disco: bool  # False si el IGN no respondió: solo quedan las cifras
+    muros_anadidos: int
+    muros_borrados: int
+    correcciones_por_ha: float
+
+
 class MuroGemelo(BaseModel):
     coordinates: list[list[float]]
     origen: str
@@ -140,6 +162,49 @@ def guardar_terreno(parcel_id: int, body: TerrenoGuardar, user: schemas.User = E
     ]
     repo.replace_elements(parcel_id, TIPOS_GEMELO, elementos)
     return r
+
+
+def correcciones(n_auto: int, muros: list[MuroGuardar]) -> tuple[int, int]:
+    """``(añadidos, borrados)``: los dibujados a mano y los detectados que ya no están (§5 del plan)."""
+    anadidos = sum(1 for m in muros if m.origen == "manual")
+    return anadidos, max(0, n_auto - (len(muros) - anadidos))
+
+
+@router.post("/{parcel_id}/gemelo/ejemplos", response_model=EjemploGuardado, status_code=201)
+def guardar_ejemplo(parcel_id: int, body: EjemploGuardar, user: schemas.User = EDITOR):
+    """Comparte una corrección del gemelo para entrenar el detector (fase 5 del plan). Solo con consentimiento.
+
+    Guarda los ficheros del ejemplo (ortofoto, MDT y muros, formato de ``demeter.gemelo.dataset``) y su índice
+    en ``gemelo_examples``. Si el IGN no responde, se guardan igual las cifras de corrección."""
+    from demeter.api.routes import _editable_parcel
+    from demeter.gemelo import dataset
+
+    if not body.consentimiento:
+        raise HTTPException(422, "Hace falta tu consentimiento para guardar la corrección")
+    boundary = _contorno(_editable_parcel(parcel_id, user))
+    anadidos, borrados = correcciones(len(body.muros_auto), body.muros)
+    area_ha = polygon_area_m2(schemas.Polygon(**boundary)) / 10_000
+    carpeta = None
+    try:
+        bbox, poly = servicio.zona(boundary)
+        r = dataset.guardar_ejemplo({
+            "bbox": bbox, "poly": poly,
+            "muros": [{"pts": servicio.a_utm(m.coordinates), "origen": m.origen} for m in body.muros],
+            "muros_auto": [{"pts": servicio.a_utm(m.coordinates), "conf": m.conf} for m in body.muros_auto],
+            "meta": {"parcel_id": parcel_id, "modelo": body.modelo, "muros_anadidos": anadidos, "muros_borrados": borrados},
+        })
+        carpeta = r["id"]
+    except Exception:  # noqa: BLE001 — sin IGN o sin disco: las cifras de corrección se guardan igual
+        pass
+    eid = repo.add_gemelo_example(
+        parcel_id=parcel_id, user_id=user.id, folder=carpeta, model_version=body.modelo,
+        walls_auto=len(body.muros_auto), walls_final=len(body.muros), walls_added=anadidos, walls_removed=borrados,
+        area_ha=round(area_ha, 4),
+    )
+    return EjemploGuardado(
+        id=eid, guardado_en_disco=carpeta is not None, muros_anadidos=anadidos, muros_borrados=borrados,
+        correcciones_por_ha=round((anadidos + borrados) / area_ha, 2) if area_ha > 0 else 0.0,
+    )
 
 
 @router.get("/{parcel_id}/gemelo", response_model=GemeloParcela)

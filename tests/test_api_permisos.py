@@ -36,6 +36,7 @@ ADMIN = {
 # grupo Demo recibe 403 (la ve pero no la edita) o 404 (el recurso no existe o no es suyo), nunca un 2xx.
 EDITOR = {
     ("DELETE", "/api/parcels/{parcel_id}"), ("GET", "/api/parcels/{parcel_id}/delete-preview"),
+    ("POST", "/api/parcels/{parcel_id}/gemelo/ejemplos"),
     ("PUT", "/api/parcels/{parcel_id}/boundary"), ("PATCH", "/api/sensors/{sensor_id}"),
     ("PUT", "/api/parcels/{parcel_id}/terreno"),
     ("POST", "/api/parcels/{parcel_id}/sensors"),
