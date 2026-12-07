@@ -28,6 +28,7 @@ data/gemelo/
 .env
 .env.*
 !.env.example
+!.env.demo
 
 # Editores y sistema
 .vscode/
