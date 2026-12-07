@@ -239,8 +239,8 @@ class AjustesState(rx.State):
     # ------------------------------------------------------------------ editar
     @rx.event
     def poner_campo(self, sensor_id: str, lado: str, valor: str):
-        """Cada pulsación en «Mínimo» o «Máximo» (``lado`` es ``min`` o ``max``)."""
-        if not self.puede_editar or lado not in ("min", "max"):
+        """Cada pulsación en «Nombre», «Mínimo» o «Máximo» (``lado`` es ``nombre``, ``min`` o ``max``)."""
+        if not self.puede_editar or lado not in ("nombre", "min", "max"):
             return
         base = next((s for s in self.sensores if s["id"] == sensor_id), None)
         if base is None:
@@ -248,6 +248,8 @@ class AjustesState(rx.State):
         actual = self.borradores.get(sensor_id) or {
             "min": vista.numero_txt(base["bajo"]), "max": vista.numero_txt(base["alto"])
         }
+        if lado == "nombre":
+            valor = valor[:vista.NOMBRE_MAX]
         self.borradores = {**self.borradores, sensor_id: {**actual, lado: valor}}
         self._limpiar_estado(sensor_id)
 
@@ -299,7 +301,7 @@ class AjustesState(rx.State):
 
     @rx.event
     async def guardar(self, sensor_id: str):
-        """«Guardar»: ``PATCH /api/sensors/{id}`` con solo el lado que ha cambiado."""
+        """«Guardar»: ``PATCH /api/sensors/{id}`` con solo lo que ha cambiado (un lado del margen, el nombre)."""
         auth = await self.get_state(AuthState)
         base = next((s for s in self.sensores if s["id"] == sensor_id), None)
         if base is None or self.estados.get(sensor_id, {}).get("fase") == "guardando":
@@ -312,6 +314,9 @@ class AjustesState(rx.State):
             borrador.get("min", vista.numero_txt(base["bajo"])), borrador.get("max", vista.numero_txt(base["alto"]))
         )
         cuerpo = vista.cambios(margen, base["bajo"], base["alto"]) if margen.valido else {}
+        nombre = borrador.get("nombre", base.get("desc", "")).strip()
+        if margen.valido and nombre != base.get("desc", ""):
+            cuerpo["description"] = nombre  # vacío = quitar el nombre (vuelve a verse el del tipo)
         if not cuerpo:
             return
         self._poner_fase(sensor_id, "guardando", "")
@@ -326,7 +331,8 @@ class AjustesState(rx.State):
             return
         # La API devuelve el sensor ya cambiado: eso es lo guardado ahora.
         self.sensores = [
-            {**s, "bajo": nuevo.get("threshold_low"), "alto": nuevo.get("threshold_high")}
+            {**s, "bajo": nuevo.get("threshold_low"), "alto": nuevo.get("threshold_high"),
+             **vista.nombre_y_tipo((nuevo.get("description") or "").strip(), s["tipo_id"])}
             if s["id"] == sensor_id else s
             for s in self.sensores
         ]

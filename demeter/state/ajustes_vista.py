@@ -249,6 +249,15 @@ def ordenar(sensores: list[dict]) -> list[dict]:
     return sorted(sensores, key=lambda s: (ORDEN_TIPO.get(s["tipo_id"], 99), s["id"]))
 
 
+NOMBRE_MAX = 100  # lo que admite la API en ``description``
+
+
+def nombre_y_tipo(desc: str, tipo: str) -> dict[str, str]:
+    """El titular de la tarjeta (el nombre puesto, o el del tipo) y el tipo debajo si no se repite."""
+    nombre_tipo = NOMBRES_TIPO.get(tipo, tipo)
+    return {"desc": desc, "nombre": desc or nombre_tipo, "tipo": nombre_tipo if desc and desc != nombre_tipo else ""}
+
+
 def sensor_base(snap: dict, ahora: datetime) -> dict[str, Any]:
     """Lo que no cambia al editar: un sensor de ``GET /api/dashboard`` en el formato de la pantalla."""
     sen, ultima = snap.get("sensor") or {}, snap.get("last") or {}
@@ -256,13 +265,10 @@ def sensor_base(snap: dict, ahora: datetime) -> dict[str, Any]:
     unidad = sen.get("unit", "")
     estado = "baja" if sen.get("is_active") is False else snap.get("status", "sin_datos")
     clase, texto = ("baja", "Dado de baja") if estado == "baja" else ESTADOS.get(estado, ESTADOS["sin_datos"])
-    nombre_tipo = NOMBRES_TIPO.get(tipo, tipo)
-    desc = (sen.get("description") or "").strip()
     return {
         "id": sen.get("id", ""),
         "tipo_id": tipo,
-        "nombre": desc or nombre_tipo,
-        "tipo": nombre_tipo if desc and desc != nombre_tipo else "",
+        **nombre_y_tipo((sen.get("description") or "").strip(), tipo),
         "unidad": unidad,
         "bajo": sen.get("threshold_low"),
         "alto": sen.get("threshold_high"),
@@ -309,6 +315,8 @@ def fila(base: dict, semana: dict | None, borrador: dict | None, estado: dict | 
     bajo, alto = base["bajo"], base["alto"]
     min_txt = borrador["min"] if borrador and "min" in borrador else numero_txt(bajo)
     max_txt = borrador["max"] if borrador and "max" in borrador else numero_txt(alto)
+    nombre_txt = borrador["nombre"] if borrador and "nombre" in borrador else base.get("desc", "")
+    nombre_cambiado = nombre_txt.strip() != base.get("desc", "")
     margen = validar(min_txt, max_txt)
     cambiado = (min_txt, max_txt) != (numero_txt(bajo), numero_txt(alto)) and (
         not margen.valido or (margen.minimo, margen.maximo) != (bajo, alto)
@@ -355,10 +363,10 @@ def fila(base: dict, semana: dict | None, borrador: dict | None, estado: dict | 
     estado = estado or {}
     return {
         **{k: base[k] for k in ("id", "nombre", "tipo", "unidad", "estado", "estado_txt", "estado_detalle", "valor", "hace")},
-        "min_txt": min_txt, "max_txt": max_txt,
+        "min_txt": min_txt, "max_txt": max_txt, "nombre_txt": nombre_txt,
         "err_min": margen.err_min, "err_max": margen.err_max, "err_orden": margen.err_orden,
-        "error": error, "cambiado": cambiado, "valido": margen.valido,
-        "puede_guardar": cambiado and margen.valido,
+        "error": error, "cambiado": cambiado or nombre_cambiado, "valido": margen.valido,
+        "puede_guardar": (cambiado or nombre_cambiado) and margen.valido,
         # barra (posiciones de 0 a 100) y rango que usa el arrastre
         "b0": b0, "b1": b1, "s0": s0, "s1": s1, "i0": i0, "i1": i1,
         "media": pos(semana["avg"], d0, d1) if hay_semana else 0.0,
@@ -373,7 +381,7 @@ def fila(base: dict, semana: dict | None, borrador: dict | None, estado: dict | 
         # ayudas de la pantalla (#172): tipo, margen recomendado y qué hacer para poder guardar
         "tipo_id": base.get("tipo_id", ""),
         **recomendacion(base.get("tipo_id", ""), margen, unidad),
-        "pista": pista(cambiado, margen.valido, estado.get("fase", "")),
+        "pista": pista(cambiado or nombre_cambiado, margen.valido, estado.get("fase", "")),
     }
 
 
@@ -418,7 +426,7 @@ def pista(cambiado: bool, valido: bool, fase: str) -> str:
     if fase in ("guardando", "guardado"):
         return ""
     if not cambiado:
-        return "Cambia el mínimo o el máximo y pulsa Guardar."
+        return "Cambia el nombre, el mínimo o el máximo y pulsa Guardar."
     if not valido:
         return "Corrige el valor marcado para poder guardar."
     return "Tienes cambios sin guardar."

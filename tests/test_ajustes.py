@@ -238,6 +238,16 @@ def test_guardar_manda_solo_lo_cambiado_y_deja_lo_guardado(estado):
     assert estado.estados["t001"] == {"fase": "guardado", "texto": "Guardado"}
 
 
+def test_cambiar_el_nombre_manda_description_y_cambia_el_titular(estado):
+    # #227: el nombre va en el mismo «Guardar», recortado, sin tocar el margen.
+    correr(S.poner_campo, estado, "t001", "nombre", "  Bancal 1 norte ")
+    assert estado.filas[0]["puede_guardar"]
+    object.__setattr__(estado, "respuesta", {"threshold_low": 8.0, "threshold_high": 35.0, "description": "Bancal 1 norte"})
+    correr(S.guardar, estado, "t001")
+    assert estado.llamadas[0][3] == {"description": "Bancal 1 norte"}
+    assert estado.sensores[0]["nombre"] == "Bancal 1 norte" and estado.sensores[0]["tipo"] != ""
+
+
 def test_vaciar_el_maximo_manda_null(estado):
     correr(S.poner_campo, estado, "t001", "max", "")
     object.__setattr__(estado, "respuesta", {"threshold_low": 8.0, "threshold_high": None})

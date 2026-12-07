@@ -158,6 +158,23 @@ def _barra(f) -> rx.Component:
     )
 
 
+def _campo_nombre(f) -> rx.Component:
+    """«Nombre» del sensor (#227): el que sale en los chips y en el titular. Vacío = el nombre del tipo."""
+    ident = "aj-nombre-" + _txt(f["id"])
+    return rx.el.div(
+        rx.el.label("Nombre", html_for=ident),
+        rx.el.div(
+            rx.el.input(
+                id=ident, type="text", value=_txt(f["nombre_txt"]), on_change=S.poner_campo(f["id"], "nombre"),
+                max_length=100, placeholder="p. ej. Bancal 1 norte", auto_complete="off",
+                disabled=_txt(f["fase"]) == "guardando",
+            ),
+            class_name="aj-in",
+        ),
+        class_name="aj-campo",
+    )
+
+
 def _acciones(f) -> rx.Component:
     """Guardar, Restablecer y lo que dice la API. Solo para quien puede editar."""
     guardando = _txt(f["fase"]) == "guardando"
@@ -220,6 +237,7 @@ def _tarjeta(f) -> rx.Component:
             ),
             _barra(f),
             rx.el.form(
+                rx.cond(S.puede_editar, _campo_nombre(f)),
                 rx.el.div(_campo(f, "min", "Mínimo"), _campo(f, "max", "Máximo"), class_name="aj-campos"),
                 rx.el.p(_txt(f["error"]), id="aj-e-" + _txt(f["id"]), class_name="aj-err"),
                 rx.cond(S.puede_editar, _acciones(f)),
