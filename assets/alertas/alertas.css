@@ -139,6 +139,10 @@ html.dark .avs {
   .avs-campo, .avs-campo select { width: 100%; min-width: 0; }
   .avs-filtros__fila > * { flex: 1 1 100%; }
 }
+/* fundido al cambiar de filtro: el contenedor se re-monta (key) y repite la entrada */
+@keyframes avs-entra { from { opacity: 0; } }
+.avs-entra { animation: avs-entra 150ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)); }
 @media (prefers-reduced-motion: reduce) {
+  .avs-entra { animation: none; }
   .avs * { transition: none !important; animation: none !important; }
 }
