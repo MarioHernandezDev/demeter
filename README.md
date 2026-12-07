@@ -29,7 +29,11 @@
 
 <br>
 
-![Panel de la Parcela por defecto: gemelo 3D de la finca de aguacates, sensores, previsión y consejo de riego](docs/capturas/gemelo.webp)
+### Mira Demeter en un minuto
+
+[![Tráiler de Demeter: crear una parcela, dibujar el contorno, plantar árboles, colocar sensores, ver el gemelo 3D, riego, predicción, economía, alertas y catálogo](docs/capturas/trailer.gif)](docs/capturas/trailer.mp4)
+
+<sub>De crear la parcela a verla en 3D con sensores, riego y alertas. [Verlo en vídeo (mp4)](docs/capturas/trailer.mp4)</sub>
 
 </div>
 
