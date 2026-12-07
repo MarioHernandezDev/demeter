@@ -32,17 +32,18 @@
       <div class="act1">
         <h1 id="intro-h" class="act1__lead">Sensores de parcela en tiempo real para la Costa Tropical.</h1>
         <div class="act1__foot">
-          <span class="mono act1__geo">Carchuna, Motril · 36° 42′ N</span>
-          <span class="scroll-hint mono">Desliza <span aria-hidden="true">↓</span></span>
-          <span class="mono">● <span class="act1__geo">Bancal 3 · </span>suelo 19 %</span>
+          <span class="act1__geo"></span>
+          <span class="scroll-hint"><span class="sr-only">Baja para seguir</span><svg viewBox="0 0 16 40" width="16" height="40" aria-hidden="true"><path class="scroll-hint__linea" d="M8 1V36"/><path class="scroll-hint__punta" d="M2.5 30.5 8 36l5.5-5.5"/></svg></span>
+          <span class="mono">● <span class="act1__geo">Sector sur · </span>suelo 19 %</span>
         </div>
       </div>
 
       <div class="act2">
-        <p class="mono act2__kicker">Gemelo digital · Bancal 3 · Almuñécar</p>
-        <h2 class="act2__title">Cada bancal,<br><em>sensor a sensor.</em></h2>
+        <script type="application/json" id="finca-demo">@FINCA@</script>
+        <p class="mono act2__kicker">Finca de ejemplo · Salobreña</p>
+        <h2 class="act2__title">Cada bancal, sensor a sensor.</h2>
         <p class="act2__text">Demeter guarda cada lectura y te avisa en cuanto un valor sale de su margen.</p>
-        <a class="act2__cta" href="/dashboard">Ver el panel en vivo</a>
+        <a class="act2__cta" href="/parcelas">Ver el panel en vivo</a>
       </div>
     </div>
   </section>
@@ -55,27 +56,68 @@
     <div class="ss__sticky">
       <div class="ss__card" data-ss-card>
         <header class="ss__head">
-        <p class="mono ss__kicker">Gemelo digital · Bancal 3</p>
-        <h2 id="ss-t" class="ss__title">Tu bancal, en tres dimensiones</h2>
+        <h2 id="ss-t" class="ss__title">Tu finca, en tres dimensiones</h2>
       </header>
         <div class="ss__panel" data-ss-panel="0"><div class="ss__flip">
           <div class="ss__face ss__front"><canvas data-ss-slice aria-hidden="true"></canvas></div>
-          <div class="ss__face ss__back ss__back--a"><p class="mono">01 · Medir</p><svg class="ss__art" viewBox="0 0 160 48" aria-hidden="true"><path class="ss__base" d="M2 46H158" pathLength="100"/><path class="ss__line" pathLength="100" d="M2 34C20 30 26 14 44 20S70 40 88 28S118 8 138 16S152 22 158 12"/></svg><h3>Cada bancal, con voz</h3><p>Humedad, temperatura y luz llegan de cada sensor y se pintan sobre el modelo del terreno.</p><p class="ss__more">Una lectura por minuto, guardada con su histórico.</p><ul class="mono ss__chips"><li>Humedad</li><li>Temperatura</li><li>Luz</li></ul></div>
+          <div class="ss__face ss__back ss__back--a"><p class="mono">01 · Situar</p><svg class="ss__art" viewBox="0 0 160 48" aria-hidden="true"><path class="ss__base" d="M2 46H158" pathLength="100"/><path class="ss__line" pathLength="100" d="M2 34C20 30 26 14 44 20S70 40 88 28S118 8 138 16S152 22 158 12"/></svg><h3>Cada sensor, en su sitio</h3><p>El gemelo coloca cada sensor donde está en la finca: el de suelo entre sus árboles, la estación sobre la copa y la balsa en su esquina.</p><p class="ss__more">Toca un punto y ves su última lectura y cómo ha ido la semana.</p><ul class="mono ss__chips"><li>Suelo</li><li>Aire</li><li>Balsa</li></ul></div>
         </div></div>
         <div class="ss__panel" data-ss-panel="1"><div class="ss__flip">
           <div class="ss__face ss__front"><canvas data-ss-slice aria-hidden="true"></canvas></div>
-          <div class="ss__face ss__back ss__back--b"><p class="mono">02 · Avisar</p><svg class="ss__art ss__art--pill" viewBox="0 0 260 32" aria-hidden="true"><rect x=".5" y=".5" width="259" height="31" rx="15.5" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-opacity=".4"/><circle class="ss__dot" cx="17" cy="16" r="4.5" fill="#ffd27a"/><text class="mono" x="30" y="20.5" fill="currentColor">Bancal 3 · suelo 19 % · bajo</text></svg><h3>El punto que parpadea</h3><p>Cuando una lectura se sale de rango, su sensor se enciende en el gemelo y salta la alerta.</p><p class="ss__more">Si un sensor deja de enviar, se marca como sin señal.</p><ul class="mono ss__chips"><li>App</li><li>Correo</li><li>Sin señal</li></ul></div>
+          <div class="ss__face ss__back ss__back--b"><p class="mono">02 · Localizar</p><svg class="ss__art ss__art--pill" viewBox="0 0 290 32" aria-hidden="true"><rect x=".5" y=".5" width="289" height="31" rx="15.5" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-opacity=".4"/><circle class="ss__dot" cx="17" cy="16" r="4.5" fill="#ffd27a"/><text class="mono" x="30" y="20.5" fill="currentColor">Sector sur · suelo 19 % · bajo</text></svg><h3>Sabes a dónde ir</h3><p>Cuando una lectura se sale de su margen, el punto se enciende en el modelo y sabes qué sector revisar antes de salir al campo.</p><p class="ss__more">Si un sensor deja de enviar, se marca como sin señal.</p><ul class="mono ss__chips"><li>Alerta</li><li>Sector</li><li>Sin señal</li></ul></div>
         </div></div>
         <div class="ss__panel" data-ss-panel="2"><div class="ss__flip">
           <div class="ss__face ss__front"><canvas data-ss-slice aria-hidden="true"></canvas></div>
-          <div class="ss__face ss__back ss__back--c"><p class="mono">03 · Regar</p><svg class="ss__art" viewBox="0 0 90 48" aria-hidden="true"><g fill="currentColor"><rect class="ss__bar" x="4" y="8" width="20" height="40" rx="3" style="--n:.9"/><rect class="ss__bar" x="35" y="8" width="20" height="40" rx="3" style="--n:.55"/><rect class="ss__bar" x="66" y="8" width="20" height="40" rx="3" style="--n:.3"/></g></svg><h3>Solo donde hace falta</h3><p>Ves qué terraza está seca antes de abrir una sola válvula y ahorras agua.</p><p class="ss__more">El consejo de riego cuenta con el clima y con el agua de los depósitos.</p><ul class="mono ss__chips"><li>Por terraza</li><li>Clima</li><li>Depósitos</li></ul></div>
+          <div class="ss__face ss__back ss__back--c"><p class="mono">03 · Planificar</p><svg class="ss__art" viewBox="0 0 90 48" aria-hidden="true"><g fill="currentColor"><rect class="ss__bar" x="4" y="8" width="20" height="40" rx="3" style="--n:.9"/><rect class="ss__bar" x="35" y="8" width="20" height="40" rx="3" style="--n:.55"/><rect class="ss__bar" x="66" y="8" width="20" height="40" rx="3" style="--n:.3"/></g></svg><h3>Riego por sectores</h3><p>Los dos sectores, las tuberías y la balsa en el mismo plano: decides qué sector regar primero y con cuánta agua.</p><p class="ss__more">La balsa avisa cuando baja del 20 %.</p><ul class="mono ss__chips"><li>Sectores</li><li>Tuberías</li><li>Balsa</li></ul></div>
         </div></div>
       </div>
       <p class="mono ss__hint">Sigue bajando</p>
     </div>
   </section>
 
-  <section class="fin fin--api" id="api" aria-labelledby="api-t">
+  <section class="fin rec rec--ent" id="dentro" data-rec="ent" aria-labelledby="dentro-t">
+    <div class="rec__stage">
+      <header class="rec__head">
+        <p class="mono fin__kicker">La app por dentro</p>
+        <h2 id="dentro-t" class="fin__title">Así se ve la finca en Demeter</h2>
+      </header>
+      <figure class="rec__fig">
+        <div class="rec__marco">
+          <img class="rec__img rec__img--a" src="/proto/img/dentro/01.webp" alt="Mapa de Parcelas con la finca de Salobreña y sus sensores" loading="eager" decoding="async" width="1600" height="1000">
+          <img class="rec__img rec__img--b" src="/proto/img/dentro/02.webp" alt="Panel de la Parcela por defecto con su gemelo 3D: árboles, riego y los cinco sensores" loading="lazy" decoding="async" width="1600" height="1000">
+        </div>
+        <figcaption class="mono rec__cap"><span class="rec__cap-a">Tus fincas, en el mapa</span><span class="rec__cap-b">Y dentro, el panel de la Parcela por defecto</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="fin rec rec--pan" id="dentro-panel" data-rec="pan" aria-labelledby="dentro-panel-t">
+    <div class="rec__stage rec__stage--pan">
+      <header class="rec__head">
+        <p class="mono fin__kicker">Panel de la finca</p>
+        <h2 id="dentro-panel-t" class="fin__title">Recorrido por el panel</h2>
+        <a class="act2__cta rec__cta" href="/parcelas">Entrar a la finca</a>
+      </header>
+      <div class="rec__fig">
+        <div class="rec__wrap">
+          <div class="rec__marco">
+            <img class="rec__img rec__img--a" src="/proto/img/dentro/03.webp" alt="Gráfica de humedad del suelo de los últimos 7 días" loading="eager" decoding="async" width="1600" height="1000">
+            <img class="rec__img rec__img--b" src="/proto/img/dentro/04.webp" alt="Economía de la finca: ingresos, gastos y movimientos" loading="lazy" decoding="async" width="1600" height="1000">
+          </div>
+          <div class="rec__card">
+            <ol class="rec__steps">
+              <li class="rec__step rec__step--1"><h3>Siete días de suelo</h3><p>La humedad de cada sector, con la previsión de las próximas 24 horas en naranja.</p></li>
+              <li class="rec__step rec__step--2"><h3>Las cuentas de la finca</h3><p>Ingresos, gastos y el agua estimada, con avisos cuando un gasto se dispara.</p></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="fin fin--api rec rec--api" id="api" data-rec="api" aria-labelledby="api-t">
+    <div class="rec__stage rec__stage--api">
+    <svg class="rec__ruta" aria-hidden="true" focusable="false"><path d=""/><circle r="5"/></svg>
     <div class="fin__in">
       <div class="api__txt">
         <p class="mono fin__kicker">Para otras apps</p>
@@ -102,13 +144,14 @@
 requests.get("@API@/api/health").json()</code></pre>
         <pre class="term__code mono" role="tabpanel" id="cod-js" aria-labelledby="tab-js" tabindex="0" hidden><code>await fetch("@API@/api/health").then(r =&gt; r.json())</code></pre>
         <p class="term__label mono">Respuesta</p>
-        <pre class="term__out mono" data-term-out>{"status": "ok", "version": "0.1.0-contrato"}</pre>
+        <pre class="term__out mono" data-term-out>{"status": "ok", "version": "1.0.0"}</pre>
       </div>
       <ul class="api__cards">
         <li><strong>Documentada con OpenAPI</strong><span>Pruébala en /docs</span></li>
         <li><strong>Libre, GPL v3</strong><span>Úsala y adáptala</span></li>
         <li><strong>Python · Reflex · FastAPI</strong><span>El stack</span></li>
       </ul>
+    </div>
     </div>
   </section>
 
@@ -117,7 +160,7 @@ requests.get("@API@/api/health").json()</code></pre>
       <div class="faq__list">
       <h2 id="faq-t" class="fin__title">Preguntas</h2>
       <details name="faq"><summary><span>¿Qué mide Demeter?</span></summary><p>Lo que miden los sensores de tu parcela, como la humedad del suelo y la temperatura. Guarda cada lectura y la muestra en el panel, con su histórico.</p></details>
-      <details name="faq"><summary><span>¿Cómo me avisa?</span></summary><p>Cuando una lectura sale de su margen, genera una alerta que ves en la app y que también te llega por email.</p></details>
+      <details name="faq"><summary><span>¿Cómo me avisa?</span></summary><p>Cuando una lectura sale de su margen, genera una alerta que ves en la app: en la campana de avisos y en el panel de la finca.</p></details>
       <details name="faq"><summary><span>¿Y si un sensor deja de enviar datos?</span></summary><p>Demeter lo detecta y marca ese sensor como «sin señal», en lugar de enseñarte un valor viejo como si fuera de ahora.</p></details>
       <details name="faq"><summary><span>¿Es libre y gratuito?</span></summary><p>Es software libre bajo licencia GPL v3: puedes ver el código en GitHub, usarlo y adaptarlo.</p></details>
       <details name="faq"><summary><span>¿Puedo conectar mis propios sensores?</span></summary><p>Sí: cualquier placa o programa puede enviar lecturas a la API con una petición HTTP y una clave de ingesta. La guía está en el <a href="https://github.com/MarioHernandezDev/demeter/blob/main/docs/integracion-datos-externos.md" target="_blank" rel="noopener">repositorio</a>.</p></details>

@@ -12,7 +12,7 @@
 //  · Rueda: cambia de mundo; en el primero (hacia arriba) y el último (hacia abajo) deja que la página
 //    siga con su scroll normal.
 //  · Postprocesado: un EffectComposer con un ShaderPass final (Bayer 4×4, posterizado, grano, viñeta).
-//  · Títulos, subtítulos y «Explorar» son DOM, colocados cada frame sobre la proyección de su hueco.
+//  · Títulos, subtítulos y el enlace de cada ventana son DOM, colocados cada frame sobre la proyección de su hueco.
 //  · Sin WebGL o con prefers-reduced-motion se usa la versión CSS (assets/proto/cabina/main.js).
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
@@ -225,7 +225,7 @@ const ESTRELLAS_FRAG = `
 function iniciarEscena(raiz, mundos) {
   const M = mundos.length, N = Math.max(N_HUECOS, M), PASO = (2 * Math.PI) / N;
   const $ = (s) => raiz.querySelector(s);
-  const lienzoCaja = $("[data-gl]"), rotulosCaja = $("[data-rotulos]"), escena3 = $("[data-escena]");
+  const lienzoCaja = $("[data-gl]"), rotulosCaja = $("[data-rotulos]");
   const consolaVista = $("[data-consola-vista]"), puntosEl = $("[data-puntos]"), lectura = $("[data-lectura]"), anuncio = $("[data-anuncio]");
 
   // ---- renderer + postprocesado
@@ -387,15 +387,15 @@ function iniciarEscena(raiz, mundos) {
     });
   }
 
-  // ---- rótulos DOM (título, subtítulo, «Explorar»), uno por hueco
+  // ---- rótulos DOM (título, subtítulo y enlace), uno por hueco
   const rotulos = Array.from({ length: M }, (_, i) => {
     const m = mundos[i];
     const r = document.createElement("div");
     r.className = "rotulo"; r.setAttribute("aria-hidden", "true");
-    r.innerHTML = `<div class="win__text"><h3 class="win__title"></h3><p class="win__sub"></p></div><button type="button" class="win__cta" tabindex="-1">Explorar</button>`;
+    r.innerHTML = `<div class="win__text"><h3 class="win__title"></h3><p class="win__sub"></p></div><a class="win__cta" tabindex="-1"></a>`;
     r.querySelector(".win__title").textContent = m.titulo;
     r.querySelector(".win__sub").textContent = m.sub;
-    r.querySelector(".win__cta").addEventListener("click", () => abrirDetalle(m));
+    const cta = r.querySelector(".win__cta"); cta.href = m.href; cta.textContent = m.cta;
     rotulosCaja.appendChild(r);
     return r;
   });
@@ -440,7 +440,6 @@ function iniciarEscena(raiz, mundos) {
 
   // ---- navegación (del primero al último). `v0`: velocidad del gesto en posiciones/ms (rueda o arrastre)
   function irA(destino, v0 = 0) {
-    if (raiz.classList.contains("is-detalle")) return;
     destino = limitar(Math.round(destino));
     const recorrido = destino - st.pos;
     // el giro hereda la velocidad del gesto: arranca con ella (si va hacia el destino) y frena
@@ -454,7 +453,7 @@ function iniciarEscena(raiz, mundos) {
   const irAMundo = (w) => { if (w !== destinoActual()) irA(w); };
 
   // ---- rueda / trackpad
-  //  · en medio: cambia de mundo (acumulador con umbral; bloqueo mientras gira; la inercia no cuenta)
+  //  · en medio: cambia de mundo (acumulador con umbral y cooldown corto; se puede redirigir en pleno giro; la inercia no cuenta)
   //  · en el último hacia abajo / el primero hacia arriba: NO se hace preventDefault y la página sigue su
   //    scroll; después, COOLDOWN_RUEDA ms sin capturar la rueda para que no «rebote»
   let acc = 0, ultimoEvento = 0, ultimoAbs = 0, libreHasta = 0, idRueda = 0, sueltaHasta = 0, estabaEnVista = false;
@@ -467,24 +466,24 @@ function iniciarEscena(raiz, mundos) {
   }
   function alRueda(e) {
     const ahora = performance.now();
-    if (!enVista() || raiz.classList.contains("is-detalle") || ahora < sueltaHasta) return;
+    if (!enVista() || ahora < sueltaHasta) return;
     const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, abs = Math.abs(delta);
     const nuevo = ahora - ultimoEvento > 140 || abs > ultimoAbs * 1.15;
     const dt = Math.max(8, ahora - ultimoEvento);
     ultimoEvento = ahora; ultimoAbs = abs;
     const destino = destinoActual();
     const haciaFuera = (delta > 0 && destino >= ULTIMO) || (delta < 0 && destino <= 0);
-    const girando = !!st.anim || ahora < libreHasta;
+    const enfriando = ahora < libreHasta; // pausa corta tras cada paso; el giro en curso NO bloquea (se redirige)
     // extremo + gesto NUEVO hacia fuera con todo quieto: la página hace su scroll normal
-    if (haciaFuera && !girando && nuevo && acc === 0) { sueltaHasta = ahora + COOLDOWN_RUEDA; return; }
+    if (haciaFuera && !st.anim && !enfriando && nuevo && acc === 0) { sueltaHasta = ahora + COOLDOWN_RUEDA; return; }
     e.preventDefault();
-    if (girando || haciaFuera) return; // durante el giro, o cola de inercia en un extremo: se absorbe
+    if (enfriando || haciaFuera) return; // justo tras un paso, o cola de inercia en un extremo: se absorbe
     if (ahora - idRueda > 180) acc = 0;
     if (acc === 0 && !nuevo) return;
     idRueda = ahora; acc += delta;
     if (Math.abs(acc) >= UMBRAL_RUEDA) {
       const d = Math.sign(acc); acc = 0;
-      libreHasta = ahora + DURACION * 0.85;
+      libreHasta = ahora + COOLDOWN_RUEDA;
       // la velocidad de la rueda, en la misma escala que el arrastre (px → posiciones)
       const v0 = d * Math.min((abs / dt) * (RESISTENCIA / (st.ancho * 0.15)), 0.004);
       paso(d, v0);
@@ -493,7 +492,7 @@ function iniciarEscena(raiz, mundos) {
 
   // ---- arrastre: sigue al dedo en tiempo real; en los extremos, rebote elástico (rubber band)
   function alBajar(e) {
-    if (e.button > 0 || e.target.closest("button, a, .cab3__console, .cab3__detail")) return;
+    if (e.button > 0 || e.target.closest("button, a, .cab3__console")) return;
     st.arrastre = { x0: e.clientX, y0: e.clientY, base: st.pos, movido: false, eje: null, id: e.pointerId, muestras: [[performance.now(), e.clientX]] };
   }
   function alMover(e) {
@@ -535,7 +534,6 @@ function iniciarEscena(raiz, mundos) {
 
   function alTeclado(e) {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
-    if (raiz.classList.contains("is-detalle")) { if (e.key === "Escape") cerrarDetalle(); return; }
     if (!enVista() && !raiz.contains(document.activeElement)) return;
     if (e.key === "ArrowRight") { e.preventDefault(); paso(1); }
     if (e.key === "ArrowLeft") { e.preventDefault(); paso(-1); }
@@ -544,29 +542,6 @@ function iniciarEscena(raiz, mundos) {
     if (["ArrowUp", "PageUp"].includes(e.key)) { e.preventDefault(); scrollTo({ top: raiz.offsetTop - innerHeight, behavior: "smooth" }); }
   }
   const alFlecha = (e) => paso(Number(e.currentTarget.dataset.paso));
-
-  // ---- detalle («Explorar»): las animaciones están en CSS (.cab3.is-detalle)
-  const detalle = $("[data-detalle]");
-  let ultimoFoco = null;
-  function abrirDetalle(m) {
-    ultimoFoco = document.activeElement;
-    const img = detalle.querySelector("[data-d-img]");
-    img.src = m.img; img.alt = m.alt;
-    detalle.querySelector("[data-d-pregunta]").textContent = m.pregunta;
-    detalle.querySelector("[data-d-texto]").textContent = m.texto;
-    const ver = detalle.querySelector("[data-d-ver]"); ver.href = m.href; ver.textContent = "Ver proyecto";
-    raiz.classList.add("is-detalle");
-    escena3.setAttribute("inert", "");
-    // con movimiento reducido no hay animación que esperar
-    setTimeout(() => ver.focus({ preventScroll: true }), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1200);
-  }
-  function cerrarDetalle() {
-    raiz.classList.remove("is-detalle");
-    escena3.removeAttribute("inert");
-    ultimoFoco?.focus?.({ preventScroll: true });
-  }
-  const volver = detalle.querySelector("[data-d-volver]");
-  volver.addEventListener("click", cerrarDetalle);
 
   // ---- tamaño
   function redimensionar() {
@@ -680,13 +655,12 @@ function iniciarEscena(raiz, mundos) {
     removeEventListener("keydown", alTeclado);
     document.removeEventListener("visibilitychange", alVisibilidad);
     flechas.forEach((b) => b.removeEventListener("click", alFlecha));
-    volver.removeEventListener("click", cerrarDetalle);
     rotulos.forEach((r) => r.remove());
     desechables.forEach((o) => o.dispose?.());
     fotos.forEach((f) => f.tex.dispose());
     rt.dispose(); composer.dispose?.();
     renderer.dispose(); renderer.domElement.remove();
-    raiz.classList.remove("cab3--gl", "is-ready", "is-detalle");
+    raiz.classList.remove("cab3--gl", "is-ready");
   };
 }
 
@@ -748,17 +722,6 @@ export function Cabina3D({ mundos = [] }) {
             </div>
           </div>
         </div>
-      </div>
-      <div className="cab3__detail" data-detalle="" role="dialog" aria-modal="true" aria-label="Detalle del proyecto">
-        <article className="cab3__card" data-tarjeta="">
-          <img data-d-img="" src={mundos[0]?.img} alt="" draggable="false" />
-          <div className="cab3__card-body">
-            <h3 data-d-pregunta=""></h3>
-            <p data-d-texto=""></p>
-            <a className="cab3__ver" data-d-ver="" href={mundos[0]?.href || "/dashboard"}>Ver proyecto</a>
-          </div>
-        </article>
-        <button type="button" className="cab3__volver" data-d-volver="">Explorar otros proyectos</button>
       </div>
     </section>
   );

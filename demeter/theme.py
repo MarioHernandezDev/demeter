@@ -54,10 +54,11 @@ FUENTES: dict[str, str] = {
 }
 GOOGLE_FONTS = (
     "https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Instrument+Serif:ital@1"
+    "&family=Fraunces:opsz,wght,SOFT,WONK@9..144,600,0,0"  # solo el título del acto 2 de la portada (OFL)
     "&family=Mona+Sans:wdth,wght@75..125,200..900&family=Geist+Mono:wght@400..500&display=swap"
 )
 # Hojas del prototipo (assets/proto/), en el orden en que se cargan.
-HOJAS_PORTADA = ("/proto/proto.css", "/proto/cabina/cabina.css", "/proto/mascota.css")
+HOJAS_PORTADA = ("/proto/proto.css", "/proto/cabina/cabina.css", "/proto/mascota.css", "/proto/recorrido.css")
 HOJAS_APP = ("/proto/proto.css", "/proto/app.css", "/proto/mascota.css")
 
 # ---------------------------------------------------------------- medidas

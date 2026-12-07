@@ -69,8 +69,8 @@ export function crearVentana(m, indice, total) {
   sub.textContent = m.sub;
   texto.append(titulo, sub);
 
-  const cta = el('button', 'win__cta', { type: 'button' });
-  cta.textContent = 'Explorar';
+  const cta = el('a', 'win__cta', { href: m.href });
+  cta.textContent = m.cta;
   cristal.append(texto, cta);
 
   marco.append(cristal, el('span', 'win__bevel', { 'aria-hidden': 'true' }));

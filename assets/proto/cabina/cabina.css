@@ -3,7 +3,6 @@
   --cabin: #14493b; --cabin-hi: #1f6a55; --cabin-dark: #07261f;
   --bezel: #cfe3cf; --bezel-2: #eef6e4;
   --panel: #0a211b; --accent: #ff7b3d; --text: #fff; --btn-dark: #0b2a22;
-  --detail-top: #ffb685; --detail-mid: #f6dfc0; --detail-bottom: #4d8e65;
   --curva: cubic-bezier(.65, 0, .15, 1);
   position: relative; height: 100vh; height: 100svh; overflow: hidden; overflow: clip; /* clip: ni el foco ni scrollIntoView pueden desplazar la escena */
   background: var(--cabin);
@@ -66,7 +65,7 @@
   font-size: clamp(40px, 12.5cqw, 128px); color: var(--text); text-shadow: 0 2px 30px rgba(0, 0, 0, .3); overflow-wrap: anywhere; }
 .win__sub { margin: 0; max-width: 34ch; font-size: clamp(13px, 2.4cqw, 17px); font-weight: 500; line-height: 1.4; color: rgba(255, 255, 255, .94); text-shadow: 0 1px 14px rgba(0, 0, 0, .35); }
 .win__cta { position: absolute; z-index: 2; left: 0; right: 0; margin-inline: auto; width: fit-content; bottom: 7cqw; padding: 12px 18px; border: 0; border-radius: 10px;
-  background: var(--btn-dark); color: #fff; font-weight: 600; font-size: 15px; cursor: pointer;
+  background: var(--btn-dark); color: #fff; font-weight: 600; font-size: 15px; cursor: pointer; text-decoration: none;
   transition: transform .25s var(--curva), background-color .25s ease; }
 .win__cta:hover { transform: scale(1.04); background: #1b4a3c; }
 .win__cta:active { transform: scale(.98); }
@@ -104,22 +103,6 @@
 .hud__dot.is-on::before { opacity: 1; transform: scale(1.25); }
 .hud__read { margin: 0; min-height: 1.3em; color: var(--accent); font-size: clamp(11px, .95vw, 13px); text-align: center; }
 
-/* ---- detalle («Explorar») */
-.cab3__detail { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 22px; padding: 24px 16px; visibility: hidden;
-  background: linear-gradient(180deg, var(--detail-top), var(--detail-mid) 52%, var(--detail-bottom));
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); user-select: text; }
-.cab3__card { width: min(340px, 88vw); background: #fff; color: #12181a; border-radius: 14px; overflow: hidden; box-shadow: 0 30px 70px rgba(7, 38, 31, .3); }
-.cab3__card img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
-.cab3__card-body { padding: 20px 20px 22px; display: grid; gap: 10px; }
-.cab3__card h3 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
-.cab3__card p { margin: 0; font-size: 15px; line-height: 1.5; color: #56626a; }
-.cab3__ver { justify-self: start; margin-top: 6px; padding: 12px 18px; border-radius: 10px; background: var(--btn-dark); color: #fff; font-weight: 600; text-decoration: none;
-  transition: transform .25s var(--curva), background-color .25s ease; }
-.cab3__ver:hover { transform: scale(1.04); background: #1b4a3c; }
-.cab3__volver { padding: 10px 16px; border-radius: 99px; border: 1px solid rgba(7, 38, 31, .35); background: rgba(255, 255, 255, .35); color: #07261f; font-weight: 600; cursor: pointer;
-  transition: background-color .25s ease; }
-.cab3__volver:hover { background: rgba(255, 255, 255, .6); }
-
 /* ---- móvil / tablet vertical */
 @media (max-width: 760px) {
   .win { --w: 88vw; --h: min(60svh, 130vw); }
@@ -132,7 +115,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .star, .const, .hud__punto { animation: none; }
-  .win__cta, .hud__flecha, .cab3__ver { transition: none; }
+  .win__cta, .hud__flecha { transition: none; }
 }
 
 /* la barra superior se lee en blanco sobre la pared de la cabina */
@@ -153,23 +136,6 @@ html.in-cab3 .bar__cta { background: #fff; color: #0b2a22; border-color: #fff; }
 .rotulo { position: absolute; left: 0; top: 0; container-type: inline-size; will-change: transform, opacity; visibility: hidden; }
 .rotulo .win__cta { pointer-events: auto; }
 .rotulo:not(.is-active) .win__cta { pointer-events: none; }
-
-/* «Explorar»: la cámara sale de la cabina, fundido al degradado y la tarjeta entra escalonada */
-.cab3--gl .cab3__escena { transition: transform .6s cubic-bezier(.65,0,.35,1), opacity .4s ease .35s; }
-.cab3--gl .cab3__console { transition: transform .5s cubic-bezier(.23,1,.32,1), opacity .5s ease; }
-.cab3--gl .cab3__detail { opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility 0s linear .35s; }
-.cab3--gl .cab3__detail img, .cab3--gl .cab3__detail h3, .cab3--gl .cab3__detail p, .cab3--gl .cab3__ver, .cab3--gl .cab3__volver {
-  opacity: 0; transform: translateY(16px); transition: opacity .25s ease, transform .25s ease; }
-.cab3--gl.is-detalle .cab3__escena { transform: translateY(-15%) scale(1.08); opacity: 0; }
-.cab3--gl.is-detalle .cab3__console { transform: translateY(130%); opacity: 0; }
-.cab3--gl.is-detalle .cab3__detail { opacity: 1; visibility: visible; transition: opacity .5s ease .3s, visibility 0s; }
-.cab3--gl.is-detalle .cab3__detail img, .cab3--gl.is-detalle .cab3__detail h3, .cab3--gl.is-detalle .cab3__detail p,
-.cab3--gl.is-detalle .cab3__ver, .cab3--gl.is-detalle .cab3__volver { opacity: 1; transform: none; transition: opacity .5s cubic-bezier(.23,1,.32,1), transform .5s cubic-bezier(.23,1,.32,1); }
-.cab3--gl.is-detalle .cab3__detail img { transition-delay: .75s; }
-.cab3--gl.is-detalle .cab3__detail h3 { transition-delay: .95s; }
-.cab3--gl.is-detalle .cab3__detail p { transition-delay: 1.07s; }
-.cab3--gl.is-detalle .cab3__ver { transition-delay: 1.19s; }
-.cab3--gl.is-detalle .cab3__volver { transition-delay: 1.35s; }
 
 /* táctil: zona pulsable de 44x44 en los puntos de paginación (el punto visible no cambia) */
 @media (pointer: coarse) {

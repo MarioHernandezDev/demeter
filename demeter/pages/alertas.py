@@ -242,7 +242,8 @@ def _contenido() -> rx.Component:
         _cifras(),
         rx.cond(~S.cargando & ~S.puede_marcar, rx.el.p(NOTA_LECTOR, class_name="avs-nota", role="note")),
         _filtros(),
-        _lista(),
+        # key = filtro actual: al cambiarlo React re-monta la lista y se repite el fundido de entrada (.avs-entra)
+        rx.el.div(_lista(), key=S.estado + "|" + S.finca + "|" + S.tipo, class_name="avs-entra"),
         rx.el.p(S.anuncio, class_name="sr-only", role="status", aria_live="polite"),
     )
 

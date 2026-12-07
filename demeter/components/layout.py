@@ -49,23 +49,6 @@ SECCIONES: tuple[Seccion, ...] = (
     Seccion("/ajustes", "Ajustes", "settings"),
 )
 
-# Enlaces de la barra de la portada. «Gemelo» y «API» bajan a su sección; Panel y Parcelas llevan a la app
-# (sin sesión, require_login manda antes al login y luego vuelve) y «Código» sale a GitHub.
-REPO = "https://github.com/MarioHernandezDev/demeter"
-ANCLAS_PORTADA: tuple[tuple[str, str], ...] = (
-    ("/dashboard", "Panel"),
-    ("/parcelas", "Parcelas"),  # «Cultivos» es /parcelas/cultivos (#228)
-    ("#gemelo", "Gemelo"),
-    ("#api", "API"),
-    (REPO, "Código"),
-)
-
-
-def _enlace_portada(href: str, texto: str) -> rx.Component:
-    """Los enlaces externos (API, GitHub) se abren en otra pestaña."""
-    fuera = href.startswith("http")
-    return rx.el.a(texto, href=href, **({"target": "_blank", "rel": "noopener"} if fuera else {}))
-
 
 def _marca(href: str = "/") -> rx.Component:
     logos = [rx.el.img(src=ruta(f"/marca/logo-{c}.png"), alt="", class_name=f"bar__marca bar__marca--{c}") for c in ("negro", "blanco")]
@@ -117,15 +100,6 @@ def _barra_app(activa: str) -> list[rx.Component]:
 def _barra_portada() -> list[rx.Component]:
     return [
         _marca("#top"),
-        rx.el.nav(*[_enlace_portada(h, t) for h, t in ANCLAS_PORTADA], class_name="bar__nav bar__nav--portada", aria_label="Principal"),
-        # Menú para móvil y tableta estrecha (el CSS lo muestra solo por debajo de 900 px). Sin JS de estado:
-        # un <details>; el on_click (script de cliente, sin ir al servidor) lo cierra al pulsar un enlace (los anclas no recargan la página).
-        rx.el.details(
-            rx.el.summary(rx.el.span(class_name="bar__burger", aria_hidden="true"), aria_label="Menú", class_name="bar__menu-btn"),
-            rx.el.nav(*[_enlace_portada(h, t) for h, t in ANCLAS_PORTADA], class_name="bar__menu-lista", aria_label="Menú",
-                      on_click=rx.call_script("document.querySelector('.bar__menu')?.removeAttribute('open')")),
-            class_name="bar__menu",
-        ),
         boton_tema(),
         # Dos textos y el CSS enseña uno: «Ver el panel» en móvil, «Ver el panel en vivo» en el resto.
         rx.el.button(

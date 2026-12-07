@@ -280,12 +280,8 @@ def test_volver_al_mapa_en_cada_vista_salvo_el_mapa(paginas):
     assert "dm-volver" not in str(layout(rx.el.p("x")))  # la barra no lo lleva
 
 
-def test_la_barra_de_la_portada_tiene_menu_movil_con_los_mismos_enlaces():
-    """En móvil .bar__nav se oculta; el <details> .bar__menu repite los 5 enlaces y el botón dice «Ver el panel»."""
-    from demeter.components.layout import ANCLAS_PORTADA
-
+def test_la_barra_de_la_portada_solo_tiene_el_boton_del_panel_y_el_tema():
+    """La barra de la portada ya no lleva enlaces ni menú móvil; el botón dice «Ver el panel» (+ « en vivo» en pantallas grandes)."""
     html = str(layout(barra="portada"))
-    assert "bar__menu" in html and "removeAttribute('open')" in html
-    for href, _ in ANCLAS_PORTADA:
-        assert html.count(href) >= 2  # una en la barra y otra en el menú
+    assert "bar__menu" not in html and "bar__nav" not in html
     assert "bar__cta-extra" in html

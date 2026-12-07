@@ -69,6 +69,12 @@ def test_la_x_cierra_y_empezar_la_guia_la_cierra(s):
     assert s.bienvenida_paso == -1
 
 
+
+def test_el_boton_de_ayuda_la_abre_otra_vez_y_cierra_la_guia(s):
+    s.bienvenida_vista, s.guia_paso, s.guia_ids = "1", 0, [3]
+    E.ver_bienvenida.fn(s)
+    assert s.bienvenida_paso == 0 and s.guia_paso == -1 and s.guia_ids == []
+
 @pytest.fixture(scope="module")
 def html() -> str:
     from demeter.pages import parcelas as pagina
@@ -78,7 +84,8 @@ def html() -> str:
 
 def test_la_pagina_lleva_la_bienvenida(html):
     assert "Bienvenida de Demetreo" in html and "data-bienvenida" in html
-    for gancho in ("bienvenida_siguiente", "bienvenida_anterior", "cerrar_bienvenida"):
+    assert "Omitir" in html and "Ver el tutorial" in html
+    for gancho in ("bienvenida_siguiente", "bienvenida_anterior", "cerrar_bienvenida", "ver_bienvenida"):
         assert gancho in html, gancho
 
 

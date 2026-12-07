@@ -1,5 +1,5 @@
 // anim.js: motor de animación propio y mínimo para la cabina de la portada (sustituye a GSAP).
-// Implementa SOLO el subconjunto que usan main.js, carousel.js y detail.js:
+// Implementa SOLO el subconjunto que usan main.js, carousel.js:
 //   gsap.set / to / fromTo / killTweensOf / timeline, y Observer.create (arrastre con Pointer Events).
 // Software libre, licencia GPL v3 o posterior, como el resto del proyecto. Sin dependencias.
 //
